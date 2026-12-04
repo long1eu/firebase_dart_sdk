@@ -37,6 +37,14 @@ abstract interface class PubDev {
   Future<String?> latestVersion(String package);
 }
 
+/// The archives pub.dev serves for each published version.
+abstract interface class PubArchives {
+  /// The files of the archive of [package] [version] (`https://pub.dev/api/archives/<package>-<version>.tar.gz`),
+  /// by path relative to the package (with `/`), or null when pub.dev has no such archive (HTTP
+  /// 404). Throws on any other failure.
+  Future<Map<String, List<int>>?> files(String package, String version);
+}
+
 /// The git commands the tool needs.
 abstract interface class Git {
   /// Every file path at [ref].
@@ -44,6 +52,9 @@ abstract interface class Git {
 
   /// The content of [path] at [ref], or null when it does not exist there.
   Future<String?> show(String ref, String path);
+
+  /// The bytes of [path] at [ref], or null when it does not exist there.
+  Future<List<int>?> showBytes(String ref, String path);
 
   /// The commit the tag points at, or null when there is no such tag.
   Future<String?> tagCommit(String tag);
@@ -233,6 +244,10 @@ final RegExp _unreleasedHeading = RegExp(
   caseSensitive: false,
 );
 
+/// Whether [line] is a `## Unreleased`, `## (unreleased)` or `## x.y.z (unreleased)` heading.
+bool isUnreleasedHeading(String line) =>
+    _unreleasedHeading.hasMatch(line.trim());
+
 /// The `## Unreleased`, `## (unreleased)` or `## x.y.z (unreleased)` section of [changelog]. When
 /// there is none and [preparedVersion] is given, the `## <preparedVersion>` section: a release that
 /// is ready, with the version already set in the pubspec.
@@ -348,8 +363,12 @@ enum BaseKind {
   /// The `<package>-v<version>` tag.
   tag,
 
-  /// The commit that set `version: <version>` in the pubspec.
+  /// The commit that set `version: <version>` in the pubspec (only without [PubArchives]).
   versionCommit,
+
+  /// The archive of the version on pub.dev: there is no tag, so the commit it was published from is
+  /// not known (a version published by hand may come from any commit).
+  pubArchive,
 }
 
 /// What the tool found for one package.
@@ -373,7 +392,8 @@ class PackagePlan {
   /// The latest version on pub.dev, or null when the package is not on pub.dev.
   final String? pubVersion;
 
-  /// The commit the comparison starts at, or null when none was found.
+  /// The commit the comparison starts at, or null when none was found. For a [BaseKind.pubArchive]
+  /// base, `<package>-<version>.tar.gz`.
   final String? base;
   final BaseKind? baseKind;
 
@@ -399,6 +419,10 @@ class PackagePlan {
   final List<String> flags;
 
   bool get onPubDev => pubVersion != null;
+
+  /// The base for a message: the short commit, or "pub.dev archive".
+  String get baseLabel =>
+      baseKind == BaseKind.pubArchive ? 'pub.dev archive' : _short(base ?? '-');
 
   /// The changed files under lib/.
   int get libChanged =>
@@ -468,11 +492,16 @@ class TagCheck {
 
 /// Computes the plan from [git] at [ref] and the versions on [pubDev].
 class ReleasePlanner {
-  ReleasePlanner(this.git, this.pubDev, {this.ref = 'HEAD'});
+  ReleasePlanner(this.git, this.pubDev, {this.ref = 'HEAD', this.archives});
 
   final Git git;
   final PubDev pubDev;
   final String ref;
+
+  /// The archives of pub.dev, the base of a version without a tag. Without it, such a version is
+  /// compared with the commit that set its version in the pubspec (the tests that do not need the
+  /// archives).
+  final PubArchives? archives;
 
   /// The packages of the repository at [ref] that may be published: a `<folder>/<package>/pubspec.yaml`
   /// with a version and no `publish_to: none`, outside [unreleasedFolders] and [notReleasedFromHere].
@@ -541,8 +570,32 @@ class ReleasePlanner {
       );
     }
 
+    final PubIgnore ignore = switch (await git.show(
+      ref,
+      '${package.dir}/.pubignore',
+    )) {
+      final String text => PubIgnore.parse(text),
+      null => PubIgnore.none,
+    };
     String? base = await git.tagCommit('${package.name}-v$pubVersion');
     BaseKind? kind = base == null ? null : BaseKind.tag;
+    List<String>? diff;
+    String? archivedPubspec;
+    if (base == null && archives != null) {
+      final Map<String, List<int>>? files = await archives!.files(
+        package.name,
+        pubVersion,
+      );
+      if (files != null) {
+        base = '${package.name}-$pubVersion.tar.gz';
+        kind = BaseKind.pubArchive;
+        diff = await _archiveDiff(package, files, ignore);
+        archivedPubspec = switch (files['pubspec.yaml']) {
+          final List<int> bytes => utf8.decode(bytes, allowMalformed: true),
+          null => null,
+        };
+      }
+    }
     if (base == null) {
       base = await _versionCommit(package, pubVersion);
       if (base != null) kind = BaseKind.versionCommit;
@@ -558,14 +611,7 @@ class ReleasePlanner {
       );
     }
 
-    final PubIgnore ignore = switch (await git.show(
-      ref,
-      '${package.dir}/.pubignore',
-    )) {
-      final String text => PubIgnore.parse(text),
-      null => PubIgnore.none,
-    };
-    final List<String> diff = await git.changedFiles(base, ref, <String>[
+    diff ??= await git.changedFiles(base, ref, <String>[
       for (final String p in publishedPaths) '${package.dir}/$p',
     ]);
     final List<String> changed = <String>[];
@@ -576,7 +622,11 @@ class ReleasePlanner {
       if (rel == 'CHANGELOG.md') {
         bookkeeping.add(file);
       } else if (rel == 'pubspec.yaml' &&
-          await _onlyVersionOrResolutionChanged(file, base)) {
+          await _onlyVersionOrResolutionChanged(
+            file,
+            kind == BaseKind.pubArchive ? null : base,
+            archivedPubspec,
+          )) {
         bookkeeping.add(file);
       } else {
         changed.add(file);
@@ -637,11 +687,41 @@ class ReleasePlanner {
     return found;
   }
 
-  Future<bool> _onlyVersionOrResolutionChanged(String path, String base) async {
-    final String? before = await git.show(base, path);
+  Future<bool> _onlyVersionOrResolutionChanged(
+    String path,
+    String? base,
+    String? archived,
+  ) async {
+    final String? before = base == null ? archived : await git.show(base, path);
     final String? after = await git.show(ref, path);
     if (before == null || after == null) return false;
     return _withoutVersion(before) == _withoutVersion(after);
+  }
+
+  /// The published files of [package] at [ref] that differ from the pub.dev archive [archive]
+  /// (paths relative to the repository root), counting only [publishedPaths] that [ignore] keeps.
+  Future<List<String>> _archiveDiff(
+    Package package,
+    Map<String, List<int>> archive,
+    PubIgnore ignore,
+  ) async {
+    bool published(String rel) =>
+        publishedPaths.any((String p) => rel == p || rel.startsWith('$p/')) &&
+        !ignore.ignores(rel);
+    final String prefix = '${package.dir}/';
+    final Set<String> rels = <String>{
+      for (final String f in await git.listFiles(ref))
+        if (f.startsWith(prefix) && published(f.substring(prefix.length)))
+          f.substring(prefix.length),
+      for (final String rel in archive.keys)
+        if (published(rel)) rel,
+    };
+    final List<String> diff = <String>[];
+    for (final String rel in rels.toList()..sort()) {
+      final List<int>? here = await git.showBytes(ref, '$prefix$rel');
+      if (!_sameBytes(here, archive[rel])) diff.add('$prefix$rel');
+    }
+    return diff;
   }
 
   /// Checks a `<package>-v<version>` tag before it is published: the version is the pubspec version
@@ -688,14 +768,14 @@ class ReleasePlanner {
       return TagCheck(
         false,
         '$name has no changes in its published files since ${plan.pubVersion} '
-        '(${_short(plan.base!)})$more',
+        '(${plan.baseLabel})$more',
         plan,
       );
     }
     return TagCheck(
       true,
       '$name $version: ${plan.changed.length} published files changed since '
-      '${plan.pubVersion} (${_short(plan.base!)}), ${plan.libChanged} in lib/',
+      '${plan.pubVersion} (${plan.baseLabel}), ${plan.libChanged} in lib/',
       plan,
     );
   }
@@ -703,6 +783,15 @@ class ReleasePlanner {
 
 String _short(String commit) =>
     commit.length > 10 ? commit.substring(0, 10) : commit;
+
+bool _sameBytes(List<int>? a, List<int>? b) {
+  if (a == null || b == null) return a == b;
+  if (a.length != b.length) return false;
+  for (int i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Output
@@ -733,7 +822,11 @@ String formatTable(Plan plan) {
           : '${p.suggested} (${p.kind!.label})',
       p.base == null
           ? '-'
-          : '${_short(p.base!)}${p.baseKind == BaseKind.tag ? ' tag' : ' version commit'}',
+          : switch (p.baseKind) {
+              BaseKind.tag => '${_short(p.base!)} tag',
+              BaseKind.pubArchive => 'pub.dev archive',
+              _ => '${_short(p.base!)} version commit',
+            },
       p.status,
     ]);
   }
@@ -819,6 +912,17 @@ class ProcessGit implements Git {
   }
 
   @override
+  Future<List<int>?> showBytes(String ref, String path) async {
+    final ProcessResult r = await Process.run(
+      'git',
+      <String>['show', '$ref:$path'],
+      workingDirectory: root,
+      stdoutEncoding: null,
+    );
+    return r.exitCode == 0 ? r.stdout as List<int> : null;
+  }
+
+  @override
   Future<String?> tagCommit(String tag) async {
     final ProcessResult r = await _git(<String>[
       'rev-parse',
@@ -898,6 +1002,79 @@ class HttpPubDev implements PubDev {
   void close() => _client.close(force: true);
 }
 
+/// [PubArchives] over HTTPS: downloads the archive into a new temporary directory, extracts it with
+/// `tar`, reads the files and deletes the directory.
+class HttpPubArchives implements PubArchives {
+  HttpPubArchives({this.host = 'https://pub.dev'});
+
+  final String host;
+  final HttpClient _client = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 20)
+    ..userAgent = 'release_plan (firebase_dart_sdk tool)';
+
+  @override
+  Future<Map<String, List<int>>?> files(String package, String version) async {
+    final Uri uri = Uri.parse('$host/api/archives/$package-$version.tar.gz');
+    final Directory temp = await Directory.systemTemp.createTemp(
+      'release_plan_archive_',
+    );
+    try {
+      final File archive = File('${temp.path}/archive.tar.gz');
+      try {
+        final HttpClientRequest request = await _client.getUrl(uri);
+        final HttpClientResponse response = await request.close().timeout(
+          const Duration(seconds: 30),
+        );
+        if (response.statusCode == 404) {
+          await response.drain<void>();
+          return null;
+        }
+        if (response.statusCode != 200) {
+          await response.drain<void>();
+          throw ReleasePlanException(
+            'pub.dev answered ${response.statusCode} for $uri',
+          );
+        }
+        await response
+            .pipe(archive.openWrite())
+            .timeout(const Duration(minutes: 2));
+      } on ReleasePlanException {
+        rethrow;
+      } on Object catch (e) {
+        throw ReleasePlanException('Cannot download $uri: $e');
+      }
+      final Directory out = await Directory('${temp.path}/files').create();
+      final ProcessResult tar = await Process.run('tar', <String>[
+        '-xzf',
+        archive.path,
+        '-C',
+        out.path,
+      ]);
+      if (tar.exitCode != 0) {
+        throw ReleasePlanException(
+          'tar could not extract $uri: ${(tar.stderr as String).trim()}',
+        );
+      }
+      final Map<String, List<int>> files = <String, List<int>>{};
+      await for (final FileSystemEntity e in out.list(
+        recursive: true,
+        followLinks: false,
+      )) {
+        if (e is! File) continue;
+        final String rel = e.path
+            .substring(out.path.length + 1)
+            .replaceAll(Platform.pathSeparator, '/');
+        files[rel] = await e.readAsBytes();
+      }
+      return files;
+    } finally {
+      await temp.delete(recursive: true);
+    }
+  }
+
+  void close() => _client.close(force: true);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Command line
 
@@ -923,6 +1100,7 @@ Future<int> run(
   List<String> args, {
   Git? git,
   PubDev? pubDev,
+  PubArchives? archives,
   StringSink? out,
   StringSink? err,
 }) async {
@@ -964,6 +1142,7 @@ Future<int> run(
   }
 
   HttpPubDev? http;
+  HttpPubArchives? httpArchives;
   try {
     if (git == null) {
       final ProcessResult top = await Process.run('git', <String>[
@@ -975,8 +1154,16 @@ Future<int> run(
       }
       git = ProcessGit((top.stdout as String).trim());
     }
-    pubDev ??= http = HttpPubDev();
-    final ReleasePlanner planner = ReleasePlanner(git, pubDev, ref: ref);
+    if (pubDev == null) {
+      pubDev = http = HttpPubDev();
+      archives ??= httpArchives = HttpPubArchives();
+    }
+    final ReleasePlanner planner = ReleasePlanner(
+      git,
+      pubDev,
+      ref: ref,
+      archives: archives,
+    );
     if (tag != null) {
       final TagCheck check = await planner.checkTag(tag);
       if (json) {
@@ -1007,5 +1194,6 @@ Future<int> run(
     return 2;
   } finally {
     http?.close();
+    httpArchives?.close();
   }
 }

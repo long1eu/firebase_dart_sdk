@@ -114,12 +114,16 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
   path; it publishes that way only when each named package is a dev dependency, and otherwise only does the dry run.
 - `release_plan/`: which published packages changed since their release, so that only those get a tag. From the
   repository root, `dart tool/release_plan/bin/release_plan.dart [--ref <ref>] [--json]` (no `pub get`: it uses
-  `dart:io` and `dart:convert` only; default ref `HEAD`, `--ref origin/main` after a `git fetch --tags`) reads every
+  `dart:io` and `dart:convert` only, and reads version constraints with its own `lib/semver.dart`; default ref `HEAD`, `--ref origin/main` after a `git fetch --tags`) reads every
   `<folder>/<package>/pubspec.yaml` at the ref that has a version and no `publish_to: none` (not `examples/`, `dev/`,
   `tool/`, nor the names listed in `notReleasedFromHere`, which belong to another publisher on pub.dev) and prints one row per package: the latest version on pub.dev
   (`https://pub.dev/api/packages/<name>`, a 404 is "not on pub.dev"), the pubspec version, the published files changed
-  since that release (with how many are under `lib/`), the suggested next version and the base commit. The base is the
-  `<package>-v<version>` tag of the pub.dev version, else the commit that last set `version: <that>` in the pubspec.
+  since that release (with how many are under `lib/`), the suggested next version and the base. The base is the
+  `<package>-v<version>` tag of the pub.dev version (read from git, offline); without that tag, the version was
+  published by hand, maybe from a later commit than the one that set the version, so the base is the archive of that
+  version on pub.dev (`https://pub.dev/api/archives/<name>-<version>.tar.gz`, downloaded into a temporary folder,
+  extracted with `tar` and deleted; "pub.dev archive" in the table). When pub.dev has no archive, the base is the commit
+  that last set `version: <that>` in the pubspec.
   The compared files are what pub publishes: `lib/`, `bin/`, `example/`, `pubspec.yaml`, `README.md`, `CHANGELOG.md`,
   `LICENSE` and `NOTICE`, minus what the package's `.pubignore` leaves out (such as `example/README.md`; only the
   `.pubignore` at the package root is read). `CHANGELOG.md`, and a `pubspec.yaml` whose only changes are the `version:`
@@ -148,11 +152,16 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
   - **One commit.** Every tag of the round points at the same commit, `origin/main` unless `--ref` says otherwise. The
     round refuses a commit that is not on `origin/main`, or whose latest `ci.yml` run for a push to main has not
     succeeded.
-  - **Order.** From the pubspecs at that commit: a package comes after every package of the round in its
-    `dependencies` and `dev_dependencies` (pub resolves dev dependencies when it publishes, so a dev dependency on an
-    unpublished version blocks too, as `firebase_storage_dart_platform` needing `cloud_firestore_dart_flutterfire`
-    0.1.3 did). Ties go by name. A cycle fails the round and names it. A package that needs one not on pub.dev at all
-    fails too.
+  - **Order.** From the pubspecs at that commit: a package comes after a package of the round in its
+    `dependencies` or `dev_dependencies` when its constraint on it (`^x.y.z`, `'>=a <b'`, an exact version, or the
+    `version:` of a dependency map) is met by no version already on pub.dev (pub resolves dev dependencies when it
+    publishes, so a dev dependency on an unpublished version blocks too, as `firebase_storage_dart_platform` needing
+    `cloud_firestore_dart_flutterfire` 0.1.3 did). A constraint that a published version meets orders nothing: pub
+    resolves it today, so two packages that need each other (`cloud_firestore_dart_flutterfire` and
+    `firebase_auth_dart_platform`, `firebase_database_dart` and `firebase_database_dart_sqlite`) publish in either order
+    as long as each one's constraint is met on pub.dev. A constraint the script cannot read counts. Ties go by name. A
+    cycle that pub.dev cannot meet fails the round and names it. A package that needs one not on pub.dev at all fails
+    too.
   - **Checks before any tag**, all listed together, for each package: its folder is in the `for candidate in` list of
     `publish.yml` (or the publish job fails with "No publishable package is named ..."); release_plan's
     `--check-tag <package>-v<version>` passes (the pubspec version, and changes to release); `CHANGELOG.md` has a
@@ -163,6 +172,12 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     or `0.3.3-dev.1`), with its file and line; a line that must keep it says `// release-round: ignore`; and the tag is
     not on the remote at another commit. A tag already on the remote at this commit (a round that stopped) is not
     pushed again.
+  - **Automated publishing, a guess.** pub.dev does not show a package's admin settings, so the plan names, in a note,
+    the packages of the round whose latest pub.dev version has no `<package>-v<version>` tag in the repository: that
+    version was published by hand, and automated publishing may not be on for it yet (step 3 of "Owner setup, once").
+    Check them before tagging. When a publish run fails and its log (`gh run view --log-failed`) says "publishing from
+    GitHub is not enabled", the stop message also prints the command that publishes that version by hand from the
+    round's commit, `CONFIRM=publish tool/publish_first_version.sh <package> <commit>`.
   - **Confirmation.** It prints the commit, the CI run, the tags in order (with what each waits for), the notes and the
     checks, then asks once: type `yes` (or pass `--yes`). `--dry-run` stops after the plan and pushes nothing; exit
     code 1 when a check fails.
@@ -178,9 +193,9 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     package that a later one needs and that is not on pub.dev yet.
   - **Skipping a package.** `--skip <package>` (repeatable) leaves that package out of the round, wherever it is in the
     order; the plan lists the skipped packages under "Skipped (--skip)", and the resume command of a stopped round
-    keeps the `--skip` options. Like `--from`, it is refused when a package left in the round needs the skipped one and
-    its pubspec version is not on pub.dev yet, and when the name is not a package of the repository or not in this
-    round.
+    keeps the `--skip` options. Like `--from`, it is refused when a package left in the round needs the skipped one
+    (by the rule of **Order**: its constraint is met by no version on pub.dev), and when the name is not a package of
+    the repository or not in this round.
   - Exit codes: 0 done (or a dry run that passed, or nothing to release), 1 a check, the confirmation or a publish
     failed, 2 an error (git, gh, pub.dev). The tests (`test/release_round_test.dart`, with the release_plan tests) use
     fakes for git, gh, pub.dev and the clock: no network, no tags.
@@ -206,6 +221,21 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
        `pub.dev`; **Update**. pub.dev offers this only once the package exists, so a new package gets it after its first
        version by hand. A package without it fails its publish run (pub.dev refuses the token); the round then stops
        there and the earlier packages stay published.
+- `release_plan/bin/bump.dart`: prepares the version bump of a release in the working tree. From the repository root,
+  `dart tool/release_plan/bin/bump.dart [--dry-run] [<package>[=<version>] ...]` (no `pub get`). Without names it
+  takes every package that release_plan (at `HEAD`, so before more CHANGELOG edits) finds changed, with the version it
+  suggests; a name takes that package, and `<package>=<version>` gives the version. For each one it sets `version:`
+  in `pubspec.yaml`; renames the top `## Unreleased` heading of `CHANGELOG.md` (or `## (unreleased)`, `## x.y.z
+  (unreleased)`) to `## <version>`, or, without one, adds `## <version>` with the placeholder entry `- TODO: describe
+  this release.` and warns, every run, until the entry is written; updates each `packageVersion`, `sdkVersion` or
+  `clientVersion` constant of `lib/` that holds the old version (the pubspec's or pub.dev's;
+  `'Dart/DartCore/0.4.4/FirebaseCore-dart'` becomes `.../0.4.5/...`); and in every `pubspec.yaml` of the repository
+  (workspace members, Flutter packages, examples), raises a `dependencies` or `dev_dependencies` constraint on the
+  package that allows the old version but not the new one (a breaking bump), keeping its form: `^0.4.2` becomes `^0.5.0`, an
+  exact version the new one, `'>=0.2.0 <0.4.0'` becomes `'>=0.4.0 <0.5.0'`. A constraint that already left out the old
+  version (a dependent that stayed behind on purpose) is left as is, with a warning. It prints every file it changed and
+  what changed in it. A second run changes nothing. `--dry-run` prints the same and writes nothing. The tests are
+  `test/bump_test.dart`.
 - `print_test_failures.sh <log>`: the failed tests of a `dart test --reporter expanded` log with the first lines of each
   error; the test scripts call it on failure. The scripts name the expanded reporter because `dart test` switches to its
   `github` reporter under GitHub Actions.
