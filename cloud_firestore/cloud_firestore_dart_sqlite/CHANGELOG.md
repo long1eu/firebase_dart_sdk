@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.5
 
 - `sqliteMemoryOpener()` (the Dart VM and Flutter) keeps each database in SQLite in memory, for a fallback when
   the files of `sqliteOpener` cannot be used. No migration.

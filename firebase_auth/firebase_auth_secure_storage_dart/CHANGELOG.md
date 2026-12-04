@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.3
 
 - `SecureAuthStorageMigrationIssue.toString()` and `SecureAuthStorageMigrationException.toString()` no longer
   include the session key, which contains the API key of the app, so the line `SecureAuthStorage` prints for a failed

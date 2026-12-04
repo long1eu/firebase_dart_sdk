@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.6
 
 - `FlutterFireBridge.useAuthForAdapters()`: one call at the start of `main` makes the user of the official
   `firebase_auth` the default user of the Firestore, Storage and Realtime Database platform packages of this

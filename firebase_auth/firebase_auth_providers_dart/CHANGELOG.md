@@ -1,4 +1,4 @@
-## Unreleased
+## 0.4.5
 
 - **`getAccessToken` waits for a `restore()` under way** when nobody is signed in yet, instead of throwing
   `FirebaseNoSignedInUserException` at once: a Storage request, a Realtime Database connection or a Firestore
