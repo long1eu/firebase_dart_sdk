@@ -660,15 +660,17 @@ void main() {
             );
           }
         });
+        // The type of the provider's error, never its text (S6).
         expect(
           printed,
           contains(
             allOf(
               contains('Failed to get AppCheck token'),
-              contains('no attestation provider'),
+              contains('StateError'),
             ),
           ),
         );
+        expect(printed.join('\n'), isNot(contains('no attestation provider')));
       });
 
       test('no App Check provider: no header', () async {
@@ -692,6 +694,44 @@ void main() {
           expect(request.headers.containsKey(appCheckHeader), isFalse);
           expect(request.headers.containsKey('authorization'), isFalse);
         }
+      });
+
+      test('a provider set after the instance is used from the next request '
+          '(design test 1)', () async {
+        final FirebaseApp app = newApp();
+        final (
+          FirebaseFirestore db,
+          List<RecordedRequest> Function() requests,
+          _,
+        ) = await newFirestore(
+          app,
+          transport,
+        );
+        // Aggregations are unary (REST on the web): each one is a request of its own.
+        final Query<Map<String, Object?>> query = db.collection(
+          'signed_in/${unique('x')}/c',
+        );
+        await expectLater(query.count().get(), throwsA(isPermissionDenied));
+        final List<RecordedRequest> before = requests();
+        expect(before, isNotEmpty);
+        expect(before.last.headers.containsKey(appCheckHeader), isFalse);
+
+        final FakeAppCheck appCheck = FakeAppCheck('late-token');
+        app.appCheckProvider = appCheck;
+        await expectLater(query.count().get(), throwsA(isPermissionDenied));
+        final List<RecordedRequest> after = requests().sublist(before.length);
+        expect(after, isNotEmpty, reason: describe(requests()));
+        expect(
+          after.map((RecordedRequest r) => r.method),
+          contains('RunAggregationQuery'),
+        );
+        expect(
+          after
+              .where((RecordedRequest r) => r.method == 'RunAggregationQuery')
+              .map((RecordedRequest r) => r.appCheck),
+          everyElement('late-token'),
+        );
+        expect(appCheck.forceRefreshArgs, isNotEmpty);
       });
     }, skip: skipReason);
   }

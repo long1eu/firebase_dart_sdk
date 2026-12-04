@@ -23,6 +23,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/model/mutation/mutat
 import 'package:cloud_firestore_dart/src/firebase/firestore/model/snapshot_version.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/model/value/field_value.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/aggregation_serializer.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/remote/clear_text_token_warning.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/call_release.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/channel_options_provider.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/firestore_transport.dart';
@@ -84,6 +85,10 @@ class Datastore {
       apiKey: databaseInfo.apiKey,
       apiKeyHeaders: databaseInfo.apiKeyHeaders,
       appId: databaseInfo.appId,
+      clearTextWarning: ClearTextTokenWarning.forConnection(
+        host: databaseInfo.host,
+        sslEnabled: databaseInfo.sslEnabled,
+      ),
     );
     final FirestoreTransport transport = transportFactory != null
         ? transportFactory(optionsProvider)

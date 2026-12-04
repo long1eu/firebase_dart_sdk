@@ -112,10 +112,12 @@ void main() {
     );
     expect(m.containsKey('x-firebase-appcheck'), isFalse);
     expect(m['x-goog-request-params'], 'projects/p/databases/d');
+    // The type of the error, never its text (S6).
     expect(
         printed,
         contains(allOf(
-            contains('Failed to get AppCheck token'), contains('boom'))));
+            contains('Failed to get AppCheck token'), contains('StateError'))));
+    expect(printed.join('\n'), isNot(contains('boom')));
   });
 
   test('a failing auth provider still fails the RPC with UNAUTHENTICATED',
@@ -143,16 +145,12 @@ void main() {
     expect(fake.forceRefreshArgs, <bool>[false, true, false]);
   });
 
-  test('token changes are forwarded and stop after close', () async {
+  test('the wrapper never listens to token changes', () async {
     final FakeAppCheck fake = FakeAppCheck();
-    final FirebaseAppCheckTokenProvider provider = FirebaseAppCheckTokenProvider(fake);
-    final List<String> seen = <String>[];
-    provider.onChange.listen(seen.add);
-
-    fake.changes.add(const AppCheckTokenResult('t2'));
-    await Future<void>.delayed(Duration.zero);
-    expect(seen, <String>['t2']);
-
+    final FirebaseAppCheckTokenProvider provider =
+        FirebaseAppCheckTokenProvider(fake);
+    await _metadata(_options(provider));
+    expect(fake.changes.hasListener, isFalse);
     await provider.close();
     expect(fake.changes.hasListener, isFalse);
   });

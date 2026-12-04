@@ -1,3 +1,8 @@
+## Unreleased
+
+- Docs: Firestore reads `appCheckProvider` at each request (from `cloud_firestore_dart`'s next release); only
+  `FirebaseUserAuth` and the Realtime Database still read it once, when they are created. No code change.
+
 ## 0.2.5
 
 - `HostAuth` and `HostAuthResolver`, for host bindings: one place where the auth implementation of a host

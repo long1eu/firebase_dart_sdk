@@ -14,75 +14,192 @@
 
 import 'dart:async';
 
-import 'package:cloud_firestore_dart/src/firebase/firestore/util/redact_tokens.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_app_dart/internal.dart';
-import 'package:rxdart/rxdart.dart';
 
-/// Uses an [AppCheckTokenProvider] to get App Check tokens for the
-/// `x-firebase-appcheck` header.
+/// Gets the App Check token for the `x-firebase-appcheck` header of one request.
 ///
-/// When constructed without an interop provider, [token] fails with
-/// [FirebaseApiNotAvailableException] (which callers ignore).
+/// The source of the token is resolved at each [token] call, never kept:
+/// 1. the explicit provider given to the constructor, when there is one: it wins and is never re-read;
+/// 2. otherwise `appCheckProvider` of the [FirebaseApp] object this wrapper was made with. Only that object's slot is
+///    read; an app is never looked up by name, so a new app under the same name is never asked.
+///
+/// No header is sent, and no provider is called, when there is no source, when the app was deleted, when the app's
+/// provider outlived its host (`appCheckProviderOutlivedHost`), or after [close]. The provider call is bounded by
+/// [providerWait]; a token whose source changed, or whose app was deleted, while it was being fetched is dropped. A
+/// token failure never fails the request: enforcement is the backend's.
 class FirebaseAppCheckTokenProvider {
-  /// Creates a provider on [_interop], the App Check implementation of the app, or on none (null) when App Check is not
-  /// installed; then token requests throw [FirebaseApiNotAvailableException]. It keeps listening to token changes for
-  /// its whole life.
-  FirebaseAppCheckTokenProvider(this._interop) {
-    // Like upstream, keep listening to token changes for as long as the
-    // provider lives. The new token is picked up by the next request; streams
-    // are deliberately not restarted (upstream reverted that, 62d868a).
-    _subscription = _interop?.onTokenChanged.listen(_onTokenChanged);
-  }
+  /// Creates the wrapper of a Firestore instance: [explicit] is the provider the caller passed to the instance (null
+  /// when none), [app] the app object the instance was made for. With neither, [token] always answers null.
+  FirebaseAppCheckTokenProvider(
+    AppCheckTokenProvider? explicit, {
+    FirebaseApp? app,
+  }) : _explicit = explicit,
+       _app = app;
+
+  /// How long one provider call may take before the request is sent without the header:
+  /// [AppCheckTokenProvider.responseDeadline] plus a margin of 2 s, as the shared token helper of the other clients.
+  static const Duration providerWait = Duration(seconds: 10);
 
   static const String _tag = 'AppCheckTokenProvider';
 
-  final AppCheckTokenProvider? _interop;
-  final PublishSubject<String> _onChange = PublishSubject<String>();
-  StreamSubscription<AppCheckTokenResult>? _subscription;
+  final AppCheckTokenProvider? _explicit;
+  final FirebaseApp? _app;
   bool _forceRefresh = false;
+  bool _closed = false;
+  bool _warnedOfTimeout = false;
 
-  /// Emits the new token whenever the App Check token changes.
-  Stream<String> get onChange => _onChange;
-
-  void _onTokenChanged(AppCheckTokenResult result) {
-    if (result.error != null) {
-      Log.w(
-        _tag,
-        'Error getting App Check token; using placeholder token instead. Error: ${redactTokens('${result.error}')}',
-      );
+  /// The value of the `x-firebase-appcheck` header for one request, or null to send the request without it. Never
+  /// throws.
+  ///
+  /// | Result of the provider | Answer |
+  /// |---|---|
+  /// | a token without an error | the token |
+  /// | a token with an error (the placeholder, or a real unexpired token) | that token; a warning names the error's type |
+  /// | an empty token, with or without an error | null |
+  /// | a throw | null; a warning names the error's type |
+  /// | no answer within [providerWait] | null; one warning for this wrapper |
+  Future<String?> get token async {
+    final AppCheckTokenProvider? source = _resolve();
+    if (source == null) {
+      return null;
     }
-    _onChange.add(result.token);
-  }
-
-  /// The current token. Throws [FirebaseApiNotAvailableException] when there is no
-  /// App Check source, and rethrows failures of the source.
-  Future<String> get token async {
-    final AppCheckTokenProvider? interop = _interop;
-    if (interop == null) {
-      throw const FirebaseApiNotAvailableException('AppCheck is not available');
-    }
+    final bool fromApp = !identical(source, _explicit);
     final bool forceRefresh = _forceRefresh;
     _forceRefresh = false;
-    final AppCheckTokenResult result = await interop.getToken(
-      forceRefresh: forceRefresh,
-    );
-    if (result.error != null) {
-      Log.w(
-        _tag,
-        'Error getting App Check token; using placeholder token instead. Error: ${redactTokens('${result.error}')}',
-      );
+
+    final _Answer answer = await _ask(source, forceRefresh);
+
+    if (_closed || _appDeleted) {
+      return null;
     }
-    return result.token;
+    if (fromApp && !identical(_app!.appCheckProvider, source)) {
+      // The slot was swapped or emptied while the token was fetched: "removed" means removed.
+      return null;
+    }
+    switch (answer) {
+      case _TimedOut():
+        if (!_warnedOfTimeout) {
+          _warnedOfTimeout = true;
+          Log.w(
+            _tag,
+            'The App Check provider did not answer within '
+            '${providerWait.inSeconds} s; sending the request without the App Check token.',
+          );
+        }
+        return null;
+      case _Threw(:final Object error):
+        Log.w(
+          _tag,
+          'Failed to get AppCheck token; sending the request without it. '
+          'Error: ${error.runtimeType}',
+        );
+        return null;
+      case _Result(:final AppCheckTokenResult result):
+        if (result.token.isEmpty) {
+          // A closed provider (S7) or one written before the failure token (legacy): no App Check, not a failure.
+          return null;
+        }
+        final Object? error = result.error;
+        if (error != null) {
+          Log.w(
+            _tag,
+            result.token == AppCheckTokenResult.placeholderToken
+                ? 'Error getting App Check token; using placeholder token instead. '
+                      'Error: ${error.runtimeType}'
+                : 'Error getting App Check token; using the unexpired token the provider returned. '
+                      'Error: ${error.runtimeType}',
+          );
+        }
+        Log.d(_tag, 'Successfully fetched AppCheck token.');
+        return result.token;
+    }
   }
 
-  /// The next [token] request will force-refresh.
+  /// The source of this call, or null when no header is to be sent.
+  AppCheckTokenProvider? _resolve() {
+    if (_closed || _appDeleted) {
+      return null;
+    }
+    final AppCheckTokenProvider? explicit = _explicit;
+    if (explicit != null) {
+      return explicit;
+    }
+    final FirebaseApp? app = _app;
+    if (app == null || app.appCheckProviderOutlivedHost) {
+      return null;
+    }
+    return app.appCheckProvider;
+  }
+
+  bool get _appDeleted {
+    final FirebaseApp? app = _app;
+    if (app == null) {
+      return false;
+    }
+    try {
+      // Throws once the app is deleted; FirebaseApp has no other way to ask.
+      app.name;
+      return false;
+    } on StateError {
+      return true;
+    }
+  }
+
+  Future<_Answer> _ask(AppCheckTokenProvider source, bool forceRefresh) {
+    final Completer<_Answer> done = Completer<_Answer>();
+    final Timer timer = Timer(providerWait, () {
+      if (!done.isCompleted) {
+        done.complete(const _TimedOut());
+      }
+    });
+    void settle(_Answer answer) {
+      timer.cancel();
+      // A late answer, after the time limit, is dropped.
+      if (!done.isCompleted) {
+        done.complete(answer);
+      }
+    }
+
+    try {
+      source
+          .getToken(forceRefresh: forceRefresh)
+          .then<void>(
+            (AppCheckTokenResult result) => settle(_Result(result)),
+            onError: (Object error) => settle(_Threw(error)),
+          );
+    } on Object catch (error) {
+      settle(_Threw(error));
+    }
+    return done.future;
+  }
+
+  /// The next [token] call that reaches a provider passes `forceRefresh: true` to it, once. Called after the backend
+  /// rejected a token.
   void invalidateToken() => _forceRefresh = true;
 
-  /// Stops listening for token changes.
+  /// After this, [token] answers null without calling a provider, and a call pending now answers null.
   Future<void> close() async {
-    await _subscription?.cancel();
-    _subscription = null;
-    await _onChange.close();
+    _closed = true;
   }
+}
+
+sealed class _Answer {
+  const _Answer();
+}
+
+final class _Result extends _Answer {
+  const _Result(this.result);
+
+  final AppCheckTokenResult result;
+}
+
+final class _Threw extends _Answer {
+  const _Threw(this.error);
+
+  final Object error;
+}
+
+final class _TimedOut extends _Answer {
+  const _TimedOut();
 }

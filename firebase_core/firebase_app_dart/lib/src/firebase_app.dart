@@ -152,9 +152,10 @@ bool _outlived(FirebaseAppHost? host) {
 /// The app also connects the services to the platform they run on. It implements
 /// `PlatformDependencies`: every member ([onNetworkConnected], [storage], [authProvider],
 /// [appCheckProvider], ...) answers with the value of the `dependencies` passed to
-/// [FirebaseApp.withOptions], or with a default when there are none. A service reads them when it
-/// is created, so set [authProvider] and [appCheckProvider] before you create the Firestore
-/// instance of the app.
+/// [FirebaseApp.withOptions], or with a default when there are none. Firestore reads
+/// [authProvider] when it is created, so set it before you create the Firestore instance of the
+/// app; Firestore reads [appCheckProvider] at each request (see there for the services that read
+/// it once).
 ///
 /// [host], [outlivedHost] and the `install...Provider` methods are for host bindings (see
 /// [FirebaseAppHost]); an app that nobody gave a host works without them.
@@ -621,9 +622,9 @@ mixin _PlatformDependenciesMixin
   @override
   AppCheckTokenProvider? get appCheckProvider => _appCheckProvider;
 
-  /// Replaces the App Check token source; null removes it. Firestore, `FirebaseUserAuth` and the
-  /// Realtime Database read it once, when they are created: set it before. The other services read
-  /// it at each request.
+  /// Replaces the App Check token source; null removes it. `FirebaseUserAuth` and the Realtime
+  /// Database read it once, when they are created: set it before. Firestore and the other services
+  /// read it at each request.
   ///
   /// A provider set here has no host: [appCheckProviderHost] is null afterwards, whatever it was
   /// and whatever [provider] is. A host binding uses [installAppCheckProvider] instead. So does

@@ -21,9 +21,9 @@ import 'package:meta/meta.dart';
 /// App Check for one [FirebaseApp]: gets App Check tokens from a provider, caches the session
 /// token, refreshes it before it expires, and hands it to the Firebase services of the app.
 ///
-/// Create it before the services of the app. Firestore, Auth and the Realtime Database read the
-/// app's token provider once, when they are created; one created earlier sends no App Check
-/// token until it is created again. The other services ask at each request.
+/// Create it before the services of the app. Auth and the Realtime Database read the app's token
+/// provider once, when they are created; one created earlier sends no App Check token until it is
+/// created again. Firestore and the other services ask at each request.
 ///
 /// There is no static instance and no global switch: the provider is a constructor argument.
 /// Call [close] when you are done; a program that must exit calls it, because the refresh timer

@@ -189,10 +189,12 @@ void main() {
         contains(
           allOf(
             contains('Failed to get AppCheck token'),
-            contains('attestation failed'),
+            contains('StateError'),
           ),
         ),
       );
+      // Only the type of the provider's error is logged, never its text (S6).
+      expect(printed.join('\n'), isNot(contains('attestation failed')));
       expect(printed.join('\n'), isNot(contains(_jwt.substring(0, 30))));
     },
   );

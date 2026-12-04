@@ -420,11 +420,9 @@ class FirebaseFirestore {
       credentials = EmptyCredentialsProvider();
     }
 
-    // No provider on the app: no App Check header at all.
-    final AppCheckTokenProvider? appCheckSource = app.appCheckProvider;
-    final FirebaseAppCheckTokenProvider? appCheck = appCheckSource == null
-        ? null
-        : FirebaseAppCheckTokenProvider(appCheckSource);
+    // The App Check provider of the app is read at each request, so one set or replaced later is used.
+    final FirebaseAppCheckTokenProvider appCheck =
+        FirebaseAppCheckTokenProvider(null, app: app);
     _credentials = credentials;
     _appCheck = appCheck;
 

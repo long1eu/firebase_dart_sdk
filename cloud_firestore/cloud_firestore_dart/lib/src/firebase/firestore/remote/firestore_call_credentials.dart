@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore_dart/src/firebase/firestore/auth/app_check_token_provider.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/auth/credentials_provider.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/remote/clear_text_token_warning.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/util/grpc_status.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/util/redact_tokens.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
@@ -15,9 +16,11 @@ import 'package:firebase_app_dart/internal.dart';
 /// `FirestoreCallCredentials`.
 class FirestoreCallCredentials {
   /// Creates credentials that read tokens from [credentialsProvider] and, when given, [appCheckProvider].
+  /// [clearTextWarning], when given, is told each time a request carries a token.
   const FirestoreCallCredentials(
     this.credentialsProvider, {
     this.appCheckProvider,
+    this.clearTextWarning,
   });
 
   /// Tag used for log lines of this class.
@@ -29,8 +32,13 @@ class FirestoreCallCredentials {
   /// Source of the user's auth token.
   final CredentialsProvider credentialsProvider;
 
-  /// Source of the App Check token, or null when App Check is not used.
+  /// Source of the App Check token. A Firestore instance always has one (it decides at each call whether there is a
+  /// token); null sends no App Check header.
   final FirebaseAppCheckTokenProvider? appCheckProvider;
+
+  /// Warns once when tokens go in clear text to a host that is not this machine; null when the connection uses TLS or
+  /// goes to this machine.
+  final ClearTextTokenWarning? clearTextWarning;
 
   /// Adds the authentication headers to [metadata]. Both tokens are fetched concurrently. A missing App Check token is
   /// not an error (the request goes out without the header); a failure to get the auth token fails the call.
@@ -44,34 +52,19 @@ class FirestoreCallCredentials {
       _applyAuth(metadata),
       _applyAppCheck(metadata),
     ]);
+    if (metadata.containsKey(_authorizationHeader) ||
+        metadata.containsKey(_appCheckHeader)) {
+      clearTextWarning?.tokensSent();
+    }
   }
 
   Future<void> _applyAppCheck(Map<String, String> metadata) async {
-    final FirebaseAppCheckTokenProvider? provider = appCheckProvider;
-    if (provider == null) {
-      return;
-    }
-    try {
-      final String token = await provider.token;
-      if (token.isNotEmpty) {
-        Log.d(tag, 'Successfully fetched AppCheck token.');
-        metadata[_appCheckHeader] = token;
-      }
-    } on FirebaseApiNotAvailableException catch (_) {
-      Log.d(tag, 'Firebase AppCheck API not available.');
-    } catch (e) {
-      // The App Check SDKs never fail a token request: they report the
-      // failure in the result together with a placeholder token, and Firestore
-      // sends the request anyway (the backend decides, depending on whether
-      // App Check is enforced). A provider that throws is treated the same
-      // way: the request goes out without the header, and the failure is
-      // logged. Failing the request instead would block every write and
-      // listener on a project that does not enforce App Check.
-      Log.w(
-        tag,
-        'Failed to get AppCheck token; sending the request without it. '
-        'Error: ${redactTokens('$e')}',
-      );
+    // The wrapper never throws: every failure of the provider (a throw, no answer in time, an empty token) sends the
+    // request without the header, and the backend decides, depending on whether App Check is enforced. Failing the
+    // request instead would block every write and listener on a project that does not enforce App Check.
+    final String? token = await appCheckProvider?.token;
+    if (token != null && token.isNotEmpty) {
+      metadata[_appCheckHeader] = token;
     }
   }
 

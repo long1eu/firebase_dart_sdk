@@ -14,12 +14,13 @@
 
 // Ported from upstream FirebaseAppCheckTokenProviderTest (main). The cases
 // that need a Deferred provider are adapted to the port's nullable
-// interop provider.
+// interop provider; the port answers null (no header) where upstream fails
+// the task, and has no change listener.
 
 import 'dart:async';
 
 import 'package:cloud_firestore_dart/src/firebase/firestore/auth/app_check_token_provider.dart';
-import 'package:firebase_app_dart/firebase_app_dart.dart';
+import 'package:firebase_app_dart/internal.dart';
 import 'package:test/test.dart';
 
 class _MockAppCheck implements AppCheckTokenProvider {
@@ -39,71 +40,41 @@ class _MockAppCheck implements AppCheckTokenProvider {
   Stream<AppCheckTokenResult> get onTokenChanged => changes.stream;
 }
 
-Future<void> _flush() => Future<void>.delayed(Duration.zero);
-
 void main() {
   late _MockAppCheck interop;
 
   setUp(() => interop = _MockAppCheck());
   tearDown(() => interop.changes.close());
 
-  test('setChangeListenerShouldBeCalledWhenIdTokenChanges', () async {
+  // The change-listener cases of upstream (setChangeListener..., removeChangeListener...) do not apply: the port
+  // does not subscribe to onTokenChanged at all (the token is read per request, and nothing consumed the changes).
+  test('the provider never listens to token changes', () async {
     final FirebaseAppCheckTokenProvider provider = FirebaseAppCheckTokenProvider(interop);
-    String? receivedToken;
-    final StreamSubscription<String> sub =
-        provider.onChange.listen((String t) => receivedToken = t);
-
-    interop.changes.add(const AppCheckTokenResult('TestToken'));
-    await _flush();
-    expect(receivedToken, 'TestToken');
-
-    interop.changes.add(const AppCheckTokenResult('NewTestToken'));
-    await _flush();
-    expect(receivedToken, 'NewTestToken');
-
-    await sub.cancel();
+    await provider.token;
+    expect(interop.changes.hasListener, isFalse);
     await provider.close();
-  });
-
-  test('removeChangeListenerShouldStopNotifyingTheListener', () async {
-    final FirebaseAppCheckTokenProvider provider = FirebaseAppCheckTokenProvider(interop);
-    final StreamSubscription<String> sub =
-        provider.onChange.listen((String _) {});
-    expect(interop.changes.hasListener, isTrue);
-
-    await sub.cancel();
-    await provider.close();
-
     expect(interop.changes.hasListener, isFalse);
   });
 
-  test('removeChangeListenerShouldNotThrowIfProviderIsNotAvailable', () async {
+  test('closeShouldNotThrowIfProviderIsNotAvailable', () async {
     final FirebaseAppCheckTokenProvider provider = FirebaseAppCheckTokenProvider(null);
     await provider.close();
   });
 
-  test('removeChangeListenerShouldUnregisterTheIdTokenListener', () async {
-    final FirebaseAppCheckTokenProvider provider = FirebaseAppCheckTokenProvider(interop);
-    expect(interop.changes.hasListener, isTrue);
-
-    await provider.close();
-
-    expect(interop.changes.hasListener, isFalse);
-  });
-
-  test('getTokenShouldReturnAFailedTaskIfProviderIsNotAvailable', () async {
+  // Upstream fails the task; the port answers "no header" (null) instead, and the request goes out without it.
+  test('getTokenShouldAnswerNoHeaderIfProviderIsNotAvailable', () async {
     final FirebaseAppCheckTokenProvider provider = FirebaseAppCheckTokenProvider(null);
 
-    await expectLater(
-        provider.token, throwsA(isA<FirebaseApiNotAvailableException>()));
+    expect(await provider.token, isNull);
   });
 
-  test('getTokenShouldReturnAFailedTaskIfAppCheckGetTokenFails', () async {
+  // Upstream fails the task; the port sends the request without the header (contract S3 of AppCheckTokenProvider).
+  test('getTokenShouldAnswerNoHeaderIfAppCheckGetTokenFails', () async {
     final Exception getTokenException = Exception();
     interop.onGetToken = () => Future<AppCheckTokenResult>.error(getTokenException);
     final FirebaseAppCheckTokenProvider provider = FirebaseAppCheckTokenProvider(interop);
 
-    await expectLater(provider.token, throwsA(same(getTokenException)));
+    expect(await provider.token, isNull);
     await provider.close();
   });
 

@@ -217,7 +217,9 @@ class FirebaseFirestore {
   /// fail with that error. Throws an [ArgumentError] if the options of [app] have no `projectId`.
   ///
   /// The requests are authenticated with the token provider registered on [app] (for example by
-  /// `firebase_auth_providers_dart`), and are sent without a user otherwise.
+  /// `firebase_auth_providers_dart`), and are sent without a user otherwise. The App Check provider of [app]
+  /// (`app.appCheckProvider`) is read at each request, so it may be set after the instance is created; a listener
+  /// opened before keeps its stream without the token until the stream reconnects.
   ///
   /// ```dart
   /// // The default database, a memory cache, the production backend.
@@ -236,11 +238,12 @@ class FirebaseFirestore {
     OpenDatabase? openDatabase,
     Settings? settings,
   }) {
+    // The App Check provider of the app is not passed: the instance reads it from the app at each request, so one
+    // set or replaced later is used.
     final FirestoreMultiDbComponent component = FirestoreMultiDbComponent(
       app,
       app.authProvider,
       settings,
-      appCheckProvider: app.appCheckProvider,
     );
     return component.get(databaseId, openDatabase);
   }
@@ -263,15 +266,13 @@ class FirebaseFirestore {
     }
     final DatabaseId databaseId = DatabaseId.forDatabase(projectId, database);
 
-    // The token providers are taken now, as before; everything that depends on the settings is made when the
+    // The auth provider is taken now, as before; the App Check provider of the app is read at each request (an
+    // explicit [appCheckProvider] wins and is never re-read); everything that depends on the settings is made when the
     // client starts, at the first use of the instance, so that the settings can still change until then.
     final AuthTokenProvider? authSource =
         authProvider != null && authProvider != app
         ? authProvider
         : (app.authProvider != app ? app.authProvider : null);
-    // No provider on the call and none on the app: no App Check header at all.
-    final AppCheckTokenProvider? appCheckSource =
-        appCheckProvider ?? app.appCheckProvider;
 
     // Firestore uses a different database for each app name. Note that we
     // don't use app.getPersistenceKey() here because it includes the
@@ -300,9 +301,8 @@ class FirebaseFirestore {
         );
         provider = EmptyCredentialsProvider();
       }
-      final FirebaseAppCheckTokenProvider? appCheck = appCheckSource == null
-          ? null
-          : FirebaseAppCheckTokenProvider(appCheckSource);
+      final FirebaseAppCheckTokenProvider appCheck =
+          FirebaseAppCheckTokenProvider(appCheckProvider, app: app);
 
       final DatabaseInfo databaseInfo = DatabaseInfo(
         databaseId,

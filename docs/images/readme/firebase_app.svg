@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 400" role="img" aria-labelledby="title desc" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
   <title id="title">What a FirebaseApp holds and who reads it</title>
-  <desc id="desc">A FirebaseApp holds its name, its FirebaseOptions, a token provider (authProvider), an App Check token provider (appCheckProvider) and the platform dependencies (connectivity events and storage). The token provider is set by FirebaseUserAuth.forApp or assigned from OAuthTokenProvider or your own provider; without one, requests carry no token. The App Check provider is yours. The platform dependencies are passed to FirebaseApp.withOptions. FirebaseFirestore.instanceFor(app: app) reads the options, both providers and the connectivity events once, when the instance is created, and app.delete() terminates the Firestore instances of the app.</desc>
+  <desc id="desc">A FirebaseApp holds its name, its FirebaseOptions, a token provider (authProvider), an App Check token provider (appCheckProvider) and the platform dependencies (connectivity events and storage). The token provider is set by FirebaseUserAuth.forApp or assigned from OAuthTokenProvider or your own provider; without one, requests carry no token. The App Check provider is yours. The platform dependencies are passed to FirebaseApp.withOptions. FirebaseFirestore.instanceFor(app: app) reads the options, the token provider and the connectivity events once, when the instance is created, and the App Check provider at each request; and app.delete() terminates the Firestore instances of the app.</desc>
   <style id="figure-theme">
     /* Palette shared by every figure in docs/images (see docs/images/README.md). */
     :root {
@@ -118,14 +118,15 @@
   </g>
 
   <!-- Reader, right -->
-  <rect x="660" y="96" width="220" height="126" rx="8" fill="#ffffff" stroke="#1f2328"/>
+  <rect x="660" y="96" width="220" height="144" rx="8" fill="#ffffff" stroke="#1f2328"/>
   <text x="770" y="124" font-size="13" font-weight="700" fill="#1f2328" text-anchor="middle">FirebaseFirestore.instanceFor</text>
   <text x="770" y="141" font-size="13" font-weight="700" fill="#1f2328" text-anchor="middle">(app: app)</text>
   <g font-size="12" fill="#1f2328">
-    <text x="672" y="164">reads options, both providers</text>
+    <text x="672" y="164">reads options, authProvider</text>
     <text x="672" y="180">and the connectivity events</text>
     <text x="672" y="200" font-weight="600">once, when it is created:</text>
-    <text x="672" y="214" font-weight="600" font-size="11">set the providers first</text>
+    <text x="672" y="214" font-weight="600" font-size="11">set authProvider first</text>
+    <text x="672" y="230" font-size="11">appCheckProvider: at each request</text>
   </g>
   <g stroke="#57606a" stroke-width="1.5" fill="none" marker-end="url(#arrow)">
     <line x1="590" y1="160" x2="657" y2="160"/>
@@ -135,6 +136,6 @@
   <text x="672" y="286" font-size="13" font-weight="700" fill="#1f2328">app.delete()</text>
   <text x="672" y="306" font-size="12" fill="#1f2328">terminates the app's Firestore</text>
   <text x="672" y="322" font-size="12" fill="#1f2328">instances and frees its name</text>
-  <path d="M770,262 L770,222" stroke="#57606a" stroke-width="1.5" stroke-dasharray="4 3" fill="none" marker-end="url(#arrow)"/>
-  <text x="778" y="246" font-size="11" fill="#57606a">onDeleteApp</text>
+  <path d="M770,262 L770,240" stroke="#57606a" stroke-width="1.5" stroke-dasharray="4 3" fill="none" marker-end="url(#arrow)"/>
+  <text x="778" y="255" font-size="11" fill="#57606a">onDeleteApp</text>
 </svg>

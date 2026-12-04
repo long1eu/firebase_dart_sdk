@@ -43,11 +43,12 @@ App Check is then bypassed for your app until you delete the token. The Dart pac
 a release build, because servers and tools use debug tokens on purpose. Use a custom provider backed
 by your own server, or FlutterFire's native providers on mobile.
 
-Create `FirebaseAppCheck` **before** Firestore, Auth and Database. Those three read the app's
-provider when they are created and keep it, so one created earlier sends no App Check token and
-reports nothing, until it is created again. Storage, Analytics and Error Reporting read the provider
-at each request, as do clients of other products that use the shared token helper; they have no such
-order.
+Create `FirebaseAppCheck` **before** Auth and Database. Those two read the app's provider when
+they are created and keep it, so one created earlier sends no App Check token and reports nothing,
+until it is created again. Firestore, Storage, Analytics and Error Reporting read the provider at
+each request, as do clients of other products that use the shared token helper; they have no such
+order. A Firestore listener opened before App Check keeps its stream without the token until the
+stream reconnects.
 
 ```dart
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';

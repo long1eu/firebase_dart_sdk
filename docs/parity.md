@@ -24,7 +24,7 @@ signatures are in `test/unit/api/public_api.golden.txt`.
 The area tables below at a glance, one mark per row; most gaps are in multi-client and
 the platforms:
 
-![One mark per feature row, by area. Documents and writes: 16 supported, 3 not applicable. Queries and filters: 9 supported. Aggregations: 3 supported. Listeners: 9 supported. Transactions and batches: 6 supported. Offline persistence: 8 supported, 2 not applicable. Indexes: 4 supported, 1 not supported. Bundles: 2 supported. Lite: 4 supported, 1 not supported. Pipelines: 9 supported, 1 not supported. Multi-tab or multi-client: 1 supported, 3 partial. App Check: 1 supported, 1 not supported. Emulator: 2 supported, 1 not applicable. Web transports: 7 supported, 1 not applicable. Platforms: 1 supported, 3 partial, 2 not applicable. In all: 82 supported, 6 partial, 4 not supported, 9 not applicable.](images/readme/parity_summary.svg)
+![One mark per feature row, by area. Documents and writes: 16 supported, 3 not applicable. Queries and filters: 9 supported. Aggregations: 3 supported. Listeners: 9 supported. Transactions and batches: 6 supported. Offline persistence: 8 supported, 2 not applicable. Indexes: 4 supported, 1 not supported. Bundles: 2 supported. Lite: 4 supported, 1 not supported. Pipelines: 9 supported, 1 not supported. Multi-tab or multi-client: 1 supported, 3 partial. App Check: 1 supported, 1 partial. Emulator: 2 supported, 1 not applicable. Web transports: 7 supported, 1 not applicable. Platforms: 1 supported, 3 partial, 2 not applicable. In all: 82 supported, 7 partial, 3 not supported, 9 not applicable.](images/readme/parity_summary.svg)
 
 ## How it is tested
 
@@ -194,8 +194,8 @@ Preview, Enterprise edition only, as in the JS SDK. See [Pipelines](guides/pipel
 
 | JS feature | Status | Dart API or gap |
 |---|---|---|
-| App Check token on every request | supported | An `AppCheckTokenProvider` on the `FirebaseApp` adds `x-firebase-appcheck` over gRPC, WebChannel, REST and Lite; `test/integration_auth/credentials_on_the_wire_test.dart`, `test/unit/firebase/firestore/auth/app_check_token_provider_test.dart`. Enforcement was never tested: the emulator does not enforce App Check |
-| Device attestation (`initializeAppCheck` with reCAPTCHA and similar providers) | not supported | You supply the provider, for example one that gets tokens from your backend |
+| App Check token on every request | supported | An `AppCheckTokenProvider` on the `FirebaseApp` adds `x-firebase-appcheck` over gRPC, WebChannel, REST and Lite. Read per request from the app; the provider may be set after Firestore is created; an open stream keeps its token until it reconnects. `test/integration_auth/credentials_on_the_wire_test.dart`, `test/unit/firebase/firestore/auth/app_check_token_provider_test.dart`, `test/unit/firebase/firestore/auth/app_check_per_request_test.dart`. Enforcement was never tested: the emulator does not enforce App Check |
+| Device attestation (`initializeAppCheck` with reCAPTCHA and similar providers) | partial | Debug and custom providers; no attesting provider. `firebase_app_check_dart` installs them on the app (`test/unit/firebase/firestore/auth/app_check_real_stack_test.dart`); reCAPTCHA, Play Integrity and App Attest are not available |
 
 ## Emulator
 

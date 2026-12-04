@@ -88,9 +88,9 @@ class AppCheckTokenResult {
 /// FirebaseApp; services that find none simply send no App Check header.
 ///
 /// Set it with `FirebaseApp.appCheckProvider` or
-/// `PlatformDependencies.appCheckProvider`. Firestore, `FirebaseUserAuth` and
-/// the Realtime Database read it once, when they are created: set it before.
-/// The other services read it at each request. These packages do not attest a
+/// `PlatformDependencies.appCheckProvider`. `FirebaseUserAuth` and the
+/// Realtime Database read it once, when they are created: set it before.
+/// Firestore and the other services read it at each request. These packages do not attest a
 /// device: you supply the tokens, for example from your own backend.
 ///
 /// A provider that can also mint a token for one request implements
