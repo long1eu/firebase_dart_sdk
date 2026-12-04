@@ -52,11 +52,10 @@ packages:
   firebase_app_dart:
     dependency: "direct main"
     description:
-      name: firebase_app_dart
-      sha256: "3bbe907cdef22c49676c0e7af99f4b893954f53c57ed0bea48d002551f529bec"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.2.4"
+      path: "../firebase_app_dart"
+      relative: true
+    source: path
+    version: "0.2.5"
   flutter:
     dependency: "direct main"
     description: flutter

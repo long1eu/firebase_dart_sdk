@@ -45,6 +45,9 @@ FakeTree repo({
   'auth/auth_flutter/example/pubspec_overrides.yaml':
       'dependency_overrides:\n  core_dart:\n    path: ../../../core/core_dart\n'
       '  other_dart:\n    path: ../../../other/other_dart\n',
+  // A published package without an override: raised all the same.
+  'id/id_flutter/pubspec.yaml':
+      'name: id_flutter\nversion: 0.1.0\n\ndependencies:\n  core_dart: ^0.4.4\n',
   // Takes the packages from pub.dev on purpose.
   'examples/playground/pubspec.yaml':
       'name: playground\npublish_to: none\n\ndependencies:\n  core_dart: ^0.4.0\n'
@@ -132,26 +135,33 @@ void main() {
     );
   });
 
-  test('a dependent that takes the package from pub.dev is only named', () {
-    final FakeTree tree = repo();
-    final String before = tree.files['examples/playground/pubspec.yaml']!;
-    final BumpReport report = bump(tree, <BumpTarget>[core('0.5.0')]);
-    expect(tree.files['examples/playground/pubspec.yaml'], before);
-    expect(report.notes, <String>[
-      'examples/playground/pubspec.yaml: dependencies core_dart ^0.4.0 left as is: it takes '
-          'core_dart from pub.dev (no workspace, no path override)',
-    ]);
-    expect('$report', contains('note: examples/playground/pubspec.yaml'));
-    // The member and the example with a path override still move.
-    expect(
-      tree.files['auth/auth_dart/pubspec.yaml'],
-      contains('core_dart: ^0.5.0'),
-    );
-    expect(
-      tree.files['auth/auth_flutter/example/pubspec.yaml'],
-      contains('version: ^0.5.0'),
-    );
-  });
+  test(
+    'an unpublished dependent that takes the package from pub.dev is only named',
+    () {
+      final FakeTree tree = repo();
+      final String before = tree.files['examples/playground/pubspec.yaml']!;
+      final BumpReport report = bump(tree, <BumpTarget>[core('0.5.0')]);
+      expect(tree.files['examples/playground/pubspec.yaml'], before);
+      expect(report.notes, <String>[
+        'examples/playground/pubspec.yaml: dependencies core_dart ^0.4.0 left as is: it takes '
+            'core_dart from pub.dev (no workspace, no path override)',
+      ]);
+      expect('$report', contains('note: examples/playground/pubspec.yaml'));
+      // The member and the example with a path override still move.
+      expect(
+        tree.files['auth/auth_dart/pubspec.yaml'],
+        contains('core_dart: ^0.5.0'),
+      );
+      expect(
+        tree.files['auth/auth_flutter/example/pubspec.yaml'],
+        contains('version: ^0.5.0'),
+      );
+      expect(
+        tree.files['id/id_flutter/pubspec.yaml'],
+        contains('core_dart: ^0.5.0'),
+      );
+    },
+  );
 
   test('idempotent: the second run changes nothing', () {
     final FakeTree tree = repo();

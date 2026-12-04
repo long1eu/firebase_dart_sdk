@@ -117,8 +117,8 @@ List<BumpTarget> bumpTargets(Plan plan, List<String> args) {
 }
 
 /// Applies [targets] to [tree]. Idempotent. A dependent's constraint is raised only when the
-/// dependent resolves the target locally (a workspace member, or a `dependency_overrides` entry in
-/// its pubspec or pubspec_overrides.yaml), and the constraint allows an old version of the target
+/// dependent is published (no `publish_to: none`) or resolves the target locally (a workspace
+/// member, or a `dependency_overrides` entry in its pubspec or pubspec_overrides.yaml), and the constraint allows an old version of the target
 /// (its pubspec or pub.dev version) and not the new one. Other dependents get a note.
 BumpReport bump(WorkingTree tree, List<BumpTarget> targets) {
   final BumpReport report = BumpReport();
@@ -260,6 +260,9 @@ void _bumpDependents(
     final String? text = tree.read(path);
     if (text == null) continue;
     final bool member = pubspecField(text, 'resolution') == 'workspace';
+    // A published package is always raised: its users need the new range, and the round
+    // publishes it after the dependency.
+    final bool published = pubspecField(text, 'publish_to') != 'none';
     final String dir = path == 'pubspec.yaml'
         ? ''
         : path.substring(0, path.length - 'pubspec.yaml'.length);
@@ -279,10 +282,10 @@ void _bumpDependents(
       for (final DependencyEntry e in dependencyEntries(text, section)) {
         final BumpTarget? t = byName[e.name];
         if (t == null || e.constraint == null || e.line == null) continue;
-        // A package that is not a workspace member and has no path override for this one takes
-        // it from pub.dev on purpose (examples/playground, examples/worker_queue): it moves when
-        // the release is out, not before.
-        if (!member && !overridden.contains(e.name)) {
+        // An unpublished package that is not a workspace member and has no path override for
+        // this one takes it from pub.dev on purpose (examples/playground, examples/worker_queue):
+        // it moves when the release is out, not before.
+        if (!published && !member && !overridden.contains(e.name)) {
           report.notes.add(
             '$path: $section ${e.name} ${e.constraint} left as is: it takes ${e.name} from '
             'pub.dev (no workspace, no path override)',

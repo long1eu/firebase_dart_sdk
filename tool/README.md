@@ -233,10 +233,12 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
   (workspace members, Flutter packages, examples), raises a `dependencies` or `dev_dependencies` constraint on the
   package that allows the old version but not the new one (a breaking bump), keeping its form: `^0.4.2` becomes `^0.5.0`, an
   exact version the new one, `'>=0.2.0 <0.4.0'` becomes `'>=0.4.0 <0.5.0'`. A constraint that already left out the old
-  version (a dependent that stayed behind on purpose) is left as is, with a warning. Only dependents that resolve the
-  package from this repository are raised: workspace members (`resolution: workspace`) and packages with a
-  `dependency_overrides` entry for it in their pubspec or `pubspec_overrides.yaml`. One that takes it from pub.dev
-  (`examples/playground`, `examples/worker_queue`) is named in a note and left as is. It prints every file it changed and
+  version (a dependent that stayed behind on purpose) is left as is, with a warning. A published dependent (no
+  `publish_to: none`) is always raised: its users need the new range, and the round publishes it after the
+  dependency. An unpublished one is raised when it resolves the package from this repository: a workspace member
+  (`resolution: workspace`) or a `dependency_overrides` entry for it in its pubspec or `pubspec_overrides.yaml`. One
+  that takes it from pub.dev (`examples/playground`, `examples/worker_queue`, `examples/flutter_web_two_users`) is
+  named in a note and left as is. It prints every file it changed and
   what changed in it. A second run changes nothing. `--dry-run` prints the same and writes nothing. The tests are
   `test/bump_test.dart`.
 - `print_test_failures.sh <log>`: the failed tests of a `dart test --reporter expanded` log with the first lines of each
