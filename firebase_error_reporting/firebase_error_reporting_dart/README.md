@@ -10,7 +10,7 @@ ANRs and symbolicates obfuscated builds. A Flutter app can use both: Crashlytics
 desktop and the web. [docs/guides/crash_reporting.md](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/crash_reporting.md)
 compares the choices on each platform.
 
-**Status: 0.1.2, an early release.** Install it with `dart pub add firebase_error_reporting_dart`. The design is in
+**Status: an early release.** Install it with `dart pub add firebase_error_reporting_dart`. The design is in
 [docs/error_reporting_spec.md](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/error_reporting_spec.md).
 
 ## What you get

@@ -7,7 +7,7 @@ for apps that use the Dart APIs directly (`FirebaseFirestore.instanceFor`, `Fire
 `FirebaseDatabase`). An app on the FlutterFire API (`firebase_core`, `cloud_firestore`, ...) adds
 the `*_dart_platform` packages instead.
 
-> **Status: 0.1.0, early.** Analyzed; its unit tests cover
+> **Status: early.** Analyzed; its unit tests cover
 > `FlutterPlatformDependencies` only. Breaking changes are expected.
 
 ## Setup

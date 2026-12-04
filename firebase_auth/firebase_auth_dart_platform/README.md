@@ -12,7 +12,7 @@ their own: add it to `pubspec.yaml` and it registers itself. On Windows and macO
 registers itself, in place of FlutterFire's native plugin. On Android, iOS and the web it is an opt-in through
 `FirebaseAuthDart.use()`. It is not affiliated with or endorsed by Google or Firebase.
 
-> **Status: 0.3.0.** Unit-tested with `flutter test` through the classes of `firebase_auth` 7.1.0
+> **Status:** Unit-tested with `flutter test` through the classes of `firebase_auth` 7.1.0
 > (`firebase_auth_platform_interface` 9.2.0), against a fake backend. The client underneath is tested against the
 > Auth emulator in its own package. This package has not yet run in a Linux desktop build, against the emulator, or
 > against a production project.

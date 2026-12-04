@@ -5,7 +5,7 @@ for Dart servers, command line tools, Flutter apps and the web. It speaks the sa
 Firebase JS SDK, with Dart names (`Reference`, `putBytes`, `UploadTask`) instead of a Flutter plugin or a
 native SDK. It is not affiliated with or supported by Google or Firebase.
 
-> **Status: 0.2.0.** Verified with unit tests, against the Firebase Storage emulator, and
+> **Status:** Verified with unit tests, against the Firebase Storage emulator, and
 > against a real Firebase project with a signed-in throwaway user (see [Verified](#verified)).
 
 ## Install
