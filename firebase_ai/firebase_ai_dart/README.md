@@ -10,7 +10,7 @@ a location).
 
 ## Status
 
-0.1.0, first release. There is no emulator for AI Logic; the tests use a fake server and
+First release. There is no emulator for AI Logic; the tests use a fake server and
 `MockClient`. The client has not run against a production project yet: the production verification kit
 (`tool/verify_production_ai/`) runs it against one, and every check costs money.
 

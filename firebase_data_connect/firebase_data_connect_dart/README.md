@@ -6,12 +6,12 @@ VM (macOS, Windows, Linux, servers, command-line tools) over gRPC and on the web
 REST. A compatibility library lets the Dart code that `firebase dataconnect:sdk:generate` writes run on the VM
 without Flutter.
 
-Status: 0.1.0, first release, not published yet. The client was built against the emulator and the official SDKs'
+Status: first release, not published yet. The client was built against the emulator and the official SDKs'
 source; it has not run against a production service yet. The production verification kit
 (`tool/verify_production_data_connect/`) will check a real project, only after the owner's approval; its program,
 `tool/verify_production.dart`, is not written yet.
 
-Not in 0.1.0: server-pushed (realtime) subscriptions and the normalised entity cache. See [Limits](#limits).
+Not in the first release: server-pushed (realtime) subscriptions and the normalised entity cache. See [Limits](#limits).
 
 ## Install
 

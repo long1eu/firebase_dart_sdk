@@ -63,3 +63,19 @@ firebase_ai/firebase_ai_dart/test/browser/server_port.txt
 # the browser runner writes the emulator address for the tests).
 tool/data_connect_emulator/dataconnect/.dataconnect/
 firebase_data_connect/firebase_data_connect_dart/test/browser/emulator_host.txt
+
+# Flutter library packages resolve fresh: libraries do not commit pubspec.lock (their example/ apps and
+# examples/ keep theirs; see tool/README.md, "The pub workspace").
+/cloud_firestore/cloud_firestore_dart_flutterfire/pubspec.lock
+/cloud_firestore/cloud_firestore_dart_platform/pubspec.lock
+/firebase_auth/firebase_auth_dart_platform/pubspec.lock
+/firebase_auth/firebase_auth_secure_storage_flutter/pubspec.lock
+/firebase_core/firebase_app_identity/pubspec.lock
+/firebase_core/firebase_flutter_dart/pubspec.lock
+/firebase_database/firebase_database_dart_platform/pubspec.lock
+/firebase_storage/firebase_storage_dart_platform/pubspec.lock
+/google_sign_in/google_sign_in_dartio/pubspec.lock
+/secure_flow/secure_flow_flutter/pubspec.lock
+/secure_flow/secure_flow_flutter_facebook/pubspec.lock
+/firebase_analytics/firebase_analytics_dart_platform/pubspec.lock
+/firebase_remote_config/firebase_remote_config_dart_platform/pubspec.lock

@@ -105,6 +105,7 @@ In `cloud_firestore/cloud_firestore_dart`:
   script recorded; stop only what you started.
 - **No credentials in the repository.** Do not commit key files; samples use placeholders such
   as `my-project` and `demo-` project ids.
+- **README status lines do not name the current version.** A release would make the number stale; say "on pub.dev" or "early release" and point to the CHANGELOG for what each version changed. Install constraints and minimum-version statements may keep numbers.
 - **Publishing is the maintainer's manual step.** `release.yml` validates a tag and never
   publishes; CI has no pub.dev credentials. To see which packages have changes to release, run
   `dart tool/release_plan/bin/release_plan.dart --ref origin/main`; `publish.yml` refuses a tag
