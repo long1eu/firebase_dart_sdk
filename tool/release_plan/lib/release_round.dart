@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'release_plan.dart';
+import 'semver.dart';
 
 // ---------------------------------------------------------------------------------------------
 // What the round needs from the outside
@@ -88,13 +89,24 @@ abstract interface class GitHub {
 
   /// The run [id] as it is now.
   Future<WorkflowRun> run(int id);
+
+  /// The log of the failed steps of run [id] (`gh run view --log-failed`).
+  Future<String> failedLog(int id);
 }
+
+/// What pub prints when the package's pub.dev admin page does not allow publishing from GitHub
+/// Actions.
+const String githubPublishingDisabled = 'publishing from github is not enabled';
 
 /// The versions of a package on pub.dev.
 abstract interface class PubVersions implements PubDev {
   /// Every version of [package] on pub.dev, or null when pub.dev has no such package. Never
   /// cached: the round polls it.
   Future<List<String>?> versions(String package);
+
+  /// The versions of [package] that are retracted on pub.dev: pub does not pick them for a new
+  /// resolution, so they meet no constraint for the order.
+  Future<Set<String>> retractedVersions(String package);
 }
 
 /// Time, so that the tests do not wait.
@@ -141,48 +153,129 @@ class RoundTimings {
 
 /// The package names under the top-level [section] (`dependencies`, `dev_dependencies`) of a
 /// pubspec.
-Set<String> pubspecSection(String pubspec, String section) {
-  final Set<String> names = <String>{};
+Set<String> pubspecSection(String pubspec, String section) =>
+    pubspecConstraints(pubspec, section).keys.toSet();
+
+/// The packages under the top-level [section] of a pubspec with their version constraint, as
+/// written (quotes kept): the inline value (`^0.2.0`, `'>=0.2.0 <0.4.0'`), or the `version:` of a
+/// map; null when there is none (a path, git or sdk dependency without a version).
+Map<String, String?> pubspecConstraints(String pubspec, String section) =>
+    <String, String?>{
+      for (final DependencyEntry e in dependencyEntries(pubspec, section))
+        e.name: e.constraint,
+    };
+
+/// One dependency of a pubspec section, with the line (0-based) that holds its constraint.
+typedef DependencyEntry = ({String name, String? constraint, int? line});
+
+/// The dependencies under the top-level [section] of [pubspec], in order.
+List<DependencyEntry> dependencyEntries(String pubspec, String section) {
+  final List<DependencyEntry> out = <DependencyEntry>[];
+  final List<String> lines = pubspec.split('\n');
   bool inside = false;
   int? indent;
-  for (final String raw in const LineSplitter().convert(pubspec)) {
-    final String line = raw.replaceFirst(RegExp(r'\s+#.*$'), '');
-    if (line.trim().isEmpty || line.trimLeft().startsWith('#')) continue;
+  String? current;
+  int? nested;
+  void close() {
+    if (current != null) {
+      out.add((name: current!, constraint: null, line: null));
+      current = null;
+    }
+  }
+
+  for (int i = 0; i < lines.length; i++) {
+    final String line = _stripComment(lines[i]);
+    if (line.trim().isEmpty) continue;
     final int lead = line.length - line.trimLeft().length;
     if (lead == 0) {
+      close();
       inside = line.trimRight() == '$section:';
       indent = null;
       continue;
     }
     if (!inside) continue;
     indent ??= lead;
-    if (lead != indent) continue;
-    final RegExpMatch? m = RegExp(
-      r'^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:',
-    ).firstMatch(line);
-    if (m != null) names.add(m.group(1)!);
+    if (lead == indent) {
+      close();
+      final RegExpMatch? m = RegExp(
+        r'^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*?)\s*$',
+      ).firstMatch(line);
+      if (m == null) continue;
+      if (m.group(2)!.isEmpty) {
+        current = m.group(1);
+        nested = null;
+      } else {
+        out.add((name: m.group(1)!, constraint: m.group(2), line: i));
+      }
+      continue;
+    }
+    if (current != null && lead > indent) {
+      nested ??= lead;
+      if (lead != nested) continue;
+      final RegExpMatch? m = RegExp(
+        r'^\s*version\s*:\s*(.+?)\s*$',
+      ).firstMatch(line);
+      if (m != null) {
+        out.add((name: current!, constraint: m.group(1), line: i));
+        current = null;
+      }
+    }
   }
-  return names;
+  close();
+  return out;
+}
+
+/// [line] without a trailing ` # comment`; a whole-line comment becomes empty.
+String _stripComment(String line) {
+  if (line.trimLeft().startsWith('#')) return '';
+  return line.replaceFirst(RegExp(r'\s+#.*$'), '');
 }
 
 /// An edge of the order: [from] needs [to] on pub.dev first.
 typedef Edge = ({String from, String to, bool dev});
 
-/// The packages of [pubspecs] (name to pubspec) that each one needs, through `dependencies` or
-/// `dev_dependencies`, among the packages of [pubspecs] only. pub resolves the dev dependencies
-/// when it publishes, so a dev dependency on a version that is not on pub.dev blocks too.
-List<Edge> roundEdges(Map<String, String> pubspecs) {
+/// The packages of [pubspecs] (name to pubspec) that each one needs on pub.dev first, through
+/// `dependencies` or `dev_dependencies`, among the packages of [pubspecs] only. pub resolves the dev
+/// dependencies when it publishes, so a dev dependency on a version that is not on pub.dev blocks
+/// too. With [published] (a package's versions on pub.dev, without the retracted ones), a dependency whose constraint some
+/// published version already satisfies is no edge: pub resolves it today, so either order publishes.
+/// A constraint this tool cannot read counts as an edge.
+List<Edge> roundEdges(
+  Map<String, String> pubspecs, {
+  Map<String, List<String>> published = const <String, List<String>>{},
+}) {
   final List<Edge> edges = <Edge>[];
   for (final String name in pubspecs.keys.toList()..sort()) {
     final String pubspec = pubspecs[name]!;
-    final Set<String> deps = pubspecSection(pubspec, 'dependencies');
-    final Set<String> dev = pubspecSection(pubspec, 'dev_dependencies');
-    for (final String to in <String>{...deps, ...dev}.toList()..sort()) {
+    final Map<String, String?> deps = pubspecConstraints(
+      pubspec,
+      'dependencies',
+    );
+    final Map<String, String?> dev = pubspecConstraints(
+      pubspec,
+      'dev_dependencies',
+    );
+    for (final String to in <String>{
+      ...deps.keys,
+      ...dev.keys,
+    }.toList()..sort()) {
       if (to == name || !pubspecs.containsKey(to)) continue;
-      edges.add((from: name, to: to, dev: !deps.contains(to)));
+      final String? constraint = deps.containsKey(to) ? deps[to] : dev[to];
+      if (constraintMetOnPubDev(constraint, published[to])) continue;
+      edges.add((from: name, to: to, dev: !deps.containsKey(to)));
     }
   }
   return edges;
+}
+
+/// Whether some version of [versions] (on pub.dev) satisfies [constraint] (as a pubspec writes it;
+/// null is a dependency without a version, which any version satisfies). False when [versions] is
+/// null or empty, or the constraint cannot be read.
+bool constraintMetOnPubDev(String? constraint, List<String>? versions) {
+  if (versions == null || versions.isEmpty) return false;
+  if (constraint == null) return true;
+  final VersionConstraint? c = VersionConstraint.tryParse(constraint);
+  return c != null && c.allowsAny(versions);
 }
 
 /// [names] in an order where every package comes after the packages it needs ([edges]); ties go
@@ -244,24 +337,23 @@ List<String> publishAllowList(String publishYml) {
       .toList();
 }
 
-/// Whether [changelog] has a `## <version>` heading (as publish.yml checks it).
-bool hasVersionHeading(String changelog, String version) => RegExp(
-  '^## \\[?${RegExp.escape(version)}\\]?( |\$)',
-  multiLine: true,
-).hasMatch(changelog);
+/// Whether [changelog] has a `## <version>` heading (as publish.yml checks it) that does not still
+/// say `(unreleased)`.
+bool hasVersionHeading(String changelog, String version) =>
+    versionHeadingLine(const LineSplitter().convert(changelog), version) >= 0;
 
 /// A line that keeps the old-version check off itself.
 const String ignoreMarker = 'release-round: ignore';
 
 /// The `<version>` of [line] as a whole version, not part of a longer one (0.3.3 is not in
 /// 10.3.3, 0.3.31 or 0.3.3-dev.1).
-RegExp _versionToken(String version) =>
+RegExp versionToken(String version) =>
     RegExp('(?<![\\w.])${RegExp.escape(version)}(?![\\w.+-])');
 
 /// The hits of [hits] (lines of lib/) that hold [oldVersion] inside a string literal: a version
 /// constant left at the previous release. Comments and lines with [ignoreMarker] are left out.
 List<GrepHit> oldVersionLiterals(List<GrepHit> hits, String oldVersion) {
-  final RegExp token = _versionToken(oldVersion);
+  final RegExp token = versionToken(oldVersion);
   return <GrepHit>[
     for (final GrepHit h in hits)
       if (!h.text.trimLeft().startsWith('//') &&
@@ -361,11 +453,15 @@ class RoundPlan {
 
 /// Stops the round at a package.
 class RoundFailure implements Exception {
-  RoundFailure(this.package, this.message, {this.runUrl});
+  RoundFailure(this.package, this.message, {this.runUrl, this.handCommand});
 
   final RoundPackage package;
   final String message;
   final String? runUrl;
+
+  /// The command that publishes the package by hand, when pub.dev refused the run because
+  /// publishing from GitHub is not enabled for it.
+  final String? handCommand;
 
   @override
   String toString() => message;
@@ -379,6 +475,7 @@ class ReleaseRound {
     required this.out,
     this.clock = const SystemClock(),
     this.timings = const RoundTimings(),
+    this.archives,
   });
 
   final RoundGit git;
@@ -387,6 +484,9 @@ class ReleaseRound {
   final StringSink out;
   final Clock clock;
   final RoundTimings timings;
+
+  /// pub.dev's archives, the release_plan base of a version without a tag.
+  final PubArchives? archives;
 
   /// Reads everything at [ref] and runs every check; pushes nothing. [from] drops the packages
   /// before it in the order; [skip] drops those packages wherever they are.
@@ -415,9 +515,15 @@ class ReleaseRound {
     }
 
     // The packages whose pubspec version is not on pub.dev.
-    final ReleasePlanner planner = ReleasePlanner(git, pub, ref: commit);
+    final ReleasePlanner planner = ReleasePlanner(
+      git,
+      pub,
+      ref: commit,
+      archives: archives,
+    );
     final Plan plan = await planner.plan();
     final List<RoundPackage> members = <RoundPackage>[];
+    final Map<String, List<String>> published = <String, List<String>>{};
     final Set<String> unpublishedFirst = <String>{};
     for (final PackagePlan p in plan.packages) {
       final String version = p.package.version!;
@@ -430,6 +536,11 @@ class ReleaseRound {
         continue;
       }
       final List<String> versions = await pub.versions(p.package.name) ?? [];
+      final Set<String> retracted = await pub.retractedVersions(p.package.name);
+      published[p.package.name] = <String>[
+        for (final String v in versions)
+          if (!retracted.contains(v)) v,
+      ];
       if (versions.contains(version) || p.pubVersion == version) {
         if (p.needsRelease) {
           notes.add(
@@ -450,7 +561,7 @@ class ReleaseRound {
         '${m.package.dir}/pubspec.yaml',
       ))!;
     }
-    final List<Edge> edges = roundEdges(pubspecs);
+    final List<Edge> edges = roundEdges(pubspecs, published: published);
     List<RoundPackage> order;
     try {
       final List<String> names = dependencyOrder(pubspecs.keys, edges);
@@ -525,6 +636,24 @@ class ReleaseRound {
       }
     }
 
+    // Automated publishing. pub.dev does not show a package's admin settings, so this is a guess: a
+    // latest version without its tag in the repository was published by hand, and a package that was
+    // only ever published by hand may not have publishing from GitHub turned on.
+    final List<String> byHand = <String>[
+      for (final RoundPackage m in order)
+        if (await git.tagCommit('${m.name}-v${m.pubVersion}') == null)
+          '${m.name} (${m.pubVersion})',
+    ];
+    if (byHand.isNotEmpty) {
+      notes.add(
+        'probably no automated publishing on pub.dev yet: ${byHand.join(', ')}. Their latest '
+        'version has no <package>-v<version> tag here, so it was published by hand (a guess: '
+        'pub.dev does not show its admin settings). Before tagging, check '
+        'https://pub.dev/packages/<package>/admin > Automated publishing (tool/README.md, "Owner '
+        'setup, once", step 3)',
+      );
+    }
+
     // The checks of each package.
     final List<String> allowed = publishAllowList(
       await git.show(commit, '.github/workflows/publish.yml') ?? '',
@@ -574,8 +703,27 @@ class ReleaseRound {
     if (changelog == null) {
       problems.add('${m.name}: no $dir/CHANGELOG.md');
     } else if (!hasVersionHeading(changelog, m.version)) {
+      final String? unreleased = const LineSplitter()
+          .convert(changelog)
+          .where(
+            (String l) =>
+                l.startsWith('## ') &&
+                l.contains(m.version) &&
+                l.toLowerCase().contains('(unreleased)'),
+          )
+          .firstOrNull;
       problems.add(
-        '${m.name}: $dir/CHANGELOG.md has no "## ${m.version}" heading',
+        unreleased == null
+            ? '${m.name}: $dir/CHANGELOG.md has no "## ${m.version}" heading'
+            : '${m.name}: $dir/CHANGELOG.md still says "$unreleased"; make it "## ${m.version}"',
+      );
+    } else if (versionSection(
+      changelog,
+      m.version,
+    )!.any((String l) => l.trim() == changelogPlaceholder)) {
+      problems.add(
+        '${m.name}: the "## ${m.version}" section of $dir/CHANGELOG.md still has the placeholder '
+        '"$changelogPlaceholder" from bump.dart; write the real entry',
       );
     }
 
@@ -737,10 +885,23 @@ class ReleaseRound {
     while (true) {
       if (run!.completed) {
         if (run.succeeded) return run;
+        String log = '';
+        try {
+          log = await gitHub.failedLog(run.id);
+        } on Object {
+          // The log is a hint only; the failure stands without it.
+        }
+        final bool disabled = log.toLowerCase().contains(
+          githubPublishingDisabled,
+        );
         throw RoundFailure(
           m,
-          'the "Publish to pub.dev" run for ${m.tag} ended with ${run.conclusion}',
+          'the "Publish to pub.dev" run for ${m.tag} ended with ${run.conclusion}'
+          '${disabled ? ': pub.dev says publishing from GitHub is not enabled for ${m.name}' : ''}',
           runUrl: run.url,
+          handCommand: disabled
+              ? 'CONFIRM=publish tool/publish_first_version.sh ${m.name} $commit'
+              : null,
         );
       }
       if (run.status != last) {
@@ -789,6 +950,19 @@ String failureReport(RoundFailure f, String command) {
     ..writeln('The round stopped at ${f.package.name} ${f.package.version}.')
     ..writeln('  ${f.message}');
   if (f.runUrl != null) b.writeln('  run: ${f.runUrl}');
+  if (f.handCommand != null) {
+    b
+      ..writeln()
+      ..writeln(
+        'Automated publishing is off for ${f.package.name} on pub.dev. Either turn it on '
+        '(https://pub.dev/packages/${f.package.name}/admin) and rerun the run, or publish this '
+        'version by hand from the same commit:',
+      )
+      ..writeln('  ${f.handCommand}')
+      ..writeln(
+        'then run the command below; the round skips a version that is on pub.dev.',
+      );
+  }
   b
     ..writeln()
     ..writeln(
@@ -974,6 +1148,10 @@ class ProcessGitHub implements GitHub {
   ).where((WorkflowRun r) => r.headBranch == tag).toList();
 
   @override
+  Future<String> failedLog(int id) =>
+      _ok('gh', <String>['run', 'view', '$id', '--log-failed'], root);
+
+  @override
   Future<WorkflowRun> run(int id) async => WorkflowRun.fromJson(
     (jsonDecode(
               await _ok('gh', <String>[
@@ -1051,6 +1229,17 @@ class HttpPubVersions implements PubVersions {
     ];
   }
 
+  @override
+  Future<Set<String>> retractedVersions(String package) async {
+    final Map<String, Object?>? json = await _get(package);
+    if (json == null) return const <String>{};
+    return <String>{
+      for (final Object? v in (json['versions'] as List<Object?>?) ?? const [])
+        if (v case {'version': final String version, 'retracted': true})
+          version,
+    };
+  }
+
   void close() => _client.close(force: true);
 }
 
@@ -1083,6 +1272,7 @@ Future<int> runRound(
   RoundGit? git,
   GitHub? gitHub,
   PubVersions? pub,
+  PubArchives? archives,
   Clock clock = const SystemClock(),
   RoundTimings timings = const RoundTimings(),
   Future<String?> Function()? readLine,
@@ -1133,6 +1323,7 @@ Future<int> runRound(
   }
 
   HttpPubVersions? http;
+  HttpPubArchives? httpArchives;
   try {
     String root = repo ?? '.';
     if (git == null || gitHub == null) {
@@ -1143,7 +1334,10 @@ Future<int> runRound(
     }
     git ??= ProcessRoundGit(root);
     gitHub ??= ProcessGitHub(root);
-    pub ??= http = HttpPubVersions();
+    if (pub == null) {
+      pub = http = HttpPubVersions();
+      archives ??= httpArchives = HttpPubArchives();
+    }
     final ReleaseRound round = ReleaseRound(
       git: git,
       gitHub: gitHub,
@@ -1151,6 +1345,7 @@ Future<int> runRound(
       out: out,
       clock: clock,
       timings: timings,
+      archives: archives,
     );
 
     await git.fetch();
@@ -1197,6 +1392,7 @@ Future<int> runRound(
     return 2;
   } finally {
     http?.close();
+    httpArchives?.close();
   }
 }
 

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:release_plan/release_plan.dart';
 import 'package:release_plan/release_round.dart';
 import 'package:test/test.dart';
@@ -60,6 +62,13 @@ class FakeRoundGit implements RoundGit {
   Future<String?> show(String ref, String path) async => _at(ref)[path];
 
   @override
+  Future<List<int>?> showBytes(String ref, String path) async =>
+      switch (_at(ref)[path]) {
+        final String s => utf8.encode(s),
+        null => null,
+      };
+
+  @override
   Future<String?> tagCommit(String tag) async => tags[tag];
 
   @override
@@ -96,6 +105,28 @@ class FakePub implements PubVersions {
   @override
   Future<List<String>?> versions(String package) async =>
       published[package] == null ? null : List<String>.of(published[package]!);
+
+  /// Retracted versions, by package.
+  final Map<String, Set<String>> retracted = <String, Set<String>>{};
+
+  @override
+  Future<Set<String>> retractedVersions(String package) async =>
+      retracted[package] ?? const <String>{};
+}
+
+/// pub.dev's archives: every version is the package as it is at `c0`.
+class FakeArchives implements PubArchives {
+  FakeArchives(this.git);
+
+  final FakeRoundGit git;
+
+  @override
+  Future<Map<String, List<int>>?> files(String package, String version) async =>
+      <String, List<int>>{
+        for (final MapEntry<String, String> e in git.released.entries)
+          if (e.key.startsWith('f/$package/'))
+            e.key.substring('f/$package/'.length): utf8.encode(e.value),
+      };
 }
 
 /// GitHub: CI passed on c1 unless [ci] says otherwise; a pushed tag gets a run that goes through
@@ -111,6 +142,10 @@ class FakeGitHub implements GitHub {
   final Map<String, List<WorkflowRun>> runs = <String, List<WorkflowRun>>{};
   final Map<int, List<WorkflowRun>> _script = <int, List<WorkflowRun>>{};
   final Map<String, String> conclusions = <String, String>{};
+
+  /// The failed-step log of a run, by tag.
+  final Map<String, String> logs = <String, String>{};
+  final Map<int, String> _tagOf = <int, String>{};
   int _next = 100;
 
   /// Starts a run for [tag] at [commit].
@@ -124,6 +159,7 @@ class FakeGitHub implements GitHub {
       headSha: commit,
       headBranch: tag,
     );
+    _tagOf[id] = tag;
     final WorkflowRun first = at('queued');
     runs.putIfAbsent(tag, () => <WorkflowRun>[]).insert(0, first);
     _script[id] = <WorkflowRun>[
@@ -142,6 +178,9 @@ class FakeGitHub implements GitHub {
       runs[tag] ?? const <WorkflowRun>[];
 
   @override
+  Future<String> failedLog(int id) async => logs[_tagOf[id]] ?? '';
+
+  @override
   Future<WorkflowRun> run(int id) async {
     final List<WorkflowRun> s = _script[id]!;
     return s.length > 1 ? s.removeAt(0) : s.first;
@@ -158,6 +197,7 @@ class FakeClock implements Clock {
   Future<void> sleep(Duration duration) async => _now = _now.add(duration);
 }
 
+/// A pubspec; a dependency is `<name>` (constraint `^0.1.0`) or `<name>: <constraint>`.
 String pubspec(
   String name,
   String version, {
@@ -174,13 +214,15 @@ environment:
 dependencies:
   # A comment.
   collection: ^1.18.0
-${deps.map((String d) => '  $d: ^0.1.0').join('\n')}
+${deps.map((String d) => '  ${_dep(d)}').join('\n')}
   flutter:
     sdk: flutter
 
 dev_dependencies:
   test: ^1.25.0
-${devDeps.map((String d) => '  $d: ^0.1.0\n').join()}''';
+${devDeps.map((String d) => '  ${_dep(d)}\n').join()}''';
+
+String _dep(String d) => d.contains(':') ? d : '$d: ^0.1.0';
 
 String publishYml(List<String> dirs) =>
     '''
@@ -221,7 +263,8 @@ Map<String, String> prepared(
 };
 
 /// A round of three packages: `a` 0.1.0 -> 0.1.1, `b` 0.2.0 -> 0.2.1 with a dev dependency on
-/// `a`, `c` 0.3.0 -> 0.3.1 with a dependency on `b`; and `d` 0.4.0, unchanged and published.
+/// `a` ^0.1.1, `c` 0.3.0 -> 0.3.1 with a dependency on `b` ^0.2.1; and `d` 0.4.0, unchanged and
+/// published. Each constraint needs the version of the round, so the order is a, b, c.
 class Repo {
   Repo() {
     final Map<String, String> before = <String, String>{
@@ -233,8 +276,8 @@ class Repo {
     final Map<String, String> after = <String, String>{
       ...before,
       ...prepared('a', '0.1.0', '0.1.1'),
-      ...prepared('b', '0.2.0', '0.2.1', devDeps: <String>['a']),
-      ...prepared('c', '0.3.0', '0.3.1', deps: <String>['b']),
+      ...prepared('b', '0.2.0', '0.2.1', devDeps: <String>['a: ^0.1.1']),
+      ...prepared('c', '0.3.0', '0.3.1', deps: <String>['b: ^0.2.1']),
       '.github/workflows/publish.yml': publishYml(<String>[
         'f/a',
         'f/b',
@@ -295,6 +338,7 @@ class Repo {
     pub: pub,
     out: out,
     clock: clock,
+    archives: FakeArchives(git),
   );
 
   Future<int> run(List<String> args, {String? answer}) => runRound(
@@ -323,6 +367,9 @@ class _PublishingGitHub implements GitHub {
 
   @override
   Future<WorkflowRun> run(int id) => (views() ?? inner.run)(id);
+
+  @override
+  Future<String> failedLog(int id) => inner.failedLog(id);
 }
 
 Edge edge(String from, String to, {bool dev = false}) =>
@@ -403,6 +450,70 @@ void main() {
         'a': pubspec('a', '0.1.0', deps: <String>['outside']),
       });
       expect(edges, isEmpty);
+    });
+
+    test('a constraint that a version on pub.dev meets is no edge', () {
+      final Map<String, String> pubspecs = <String, String>{
+        // The two packages of a mutual dev dependency (cloud_firestore_dart_flutterfire and
+        // firebase_auth_dart_platform), each content with a version already on pub.dev.
+        'fs': pubspec('fs', '0.1.6', devDeps: <String>['auth: ^0.2.2']),
+        'auth': pubspec('auth', '0.3.0', devDeps: <String>['fs: ^0.1.3']),
+      };
+      expect(roundEdges(pubspecs).length, 2);
+      final List<Edge> edges = roundEdges(
+        pubspecs,
+        published: <String, List<String>>{
+          'fs': <String>['0.1.3', '0.1.5'],
+          'auth': <String>['0.2.1', '0.2.5'],
+        },
+      );
+      expect(edges, isEmpty);
+      expect(dependencyOrder(pubspecs.keys, edges), <String>['auth', 'fs']);
+    });
+
+    test('a constraint that no published version meets is an edge', () {
+      final Map<String, List<String>> published = <String, List<String>>{
+        'a': <String>['0.1.0', '0.2.0-dev.1'],
+      };
+      List<Edge> edgesFor(String constraint) => roundEdges(<String, String>{
+        'x': pubspec('x', '1.0.0', deps: <String>['a: $constraint']),
+        'a': pubspec('a', '0.2.0'),
+      }, published: published);
+      expect(edgesFor('^0.2.0'), <Edge>[edge('x', 'a')]);
+      expect(edgesFor('^0.1.1'), <Edge>[edge('x', 'a')]);
+      // `<0.2.0` leaves out 0.2.0-dev.1, as in pub.
+      expect(edgesFor("'>=0.1.1 <0.2.0'"), <Edge>[edge('x', 'a')]);
+      expect(edgesFor('0.2.0'), <Edge>[edge('x', 'a')]);
+      // A constraint this tool cannot read keeps the edge.
+      expect(edgesFor("'~>0.1.0'"), <Edge>[edge('x', 'a')]);
+      expect(edgesFor('^0.1.0'), isEmpty);
+      expect(edgesFor("'>=0.1.0 <0.3.0'"), isEmpty);
+      expect(edgesFor('any'), isEmpty);
+      expect(edgesFor('0.1.0'), isEmpty);
+    });
+
+    test('the version of a dependency map', () {
+      const String p = '''
+name: x
+dependencies:
+  a:
+    hosted: https://pub.dev
+    version: ^0.2.0 # pinned
+  b:
+    path: ../b
+  c: '>=0.1.0 <0.3.0'
+dev_dependencies:
+  d: ^1.0.0
+''';
+      expect(pubspecConstraints(p, 'dependencies'), <String, String?>{
+        'a': '^0.2.0',
+        'b': null,
+        'c': "'>=0.1.0 <0.3.0'",
+      });
+      expect(dependencyEntries(p, 'dependencies').first.line, 4);
+      expect(pubspecConstraints(p, 'dev_dependencies'), <String, String?>{
+        'd': '^1.0.0',
+      });
     });
 
     test('a cycle fails and names it', () {
@@ -529,6 +640,106 @@ void main() {
       expect(plan.ok, isFalse);
     });
 
+    test(
+      'a mutual dependency met on pub.dev publishes in either order',
+      () async {
+        final Repo repo = Repo();
+        // b and a need each other, but each constraint is met by the version on pub.dev.
+        repo.set(
+          'f/a/pubspec.yaml',
+          pubspec('a', '0.1.1', devDeps: <String>['b: ^0.2.0']),
+        );
+        repo.set(
+          'f/b/pubspec.yaml',
+          pubspec('b', '0.2.1', devDeps: <String>['a: ^0.1.0']),
+        );
+        final RoundPlan plan = await repo.round().prepare();
+        expect(plan.problems, isEmpty);
+        expect(plan.order.map((RoundPackage m) => m.name), <String>[
+          'a',
+          'b',
+          'c',
+        ]);
+        expect(plan.edges, <Edge>[edge('c', 'b')]);
+        // Neither one needs the other first, so either may be skipped.
+        final RoundPlan skipA = await repo.round().prepare(skip: <String>['a']);
+        expect(skipA.problems, isEmpty);
+      },
+    );
+
+    test('a mutual dependency that pub.dev cannot meet still fails', () async {
+      final Repo repo = Repo();
+      repo.set(
+        'f/a/pubspec.yaml',
+        pubspec('a', '0.1.1', devDeps: <String>['b: ^0.2.1']),
+      );
+      final RoundPlan plan = await repo.round().prepare();
+      expect(
+        plan.problems.first,
+        contains('The packages need each other: a -> b -> a'),
+      );
+    });
+
+    test('a retracted version meets no constraint', () async {
+      final Repo repo = Repo();
+      // b's constraint on a is met by a 0.1.0 on pub.dev, unless it is retracted.
+      repo.set(
+        'f/b/pubspec.yaml',
+        pubspec('b', '0.2.1', devDeps: <String>['a: ^0.1.0']),
+      );
+      expect((await repo.round().prepare()).edges, <Edge>[edge('c', 'b')]);
+      repo.pub.retracted['a'] = <String>{'0.1.0'};
+      expect((await repo.round().prepare()).edges, <Edge>[
+        edge('b', 'a', dev: true),
+        edge('c', 'b'),
+      ]);
+    });
+
+    test('a "## <version> (unreleased)" heading fails', () async {
+      final Repo repo = Repo();
+      repo.set(
+        'f/a/CHANGELOG.md',
+        '## 0.1.1 (unreleased)\n\n- Fixed.\n\n## 0.1.0\n\n- First.\n',
+      );
+      final RoundPlan plan = await repo.round().prepare();
+      expect(
+        plan.problems.single,
+        'a: f/a/CHANGELOG.md still says "## 0.1.1 (unreleased)"; make it "## 0.1.1"',
+      );
+      expect(hasVersionHeading('## 0.1.1 (Unreleased)\n', '0.1.1'), isFalse);
+    });
+
+    test('a section with the bump placeholder fails', () async {
+      final Repo repo = Repo();
+      repo.set(
+        'f/a/CHANGELOG.md',
+        '## Unreleased\n\n- Later.\n\n## 0.1.1\n\n$changelogPlaceholder\n\n## 0.1.0\n',
+      );
+      final RoundPlan plan = await repo.round().prepare();
+      expect(
+        plan.problems.single,
+        contains(
+          'a: the "## 0.1.1" section of f/a/CHANGELOG.md still has the placeholder',
+        ),
+      );
+    });
+
+    test('names the packages whose latest version has no tag', () async {
+      final Repo repo = Repo();
+      repo.git.tags.remove('b-v0.2.0');
+      final RoundPlan plan = await repo.round().prepare();
+      expect(plan.problems, isEmpty);
+      final String notes = plan.notes.join('\n');
+      expect(
+        notes,
+        contains('probably no automated publishing on pub.dev yet: b (0.2.0)'),
+      );
+      expect(notes, contains('a guess'));
+      expect(repo.round().describe(plan), contains('note: probably no'));
+      repo.git.tags['b-v0.2.0'] = 'c0';
+      expect((await repo.round().prepare()).notes, isEmpty);
+    });
+
     test('--check-tag: a package with no change to release', () async {
       final Repo repo = Repo();
       repo.set('f/a/lib/a.dart', 'v1\n');
@@ -613,6 +824,32 @@ void main() {
       expect(err, contains('The round stopped at b 0.2.1.'));
       expect(err, contains('run: https://run/101'));
       expect(err, contains('release_round.dart --from b'));
+    });
+
+    test('publishing from GitHub not enabled: prints the hand command', () async {
+      final Repo repo = Repo()..publishOnSuccess();
+      repo.gitHub.conclusions['b-v0.2.1'] = 'failure';
+      repo.gitHub.logs['b-v0.2.1'] =
+          'publish\tpub publish\tPublishing from GitHub is not enabled for package b.';
+      expect(await repo.run(<String>['--yes']), 1);
+      final String err = repo.err.toString();
+      expect(
+        err,
+        contains('pub.dev says publishing from GitHub is not enabled'),
+      );
+      expect(
+        err,
+        contains('CONFIRM=publish tool/publish_first_version.sh b c1'),
+      );
+      expect(err, contains('release_round.dart --from b'));
+    });
+
+    test('another failure prints no hand command', () async {
+      final Repo repo = Repo()..publishOnSuccess();
+      repo.gitHub.conclusions['b-v0.2.1'] = 'failure';
+      repo.gitHub.logs['b-v0.2.1'] = 'error: some test failed';
+      expect(await repo.run(<String>['--yes']), 1);
+      expect(repo.err.toString(), isNot(contains('publish_first_version')));
     });
 
     test('pub.dev never lists the version: stops after the timeout', () async {
