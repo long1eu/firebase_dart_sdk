@@ -631,7 +631,7 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     (`test/integration_enterprise` with both emulators) and the standard suite on the Enterprise emulator. The standard
     jobs install `interop/` so that the JS interop tests run. The browser tests (`test_browser.sh dart2wasm`, in
     headless Chrome against its own private emulator on 8090) also wait only for the path filter, and only run when a
-    change touches what they cover: `lib/`, `test/browser/`, `pubspec.yaml` or `pubspec.lock` of `cloud_firestore_dart`,
+    change touches what they cover: `lib/`, `test/browser/` or `pubspec.yaml` of `cloud_firestore_dart`, the root `pubspec.lock`,
     `lib/`, `bin/` or `pubspec.yaml` of `cloud_firestore_dart_sqlite` (the web opener and the OPFS worker the tests
     use), the scripts they use (`test_browser.sh`, `build_web_test_assets.sh`, the private emulator scripts,
     `print_test_failures.sh`), `ci.yml` or `.github/actions/`; the job uploads its logs when it fails. The IndexedDB
@@ -639,8 +639,8 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     `bench/web_idb/js_import/interop_check.sh` (the official JS SDK and the IndexedDB engine on one database in headless
     Chrome, both ways) against a private emulator on 8395, after `npm ci` of that directory's `package-lock.json` (the
     firebase JS SDK and esbuild); it only runs when a change touches the engine (`lib/indexeddb_cache.dart`,
-    `indexeddb_cache_settings.dart`, `local/indexeddb/`, `index/js_index_value_writer.dart`, `pubspec.lock` of
-    `cloud_firestore_dart`), `bench/web_idb/js_import/`, the private emulator scripts, `ci.yml` or `.github/actions/`.
+    `indexeddb_cache_settings.dart`, `local/indexeddb/`, `index/js_index_value_writer.dart`, the root
+    `pubspec.lock`), `bench/web_idb/js_import/`, the private emulator scripts, `ci.yml` or `.github/actions/`.
     The Storage job (`storage`) waits only for the path filter, downloads the rules runtime
     (`firebase setup:emulators:storage`), starts `start_storage_emulator.sh 9299` starts the Auth emulator
     (`start_auth_emulators.sh 9398 9397`) and runs `test/integration` and `test/production` of `firebase_storage_dart`
