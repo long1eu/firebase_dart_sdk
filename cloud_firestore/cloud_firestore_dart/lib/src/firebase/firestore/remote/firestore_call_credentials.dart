@@ -48,23 +48,27 @@ class FirestoreCallCredentials {
   ) async {
     // Both tokens are requested at the same time, like upstream. The auth
     // error wins over the App Check error.
+    AppCheckHeader? appCheck;
     await Future.wait<void>(<Future<void>>[
       _applyAuth(metadata),
-      _applyAppCheck(metadata),
+      () async {
+        // The wrapper never throws: every failure of the provider (a throw, no answer in time, an empty token) sends
+        // the request without the header, and the backend decides, depending on whether App Check is enforced.
+        // Failing the request instead would block every write and listener on a project that does not enforce App
+        // Check.
+        appCheck = await appCheckProvider?.fetch();
+      }(),
     ]);
+    // Checked again after the wait for the auth token: a provider removed or an app deleted meanwhile sends nothing.
+    final AppCheckHeader? header = appCheck;
+    if (header != null &&
+        header.value.isNotEmpty &&
+        appCheckProvider!.isCurrent(header)) {
+      metadata[_appCheckHeader] = header.value;
+    }
     if (metadata.containsKey(_authorizationHeader) ||
         metadata.containsKey(_appCheckHeader)) {
       clearTextWarning?.tokensSent();
-    }
-  }
-
-  Future<void> _applyAppCheck(Map<String, String> metadata) async {
-    // The wrapper never throws: every failure of the provider (a throw, no answer in time, an empty token) sends the
-    // request without the header, and the backend decides, depending on whether App Check is enforced. Failing the
-    // request instead would block every write and listener on a project that does not enforce App Check.
-    final String? token = await appCheckProvider?.token;
-    if (token != null && token.isNotEmpty) {
-      metadata[_appCheckHeader] = token;
     }
   }
 

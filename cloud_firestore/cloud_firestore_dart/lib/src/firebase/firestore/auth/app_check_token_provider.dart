@@ -17,20 +17,39 @@ import 'dart:async';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_app_dart/internal.dart';
 
+/// An App Check token fetched for one request, with the source it came from, so that the caller can check with
+/// [FirebaseAppCheckTokenProvider.isCurrent] that the source is still the one to use right before it sends the token.
+class AppCheckHeader {
+  /// A token for the header; [source] is the provider read from the app's slot, or null when the token is not tied
+  /// to the slot (an explicit provider).
+  const AppCheckHeader(this.value, {this.source});
+
+  /// The value of the `x-firebase-appcheck` header.
+  final String value;
+
+  /// The provider of the app's slot the token came from; null for an explicit provider.
+  final AppCheckTokenProvider? source;
+
+  @override
+  String toString() => 'AppCheckHeader(<redacted>)';
+}
+
 /// Gets the App Check token for the `x-firebase-appcheck` header of one request.
 ///
-/// The source of the token is resolved at each [token] call, never kept:
+/// The source of the token is resolved at each [fetch], never kept:
 /// 1. the explicit provider given to the constructor, when there is one: it wins and is never re-read;
 /// 2. otherwise `appCheckProvider` of the [FirebaseApp] object this wrapper was made with. Only that object's slot is
 ///    read; an app is never looked up by name, so a new app under the same name is never asked.
 ///
 /// No header is sent, and no provider is called, when there is no source, when the app was deleted, when the app's
 /// provider outlived its host (`appCheckProviderOutlivedHost`), or after [close]. The provider call is bounded by
-/// [providerWait]; a token whose source changed, or whose app was deleted, while it was being fetched is dropped. A
-/// token failure never fails the request: enforcement is the backend's.
+/// [providerWait]; a provider that did not answer in time is not asked again for [stuckProviderPause] or until it
+/// answers. A token whose source changed, whose host is gone, or whose app was deleted while it was being fetched is
+/// dropped, and the caller checks the same again with [isCurrent] right before it sends. A token failure never fails
+/// the request: enforcement is the backend's.
 class FirebaseAppCheckTokenProvider {
   /// Creates the wrapper of a Firestore instance: [explicit] is the provider the caller passed to the instance (null
-  /// when none), [app] the app object the instance was made for. With neither, [token] always answers null.
+  /// when none), [app] the app object the instance was made for. With neither, [fetch] always answers null.
   FirebaseAppCheckTokenProvider(
     AppCheckTokenProvider? explicit, {
     FirebaseApp? app,
@@ -41,16 +60,28 @@ class FirebaseAppCheckTokenProvider {
   /// [AppCheckTokenProvider.responseDeadline] plus a margin of 2 s, as the shared token helper of the other clients.
   static const Duration providerWait = Duration(seconds: 10);
 
+  /// How long a provider is not asked again after a call to it timed out and has not answered, as the shared token
+  /// helper of the other clients. Requests go out without the App Check header meanwhile, at once.
+  static const Duration stuckProviderPause = Duration(seconds: 60);
+
   static const String _tag = 'AppCheckTokenProvider';
 
   final AppCheckTokenProvider? _explicit;
   final FirebaseApp? _app;
+  final Set<_Pending> _pending = <_Pending>{};
   bool _forceRefresh = false;
   bool _closed = false;
   bool _warnedOfTimeout = false;
 
-  /// The value of the `x-firebase-appcheck` header for one request, or null to send the request without it. Never
-  /// throws.
+  /// The provider whose call timed out and has not answered, while its pause lasts.
+  AppCheckTokenProvider? _stuck;
+  Timer? _stuckTimer;
+
+  /// The value of the header for one request, or null; see [fetch]. Does not say whether the source is still current
+  /// when the request is sent: a caller that sends checks [isCurrent] on the result of [fetch].
+  Future<String?> get token async => (await fetch())?.value;
+
+  /// The header of one request, or null to send the request without it. Never throws.
   ///
   /// | Result of the provider | Answer |
   /// |---|---|
@@ -58,33 +89,41 @@ class FirebaseAppCheckTokenProvider {
   /// | a token with an error (the placeholder, or a real unexpired token) | that token; a warning names the error's type |
   /// | an empty token, with or without an error | null |
   /// | a throw | null; a warning names the error's type |
-  /// | no answer within [providerWait] | null; one warning for this wrapper |
-  Future<String?> get token async {
+  /// | no answer within [providerWait] | null; one warning for this wrapper; the provider is paused |
+  Future<AppCheckHeader?> fetch() async {
     final AppCheckTokenProvider? source = _resolve();
     if (source == null) {
+      // A provider installed later owes nothing to a token it did not give.
+      _forceRefresh = false;
       return null;
     }
-    final bool fromApp = !identical(source, _explicit);
+    if (identical(source, _stuck)) {
+      // Its last call timed out and has not answered: not asked during the pause.
+      return null;
+    }
+    final AppCheckHeader Function(String) header = identical(source, _explicit)
+        ? (String value) => AppCheckHeader(value)
+        : (String value) => AppCheckHeader(value, source: source);
     final bool forceRefresh = _forceRefresh;
     _forceRefresh = false;
 
     final _Answer answer = await _ask(source, forceRefresh);
 
-    if (_closed || _appDeleted) {
-      return null;
-    }
-    if (fromApp && !identical(_app!.appCheckProvider, source)) {
-      // The slot was swapped or emptied while the token was fetched: "removed" means removed.
+    if (answer is _Dropped || !isCurrent(header(''))) {
+      // Closed, deleted, or the slot was swapped, emptied or outlived its host while the token was fetched.
       return null;
     }
     switch (answer) {
+      case _Dropped():
+        return null;
       case _TimedOut():
         if (!_warnedOfTimeout) {
           _warnedOfTimeout = true;
           Log.w(
             _tag,
             'The App Check provider did not answer within '
-            '${providerWait.inSeconds} s; sending the request without the App Check token.',
+            '${providerWait.inSeconds} s; sending requests without the App Check token, and not asking it again for '
+            '${stuckProviderPause.inSeconds} s or until it answers.',
           );
         }
         return null;
@@ -112,8 +151,24 @@ class FirebaseAppCheckTokenProvider {
           );
         }
         Log.d(_tag, 'Successfully fetched AppCheck token.');
-        return result.token;
+        return header(result.token);
     }
+  }
+
+  /// Whether [header] may still be sent: this wrapper is open, the app is not deleted and, for a token from the app's
+  /// slot, the slot still holds the provider it came from and that provider did not outlive its host.
+  bool isCurrent(AppCheckHeader header) {
+    if (_closed || _appDeleted) {
+      return false;
+    }
+    final AppCheckTokenProvider? source = header.source;
+    if (source == null) {
+      return true;
+    }
+    final FirebaseApp? app = _app;
+    return app != null &&
+        identical(app.appCheckProvider, source) &&
+        !app.appCheckProviderOutlivedHost;
   }
 
   /// The source of this call, or null when no header is to be sent.
@@ -147,17 +202,25 @@ class FirebaseAppCheckTokenProvider {
   }
 
   Future<_Answer> _ask(AppCheckTokenProvider source, bool forceRefresh) {
-    final Completer<_Answer> done = Completer<_Answer>();
-    final Timer timer = Timer(providerWait, () {
-      if (!done.isCompleted) {
-        done.complete(const _TimedOut());
+    final _Pending pending = _Pending();
+    _pending.add(pending);
+    pending.timer = Timer(providerWait, () {
+      _pending.remove(pending);
+      if (!pending.done.isCompleted) {
+        _pause(source);
+        pending.done.complete(const _TimedOut());
       }
     });
     void settle(_Answer answer) {
-      timer.cancel();
-      // A late answer, after the time limit, is dropped.
-      if (!done.isCompleted) {
-        done.complete(answer);
+      pending.timer?.cancel();
+      _pending.remove(pending);
+      if (identical(_stuck, source)) {
+        // Any answer ends the pause.
+        _endPause();
+      }
+      // A late answer, after the time limit or after close(), is dropped.
+      if (!pending.done.isCompleted) {
+        pending.done.complete(answer);
       }
     }
 
@@ -171,21 +234,51 @@ class FirebaseAppCheckTokenProvider {
     } on Object catch (error) {
       settle(_Threw(error));
     }
-    return done.future;
+    return pending.done.future;
   }
 
-  /// The next [token] call that reaches a provider passes `forceRefresh: true` to it, once. Called after the backend
-  /// rejected a token.
+  void _pause(AppCheckTokenProvider source) {
+    _stuckTimer?.cancel();
+    _stuck = source;
+    _stuckTimer = Timer(stuckProviderPause, _endPause);
+  }
+
+  void _endPause() {
+    _stuckTimer?.cancel();
+    _stuckTimer = null;
+    _stuck = null;
+  }
+
+  /// The next [fetch] that reaches a provider passes `forceRefresh: true` to it, once. Called after the backend
+  /// rejected a token. A [fetch] that finds no source clears it.
   void invalidateToken() => _forceRefresh = true;
 
-  /// After this, [token] answers null without calling a provider, and a call pending now answers null.
+  /// After this, [fetch] answers null without calling a provider, and the calls pending now answer null at once.
   Future<void> close() async {
     _closed = true;
+    _endPause();
+    final List<_Pending> pending = _pending.toList();
+    _pending.clear();
+    for (final _Pending call in pending) {
+      call.timer?.cancel();
+      if (!call.done.isCompleted) {
+        call.done.complete(const _Dropped());
+      }
+    }
   }
+}
+
+final class _Pending {
+  final Completer<_Answer> done = Completer<_Answer>();
+  Timer? timer;
 }
 
 sealed class _Answer {
   const _Answer();
+}
+
+final class _Dropped extends _Answer {
+  const _Dropped();
 }
 
 final class _Result extends _Answer {

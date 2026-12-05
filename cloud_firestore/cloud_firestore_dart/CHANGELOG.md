@@ -5,10 +5,14 @@
   `FirebaseFirestore.instanceFor` (or after the first use of Lite) is now used from the next request, and a replaced
   or removed provider stops being asked. An open listen or write stream keeps the token it opened with until it
   reconnects; streams are not restarted. No header is sent, and no provider is called, for a deleted app or for a
-  provider that outlived its host (`appCheckProviderOutlivedHost`). A token whose provider was replaced or removed,
-  or whose app was deleted, while it was being fetched is dropped.
+  provider that outlived its host (`appCheckProviderOutlivedHost`). A token whose provider was replaced, removed or
+  outlived its host, or whose app was deleted or instance terminated, before the request went out (also while the
+  request still waited for the ID token) is not sent.
 - App Check: the provider call is bounded at 10 s. After that the request goes out without the App Check header (the
-  ID token is unaffected), with one warning per instance. Before, a provider that never answered held every request.
+  ID token is unaffected), with one warning per instance, and that provider is not asked again for 60 s or until it
+  answers: requests meanwhile go out at once, without the header. Before, a provider that never answered held every
+  request. `terminate()` releases the calls still waiting for the provider at once.
+- App Check: a forced refresh owed while the app had no provider is no longer passed to a provider set later.
 - App Check: the log lines about a failed or throwing provider name the runtime type of its error, never its text.
 - App Check: the wrapper no longer subscribes to the provider's `onTokenChanged` (nothing used it).
 - A warning, once per instance, when a request carries the ID token or the App Check token in clear text

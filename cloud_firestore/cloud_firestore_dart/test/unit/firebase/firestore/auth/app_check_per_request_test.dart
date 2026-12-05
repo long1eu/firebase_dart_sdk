@@ -361,9 +361,15 @@ void main() {
       'header key', () async {
     final FirebaseApp app = newApp();
     final FirebaseFirestore db = open(app);
-    final ServerCall first = await request(db);
+    late ServerCall first;
+    late ServerCall second;
+    // No log line at all for an app without App Check (the host is loopback, so no clear-text warning either).
+    final List<String> printed = await capturePrints(() async {
+      first = await request(db);
+      second = await request(db);
+    });
+    expect(printed, isEmpty);
     expect(first.metadata.keys, isNot(contains(appCheckHeader)));
-    final ServerCall second = await request(db);
     expect(second.metadata.keys, isNot(contains(appCheckHeader)));
     // Read at each request: a provider set now is asked by the next one, and only then.
     final TestProvider provider = TestProvider('now');
