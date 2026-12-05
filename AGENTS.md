@@ -93,6 +93,10 @@ In `cloud_firestore/cloud_firestore_dart`:
   `UPDATE_GOLDEN=1 dart test test/unit/api/public_api_golden_test.dart` and review the diff.
 - Formatting: `dart format lib example` in each of the three packages (CI checks it on Dart
   3.8.0). Do not format `test/readme/readme_snippets.dart`, which is generated.
+- Which Dart formats what: CI checks the packages' formatting on Dart 3.8.0 (the "Check formatting"
+  steps of `ci.yml` name the folders of each package, often `lib` and `test`), and `tool/release_plan`
+  and the other standalone tools on current stable. The two formatters differ, so format a package
+  with a 3.8.0 SDK and a tool with stable, and run the step's own command before pushing.
 
 ## Rules
 
