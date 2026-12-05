@@ -26,8 +26,8 @@ dependencies:
   # (lib/src/grpc_channel.dart) copies ClientChannelBase.createCall line for line, and
   # firebase_data_connect_dart tells a server status from a local one by grpc's trailer maps
   # (isFromServer). Both are grpc internals; re-check them before widening the range.
-  grpc: '>=5.2.0 <5.3.0'
-  http2: ^2.3.1
+  grpc: ^5.2.1
+  http2: ^3.2.0
   meta: ^1.11.0
   protobuf: ^6.1.0
 
