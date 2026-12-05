@@ -572,8 +572,11 @@ void main() {
           'the failure is logged', () async {
         final List<String> printed = <String>[];
         await capturePrints(printed, () async {
-          final FakeAppCheck appCheck = FakeAppCheck('placeholder')
-            ..error = StateError('attestation failed');
+          // A failed attestation answers the placeholder token with the error (S2), as the App Check SDKs do. A
+          // token with an error that is not the placeholder is S2's other case (an unexpired token), logged apart.
+          final FakeAppCheck appCheck = FakeAppCheck(
+            AppCheckTokenResult.placeholderToken,
+          )..error = StateError('attestation failed');
           final FirebaseApp app = newApp(appCheck: appCheck);
           final FirebaseUserAuth auth = await newAuth(app);
           final (
@@ -594,7 +597,7 @@ void main() {
           expect(requests(), isNotEmpty);
           expect(
             requests().map((RecordedRequest r) => r.appCheck),
-            everyElement('placeholder'),
+            everyElement(AppCheckTokenResult.placeholderToken),
           );
 
           // An empty token with the error: no header at all.
@@ -660,15 +663,17 @@ void main() {
             );
           }
         });
+        // The type of the provider's error, never its text (S6).
         expect(
           printed,
           contains(
             allOf(
               contains('Failed to get AppCheck token'),
-              contains('no attestation provider'),
+              contains('StateError'),
             ),
           ),
         );
+        expect(printed.join('\n'), isNot(contains('no attestation provider')));
       });
 
       test('no App Check provider: no header', () async {
@@ -692,6 +697,45 @@ void main() {
           expect(request.headers.containsKey(appCheckHeader), isFalse);
           expect(request.headers.containsKey('authorization'), isFalse);
         }
+      });
+
+      test('a provider set after the instance is used from the next request '
+          '(design test 1)', () async {
+        final FirebaseApp app = newApp();
+        final (
+          FirebaseFirestore db,
+          List<RecordedRequest> Function() requests,
+          _,
+        ) = await newFirestore(
+          app,
+          transport,
+        );
+        // Aggregations are unary (REST on the web): each one is a request of its own.
+        final Query<Map<String, Object?>> query = db.collection(
+          'signed_in/${unique('x')}/c',
+        );
+        await expectLater(query.count().get(), throwsA(isPermissionDenied));
+        // requests() is the proxy's live list: keep its length, not the list.
+        final int before = requests().length;
+        expect(before, isPositive);
+        expect(requests().last.headers.containsKey(appCheckHeader), isFalse);
+
+        final FakeAppCheck appCheck = FakeAppCheck('late-token');
+        app.appCheckProvider = appCheck;
+        await expectLater(query.count().get(), throwsA(isPermissionDenied));
+        final List<RecordedRequest> after = requests().sublist(before);
+        expect(after, isNotEmpty, reason: describe(requests()));
+        expect(
+          after.map((RecordedRequest r) => r.method),
+          contains('RunAggregationQuery'),
+        );
+        expect(
+          after
+              .where((RecordedRequest r) => r.method == 'RunAggregationQuery')
+              .map((RecordedRequest r) => r.appCheck),
+          everyElement('late-token'),
+        );
+        expect(appCheck.forceRefreshArgs, isNotEmpty);
       });
     }, skip: skipReason);
   }

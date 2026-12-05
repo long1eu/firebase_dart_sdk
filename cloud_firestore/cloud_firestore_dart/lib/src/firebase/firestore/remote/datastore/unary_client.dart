@@ -35,6 +35,10 @@ Datastore newUnaryDatastore(
     apiKey: databaseInfo.apiKey,
     apiKeyHeaders: databaseInfo.apiKeyHeaders,
     appId: databaseInfo.appId,
+    clearTextWarning: ClearTextTokenWarning.forConnection(
+      host: databaseInfo.host,
+      sslEnabled: databaseInfo.sslEnabled,
+    ),
   );
   return Datastore.test(
     scheduler,

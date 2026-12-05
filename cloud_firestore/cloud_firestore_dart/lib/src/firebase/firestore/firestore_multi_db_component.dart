@@ -13,12 +13,7 @@ import 'package:firebase_app_dart/internal.dart' show Log;
 /// Multi-resource container for Firestore.
 class FirestoreMultiDbComponent {
   /// Holds what [get] needs; nothing is created or registered until it is called.
-  FirestoreMultiDbComponent(
-    this.app,
-    this.authProvider,
-    this.settings, {
-    this.appCheckProvider,
-  });
+  FirestoreMultiDbComponent(this.app, this.authProvider, this.settings);
 
   /// A static map from instance key (see [keyFor]) to [FirebaseFirestore] instances.
   static final Map<String, FirebaseFirestore> instances =
@@ -114,9 +109,6 @@ class FirestoreMultiDbComponent {
   /// from the existing instance's make [get] throw a [StateError].
   final Settings? settings;
 
-  /// Source of App Check tokens; null sends no App Check header.
-  final AppCheckTokenProvider? appCheckProvider;
-
   /// Provides the instance of Firestore for the given database name, creating
   /// it on first use. Later calls return the same instance until it is shut
   /// down, unless they ask for other [settings]: that throws a [StateError],
@@ -146,7 +138,6 @@ class FirestoreMultiDbComponent {
       app,
       databaseName,
       authProvider: authProvider,
-      appCheckProvider: appCheckProvider,
       openDatabase: openDatabase,
       settings: settings,
       after: closing,

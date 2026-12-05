@@ -249,7 +249,8 @@ void main() {
       expect(headers['Authorization'], 'Bearer ${auth.token}');
       expect(headers['x-firebase-appcheck'], 'app-check-token');
       expect(auth.tokenChanges.hasListener, isTrue);
-      expect(appCheck.changes.hasListener, isTrue);
+      // The App Check token is read per request; nothing listens to its changes.
+      expect(appCheck.changes.hasListener, isFalse);
 
       // A terminated instance no longer follows the token changes of the app.
       await firestore.terminate();

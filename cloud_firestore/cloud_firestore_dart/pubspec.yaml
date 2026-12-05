@@ -57,6 +57,9 @@ dev_dependencies:
   cloud_firestore_dart_sqlite: ^0.1.3
   # Virtual time for the tests of timers and backoffs.
   fake_async: ^1.3.0
+  # Only for the App Check tests of Firestore (the real FirebaseAppCheck on the app). Resolved from
+  # ../../firebase_app_check/firebase_app_check_dart in the pub workspace.
+  firebase_app_check_dart: ^0.1.0
   # Only for test/integration_auth. Local development resolves it from
   # ../../firebase_auth/firebase_auth_providers_dart through pubspec_overrides.yaml.
   firebase_auth_providers_dart: ^0.4.2

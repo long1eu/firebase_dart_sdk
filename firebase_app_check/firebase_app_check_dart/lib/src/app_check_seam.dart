@@ -24,7 +24,7 @@ final class _Binding {
 /// The provider that the services of an app ask for App Check tokens: one per app, kept for the
 /// app's life.
 ///
-/// Firestore, Auth and the Realtime Database keep the provider they read when they were created.
+/// Auth and the Realtime Database keep the provider they read when they were created.
 /// So this object stays on the app when its `FirebaseAppCheck` is closed, and a later
 /// `FirebaseAppCheck` of the same app binds to it again: the services that kept it follow.
 ///

@@ -41,7 +41,7 @@ class _FixedAppCheckTokenProvider extends FirebaseAppCheckTokenProvider {
   final String _token;
 
   @override
-  Future<String> get token => Future<String>.value(_token);
+  Future<AppCheckHeader> fetch() async => AppCheckHeader(_token);
 }
 
 void main() {

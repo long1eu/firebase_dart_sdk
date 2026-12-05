@@ -29,10 +29,11 @@ dependencies:
 
 ## Use
 
-Create `FirebaseAppCheck` **before** Firestore, Auth and Database. Those three read the app's provider when they are
-created and keep it; one created earlier sends no App Check token and reports nothing, until it is created again.
+Create `FirebaseAppCheck` **before** Auth and Database. Those two read the app's provider when they are created and
+keep it; one created earlier sends no App Check token and reports nothing, until it is created again. Firestore,
 Storage, Analytics and Error Reporting read the provider at each request, as do the clients of Firebase products added
-later that use the shared token helper; they have no such order.
+later that use the shared token helper; they have no such order. A Firestore listener opened before App Check keeps its
+stream without the token until the stream reconnects.
 
 ```dart
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';

@@ -7,6 +7,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/auth/credentials_pro
 import 'package:cloud_firestore_dart/src/firebase/firestore/core/database_info.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/core/version.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/model/database_id.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/remote/clear_text_token_warning.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/util/platform_info.dart';
 import 'package:grpc/service_api.dart' show CallOptions, MetadataProvider;
 
@@ -16,7 +17,7 @@ import '../firestore_call_credentials.dart';
 class ChannelOptionsProvider {
   /// Creates a provider for [databaseId] that takes tokens from [credentialsProvider] and, when given,
   /// [appCheckProvider]. [apiKey] and [appId] identify the app in the request headers; an empty or null value omits the
-  /// header.
+  /// header. [clearTextWarning] is told when a request carries a token (see [ClearTextTokenWarning.forConnection]).
   const ChannelOptionsProvider({
     required DatabaseId databaseId,
     required CredentialsProvider credentialsProvider,
@@ -24,12 +25,14 @@ class ChannelOptionsProvider {
     String? apiKey,
     Map<String, String> apiKeyHeaders = const <String, String>{},
     String? appId,
+    ClearTextTokenWarning? clearTextWarning,
   }) : _databaseId = databaseId,
        _credentialsProvider = credentialsProvider,
        _appCheckProvider = appCheckProvider,
        _apiKey = apiKey,
        _apiKeyHeaders = apiKeyHeaders,
-       _appId = appId;
+       _appId = appId,
+       _clearTextWarning = clearTextWarning;
 
   /// The header of the API key of the app, see [DatabaseInfo.apiKey].
   static const String apiKeyHeader = 'x-goog-api-key';
@@ -43,6 +46,7 @@ class ChannelOptionsProvider {
   final String? _apiKey;
   final Map<String, String> _apiKeyHeaders;
   final String? _appId;
+  final ClearTextTokenWarning? _clearTextWarning;
 
   /// The API key sent with the requests, or null.
   String? get apiKey {
@@ -93,6 +97,7 @@ class ChannelOptionsProvider {
   FirestoreCallCredentials get _callCredentials => FirestoreCallCredentials(
     _credentialsProvider,
     appCheckProvider: _appCheckProvider,
+    clearTextWarning: _clearTextWarning,
   );
 
   // This header is used to improve routing and project isolation by the backend.

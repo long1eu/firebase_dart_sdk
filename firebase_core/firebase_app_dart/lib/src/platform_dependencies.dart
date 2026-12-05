@@ -98,8 +98,8 @@ class PlatformDependencies extends LocalStorage {
   /// Firestore sends the token of this provider in the `x-firebase-appcheck` header of every
   /// request. Default null: no App Check header is sent.
   ///
-  /// Firestore, `FirebaseUserAuth` and the Realtime Database read it once, when they are created: set
-  /// it before. The other services read it at each request.
+  /// `FirebaseUserAuth` and the Realtime Database read it once, when they are created: set it before.
+  /// Firestore and the other services read it at each request.
   AppCheckTokenProvider? get appCheckProvider => null;
 
   /// The value stored in memory under [key], or null.
