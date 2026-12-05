@@ -572,8 +572,11 @@ void main() {
           'the failure is logged', () async {
         final List<String> printed = <String>[];
         await capturePrints(printed, () async {
-          final FakeAppCheck appCheck = FakeAppCheck('placeholder')
-            ..error = StateError('attestation failed');
+          // A failed attestation answers the placeholder token with the error (S2), as the App Check SDKs do. A
+          // token with an error that is not the placeholder is S2's other case (an unexpired token), logged apart.
+          final FakeAppCheck appCheck = FakeAppCheck(
+            AppCheckTokenResult.placeholderToken,
+          )..error = StateError('attestation failed');
           final FirebaseApp app = newApp(appCheck: appCheck);
           final FirebaseUserAuth auth = await newAuth(app);
           final (
@@ -594,7 +597,7 @@ void main() {
           expect(requests(), isNotEmpty);
           expect(
             requests().map((RecordedRequest r) => r.appCheck),
-            everyElement('placeholder'),
+            everyElement(AppCheckTokenResult.placeholderToken),
           );
 
           // An empty token with the error: no header at all.
@@ -712,14 +715,15 @@ void main() {
           'signed_in/${unique('x')}/c',
         );
         await expectLater(query.count().get(), throwsA(isPermissionDenied));
-        final List<RecordedRequest> before = requests();
-        expect(before, isNotEmpty);
-        expect(before.last.headers.containsKey(appCheckHeader), isFalse);
+        // requests() is the proxy's live list: keep its length, not the list.
+        final int before = requests().length;
+        expect(before, isPositive);
+        expect(requests().last.headers.containsKey(appCheckHeader), isFalse);
 
         final FakeAppCheck appCheck = FakeAppCheck('late-token');
         app.appCheckProvider = appCheck;
         await expectLater(query.count().get(), throwsA(isPermissionDenied));
-        final List<RecordedRequest> after = requests().sublist(before.length);
+        final List<RecordedRequest> after = requests().sublist(before);
         expect(after, isNotEmpty, reason: describe(requests()));
         expect(
           after.map((RecordedRequest r) => r.method),
