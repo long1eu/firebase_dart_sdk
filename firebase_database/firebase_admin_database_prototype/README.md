@@ -5,7 +5,7 @@ A prototype of the Realtime Database module for the official Dart Admin SDK
 `firebase_admin_sdk`), built on the Realtime Database REST API. Not published
 (`publish_to: none`), not a member of this repository's pub workspace.
 
-Status: security rules (`getRules`, `getRulesJSON`, `setRules`, `setRulesJSON`).
+Status: security rules; references, reads, writes, push, priorities, `ServerValue` and queries ordered on the client.
 
 ## Tests
 

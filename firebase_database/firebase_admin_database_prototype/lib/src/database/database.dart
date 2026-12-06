@@ -15,14 +15,18 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show IOException, gzip;
+import 'dart:math';
 
+import 'package:collection/collection.dart';
 import 'package:http/http.dart';
 import 'package:meta/meta.dart';
 
 import '../seam.dart';
 
+part 'database_api.dart';
 part 'database_exception.dart';
 part 'database_http_client.dart';
+part 'database_ordering.dart';
 part 'database_request_handler.dart';
 
 /// The default of `databaseAuthVariableOverride`: "not given", which is not
@@ -135,6 +139,31 @@ final class Database {
   Database._(this._handler);
 
   final DatabaseRequestHandler _handler;
+  final _pushIds = _PushIdGenerator();
+
+  /// The location at [path], or the root.
+  Reference ref([String? path]) =>
+      Reference._(this, path == null ? const [] : _parsePath(path));
+
+  /// The location of [url], which must be on this database.
+  Reference refFromURL(String url) {
+    final uri = Uri.tryParse(url);
+    final target = _handler.httpClient.target;
+    final sameDatabase =
+        uri != null &&
+        (target.isEmulator
+            ? (uri.queryParameters['ns'] ?? uri.host.split('.').first) ==
+                  target.namespace
+            : uri.host == target.origin.host);
+    if (!sameDatabase) {
+      throw FirebaseDatabaseException(
+        DatabaseErrorCode.invalidArgument,
+        'refFromURL: Host name does not match the current database: '
+        '(found ${uri?.host} but expected ${target.origin.host})',
+      );
+    }
+    return ref(uri.pathSegments.join('/'));
+  }
 
   /// The security rules of this database, as their source text (comments
   /// included).

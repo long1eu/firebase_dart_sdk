@@ -66,6 +66,46 @@ class DatabaseRequestHandler {
     });
   }
 
+  // --- Data -----------------------------------------------------------------
+
+  /// `GET <path>.json?format=export&<query>`: the data in export format.
+  Future<Object?> get(List<String> path, Map<String, String> query) =>
+      _dbGuard(() async {
+        final result = await httpClient.send(
+          'GET',
+          httpClient.uri(path, query: {...query, 'format': 'export'}),
+        );
+        _check(result);
+        return jsonDecode(result.body);
+      });
+
+  /// `PUT <path>.json?print=silent`.
+  Future<void> set(List<String> path, Object? value) =>
+      _write('PUT', path, jsonEncode(value));
+
+  /// `PATCH <path>.json?print=silent` (multi-path update).
+  Future<void> update(List<String> path, Map<String, Object?> values) =>
+      _write('PATCH', path, jsonEncode(values));
+
+  /// `DELETE <path>.json?print=silent`.
+  Future<void> remove(List<String> path) => _write('DELETE', path, null);
+
+  Future<void> _write(String method, List<String> path, String? body) =>
+      _dbGuard(() async {
+        final result = await httpClient.send(
+          method,
+          httpClient.uri(path, query: const {'print': 'silent'}),
+          body: body,
+        );
+        _check(result);
+      });
+
+  void _check(DatabaseHttpResult result) {
+    if (result.status < 200 || result.status >= 300) {
+      throw FirebaseDatabaseException.fromResponse(result.status, result.body);
+    }
+  }
+
   Uri _rulesUri([Map<String, String> query = const {}]) =>
       httpClient.uri(_rulesPath, query: query, withAuthOverride: false);
 
