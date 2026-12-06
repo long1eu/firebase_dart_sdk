@@ -304,7 +304,7 @@ void main() {
           ('http://127.0.0.1:9099/', 'http://127.0.0.1:9099'),
           ('HTTPS://auth.internal:8443', 'https://auth.internal:8443'),
           ('[::1]:9099', 'http://[::1]:9099'),
-          ('auth-emulator', 'http://auth-emulator'),
+          ('http://auth-emulator', 'http://auth-emulator'),
         ]) {
           requests.clear();
           await auth.dispose();
@@ -335,6 +335,11 @@ void main() {
         '::1:9099',
         '[::1',
         '[::1]9099',
+        // Since 0.5.0 a bare host needs its port, whatever the host.
+        'auth-emulator',
+        'identitytoolkit.googleapis.com',
+        'googleapis.com',
+        'www.google.com',
       ]) {
         expect(
           () => create(emulatorHost: host),
@@ -346,12 +351,13 @@ void main() {
 
     test('a Google host is never taken for an emulator', () {
       for (final String host in <String>[
-        'identitytoolkit.googleapis.com',
+        'identitytoolkit.googleapis.com:443',
         'securetoken.googleapis.com:443',
         'https://identitytoolkit.googleapis.com',
-        'IdentityToolkit.GoogleApis.com.',
-        'googleapis.com',
-        'www.google.com',
+        'https://IdentityToolkit.GoogleApis.com.',
+        'IdentityToolkit.GoogleApis.com.:443',
+        'http://googleapis.com',
+        'https://www.google.com/',
       ]) {
         expect(
           () => create(emulatorHost: host),

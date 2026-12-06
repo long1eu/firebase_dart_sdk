@@ -26,6 +26,10 @@ environment:
 resolution: workspace
 
 dependencies:
+  # The one emulator host rule (EmulatorHost). Local development resolves it from
+  # ../../firebase_core/_firebase_transport_dart through the workspace. 0.1.3 refuses more
+  # production hosts and the numeric spellings of an IPv4 address.
+  _firebase_transport_dart: ^0.1.3
   crypto: ^3.0.3
   # Local development resolves this from ../../firebase_core/firebase_app_dart
   # through pubspec_overrides.yaml (not published).
