@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:firebase_ai_dart/firebase_ai_dart.dart';
+import 'package:firebase_ai_dart/src/version.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
@@ -18,7 +19,7 @@ final List<Content> _prompt = <Content>[Content.text('Say hi')];
 
 /// `gl-dart/<first word of Platform.version> fire/<package version>`.
 final String _apiClient =
-    'gl-dart/${Platform.version.split(' ').first} fire/0.1.0';
+    'gl-dart/${Platform.version.split(' ').first} fire/$packageVersion';
 
 /// Answers every task of the model `ok` with a success.
 FakeServer _okServer() => FakeServer(
@@ -750,7 +751,11 @@ void main() {
       expect(header, _apiClient);
       expect(
         header,
-        matches(RegExp(r'^gl-dart/[0-9A-Za-z._-]+ fire/0\.1\.0$')),
+        matches(
+          RegExp(
+            '^gl-dart/[0-9A-Za-z._-]+ fire/${RegExp.escape(packageVersion)}\$',
+          ),
+        ),
       );
     });
   });
