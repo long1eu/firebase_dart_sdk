@@ -815,8 +815,9 @@ class FirebaseAnalytics {
   ///
   /// A call that drops the queue fails with a [FirebaseAnalyticsException] of
   /// [AnalyticsErrorCode.queueNotDropped] when the store refused it, or when another client has read the
-  /// queue already; the client is closed nevertheless. Such a call again retries. Until the store has taken
-  /// it, the clients on the same store object in this process do not read the queue, and remove it with
+  /// queue already; the client is closed nevertheless. When the store refused it, such a call again retries;
+  /// when another client has the queue, drop it there with `close(flush: false)` on that client. Until the store
+  /// has taken it, the clients on the same store object in this process do not read the queue, and remove it with
   /// their next save; after a restart, or through another store object on the same directory, the program reads
   /// it again (the events still go for their own user only).
   ///
@@ -881,8 +882,11 @@ class FirebaseAnalytics {
       _closeDropFailed = true;
       throw analyticsException(
         AnalyticsErrorCode.queueNotDropped,
-        'The queued events could not be removed from the store. Until they are, no client on this store '
-        'object reads them; call close again to retry.',
+        _closeDropOwned
+            ? 'The queued events could not be removed from the store. Until they are, no client on this store '
+                  'object reads them; call close again to retry.'
+            : 'The queued events were not dropped: another client has the stored queue. They stay with that '
+                  'client; drop them there, with close(flush: false) on it.',
       );
     }
   }
