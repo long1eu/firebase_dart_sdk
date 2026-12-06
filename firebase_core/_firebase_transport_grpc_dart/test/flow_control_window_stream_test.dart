@@ -1,12 +1,14 @@
 // The stream plumbing of FlowControlWindow: back pressure of package:http2 on the incoming side reaches the socket, and
 // errors on the outgoing side reach the socket unchanged.
 
+// Moved from cloud_firestore_dart, whose channel is built on this transport.
+
 // ignore_for_file: close_sinks
 
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/flow_control_window.dart';
+import 'package:_firebase_transport_grpc_dart/src/flow_control_window.dart';
 import 'package:test/test.dart';
 
 Uint8List _settingsAck() =>

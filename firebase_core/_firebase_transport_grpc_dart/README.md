@@ -44,15 +44,16 @@ reconnecting many times a second.
 
 **Deadline.** Every call has one; there is no call without a deadline.
 
-## Copied code
+## Origin
 
-`lib/src/keep_alive_transport.dart`, `lib/src/flow_control_window.dart` and `lib/src/grpc_channel.dart` are derived from
-the files of the same names in Firestore's `cloud_firestore/cloud_firestore_dart/lib/src/firebase/firestore/remote/datastore/`,
-which keeps its own copies. Each file's header names its source file and commit: a fix to one copy must be made in the
-other.
+`lib/src/keep_alive_transport.dart`, `lib/src/flow_control_window.dart`, `lib/src/raw_socket_streams.dart` and
+`lib/src/grpc_channel.dart` are derived from the files of the same names that Firestore
+(`cloud_firestore/cloud_firestore_dart`) kept in `lib/src/firebase/firestore/remote/datastore/`; each file's header
+names its source and commit. Firestore no longer keeps copies: its `grpc_channel.dart` maps its settings (host, port,
+TLS, `grpcFlowControlWindow`, a 17 MiB message limit) onto `createGrpcChannel` of this package.
 
 ## Limits
 
 - `package:grpc` and `package:http2` move together: the keepalive transport implements an `http2` interface, so this
-  package and Firestore move to `http2` 3.x in the same release.
+  package and Firestore (which builds its channel on it) move to `http2` 3.x in the same release.
 - Retry, streams with backoff and resume, and proto3 JSON helpers are not in this package.

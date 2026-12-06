@@ -1,6 +1,6 @@
 // Copied from cloud_firestore/cloud_firestore_dart/lib/src/firebase/firestore/remote/datastore/
-// flow_control_window.dart at commit ebd072d6, unchanged. A fix to one copy must be made in the
-// other.
+// flow_control_window.dart at commit ebd072d6, unchanged. Firestore no longer keeps a copy: its
+// channel is built on this package.
 //
 // Copyright 2026 Google LLC
 //

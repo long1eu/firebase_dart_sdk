@@ -12,16 +12,20 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// The HTTP/2 flow-control window of the gRPC channel (grpcFlowControlWindow, 256 KiB by default as in the Android and
-// JS SDKs). Frame-level tests of FlowControlWindow, then a channel against a local package:grpc server through a proxy
-// that counts the bytes the server sends and can add latency.
+// The HTTP/2 flow-control window of the gRPC channel (GrpcChannelOptions.flowControlWindow, 256 KiB by default as in
+// the Android and JS SDKs; Firestore's grpcFlowControlWindow setting). Frame-level tests of FlowControlWindow, then a
+// channel against a local package:grpc server through a proxy that counts the bytes the server sends and can add
+// latency. Moved from cloud_firestore_dart, whose channel is built on this transport; the channel is this package's.
+
+@TestOn('vm')
+library;
 
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/flow_control_window.dart';
-import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/grpc_channel.dart';
+import 'package:_firebase_transport_grpc_dart/_firebase_transport_grpc_dart.dart';
+import 'package:_firebase_transport_grpc_dart/src/flow_control_window.dart';
 import 'package:grpc/grpc.dart';
 import 'package:grpc/grpc_connection_interface.dart' show ClientChannelBase;
 import 'package:http2/transport.dart' show ServerTransportConnection;
@@ -540,10 +544,11 @@ void main() {
 
     _BigClient client(int window) {
       final ClientChannelBase channel = createGrpcChannel(
-        host: '127.0.0.1',
-        port: proxy.port,
-        sslEnabled: false,
-        flowControlWindow: window,
+        GrpcTarget(host: '127.0.0.1', port: proxy.port, secure: false),
+        GrpcChannelOptions(
+          maxInboundMessageBytes: 16 << 20,
+          flowControlWindow: window,
+        ),
       );
       channels.add(channel);
       return _BigClient(channel);
@@ -555,7 +560,7 @@ void main() {
       }
       channels.clear();
       await proxy.close();
-      // See http2_reset_race_test.dart: let the server notice the closed sockets before shutting it down.
+      // See cloud_firestore_dart's http2_reset_race_test.dart: let the server notice the closed sockets before shutting it down.
       final Stopwatch stopwatch = Stopwatch()..start();
       // ignore: invalid_use_of_visible_for_testing_member
       while (server.handlers.isNotEmpty &&

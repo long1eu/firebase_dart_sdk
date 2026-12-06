@@ -1,5 +1,5 @@
-// Copied to cloud_firestore/cloud_firestore_dart/lib/src/firebase/firestore/remote/datastore/inbound_limit.dart, which
-// cannot depend on this package yet. A fix to one copy must be made in the other.
+// Also the inbound limit of Firestore's channel, which is built on this package (Firestore passes
+// 17 MiB).
 
 import 'dart:async';
 
