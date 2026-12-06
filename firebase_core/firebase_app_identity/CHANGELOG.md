@@ -1,5 +1,9 @@
 ## 0.1.1
 
+- `readAppIdentityAtInitializeApp` (`package:firebase_app_identity/flutterfire.dart`): on Android, has FlutterFire's
+  `Firebase.initializeApp` first pass the app's package name and signing SHA-1 to `FirebaseOptions.setAndroidApp`,
+  once per process. It was a private copy in each of `cloud_firestore_dart_platform`, `firebase_auth_dart_platform`
+  and `firebase_remote_config_dart_platform`. New dependency: `firebase_core_platform_interface`.
 - README: the status line no longer names a version; the CHANGELOG lists what each version changed.
 
 ## 0.1.0

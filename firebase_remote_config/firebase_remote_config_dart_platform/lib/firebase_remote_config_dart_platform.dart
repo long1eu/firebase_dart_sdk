@@ -30,8 +30,8 @@ library;
 
 import 'dart:io' show Platform;
 
+import 'package:firebase_app_identity/flutterfire.dart';
 import 'package:firebase_installations_dart/firebase_installations_dart.dart';
-import 'package:firebase_remote_config_dart_platform/src/app_identity.dart';
 import 'package:firebase_remote_config_dart_platform/src/core.dart';
 import 'package:firebase_remote_config_dart_platform/src/firebase_remote_config_platform.dart';
 import 'package:firebase_remote_config_platform_interface/firebase_remote_config_platform_interface.dart';
