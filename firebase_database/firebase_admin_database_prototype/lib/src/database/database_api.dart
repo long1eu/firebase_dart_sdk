@@ -209,11 +209,44 @@ interface class Query {
 
   /// The first event of [type].
   ///
-  /// For [EventType.value] this is one read, like [get].
-  Future<DataSnapshot> once([EventType type = EventType.value]) {
+  /// For [EventType.value] this is one read, like [get]. For the child event
+  /// types it is the first such event of a listener, so it waits for one (a
+  /// query with no children never completes `childAdded`, as in Node).
+  Future<DataSnapshot> once([EventType type = EventType.value]) async {
     if (type == EventType.value) return get();
-    throw UnsupportedError('once($type) needs listeners');
+    return (await on(type).first).snapshot;
   }
+
+  /// Listens for events of [type] on this query.
+  ///
+  /// All listeners of one query share one HTTP event stream, opened by the
+  /// first `listen` and closed when the last subscription is cancelled (Node:
+  /// `on()` and `off()`). The first events come from the initial data: one
+  /// `value`, or a `childAdded` per child in query order. A rules denial
+  /// (at connect or later) ends the stream with
+  /// `database/permission-denied`; dropped connections are reopened with
+  /// backoff and only real changes are reported after a reconnect.
+  Stream<DatabaseEvent> on(EventType type) => Stream.multi((controller) {
+    final stream = _database._streamOf(this);
+    final listener = _Listener(type, controller);
+    controller.onCancel = () => stream.remove(listener);
+    stream.add(listener);
+  });
+
+  /// `value` events: the whole query result whenever it changes.
+  Stream<DatabaseEvent> get onValue => on(EventType.value);
+
+  /// `child_added` events.
+  Stream<DatabaseEvent> get onChildAdded => on(EventType.childAdded);
+
+  /// `child_changed` events.
+  Stream<DatabaseEvent> get onChildChanged => on(EventType.childChanged);
+
+  /// `child_removed` events.
+  Stream<DatabaseEvent> get onChildRemoved => on(EventType.childRemoved);
+
+  /// `child_moved` events: a child's position in query order changed.
+  Stream<DatabaseEvent> get onChildMoved => on(EventType.childMoved);
 
   Query _orderBy(_Index index, String method) {
     if (_params.orderBySet) {

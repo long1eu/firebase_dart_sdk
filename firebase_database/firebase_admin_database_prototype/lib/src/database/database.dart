@@ -22,12 +22,14 @@ import 'package:http/http.dart';
 import 'package:meta/meta.dart';
 
 import '../seam.dart';
+import 'sse_parser.dart';
 
 part 'database_api.dart';
 part 'database_exception.dart';
 part 'database_http_client.dart';
 part 'database_ordering.dart';
 part 'database_request_handler.dart';
+part 'database_stream.dart';
 
 /// The default of `databaseAuthVariableOverride`: "not given", which is not
 /// the same as `null` (Node: `undefined` is admin, `null` is unauthenticated).
@@ -68,7 +70,10 @@ class DatabaseService {
     Object? databaseAuthVariableOverride = _unset,
     String? emulatorHost,
     Client? emulatorHttpClient,
+    @visibleForTesting
+    DatabaseStreamTiming streamTiming = const DatabaseStreamTiming(),
   }) : _client = client,
+       _streamTiming = streamTiming,
        _databaseURL = databaseURL,
        _emulatorHost = emulatorHost,
        _emulatorHttpClient = emulatorHttpClient,
@@ -83,6 +88,7 @@ class DatabaseService {
        };
 
   final Client _client;
+  final DatabaseStreamTiming _streamTiming;
   final String? _databaseURL;
   final String? _emulatorHost;
   Client? _emulatorHttpClient;
@@ -102,6 +108,7 @@ class DatabaseService {
     return _databases.putIfAbsent(target.url, () {
       final client = target.isEmulator ? _emulatorClient() : _client;
       return Database._(
+        _streamTiming,
         DatabaseRequestHandler(
           DatabaseHttpClient(
             client: client,
@@ -136,9 +143,11 @@ class DatabaseService {
 /// Get one with `app.database()` (in this prototype:
 /// [DatabaseService.database]).
 final class Database {
-  Database._(this._handler);
+  Database._(this._streamTiming, this._handler);
 
+  final DatabaseStreamTiming _streamTiming;
   final DatabaseRequestHandler _handler;
+  final _streams = <String, _QueryStream>{};
   final _pushIds = _PushIdGenerator();
 
   /// The location at [path], or the root.
@@ -183,5 +192,17 @@ final class Database {
   Future<void> setRulesJSON(Map<String, Object?> rules) =>
       _handler.setRules(jsonEncode(rules));
 
-  Future<void> _close() async {}
+  /// The shared stream of [query], opened on first use.
+  _QueryStream _streamOf(Query query) {
+    final key = _handler.httpClient
+        .uri(query._path, query: query._params.toRest())
+        .toString();
+    return _streams[key] ??= _QueryStream(this, query, key);
+  }
+
+  Future<void> _close() async {
+    for (final stream in [..._streams.values]) {
+      stream.close();
+    }
+  }
 }

@@ -2,14 +2,192 @@
 
 A prototype of the Realtime Database module for the official Dart Admin SDK
 ([firebase-admin-dart](https://github.com/firebase/firebase-admin-dart), package
-`firebase_admin_sdk`), built on the Realtime Database REST API. Not published
-(`publish_to: none`), not a member of this repository's pub workspace.
+`firebase_admin_sdk`), built on the Realtime Database REST API: plain requests for reads and
+writes, server-sent events for listeners, `ETag`/`if-match` for transactions. It is how the
+Python and Go Admin SDKs work. Not published (`publish_to: none`), not a member of this
+repository's pub workspace, and it depends on none of this repository's packages.
 
-Status: security rules; references, reads, writes, push, priorities, `ServerValue`, queries ordered on the client; transactions (ETag, 25 attempts).
+The code is written as it would live upstream (`lib/src/database/`, one library of `part`
+files, `dart_flutter_team_lints` with strict casts, inference and raw types, typed errors with
+Node's `database/...` codes, upstream's license header, Dart `^3.9.0`, no dependency upstream does
+not already have) so that it can move there with the changes listed in
+[Moving it upstream](#moving-it-upstream).
+
+## Use
+
+[`example/main.dart`](example/main.dart) writes, queries, runs a transaction and listens:
+
+```dart
+final service = DatabaseService(
+  client: client, // an AuthClient with firebase.database + userinfo.email
+  databaseURL: 'https://my-project-default-rtdb.firebaseio.com',
+);
+final db = service.database();
+await db.ref('users/ada').set({'name': 'Ada', 'score': 10});
+final top = await db.ref('users').orderByChild('score').limitToLast(3).get();
+final result = await db.ref('counter').transaction(
+  (current) => TransactionUpdate.set(((current as int?) ?? 0) + 1),
+);
+final subscription = db.ref('users').onChildAdded.listen(print);
+```
+
+The seam in front of `firebase_admin_sdk` is `DatabaseService`:
+
+| Parameter | Upstream source |
+| --- | --- |
+| `client`: an authenticated `http.Client` with the scopes `firebase.database` and `userinfo.email` (a `googleapis_auth` `AuthClient`) | `app.client` |
+| `databaseURL` | `AppOptions.databaseURL` |
+| `databaseAuthVariableOverride`: omitted = admin, `null` = unauthenticated, a map = that `auth` | `AppOptions.databaseAuthVariableOverride` (after the sentinel fix, below) |
+| `emulatorHost` (`host:port`): every request goes there with `Authorization: Bearer owner`, through `emulatorHttpClient` (default: a new `http.Client`), never through `client` | `FIREBASE_DATABASE_EMULATOR_HOST` through `Environment` (zone-injected) and upstream's `EmulatorClient` |
+
+## What it covers
+
+- Service: one `Database` per normalised URL; URL resolution as Node and Python
+  (`https://<ns>.firebaseio.com`, `https://<ns>.<region>.firebasedatabase.app`, explicit emulator
+  URLs `http://host:port?ns=<ns>`); `database/invalid-argument` with Node's messages for a missing
+  URL or one with a path; `delete()` closes every listener.
+- Security rules: `getRules()` (source text, comments kept), `getRulesJSON()` (`format=strict`),
+  `setRules(String)`, `setRulesJSON(Map)`; failures are `database/internal-error` with Node's
+  "Error while accessing security rules: ..." message.
+- Data: `ref`, `refFromURL`, `child`/`parent`/`root`/`key`; `get()`/`once()`; `set`, `update`
+  (multi-path, overlapping paths rejected, an empty map sends nothing), `remove`, `push` (Node's
+  push-ID algorithm; `ThenableReference.future`), `setWithPriority`, `setPriority`;
+  `ServerValue.timestamp` and `ServerValue.increment`. Values are checked before any request
+  (`NaN`, invalid keys and non-JSON types are `ArgumentError`s).
+- Queries: `orderByChild/Key/Value/Priority`, `startAt/startAfter/endAt/endBefore/equalTo` with
+  an optional `key:` tie-breaker, `limitToFirst/Last`, encoded as the JS SDK's REST client does
+  (an `orderBy` of `$priority` when only a range or limit is set); misuse is a `StateError` or
+  `ArgumentError` with the JS SDK's messages. Results are re-sorted on the client: `children`,
+  `forEach` and child events follow the query's index; `val()` turns array-like objects into
+  lists as Node does; `exportVal()` keeps priorities.
+- Transactions: `transaction(handler)`, where the handler returns `TransactionUpdate.set(value)`
+  (`null` deletes) or `TransactionUpdate.abort()`. One `GET` with `X-Firebase-ETag`, then `PUT`
+  with `if-match`; a `412` carries the new data and ETag, so the handler reruns without another
+  `GET`; 25 attempts, then `database/max-retries`. An abort resolves with `committed: false`; an
+  exception from the handler propagates and nothing is written. The existing priority is kept.
+- Listeners: `on(EventType)`, `onValue`, `onChildAdded/Changed/Removed/Moved` and
+  `once(EventType.childX)`, as `Stream`s. One HTTP event stream per distinct query, shared by its
+  listeners, opened on the first `listen` and aborted when the last one cancels. Own SSE parser
+  (`sse_parser.dart`, internal). `put`/`patch` events update a cache, and events are derived by
+  diffing it in Node's order (removed, added, moved, changed, value); a late listener gets the
+  current data at once. `cancel` (rules) ends the streams with `database/permission-denied`, as
+  does a denial at connect. `auth_revoked` reconnects at once (the client sends a fresh token).
+  No event for 60 s (the server sends `keep-alive` about every 30 s) or a dropped connection
+  reconnects with exponential backoff from 1 s to 30 s with jitter, reset after data; a `retry:`
+  field is honoured. A reconnect's full `put` is diffed against the cache, so only real changes
+  are reported.
+- Errors: `FirebaseDatabaseException` (`database/<code>`): `internal-error`, `invalid-argument`,
+  `permission-denied`, `unauthenticated`, `not-found`, `too-big`, `unavailable`, `max-retries`,
+  `unknown-error`. Bodies are `{"error": "..."}` with no code, so the status decides: 400
+  `invalid-argument` (`too-big` for "exceeds the maximum size"), 401 `permission-denied` when the
+  message says "Permission denied" and `unauthenticated` otherwise, 403 `permission-denied`, 404
+  `not-found`, 413 `too-big`, 5xx `unavailable`. Network errors are `unavailable`.
+- Redirects (RTDB answers some requests, notably streams, with a `307` to a namespace server) are
+  followed by hand, up to 5, through the same client, and only to `*.firebaseio.com` or
+  `*.firebasedatabase.app` over HTTPS (or the same emulator origin): the authenticated client adds
+  the token to every request, so following a redirect elsewhere would leak it.
+
+Not possible over REST, as the design note says: `onDisconnect()`, `goOffline()`/`goOnline()`,
+`useEmulator()`, local events before the server confirms a write, an offline queue. `.info`
+paths do not exist over REST. `enableLogging` is left out.
+
+## Verified against the emulator
+
+Realtime Database emulator 4.11.2 (firebase-tools), started with `tool/start_database_emulator.sh`
+on a private port, reached through `package:http`'s default `IOClient` (HTTP/1.1). The design
+note's open questions:
+
+| Question | Emulator answer |
+| --- | --- |
+| Does `{".sv": {"increment": n}}` work over REST? | Yes: in `PUT`, in multi-path `PATCH` and in a transaction's conditional `PUT`; a missing value counts as 0 (`data_test`, `transaction_test`). |
+| Does a stream send `auth_revoked`? | Not on the emulator. It accepts an unsigned ID token as `Authorization: Bearer` or `auth=`, does not enforce its expiry, and kept a stream open past it with no `auth_revoked` (probe: `exp` 6 s ahead, stream held 15 s). The reconnect path is covered by a unit test only. |
+| 401 or 403 for rule denials? | 401, for reads and writes: `{"error" : "Permission denied"}` on a REST request, `text/plain` "Permission denied" on an event-stream request. A stream whose read is revoked later gets `event: cancel` with `data: Permission denied`. All three end as `database/permission-denied` (`data_test`, `listen_test`). |
+| Does the streamed body arrive incrementally with `package:http`'s streamed response? | Yes with `IOClient`: each write arrives as its own event on the open response (`listen_test`, "initial data, then live changes"). Cancelling the last listener aborts the request (`AbortableRequest`). |
+| SSE with `format=export` and with `orderBy`/`limitTo*`? | Export streams carry `.priority` (and `{".value", ".priority"}` leaves); a priority change arrives as a `put` on `<path>/.priority`. A limited window sends the children that enter it but **not** those that leave: when `b` leaves a `limitToFirst(2)` window the server patches `b`'s new value and `a`'s entry, with no `null` for `b`. So the client trims the cache to the query's range and limit after each event (`listen_test`, "a limited query keeps its window"). |
+| Keep-alive | `event: keep-alive` with `data: null` about every 30 s (two in a 75 s probe). |
+
+Also seen: the REST API accepts `startAfter`/`endBefore`, with and without a key;
+`X-Firebase-ETag: true` returns an `ETag` (`null_etag` when there is no data); a `412` body is the
+current data in the requested format, with its `ETag`, so `format=export` works on transaction
+`PUT`s and keeps priorities; `print=silent` answers `204`; `auth_variable_override` is honoured (a
+map acts as that user, `null` as unauthenticated); the emulator does not reject an unknown
+`Bearer` token.
+
+Still needs a real project (none was contacted):
+
+- `ServerValue.increment` over REST in production (the REST docs still list only `timestamp`).
+- `auth_revoked` when the access token in the `Authorization` header expires (about one hour),
+  and a reconnect with a refreshed token that reports no spurious events.
+- Rule denials: whether production also answers 401 (or 403), and with which bodies.
+- `307` redirects on streams; a regional `firebasedatabase.app` URL.
+- Whether `cloud-platform` alone is enough, or `firebase.database` and `userinfo.email` are
+  needed.
+- Streaming through upstream's pooled HTTP/2 client (`Http2Client`): incremental delivery, and
+  that aborting one stream leaves the connection up.
+- The same window behaviour (entries without exits) for limited listeners.
 
 ## Tests
 
-    dart test                                      # unit tests, fake HTTP client
+    dart test                                      # unit tests, fake HTTP clients
     ../../tool/start_database_emulator.sh 9351
     FIREBASE_DATABASE_EMULATOR_HOST=127.0.0.1:9351 dart test -P firebase-emulator --concurrency=1
     ../../tool/stop_database_emulator.sh 9351
+
+The unit tests (102) use `MockClient` and a fake event-stream client. The emulator tests (26,
+tag `firebase-emulator`) give each test its own namespace, refuse to run without
+`FIREBASE_DATABASE_EMULATOR_HOST`, and use a production client that fails every request.
+
+## Differences from the design note
+
+- **Limited and ranged listeners trim on the client.** The design assumed the server reports
+  children leaving a window; the emulator does not, so the cache is filtered by the query's range
+  and limit after each event.
+- **The SSE parser is a sink behind `Stream.eventTransformed`**, over `Utf8Decoder` and
+  `LineSplitter`, not an `async*` generator: cancelling an `async*` stream that waits in
+  `await for` neither cancels the byte stream nor completes, and the abort error then surfaces as
+  an uncaught error.
+- **Rules requests carry no `auth_variable_override`**, as in Node's rules client.
+- **Redirects are followed only to Realtime Database hosts** (the design said "up to 5").
+- **Transactions also send `format=export` on the `PUT`** and re-attach the existing priority to
+  the new value, as Node keeps it; a `ServerValue` with a priority is sent as
+  `{".value": {".sv": ...}, ".priority": p}`.
+- `equalTo` is sent as `startAt` + `endAt`, as the JS SDK's REST client does.
+- A 400 whose message says "exceeds the maximum size" maps to `too-big` (the design had 413 or
+  the message).
+- No `databaseErrorCodeMapping` table: RTDB error bodies carry no codes to map.
+- Listener errors other than `unavailable` and `unknown-error` (400, 401, 403, 404) end the
+  stream; the others reconnect.
+- No `Database.app`: the prototype has no `FirebaseApp`.
+
+## Moving it upstream
+
+1. Move `lib/src/database/*` to `packages/firebase_admin_sdk/lib/src/database/`; replace
+   `import '../seam.dart'` with `import '../app.dart'` and delete `lib/src/seam.dart`; add
+   `database(name: 'database')` to `FirebaseServiceType` (the seam's `databaseServiceName`).
+2. Barrel `lib/database.dart`: export the library hiding `DatabaseHttpClient`,
+   `DatabaseHttpResult`, `DatabaseRequestHandler`, `DatabaseStreamTiming`, `DatabaseTarget` and
+   also `DatabaseService` (the prototype exports it as its entry point).
+3. Turn `DatabaseService` into an upstream service: `implements FirebaseService`,
+   `@internal factory DatabaseService.internal(FirebaseApp app, {...})` through
+   `getOrInitService`, no public constructor. It takes `app.client`, `app.options.databaseURL`
+   and `databaseAuthVariableOverride`, reads the emulator host from a new
+   `Environment.firebaseDatabaseEmulatorHost` (zone-injected) and sends emulator requests through
+   `EmulatorClient` (the prototype adds `Bearer owner` itself; `EmulatorClient` would need to keep
+   `followRedirects` and the abort trigger, which its request copy drops today). Its `delete()`
+   becomes `FirebaseService.delete`. Add `Database database({String? url})` to `FirebaseApp`, and
+   `Database.app`.
+4. `AppOptions.databaseAuthVariableOverride`: give the constructor (and `copyWith`) a private
+   sentinel default so that `null` (unauthenticated) differs from omitted (admin), as Auth's
+   `_sentinel`/`_Box`; the prototype's `_unset` shows the shape.
+5. Add `firebase.database` and `userinfo.email` to the default client's scopes, or document
+   `additionalScopes`.
+6. Tests: move `test/unit/*` to `test/unit/database/`, replacing `DatabaseService(client: ...)`
+   with `createApp(client: ...)`; move `test/integration/*` to `test/integration/database/` with
+   a guarded helper like the other products'; add `"database": {"port": 9000}` to
+   `test/firebase.json` and `database` to the emulator command's `--only`. Move the example to
+   `example/lib/`.
+7. CHANGELOG entry, the README "Supported Services" row, and knowledge-base concepts (RTDB
+   transport and Node differences, the override sentinel).
+8. Before any of it: the maintainers' decision on hand-written REST as the transport (#245), and
+   the API questions of the design note (override shape, extra error codes and the exception's
+   name, `URL`/`JSON` casing, `TransactionUpdate` naming).
