@@ -1,0 +1,13 @@
+exclude_tags: firebase-emulator
+
+presets:
+  firebase-emulator:
+    include_tags: firebase-emulator
+
+tags:
+  firebase-emulator:
+    description: >
+      Tests that need the Realtime Database emulator. Start one with
+      tool/start_database_emulator.sh <port>, export
+      FIREBASE_DATABASE_EMULATOR_HOST, then run
+      dart test -P firebase-emulator --concurrency=1
