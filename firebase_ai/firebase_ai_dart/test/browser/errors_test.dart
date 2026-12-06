@@ -7,6 +7,7 @@ library;
 import 'dart:convert';
 
 import 'package:firebase_ai_dart/firebase_ai_dart.dart';
+import 'package:firebase_ai_dart/src/version.dart';
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
@@ -123,7 +124,7 @@ void main() {
       final Map<String, Object?> headers = await _echo(_googleAI(AiTestEnv()));
 
       expect(headers['x-goog-api-key'], fakeApiKey);
-      expect(headers['x-goog-api-client'], 'gl-dart/web fire/0.1.0');
+      expect(headers['x-goog-api-client'], 'gl-dart/web fire/$packageVersion');
       expect(headers['x-firebase-appid'], fakeAppId);
       expect(headers['content-type'], 'application/json');
       expect(headers.containsKey('authorization'), isFalse);
