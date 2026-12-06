@@ -31,7 +31,10 @@ library;
 import 'dart:io' show Platform;
 
 import 'package:firebase_app_identity/flutterfire.dart';
+import 'package:firebase_core/firebase_core.dart' show FirebaseApp;
 import 'package:firebase_installations_dart/firebase_installations_dart.dart';
+import 'package:firebase_remote_config_dart/firebase_remote_config_dart.dart'
+    show RemoteConfigAnalytics;
 import 'package:firebase_remote_config_dart_platform/src/core.dart';
 import 'package:firebase_remote_config_dart_platform/src/firebase_remote_config_platform.dart';
 import 'package:firebase_remote_config_platform_interface/firebase_remote_config_platform_interface.dart';
@@ -40,6 +43,8 @@ import 'package:http/http.dart' as http;
 
 export 'package:firebase_installations_dart/firebase_installations_dart.dart'
     show KeyValueStore, MemoryKeyValueStore;
+export 'package:firebase_remote_config_dart/firebase_remote_config_dart.dart'
+    show RemoteConfigAnalytics;
 
 /// Selects `firebase_remote_config_dart` as the implementation of the
 /// official `firebase_remote_config` package.
@@ -90,6 +95,12 @@ abstract final class FirebaseRemoteConfigDart {
   ///   in tests), false to never do it. Any other implementation is kept, also
   ///   with true: the core another adapter of this repository installed
   ///   first, with its apps, or one of the application's own.
+  /// * [analyticsFor] gives the A/B testing connector of each app: after an
+  ///   activate that changes the template, Remote Config hands it the
+  ///   experiment variants of the active template (one user property per
+  ///   experiment, then the event `set_firebase_experiment_state`). Called
+  ///   once per app, when its clients are created. By default (null) there
+  ///   is no connector and the experiments reach no Analytics.
   ///
   /// On Android it also has `Firebase.initializeApp` read the running app's
   /// package name and signing SHA-1 first (`firebase_app_identity`), so that
@@ -103,6 +114,7 @@ abstract final class FirebaseRemoteConfigDart {
     http.Client? httpClient,
     String? languageCode,
     bool? useDartCore,
+    RemoteConfigAnalytics Function(FirebaseApp app)? analyticsFor,
   }) {
     if (DartFirebaseRemoteConfig.anyStarted) {
       throw StateError(
@@ -114,6 +126,7 @@ abstract final class FirebaseRemoteConfigDart {
       store: store,
       httpClient: httpClient,
       languageCode: languageCode,
+      analyticsFor: analyticsFor,
     );
     installCoreIfNeeded(force: useDartCore);
     readAppIdentityAtInitializeApp();

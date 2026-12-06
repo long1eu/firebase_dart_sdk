@@ -1,3 +1,11 @@
+## Unreleased
+
+- A/B Testing: `use(analyticsFor: ...)` gives each app a `RemoteConfigAnalytics` connector (now exported), passed to
+  its `FirebaseRemoteConfig` as `analytics`. After an activate that changes the template, the connector receives the
+  experiment variants (user properties `firebase<experimentId>`) and the event `set_firebase_experiment_state`; the
+  README shows one built on `firebase_analytics_dart_platform`. Without it (the default) nothing changes: the
+  experiments reach no Analytics.
+
 ## 0.2.2
 
 - `useDartCore: true` no longer replaces a `firebase_core` implementation that is already in place: like the
