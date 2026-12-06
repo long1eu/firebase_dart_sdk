@@ -1,5 +1,30 @@
 ## Unreleased
 
+- Security: a sign-out that the storage refuses is no longer reported as done. Until now the storage wrapper of
+  this package (`FallbackStorage`) treated the delete of a sign-out like a failed write of a session: it kept the
+  "signed out" in memory, `signOut()` returned normally, and the session stayed in the storage, so the next start
+  of the app signed the user in again. After any failed write the sign-out did not reach the storage at all. Now:
+  - The delete of `signOut()` and of `setPersistence` away from `LOCAL` always goes to the storage, also after a
+    failed write. When the storage refuses it, the call throws what the storage threw (a
+    `SecureAuthStorageException` with operation `delete` from the default storage, `internal-error` for the
+    `FileSystemException` of a `FileAuthStorage`, the storage's own exception otherwise). The user is signed out
+    in memory by then and the streams have emitted null; `setPersistence` leaves the user signed in. The delete is
+    tried again at the next `signOut()` or `setPersistence`, and nothing is loaded from that storage in this run
+    before it succeeds. **Catch the error of `signOut()` and offer a retry: when the app ends before a retry
+    succeeds, the next start restores the session.**
+  - The default storage on Linux, macOS and Windows records the sign-out in its marker file and completes it at
+    the next read or the next start, so there `signOut()` still returns normally. It throws only when the mark
+    could not be written either. On Android and iOS there is no marker: this is the case above, and the gap in bold
+    is open there until a durable mark exists for them.
+  - A sign-in or token refresh whose write fails is still kept in memory and still succeeds. The storage may then
+    hold an older session; unless it is known to hold one of the same user, that older session is deleted, so that
+    the next start does not restore another account (it starts signed out instead). When this delete fails too,
+    the printed line says that the next start may restore the earlier session, and the delete is tried again at
+    each later write of the session in this run. An older session of the same user is left alone, so a failed
+    token-refresh write in one browser tab does not sign out the others.
+  - A sign-out the backend forces (`user-token-expired`, `user-disabled`) keeps throwing that error when the
+    storage refuses the delete; the delete is retried as above. Needs the `firebase_auth_providers_dart` release
+    with the same entry.
 - Security: `useAuthEmulator(host, port)` passes the host to `firebase_auth_providers_dart` 0.5, whose one emulator
   host rule refuses production hosts of Google or Firebase, names with `_`, IPv6 zone ids and IPv4 addresses not
   written as four decimal parts (see its CHANGELOG). Such a host now throws an `ArgumentError` whose message does not

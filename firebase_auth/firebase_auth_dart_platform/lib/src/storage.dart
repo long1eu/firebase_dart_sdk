@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart'
     show Persistence;
@@ -160,14 +161,29 @@ void _printMigrationIssue(SecureAuthStorageMigrationIssue issue) {
 /// The storage of the sessions of one auth instance: the storage of the app,
 /// with memory behind it.
 ///
-/// When a write to the storage of the app fails (the secure store refused it,
-/// or the file of a `FileAuthStorage` the app passed cannot be written), the
-/// session is kept in memory for the rest of the run, so that the sign-in
-/// still succeeds, and the failure is printed once. A failed read is not
-/// caught: the restore fails, the app starts signed out and the error reaches
-/// `authStateReady()`. A secure store that is unavailable from the start
-/// never gets here: the default storage ([SecureDefaultStorage]) keeps the
-/// session in memory itself.
+/// **A failed write of a session.** When a write to the storage of the app
+/// fails (the secure store refused it, or the file of a `FileAuthStorage` the
+/// app passed cannot be written), the session is kept in memory for the rest
+/// of the run, so that the sign-in still succeeds, and the failure is printed
+/// once. What the storage holds is then older than the session in memory, so
+/// it is deleted from the storage, unless the storage is known to hold a
+/// session of the same user (the last value this object read from it or wrote
+/// to it; a value it cannot tell counts as another user's): the next start
+/// must not restore another account. A delete that fails too is said in the
+/// printed line and tried again at each later write of a session, once per
+/// write.
+///
+/// **A delete (a sign-out).** It is never kept in memory only: memory is
+/// cleared, the delete always goes to the storage of the app, also after a
+/// failed write, and what the storage throws is thrown. The client then
+/// reports the sign-out as failed, with the user signed out in memory, and
+/// tries the delete again (`FirebaseUserAuth.signOut`). A failed delete does
+/// not switch to memory: a sign-out is not "unavailable, use another storage".
+///
+/// A failed read is not caught: the restore fails, the app starts signed out
+/// and the error reaches `authStateReady()`. A secure store that is
+/// unavailable from the start never gets here: the default storage
+/// ([SecureDefaultStorage]) keeps the session in memory itself.
 ///
 /// The client itself rethrows a failed write (and stores the session again at
 /// the next change); the official plugins never fail a sign-in because the
@@ -193,42 +209,166 @@ class FallbackStorage implements AuthStorage {
   final AuthStorage _persistent;
   final InMemoryAuthStorage _memory = InMemoryAuthStorage();
 
-  /// Whether a write to [_persistent] failed: memory is used from then on.
+  /// Whether a write of a session to [_persistent] failed: the sessions are
+  /// kept in memory from then on. A failed delete does not set it.
   bool _persistentFailed = false;
 
+  /// What [_persistent] holds under each key, as far as this object saw it:
+  /// the uid of the session it last read there or wrote there, or a null uid
+  /// when that was no session. No entry: not known (never read, a value that
+  /// is not a session of the client, or a delete that failed).
+  final Map<String, ({String? uid})> _held = <String, ({String? uid})>{};
+
+  /// The calls of `write` made to [_persistent]: a read that one of them
+  /// overtook says nothing about what the storage holds now.
+  int _writes = 0;
+
+  /// Whether the line about an earlier session left in [_persistent] has been
+  /// printed.
+  bool _leftAnnounced = false;
+
+  static const String _leftText =
+      'The earlier session could not be deleted from the storage either: the '
+      'next start may restore it.';
+
   @override
-  FutureOr<String?> read(String key) =>
-      _persistentFailed ? _memory.read(key) : _persistent.read(key);
+  FutureOr<String?> read(String key) {
+    if (_persistentFailed) {
+      return _memory.read(key);
+    }
+    final int writes = _writes;
+    final FutureOr<String?> stored = _persistent.read(key);
+    if (stored is Future<String?>) {
+      return stored.then((String? value) {
+        if (writes == _writes) {
+          _learn(key, value);
+        }
+        return value;
+      });
+    }
+    _learn(key, stored);
+    return stored;
+  }
 
   @override
   FutureOr<void> write(String key, String? value) {
-    if (_persistentFailed) {
-      _memory.write(key, value);
+    if (value == null) {
+      return _delete(key);
+    }
+    if (!_persistentFailed) {
+      return _writePersistent(key, value);
+    }
+    _memory.write(key, value);
+    if (!_mayHoldOther(key, value)) {
       return null;
     }
-    return _writePersistent(key, value);
+    return _deleteOlderInMemoryMode(key);
   }
 
-  Future<void> _writePersistent(String key, String? value) async {
+  /// A sign-out: memory is cleared and the delete goes to [_persistent],
+  /// whatever happened before. Its error is thrown.
+  Future<void> _delete(String key) async {
+    _memory.write(key, null);
+    _writes++;
+    try {
+      await _persistent.write(key, null);
+    } on Object {
+      _held.remove(key);
+      rethrow;
+    }
+    _held[key] = (uid: null);
+  }
+
+  Future<void> _writePersistent(String key, String value) async {
+    _writes++;
     try {
       await _persistent.write(key, value);
     } on Exception catch (e) {
       _persistentFailed = true;
       _memory.write(key, value);
+      // Awaited here, so that it stays in the turn the client gave this
+      // write among the calls of the key.
+      final bool left = _mayHoldOther(key, value) && !await _deleteOlder(key);
+      _leftAnnounced = _leftAnnounced || left;
       // Not '$e': the text of a plugin or of the app's own storage is not
       // this package's to print.
       debugPrint(
         'firebase_auth_dart_platform: the session could not be stored '
                 '(${storageErrorReason(e)}); it is kept in memory until the program '
-                'ends. ${storageErrorRemedy(e)}'
+                'ends.${left ? ' $_leftText' : ''} ${storageErrorRemedy(e)}'
             .trimRight(),
       );
+      return;
     }
+    _learn(key, value);
+  }
+
+  /// After a write of a session that was kept in memory while [_persistent]
+  /// may hold an older one of another user: tries the delete once more.
+  Future<void> _deleteOlderInMemoryMode(String key) async {
+    if (await _deleteOlder(key) || _leftAnnounced) {
+      return;
+    }
+    _leftAnnounced = true;
+    debugPrint('firebase_auth_dart_platform: $_leftText');
+  }
+
+  /// Deletes from [_persistent] the session a write that stayed in memory made
+  /// older. Returns whether the storage deleted it; never throws an
+  /// [Exception]: the sign-in must not fail.
+  Future<bool> _deleteOlder(String key) async {
+    _writes++;
+    try {
+      await _persistent.write(key, null);
+    } on Exception {
+      _held.remove(key);
+      return false;
+    }
+    _held[key] = (uid: null);
+    return true;
+  }
+
+  void _learn(String key, String? value) {
+    if (value == null) {
+      _held[key] = (uid: null);
+      return;
+    }
+    final String? uid = _uidOf(value);
+    if (uid == null) {
+      _held.remove(key);
+    } else {
+      _held[key] = (uid: uid);
+    }
+  }
+
+  /// Whether [_persistent] may hold under [key] a session of another user
+  /// than the one of [value]: not when it is known to hold none, or one of the
+  /// same user. If in doubt, yes.
+  bool _mayHoldOther(String key, String value) {
+    final ({String? uid})? held = _held[key];
+    if (held == null) {
+      return true;
+    }
+    return held.uid != null && held.uid != _uidOf(value);
+  }
+
+  /// The uid of the stored session [value] (the client's format: a JSON
+  /// object with a `uid`); null for anything else.
+  static String? _uidOf(String value) {
+    final Object? json;
+    try {
+      json = jsonDecode(value);
+    } on FormatException {
+      return null;
+    }
+    final Object? uid = json is Map<String, Object?> ? json['uid'] : null;
+    return uid is String && uid.isNotEmpty ? uid : null;
   }
 }
 
 /// A [FallbackStorage] in front of an [ObservableAuthStorage]: passes on its
-/// changes until memory is in use.
+/// changes until memory is in use. A failed delete does not stop them; the
+/// client does not take back a session whose delete it owes.
 class _ObservableFallbackStorage extends FallbackStorage
     implements ObservableAuthStorage {
   _ObservableFallbackStorage(ObservableAuthStorage super.persistent)
