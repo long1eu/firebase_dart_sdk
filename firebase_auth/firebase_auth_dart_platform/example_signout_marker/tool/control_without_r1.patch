@@ -1,0 +1,24 @@
+diff --git a/firebase_auth/firebase_auth_dart_platform/lib/src/secure_default_storage.dart b/firebase_auth/firebase_auth_dart_platform/lib/src/secure_default_storage.dart
+index 50bd4ef32..7d2087b3f 100644
+--- a/firebase_auth/firebase_auth_dart_platform/lib/src/secure_default_storage.dart
++++ b/firebase_auth/firebase_auth_dart_platform/lib/src/secure_default_storage.dart
+@@ -561,6 +561,10 @@ class SecureDefaultStorage implements AuthStorage {
+   /// now: false without a marker, and when the mark failed, which is printed
+   /// when [announce] is true. Never throws an [Exception].
+   Future<bool> _markSignOut(String key, {required bool announce}) async {
++    // PROOF CONTROL BUILD (P3c): R1 removed, a sign-out writes no mark.
++    if (this.marker != null) {
++      return false;
++    }
+     final SecureStoreMarker? marker = this.marker;
+     if (marker == null) {
+       return false;
+@@ -582,7 +586,7 @@ class SecureDefaultStorage implements AuthStorage {
+   }
+ 
+   void _oweMark(String key) {
+-    if (marker != null) {
++    if (this.marker != null) {
+       _markOwed.add(key);
+     }
+   }

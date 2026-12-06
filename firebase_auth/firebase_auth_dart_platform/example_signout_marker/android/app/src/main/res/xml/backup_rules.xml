@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- P5: everything the app keeps is backed up (the marker in files/, the
+     secure store in shared_prefs/), except the Flutter assets a debug build
+     unpacks (65 MB, over the backup quota). -->
+<full-backup-content>
+    <exclude domain="root" path="app_flutter/" />
+</full-backup-content>

@@ -1,0 +1,22 @@
+name: signout_marker_proofs
+description: >-
+  Device proofs of the sign-out marker of firebase_auth_dart_platform on
+  Android and iOS (design_mobile_signout_marker, P1 to P6). Driven from the
+  host by tool/p3_android.sh, tool/p3_ios.sh and the helpers in tool/,
+  against the Auth emulator (firebase emulators:start --only auth).
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  firebase_auth: ^7.0.1
+  firebase_auth_dart_platform:
+    path: ..
+  firebase_auth_secure_storage_flutter: ^0.1.3
+  firebase_core: ^5.1.0
+  flutter:
+    sdk: flutter
+  flutter_secure_storage_platform_interface: ^2.1.1
+  path_provider: ^2.1.5
