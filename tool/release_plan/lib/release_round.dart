@@ -326,20 +326,54 @@ List<String> dependencyOrder(
   while (order.length < all.length) {
     String? next = ready(every);
     if (next == null) {
-      next = ready(hard);
-      if (next == null) {
+      // Break the cycle at a package on it, so that no dev edge off the cycle is dropped.
+      final List<String> candidates = <String>[
+        for (final String n in all)
+          if (!done.contains(n) && done.containsAll(hard[n]!)) n,
+      ];
+      if (candidates.isEmpty) {
         throw ReleasePlanException(
           'The packages need each other: ${_cycle(hard, done).join(' -> ')}. pub cannot publish '
           'either before the other; break the cycle (a dev dependency can go through a path '
           'override that is not published) or publish one by hand.',
         );
       }
-      devCycles?.add((first: next, cycle: _cycle(every, done, next)));
+      List<String>? cycle;
+      for (final String c in candidates) {
+        cycle = _cycleThrough(every, done, c);
+        if (cycle != null) {
+          next = c;
+          break;
+        }
+      }
+      next ??= candidates.first;
+      devCycles?.add((first: next, cycle: cycle ?? _cycle(every, done, next)));
     }
     order.add(next);
     done.add(next);
   }
   return order;
+}
+
+/// A cycle of [needs] among the packages not [done] that goes through [start], or null.
+List<String>? _cycleThrough(
+  Map<String, Set<String>> needs,
+  Set<String> done,
+  String start,
+) {
+  final Set<String> seen = <String>{};
+  List<String>? walk(String at) {
+    for (final String n in needs[at]!.toList()..sort()) {
+      if (done.contains(n)) continue;
+      if (n == start) return <String>[at, start];
+      if (!seen.add(n)) continue;
+      final List<String>? rest = walk(n);
+      if (rest != null) return <String>[at, ...rest];
+    }
+    return null;
+  }
+
+  return walk(start);
 }
 
 List<String> _cycle(

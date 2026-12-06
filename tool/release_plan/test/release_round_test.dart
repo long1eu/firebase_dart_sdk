@@ -516,6 +516,26 @@ void main() {
       expect(cycles.single.cycle, <String>['auth', 'fs', 'auth']);
     });
 
+    test('a dev cycle breaks at a package on it, not at a bystander', () {
+      // a has a dev dependency on b; b and c on each other. Only one edge of b <-> c needs
+      // breaking: a, first by name, still comes after b.
+      final List<DevCycle> cycles = <DevCycle>[];
+      expect(
+        dependencyOrder(
+          <String>['a', 'b', 'c'],
+          <Edge>[
+            edge('a', 'b', dev: true),
+            edge('b', 'c', dev: true),
+            edge('c', 'b', dev: true),
+          ],
+          devCycles: cycles,
+        ),
+        <String>['b', 'a', 'c'],
+      );
+      expect(cycles.single.first, 'b');
+      expect(cycles.single.cycle, <String>['b', 'c', 'b']);
+    });
+
     test('a constraint that no published version meets is an edge', () {
       final Map<String, List<String>> published = <String, List<String>>{
         'a': <String>['0.1.0', '0.2.0-dev.1'],

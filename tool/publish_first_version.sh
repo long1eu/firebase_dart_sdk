@@ -122,8 +122,9 @@ for dev_dep in $dev_deps; do
   status="$(curl -s -o /dev/null -w '%{http_code}' "https://pub.dev/api/packages/$dev_dep/versions/$dev_version")"
   if [ "$status" != 200 ]; then
     echo "$name has a dev dependency on $dev_dep, whose version $dev_version at $ref is not on pub.dev." >&2
-    echo "Publish $dev_dep first, or publish $name by tag (publish.yml resolves dev dependencies inside" >&2
-    echo "the repository), or name it in KEEP_OVERRIDE." >&2
+    echo "Publish $dev_dep $dev_version first. When $name is already on pub.dev, its tag can publish it" >&2
+    echo "instead (publish.yml resolves dev dependencies inside the repository); a first version cannot" >&2
+    echo "go out by tag. KEEP_OVERRIDE=$dev_dep resolves $dev_dep by path from this export instead." >&2
     exit 1
   fi
 done
