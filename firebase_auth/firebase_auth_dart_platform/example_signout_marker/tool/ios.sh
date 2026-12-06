@@ -1,6 +1,6 @@
 # Helpers for the iOS simulator proofs; source this file. Needs one booted
 # simulator ($SIM, default "booted") and the Auth emulator on 127.0.0.1:9099.
-BID=dev.upcode.proofs.signoutMarkerProofs
+BID=dev.upcode.proofs.signoutmarker
 SIM=${SIM:-booted}
 APP="$(dirname "${BASH_SOURCE[0]:-$0}")/../build/ios/iphonesimulator/Runner.app"
 

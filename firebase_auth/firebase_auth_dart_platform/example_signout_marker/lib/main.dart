@@ -15,6 +15,29 @@
 //   kill:<ms>         signOut() started, the process SIGKILLs itself <ms>
 //                     after the call began (before, during or after it
 //                     returned); a returned call is logged first
+//   signin_signout    signin, then signOut()
+//
+// iOS only, for P7 on a locked iPhone (channel "proofs/ios" in
+// ios/Runner/AppDelegate.swift):
+//   p7a:<sec>         begin a UIApplication background task, wait <sec>
+//                     (logging each change of isProtectedDataAvailable), log
+//                     the lock state, signOut(), log the outcome, the marker
+//                     and the store, end the task
+//   p7b:<sec>         the same with currentUser.reload(), then
+//                     updateDisplayName() (reload() writes the session only
+//                     when the user changed; the new name always does)
+//   arm:<sec>:<cmd>   write <cmd> to <support>/proof/bgcmd, schedule a
+//                     background URLSession download (earliest begin <sec>
+//                     from now) and SIGKILL the process. When the download
+//                     completes iOS starts the app in the background; that
+//                     start reads and deletes bgcmd and runs it
+//
+// bgcmd, when present, is run by the next start of any kind and deleted
+// (tool/ios_device.sh writes it before a launch with --no-activate).
+//
+// Every store operation is logged (key suffix, ok or the error code), so a
+// refusal of the locked Keychain shows. Build for a device with
+// --dart-define=EMU_HOST=<the Mac's LAN IP>.
 //
 // Nothing secret is logged: user ids of the emulator, key names and lengths.
 
@@ -38,6 +61,40 @@ final int Function(int, int) _kill = DynamicLibrary.process()
 
 late final File _log;
 
+const String _emuHost = String.fromEnvironment('EMU_HOST');
+const MethodChannel _ios = MethodChannel('proofs/ios');
+
+Future<String> iosState() async {
+  if (!Platform.isIOS) return '';
+  try {
+    final Map<Object?, Object?>? s = await _ios.invokeMapMethod<Object?, Object?>('state');
+    return 'launch=${s?['launch']} appState=${s?['appState']} '
+        'protectedData=${s?['protectedData']} bgRemaining=${s?['bgRemaining']}';
+  } on Object catch (e) {
+    return 'state_threw=${e.runtimeType}';
+  }
+}
+
+Future<bool?> protectedData() async {
+  if (!Platform.isIOS) return null;
+  final Map<Object?, Object?>? s = await _ios.invokeMapMethod<Object?, Object?>('state');
+  return s?['protectedData'] as bool?;
+}
+
+/// Waits [sec] seconds and logs each change of isProtectedDataAvailable.
+Future<void> waitWatchingLock(int sec) async {
+  bool? last = await protectedData();
+  log('WAIT ${sec}s protectedData=$last');
+  for (int i = 0; i < sec * 2; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    final bool? now = await protectedData();
+    if (now != last) {
+      log('PROTECTED_DATA_CHANGED to=$now at=${(i + 1) / 2}s');
+      last = now;
+    }
+  }
+}
+
 void log(String line) {
   final String text = '${DateTime.now().toIso8601String()} pid=$pid $line';
   debugPrint('PROOF $text');
@@ -50,10 +107,24 @@ Future<void> main() async {
   final Directory proof = Directory('${support.path}/proof')
     ..createSync(recursive: true);
   _log = File('${proof.path}/log.txt');
-  final File cmdFile = File('${proof.path}/cmd');
+  if (Platform.isIOS) {
+    _ios.setMethodCallHandler((MethodCall call) async {
+      if (call.method == 'bgExpired') log('BG_TASK_EXPIRED');
+    });
+  }
+  final String state = await iosState();
+  // A command armed for the next start (bgcmd) runs once, whatever started
+  // the app; it is deleted when read. Otherwise cmd, kept for every start.
+  final File bgCmdFile = File('${proof.path}/bgcmd');
+  final bool armed = bgCmdFile.existsSync();
+  final File cmdFile = armed ? bgCmdFile : File('${proof.path}/cmd');
   final String cmd = cmdFile.existsSync()
       ? cmdFile.readAsStringSync().trim()
       : 'status';
+  if (armed) {
+    bgCmdFile.deleteSync();
+    if (Platform.isIOS) await _ios.invokeMethod<bool>('beginBgTask');
+  }
   runApp(const Directionality(
     textDirection: TextDirection.ltr,
     child: Center(child: Text('signout marker proofs')),
@@ -69,13 +140,18 @@ Future<void> main() async {
       appId: Platform.isAndroid ? '1:1:android:1' : '1:1:ios:1',
       messagingSenderId: '1',
       projectId: 'demo-marker',
-      iosBundleId: 'dev.upcode.proofs.signoutMarkerProofs',
+      iosBundleId: 'dev.upcode.proofs.signoutmarker',
     ),
   );
   final FirebaseAuth auth = FirebaseAuth.instance;
-  await auth.useAuthEmulator(Platform.isAndroid ? '10.0.2.2' : '127.0.0.1', 9099);
+  final String emuHost = _emuHost.isNotEmpty
+      ? _emuHost
+      : Platform.isAndroid
+      ? '10.0.2.2'
+      : '127.0.0.1';
+  await auth.useAuthEmulator(emuHost, 9099);
 
-  log('START cmd=$cmd');
+  log('START cmd=$cmd${armed ? ' (armed)' : ''} $state');
   try {
     // The first event comes after the restore.
     await auth.authStateChanges().first;
@@ -94,6 +170,59 @@ Future<void> main() async {
           await auth.signInAnonymously();
         }
         log('SIGNED_IN user=${auth.currentUser?.uid}');
+      case ['signin_signout']:
+        if (auth.currentUser == null) {
+          await auth.signInAnonymously();
+        }
+        log('SIGNED_IN user=${auth.currentUser?.uid}');
+        await report(support);
+        try {
+          await auth.signOut();
+          log('SIGNOUT_RETURNED');
+        } on Object catch (e) {
+          log('SIGNOUT_THREW ${e.runtimeType}');
+        }
+      case ['p7a' || 'p7b', final String sec]:
+        final bool began = await _ios.invokeMethod<bool>('beginBgTask') ?? false;
+        log('BG_TASK began=$began ${await iosState()}');
+        await waitWatchingLock(int.parse(sec));
+        log('ACT ${cmd.split(':').first} user=${auth.currentUser?.uid} ${await iosState()}');
+        try {
+          if (cmd.startsWith('p7a')) {
+            await auth.signOut();
+            log('SIGNOUT_RETURNED user=${auth.currentUser?.uid}');
+          } else if (auth.currentUser == null) {
+            log('NO_USER to reload');
+          } else {
+            await auth.currentUser!.reload();
+            log('RELOAD_RETURNED user=${auth.currentUser?.uid}');
+            // reload() stores the session only when the user changed, and a
+            // token refresh only when the refresh token changed (the
+            // emulator keeps it). A new display name always changes the
+            // user: a session write.
+            await auth.currentUser!.updateDisplayName('p7b ${DateTime.now().millisecondsSinceEpoch}');
+            log('UPDATE_RETURNED user=${auth.currentUser?.uid}');
+          }
+        } on Object catch (e) {
+          log('ACT_THREW ${e.runtimeType}: ${e is FirebaseException ? e.code : e}');
+        }
+        await report(support);
+        log('AFTER ${await iosState()}');
+        await _ios.invokeMethod<void>('endBgTask');
+      case ['arm', final String sec, final String next]:
+        File('${proof.path}/bgcmd').writeAsStringSync(next, flush: true);
+        final int? id = await _ios.invokeMethod<int>('scheduleBgLaunch', <String, Object>{
+          'url': 'http://$emuHost:9099/',
+          'delaySec': int.parse(sec),
+        });
+        log('ARMED bgcmd=$next task=$id earliest=+${sec}s user=${auth.currentUser?.uid}');
+        // Leave time for nsurlsessiond to take the task, then die the way the
+        // system terminates an app (not a user force-quit, which would cancel
+        // the download).
+        await Future<void>.delayed(const Duration(seconds: 2));
+        log('ARM_KILL');
+        _kill(pid, 9);
+        return;
       case ['signout']:
         await auth.signOut();
         log('SIGNOUT_RETURNED');
@@ -132,6 +261,10 @@ Future<void> main() async {
   }
   await report(support);
   log('DONE');
+  if (armed && Platform.isIOS) {
+    log('BG_DONE ${await iosState()}');
+    await _ios.invokeMethod<void>('bgDone');
+  }
 }
 
 /// The marker file's text (session keys and marks, no token) and the keys of
@@ -159,13 +292,31 @@ class RefusingStore extends FlutterSecureStoragePlatform {
   bool refuseDeletes = false;
   int refused = 0;
 
+  /// Logs one store operation: the part of the key after the last '/', and
+  /// ok or the error (for a PlatformException its code, e.g. -25308 for
+  /// errSecInteractionNotAllowed).
+  Future<T> _op<T>(String op, String key, Future<T> Function() run) async {
+    final String k = key.substring(key.lastIndexOf('/') + 1);
+    try {
+      final T value = await run();
+      log('OP $op $k ok${op == 'read' ? (value == null ? ' null' : ' value') : ''}');
+      return value;
+    } on PlatformException catch (e) {
+      log('OP $op $k threw PlatformException code=${e.code} ${e.message}');
+      rethrow;
+    } on Object catch (e) {
+      log('OP $op $k threw ${e.runtimeType}');
+      rethrow;
+    }
+  }
+
   @override
   Future<void> delete({required String key, required Map<String, String> options}) {
     if (refuseDeletes && !key.endsWith('/.probe')) {
       refused++;
       throw PlatformException(code: 'proof', message: 'delete refused by the proof app');
     }
-    return _inner.delete(key: key, options: options);
+    return _op('delete', key, () => _inner.delete(key: key, options: options));
   }
 
   @override
@@ -173,11 +324,11 @@ class RefusingStore extends FlutterSecureStoragePlatform {
     required String key,
     required String value,
     required Map<String, String> options,
-  }) => _inner.write(key: key, value: value, options: options);
+  }) => _op('write', key, () => _inner.write(key: key, value: value, options: options));
 
   @override
   Future<String?> read({required String key, required Map<String, String> options}) =>
-      _inner.read(key: key, options: options);
+      _op('read', key, () => _inner.read(key: key, options: options));
 
   @override
   Future<bool> containsKey({required String key, required Map<String, String> options}) =>
