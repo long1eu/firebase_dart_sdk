@@ -313,6 +313,51 @@ void main() {
       await s.cancel();
     });
 
+    test('two signOut calls at once: both throw, and neither reports the sign-out as done', () async {
+      final _Store store = _Store();
+      final FirebaseAuth auth = await _start(store);
+      final String key = _keyOf(auth.app.name);
+      await auth.signInAnonymously();
+
+      store.failDeletes = true;
+      final Future<void> first = auth.signOut();
+      final Future<void> second = auth.signOut();
+      await Future.wait(<Future<void>>[
+        expectLater(first, _throwsRefusedDelete),
+        expectLater(second, _throwsRefusedDelete),
+      ]);
+      expect(auth.currentUser, isNull);
+      expect(store.uidOf(key), _uidAnon, reason: 'the store kept it');
+
+      store.failDeletes = false;
+      await auth.signOut();
+      expect(store.uidOf(key), isNull);
+    });
+
+    test('a signOut issued while the delete of another is held in the store throws with it', () async {
+      final _Store store = _Store();
+      final FirebaseAuth auth = await _start(store);
+      final String key = _keyOf(auth.app.name);
+      await auth.signInAnonymously();
+
+      store.failDeletes = true;
+      final Completer<void> release = store.holdNext();
+      final Future<void> first = auth.signOut();
+      await store.entered;
+      final Future<void> second = auth.signOut();
+      await _settle();
+      release.complete();
+      await Future.wait(<Future<void>>[
+        expectLater(first, _throwsRefusedDelete),
+        expectLater(second, _throwsRefusedDelete),
+      ]);
+      expect(store.uidOf(key), _uidAnon);
+
+      store.failDeletes = false;
+      await auth.signOut();
+      expect(store.uidOf(key), isNull);
+    });
+
     test('restore on the same client deletes instead of loading (while it fails: throws and loads '
         'nothing)', () async {
       final _Store store = _Store();
@@ -764,6 +809,45 @@ void main() {
       expect(store.values[key], isNull, reason: 'the owed delete was made');
       expect(states, isEmpty);
       await s.cancel();
+    });
+
+    test('after a refused sign-out of A, another tab signs in B and then A afresh: this tab follows '
+        'both', () async {
+      final _BrowserStore store = _BrowserStore();
+      final (FirebaseUserAuth one, _) = await openTab(store);
+      await one.signInWithEmailAndPassword(
+        email: 'a@example.com',
+        password: 'pw',
+      );
+      final (FirebaseUserAuth two, _) = await openTab(store);
+      expect(two.uid, _uidA);
+
+      store.failDeletes = true;
+      await expectLater(one.signOut(), _throwsRefusedDelete);
+      expect(one.currentUser, isNull);
+      expect(store.uidOf(key), _uidA);
+      // Owed: the session left in the storage is not taken back.
+      store.changed(key, sessionOf(_uidA, 'refresh:$_uidA:other-tab'));
+      await _settle();
+      expect(one.currentUser, isNull);
+
+      // B signs in in the other tab: the storage holds B, nothing of A is left to delete.
+      await two.signInWithEmailAndPassword(
+        email: 'b@example.com',
+        password: 'pw',
+      );
+      await _settle();
+      expect(store.uidOf(key), _uidB);
+      expect(one.uid, _uidB);
+
+      // A fresh sign-in of A in the other tab is followed.
+      await two.signInWithEmailAndPassword(
+        email: 'a@example.com',
+        password: 'pw',
+      );
+      await _settle();
+      expect(store.uidOf(key), _uidA);
+      expect(one.uid, _uidA);
     });
 
     test('a token-refresh write that fails in one tab does not sign out the others', () async {

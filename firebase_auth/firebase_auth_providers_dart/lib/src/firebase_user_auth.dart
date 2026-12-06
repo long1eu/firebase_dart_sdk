@@ -970,7 +970,9 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// instead of loading it, and the next [signOut] (also with nobody signed in) and [setStorage] try the delete again
   /// and throw while it fails. A successful write of a session to that storage drops the owed delete. While it is
   /// owed, the session is not taken back either when the storage reports a change of another tab
-  /// ([ObservableAuthStorage]). The same holds when the backend ends the session (a revoked refresh token, a
+  /// ([ObservableAuthStorage]); once another tab has stored the session of another user over it, nothing is owed any
+  /// more. A [signOut] issued while the delete of another one is under way waits for it, tries a failed delete again
+  /// and throws when it fails again. The same holds when the backend ends the session (a revoked refresh token, a
   /// disabled account): the call throws the error of the backend, not that of the storage, and the delete is owed.
   ///
   /// Waits for a [restore] in progress first, so that a sign-out during the restore at start signs out the restored
@@ -993,7 +995,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
         _unsaved = false;
         _restoreFailed = false;
       }
-      await _retryOwedDeletes();
+      await _retryOwedAfterPendingWrites();
       return;
     }
     final int attempt = _signInAttempt;
@@ -1002,6 +1004,10 @@ class FirebaseUserAuth implements AuthTokenProvider {
       // Another sign-in or sign-out started while the callbacks ran, or the client was closed (a stale client
       // throws below instead of reporting a sign-out that deleted nothing).
       _checkNotDisposed();
+      if (_session == null) {
+        // The other call was a sign-out: this one reports a delete that it failed to make, too.
+        await _retryOwedAfterPendingWrites();
+      }
       return;
     }
     // A sign-in that started before and is still in flight is overtaken.
@@ -3718,6 +3724,20 @@ class FirebaseUserAuth implements AuthTokenProvider {
     }
   }
 
+  /// [_retryOwedDeletes] for a [signOut] that finds nobody signed in, after the writes of this instance that are
+  /// still under way: the delete of another [signOut] issued just before may be among them, and it is owed only
+  /// once it has failed. Without the wait this call would report a sign-out as done whose delete then fails.
+  Future<void> _retryOwedAfterPendingWrites() async {
+    for (
+      Future<void>? pending = _pendingWrite;
+      pending != null;
+      pending = _pendingWrite
+    ) {
+      await pending;
+    }
+    await _retryOwedDeletes();
+  }
+
   /// Waits for the [restore] in progress, and for one started meanwhile; ignores its error.
   Future<void> _waitForRestore() async {
     for (
@@ -3883,6 +3903,12 @@ class FirebaseUserAuth implements AuthTokenProvider {
       return;
     }
     if (!read.foreign) {
+      if (owed != null && storedUid != null) {
+        // The storage holds the session of another user than the one whose delete is owed: that write replaced
+        // the owed session, so nothing is left to delete or to refuse. Kept when the owed user is not known (any
+        // stored session is skipped above) and when the storage is empty (the next signOut settles it).
+        _owedDeletes.remove(_itemOf(storage));
+      }
       _applyStoredSession(read.session);
     }
   }

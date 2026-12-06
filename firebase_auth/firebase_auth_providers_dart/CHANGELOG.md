@@ -44,6 +44,14 @@
   of the session. Until now the error of the storage replaced it. The delete is owed and tried again at the next
   `signOut`, `setStorage`, `setPersistence` or `restore`, and a warning is logged without the text of the storage's
   error. `signOut`, `deleteCurrentUser`, `setStorage` and `setPersistence` still throw the error of the storage.
+- Security: a `signOut()` issued while the delete of another `signOut()` is still under way (a double tap on "Sign
+  out") no longer returns normally when the storage refuses that delete. It waits for the delete, tries a failed one
+  again and throws the error of the storage when it fails again, so both calls report it. Until now the first call
+  threw and the second reported the sign-out as done.
+- While the delete of a sign-out is owed, a session of another user that another tab stores over it settles the
+  owed delete: the storage no longer holds the session that was to be deleted. Until now the entry stayed, and the
+  tab refused to follow a fresh sign-in of the first user in another tab until its own next sign-out or write. The
+  session left by the refused sign-out is still never taken back, and an owed delete of a user not known is kept.
 - New dependency: `_firebase_transport_dart` `^0.1.3`. The lower bound of `http` is therefore 1.6.0.
 - Removed the package's private copy of the loopback rule.
 
