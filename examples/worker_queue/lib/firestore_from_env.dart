@@ -85,9 +85,11 @@ FirebaseFirestore firestoreFromEnvironment({
 /// the value: it may be a mistyped secret, and it ends up in the logs.
 Settings _emulatorSettings(String hostAndPort) {
   final int colon = hostAndPort.lastIndexOf(':');
-  final int? port = colon < 0
-      ? null
-      : int.tryParse(hostAndPort.substring(colon + 1));
+  final String text = colon < 0 ? '' : hostAndPort.substring(colon + 1);
+  // Decimal digits only: int.tryParse also reads `0x1F90`, `+8080` and ` 8080 `.
+  final int? port = RegExp(r'^[0-9]{1,5}$').hasMatch(text)
+      ? int.parse(text)
+      : null;
   try {
     if (port == null) {
       throw ArgumentError('no port');

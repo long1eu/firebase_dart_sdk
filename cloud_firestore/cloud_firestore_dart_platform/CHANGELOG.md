@@ -1,3 +1,12 @@
+## Unreleased
+
+- 0.3.0 left out of its CHANGELOG: the `settings` setter refuses at the call every setting `cloud_firestore_dart`
+  refuses, not only a host (a `cacheSizeBytes` below the minimum, for example). Before, that error came at the first
+  operation.
+- An emulator behind TLS under a refused suffix (on Cloud Run, `*.run.app`) is refused by
+  `useFirestoreEmulator(host, port, sslEnabled: true)`: set `settings = Settings(host: 'host:port')` instead (TLS
+  is on by default).
+
 ## 0.3.0
 
 ### Breaking changes
