@@ -451,6 +451,22 @@ interface class Reference extends Query {
   /// Deletes the data at this location.
   Future<void> remove() => _database._handler.remove(_path);
 
+  /// Atomically modifies the data at this location.
+  ///
+  /// [handler] gets the current value (as `val()` returns it) and returns
+  /// [TransactionUpdate.set] with the new value (`null` deletes) or
+  /// [TransactionUpdate.abort]. The write is conditional on the data not
+  /// having changed (ETag); when it has, [handler] runs again with the new
+  /// value, up to 25 times, then the call fails with `database/max-retries`.
+  /// An abort completes with `committed: false`; an exception thrown by
+  /// [handler] fails the call and nothing is written. The data's priority is
+  /// kept.
+  ///
+  /// Node's `applyLocally` and `onComplete` do not apply: there is no local
+  /// cache, and the returned future completes instead.
+  Future<TransactionResult> transaction(TransactionHandler handler) =>
+      _database._handler.transaction(this, handler);
+
   /// Creates a child with a new push ID (chronologically ordered) and, if
   /// [value] is given, writes it there.
   ///
@@ -573,4 +589,49 @@ enum EventType {
 
   /// Node's name for the event type.
   final String wireName;
+}
+
+/// What a transaction handler returns: a new value, or abort.
+///
+/// Node aborts when the handler returns `undefined` and deletes on `null`;
+/// Dart has one `null`, so abort has its own value.
+sealed class TransactionUpdate {
+  const TransactionUpdate._();
+
+  /// Write [value] (`null` deletes the data).
+  const factory TransactionUpdate.set(Object? value) = _TransactionSet;
+
+  /// Write nothing; the transaction completes with `committed: false`.
+  const factory TransactionUpdate.abort() = _TransactionAbort;
+}
+
+final class _TransactionSet extends TransactionUpdate {
+  const _TransactionSet(this.value) : super._();
+
+  final Object? value;
+}
+
+final class _TransactionAbort extends TransactionUpdate {
+  const _TransactionAbort() : super._();
+}
+
+/// Computes a transaction's new data from the current value.
+typedef TransactionHandler = TransactionUpdate Function(Object? currentData);
+
+/// The outcome of [Reference.transaction].
+final class TransactionResult {
+  TransactionResult._({required this.committed, required this.snapshot});
+
+  /// Whether the new value was written (false when the handler aborted).
+  final bool committed;
+
+  /// The data at the location after the transaction (the current data when
+  /// it aborted).
+  final DataSnapshot snapshot;
+
+  /// Node's `toJSON()`.
+  Map<String, Object?> toJson() => {
+    'committed': committed,
+    'snapshot': snapshot.toJson(),
+  };
 }

@@ -311,7 +311,8 @@ void _checkWritable(Object? value, String what) {
             'a ".value" object can only also contain ".priority"',
           );
         }
-        if (map[_valueKey] is Map || map[_valueKey] is List) {
+        final inner = map[_valueKey];
+        if (inner is List || inner is Map && !inner.containsKey('.sv')) {
           throw ArgumentError.value(value, what, '".value" must be a leaf');
         }
       }
@@ -365,6 +366,9 @@ void _checkPriority(Object? priority) {
 /// [value] with [priority] attached, in the export format.
 Object? _withPriority(Object? value, Object? priority) {
   if (value == null) return null;
+  if (value is Map<String, Object?> && value.containsKey('.sv')) {
+    return {_valueKey: value, _priorityKey: priority};
+  }
   if (_isLeaf(value)) {
     return {_valueKey: _leafValue(value), _priorityKey: priority};
   }

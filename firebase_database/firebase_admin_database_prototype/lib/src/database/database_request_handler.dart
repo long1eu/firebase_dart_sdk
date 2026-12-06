@@ -16,6 +16,9 @@ part of 'database.dart';
 
 const _rulesPath = ['.settings', 'rules'];
 
+/// Node's `MAX_TRANSACTION_RETRIES` and Python's `_TRANSACTION_MAX_RETRIES`.
+const _maxTransactionAttempts = 25;
+
 /// Request logic of the Realtime Database service: argument checks, request
 /// shapes and error mapping on top of [DatabaseHttpClient].
 @internal
@@ -99,6 +102,63 @@ class DatabaseRequestHandler {
         );
         _check(result);
       });
+
+  /// Runs a transaction with ETags: one `GET` with `X-Firebase-ETag`, then
+  /// `PUT` with `if-match` until it commits; a `412` carries the new data and
+  /// ETag, so the handler runs again without another `GET`.
+  Future<TransactionResult> transaction(
+    Reference ref,
+    TransactionHandler handler,
+  ) => _dbGuard(() async {
+    final uri = httpClient.uri(ref._path, query: const {'format': 'export'});
+    const etagHeader = {'X-Firebase-ETag': 'true'};
+    var result = await httpClient.send('GET', uri, headers: etagHeader);
+    _check(result);
+    for (var attempt = 0; attempt < _maxTransactionAttempts; attempt++) {
+      final current = jsonDecode(result.body);
+      final etag = result.etag;
+      if (etag == null) {
+        throw FirebaseDatabaseException(
+          DatabaseErrorCode.internalError,
+          'The server did not return an ETag for the transaction.',
+        );
+      }
+      switch (handler(_exportToVal(current))) {
+        case _TransactionAbort():
+          return TransactionResult._(
+            committed: false,
+            snapshot: DataSnapshot._(ref, current, _Index.priority),
+          );
+        case _TransactionSet(:final value):
+          _checkWritable(value, 'transaction value');
+          final priority = _priorityOf(current);
+          final body = priority == null
+              ? value
+              : _withPriority(value, priority);
+          result = await httpClient.send(
+            'PUT',
+            uri,
+            body: jsonEncode(body),
+            headers: {...etagHeader, 'if-match': etag},
+          );
+          if (result.status == 412) continue;
+          _check(result);
+          return TransactionResult._(
+            committed: true,
+            snapshot: DataSnapshot._(
+              ref,
+              jsonDecode(result.body),
+              _Index.priority,
+            ),
+          );
+      }
+    }
+    throw FirebaseDatabaseException(
+      DatabaseErrorCode.maxRetries,
+      'The transaction was retried $_maxTransactionAttempts times because '
+      'the data kept changing; giving up.',
+    );
+  });
 
   void _check(DatabaseHttpResult result) {
     if (result.status < 200 || result.status >= 300) {
