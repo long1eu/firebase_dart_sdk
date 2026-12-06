@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.3
 
 - A/B Testing: `use(analyticsFor: ...)` gives each app a `RemoteConfigAnalytics` connector (now exported), passed to
   its `FirebaseRemoteConfig` as `analytics`. After an activate that changes the template, the connector receives the
