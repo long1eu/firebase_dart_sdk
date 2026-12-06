@@ -547,9 +547,17 @@ class FirebaseUserAuth implements AuthTokenProvider {
 
   /// The deletes of the session that failed, by stored item (see [_itemOf]): the storage and the uid of the
   /// session that was to be deleted. [signOut], [restore] and [setStorage] try them again; a successful write to
-  /// the item drops its entry.
+  /// the item drops its entry, and so does a change of another tab that left the storage in use without the
+  /// session ([_adoptStoredSession]).
   final Map<Object, (AuthStorage, String?)> _owedDeletes =
       <Object, (AuthStorage, String?)>{};
+
+  /// Whether [_storage] has reported a change of another tab since a delete of this instance last failed. Only
+  /// then does a read that shows an empty storage settle an owed delete ([_adoptStoredSession]): a storage that
+  /// keeps the sessions in memory once a write failed (the `FallbackStorage` of `firebase_auth_dart_platform`)
+  /// answers a read with "nothing" after a delete the storage behind it refused, and reports no changes from then
+  /// on. A change it reported before may still be waiting for its read at that moment.
+  bool _changedSinceFailedDelete = false;
 
   MultiFactorApi get _multiFactor => MultiFactorApi.json(
     MultiFactorTransport(
@@ -970,8 +978,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// instead of loading it, and the next [signOut] (also with nobody signed in) and [setStorage] try the delete again
   /// and throw while it fails. A successful write of a session to that storage drops the owed delete. While it is
   /// owed, the session is not taken back either when the storage reports a change of another tab
-  /// ([ObservableAuthStorage]); once another tab has stored the session of another user over it, nothing is owed any
-  /// more. A [signOut] issued while the delete of another one is under way waits for it, tries a failed delete again
+  /// ([ObservableAuthStorage]); once another tab has stored the session of another user over it, or has signed out
+  /// (the storage reports a change and is empty), nothing is owed any more. A [signOut] issued while the delete of another one is under way waits for it, tries a failed delete again
   /// and throws when it fails again. The same holds when the backend ends the session (a revoked refresh token, a
   /// disabled account): the call throws the error of the backend, not that of the storage, and the delete is owed.
   ///
@@ -3696,6 +3704,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
         lane.forget();
         if (session == null) {
           _owedDeletes[item] = (storage, ownerUid);
+          _changedSinceFailedDelete = false;
         }
         rethrow;
       }
@@ -3824,6 +3833,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   );
 
   void _onStoredSessionChanged() {
+    _changedSinceFailedDelete = true;
     if (_following != null) {
       _followAgain = true;
       return;
@@ -3845,7 +3855,9 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// Reads the session another tab stored and takes it over (the JS SDK's `_onStorageEvent`), after
   /// a [restore] in progress and the pending writes of this instance. A value this class did not
   /// write is ignored, as by [restore], and so is the session whose delete is owed since a failed
-  /// [signOut] (the delete is tried again instead). When the session of this instance changes during the read,
+  /// [signOut] (the delete is tried again instead). A session of another user, or an empty storage that reported
+  /// a change after the delete failed, settles the owed delete: a fresh sign-in of the same user elsewhere is
+  /// followed from then on. When the session of this instance changes during the read,
   /// the value is dropped and read again (JS runs `_onStorageEvent` in `auth.queue` with the
   /// sign-ins and the sign-out for the same reason).
   Future<void> _adoptStoredSession() async {
@@ -3903,10 +3915,14 @@ class FirebaseUserAuth implements AuthTokenProvider {
       return;
     }
     if (!read.foreign) {
-      if (owed != null && storedUid != null) {
-        // The storage holds the session of another user than the one whose delete is owed: that write replaced
-        // the owed session, so nothing is left to delete or to refuse. Kept when the owed user is not known (any
-        // stored session is skipped above) and when the storage is empty (the next signOut settles it).
+      if (owed != null && (storedUid != null || _changedSinceFailedDelete)) {
+        // The storage no longer holds the session whose delete is owed, so nothing is left to delete or to refuse:
+        // * it holds the session of another user, whose write replaced the owed one. With an owed user that is
+        //   not known this is never reached (any stored session is skipped above);
+        // * it is empty (another tab signed out), and it reported a change after the delete last failed. Without
+        //   that change the entry is kept, and the next signOut settles it: the "nothing" may be the answer of a
+        //   storage that keeps the sessions in memory since a write failed, while the storage behind it still
+        //   holds the session (see [_changedSinceFailedDelete]).
         _owedDeletes.remove(_itemOf(storage));
       }
       _applyStoredSession(read.session);

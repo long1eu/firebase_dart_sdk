@@ -850,6 +850,58 @@ void main() {
       expect(one.uid, _uidA);
     });
 
+    test('a change let through just before memory is in use, then a refused sign-out: the read of the empty '
+        'memory does not settle the owed delete', () async {
+      final _BrowserStore store = _BrowserStore();
+      final (FirebaseUserAuth client, _Tab tab) = await openTab(store);
+      await client.signInWithEmailAndPassword(
+        email: 'a@example.com',
+        password: 'pw',
+      );
+      expect(store.uidOf(key), _uidA);
+
+      // A token-refresh write is held in the store, which will refuse it.
+      _rotateRefreshTokens();
+      store.failWrites = true;
+      final Completer<void> release = store.holdNext();
+      final Future<void> refresh = client
+          .getAccessToken(forceRefresh: true)
+          .then<void>((_) {}, onError: (Object _) {});
+      await store.entered;
+
+      // Another tab reports a change: memory is not in use yet, so it passes. The client waits for its write
+      // before it reads.
+      store.changed(key, sessionOf(_uidA, 'refresh:$_uidA:other-tab'));
+      expect(tab.events, 1);
+
+      // The sign-out queues behind the write. The write fails (memory from now on), then the delete is refused.
+      store.failDeletes = true;
+      final Future<void> thrown = expectLater(
+        client.signOut(),
+        _throwsRefusedDelete,
+      );
+      await _settle();
+      final int reads = store.count('read');
+      release.complete();
+      await thrown;
+      await refresh;
+      await _settle();
+      expect(client.currentUser, isNull);
+      expect(store.uidOf(key), _uidA, reason: 'the store still holds the session');
+      expect(
+        store.count('read'),
+        reads,
+        reason: 'the read after the change was answered from memory, which is empty',
+      );
+
+      // Still owed: the next signOut reaches the store and deletes.
+      store.failDeletes = false;
+      final int deletes = store.count('delete');
+      await client.signOut();
+      expect(store.count('delete'), deletes + 1);
+      expect(store.uidOf(key), isNull);
+    });
+
     test('a token-refresh write that fails in one tab does not sign out the others', () async {
       final _BrowserStore store = _BrowserStore();
       final (FirebaseUserAuth one, _) = await openTab(store);
