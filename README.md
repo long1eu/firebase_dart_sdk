@@ -61,9 +61,9 @@ on Linux, with nothing to import:
 dependencies:
   firebase_core: ^5.1.0
   cloud_firestore: ^7.1.0
-  cloud_firestore_dart_platform: ^0.1.4   # registers itself on Linux
+  cloud_firestore_dart_platform: ^0.3.0   # registers itself on Linux
   firebase_auth: ^7.1.0
-  firebase_auth_dart_platform: ^0.2.4
+  firebase_auth_dart_platform: ^0.3.2
 ```
 
 `firebase_core` has no Linux implementation either; the adapters install a small pure-Dart one when none is present.
