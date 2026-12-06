@@ -191,6 +191,19 @@ that app stays in memory until the program ends, and the failure is printed once
 storage (by default the secure store), and memory, for the whole run when the probe finds the secure store
 unavailable, or for one app after a failed write. A failed read is never answered from memory or a file.
 
+A session kept in memory makes what the storage holds older. Unless the storage is known to hold a session of the
+same user, the older one is deleted, so the next start does not restore another account: it starts signed out.
+When that delete fails too, the printed line says so and the delete is tried again at each later write.
+
+**Failed sign-outs.** The delete of a sign-out is never kept in memory only. It always goes to the storage, and
+when the storage refuses it `signOut()` throws what the storage threw (`SecureAuthStorageException`, or
+`internal-error` for a file that cannot be written), with the user signed out in memory. Catch it and offer a
+retry: the next `signOut()` tries the delete again. `setPersistence` away from `LOCAL` throws the same way and
+leaves the user signed in. On Linux, macOS and Windows the default storage records the sign-out in its marker file
+and completes it at the next start, so `signOut()` returns normally there unless the mark fails too. On Android
+and iOS, and with a storage of your own, nothing outside the storage remembers a refused sign-out: when the app
+ends before a retry succeeds, the next start restores the session.
+
 Under `flutter test`, the registration on Linux uses neither the default storage nor this package's
 `firebase_core`, so tests do not share a file, need no secure storage plugin and print nothing, and
 `setupFirebaseCoreMocks` keeps working; call `use()` to choose otherwise. A test that uses the default storage

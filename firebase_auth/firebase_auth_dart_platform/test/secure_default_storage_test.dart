@@ -906,7 +906,13 @@ void main() {
           throwsA(isA<SecureAuthStorageException>()),
         );
         await app.write(_key, null);
-        expect(await app.read(_key), isNull);
+        // The delete went to the store (no memory in between), so a read
+        // asks the store again: it fails like the probe, never with the
+        // session.
+        await expectLater(
+          app.read(_key),
+          throwsA(isA<SecureAuthStorageException>()),
+        );
         expect(await markOf(_key), 'sign-out');
 
         store.readFailures.clear();
@@ -915,8 +921,8 @@ void main() {
       },
     );
 
-    test('a sign-out the store refuses after a good probe (FallbackStorage '
-        'keeps memory) is completed at the next start', () async {
+    test('a sign-out the store refuses after a good probe (through '
+        'FallbackStorage) is completed at the next start', () async {
       await restart().write(_key, _session);
 
       final FallbackStorage app = FallbackStorage(restart());
@@ -925,14 +931,138 @@ void main() {
         code: 'Libsecret error',
         message: 'secret_password_clear_sync: timeout',
       );
+      // The mark was written: the sign-out is reported as done.
       await app.write(_key, null);
-      expect(await app.read(_key), isNull);
+      // In the same run a read deletes before it answers: while the store
+      // refuses, it throws, and never returns the session.
+      await expectLater(
+        app.read(_key),
+        throwsA(isA<SecureAuthStorageException>()),
+      );
       expect(store.valueOf(_key), _session);
       expect(await markOf(_key), 'sign-out');
 
       store.failures.clear();
       expect(await restart().read(_key), isNull);
       expect(store.valueOf(_key), isNull);
+    });
+
+    test('the same run, once the store deletes again: a read completes the '
+        'sign-out', () async {
+      await restart().write(_key, _session);
+      final FallbackStorage app = FallbackStorage(restart());
+      expect(await app.read(_key), _session);
+      store.failures['delete'] = PlatformException(
+        code: 'Libsecret error',
+        message: 'secret_password_clear_sync: timeout',
+      );
+      await app.write(_key, null);
+      store.failures.clear();
+      expect(await app.read(_key), isNull);
+      expect(store.valueOf(_key), isNull);
+      expect(await markOf(_key), 'secure');
+    });
+
+    group('a sign-out the store refuses and the mark', () {
+      Matcher throwsDelete() => throwsA(
+        isA<SecureAuthStorageException>().having(
+          (SecureAuthStorageException e) => e.operation,
+          'operation',
+          'delete',
+        ),
+      );
+
+      PlatformException refused() => PlatformException(
+        code: 'Libsecret error',
+        message: 'secret_password_clear_sync: timeout',
+      );
+
+      /// Makes the directory of the marker read-only: the mark can be read
+      /// and no longer written.
+      void markerReadOnly() {
+        final String folder = File(markerFile()).parent.path;
+        void chmod(String mode) => expect(
+          Process.runSync('chmod', <String>[mode, folder]).exitCode,
+          0,
+        );
+        chmod('500');
+        addTearDown(() => chmod('700'));
+      }
+
+      // No chmod on Windows; root writes to a read-only directory.
+      final bool noReadOnly =
+          Platform.isWindows || Platform.environment['USER'] == 'root';
+
+      test('the delete and the mark both fail: the sign-out throws', () async {
+        await restart().write(_key, _session);
+        final FallbackStorage app = FallbackStorage(restart());
+        expect(await app.read(_key), _session);
+        markerReadOnly();
+        store.failures['delete'] = refused();
+
+        await expectLater(app.write(_key, null), throwsDelete());
+        expect(store.valueOf(_key), _session);
+        expect(await markOf(_key), 'secure');
+        expect(
+          printed.single,
+          contains('could not be recorded in the marker'),
+        );
+        expect(printed.single, isNot(contains(_key)));
+      }, skip: noReadOnly);
+
+      test('the probe fails with an error that is not "unavailable" and the '
+          'mark fails: the sign-out throws', () async {
+        await restart().write(_key, _session);
+        markerReadOnly();
+        store.readFailures[SecureDefaultStorage.probeKey] = PlatformException(
+          code: 'Libsecret error',
+          message: 'secret_password_lookupv_sync: timeout',
+        );
+        final FallbackStorage app = FallbackStorage(restart());
+        await expectLater(
+          app.write(_key, null),
+          throwsA(isA<SecureAuthStorageException>()),
+        );
+        expect(store.valueOf(_key), _session);
+        expect(await markOf(_key), 'secure');
+      }, skip: noReadOnly);
+
+      test('no marker (Android and iOS have no session file): the sign-out '
+          'throws, and a second one deletes', () async {
+        final SecureDefaultStorage storage = secureDefaultStorage(null);
+        final FallbackStorage app = FallbackStorage(storage);
+        await app.write(_key, _session);
+        expect(await app.read(_key), _session);
+        store.failures['delete'] = refused();
+
+        await expectLater(app.write(_key, null), throwsDelete());
+        expect(store.valueOf(_key), _session);
+        expect(printed, isEmpty);
+
+        store.failures.clear();
+        await app.write(_key, null);
+        expect(store.valueOf(_key), isNull);
+      });
+
+      test('a session the store refuses is thrown whatever the mark says, '
+          'and FallbackStorage keeps it in memory', () async {
+        final SecureDefaultStorage storage = restart();
+        expect(await storage.read(_key), isNull);
+        store.failures['write'] = PlatformException(
+          code: 'Libsecret error',
+          message: 'secret_password_store_sync: timeout',
+        );
+        await expectLater(
+          storage.write(_key, _session),
+          throwsA(isA<SecureAuthStorageException>()),
+        );
+        expect(await markOf(_key), 'sign-out');
+
+        final FallbackStorage app = FallbackStorage(restart());
+        await app.write(_key, _secureSession);
+        expect(await app.read(_key), _secureSession);
+        expect(store.valueOf(_key), isNull);
+      });
     });
 
     test('a crash between the move and the delete from the file: the next '
@@ -1144,6 +1274,133 @@ void main() {
 
   group('through FirebaseAuth', () {
     const String refreshToken = 'refresh:uid-of-ada@example.com';
+
+    PlatformException refusedDelete() => PlatformException(
+      code: 'Libsecret error',
+      message: 'secret_password_clear_sync: timeout',
+    );
+
+    /// The next run of [app]: a new client, a new FallbackStorage and a new
+    /// default storage ([storage]) over the same store and files.
+    Future<FirebaseAuth> nextRun(FirebaseApp app, AuthStorage storage) async {
+      final String name = app.name;
+      await app.delete();
+      resetMemoryAnnouncement();
+      final FirebaseAuth auth = FirebaseAuth.instanceFor(
+        app: await newApp(name, storage),
+      );
+      await auth.authStateChanges().first;
+      return auth;
+    }
+
+    test('a sign-out the store refuses, with the marker (Linux, macOS, '
+        'Windows): signOut does not throw, and the next start is signed '
+        'out', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      final FirebaseApp app = await newApp(
+        'signout-marker',
+        secureDefaultStorage(sessionFile),
+      );
+      final String key = DartFirebaseAuth.storageKeyOf(app);
+      final FirebaseAuth auth = FirebaseAuth.instanceFor(app: app);
+      expect(await auth.authStateChanges().first, isNull);
+      await auth.signInWithEmailAndPassword(
+        email: 'ada@example.com',
+        password: 'pw',
+      );
+      expect(store.valueOf(key), contains(refreshToken));
+
+      store.failures['delete'] = refusedDelete();
+      await auth.signOut();
+      expect(auth.currentUser, isNull);
+      expect(store.valueOf(key), contains(refreshToken));
+      expect(await markOf(key), 'sign-out');
+      // In the same run nothing is loaded again: the read deletes first, and
+      // fails while the store refuses.
+      await expectLater(
+        FirebaseAuthDart.userAuthFor(app).restore(),
+        throwsA(isA<SecureAuthStorageException>()),
+      );
+      expect(auth.currentUser, isNull);
+
+      store.failures.clear();
+      final FirebaseAuth next = await nextRun(
+        app,
+        secureDefaultStorage(sessionFile),
+      );
+      expect(next.currentUser, isNull);
+      expect(store.valueOf(key), isNull);
+      expect(await markOf(key), 'secure');
+    });
+
+    test('a sign-out the store refuses, without a marker (Android, iOS): '
+        'signOut throws the SecureAuthStorageException of the delete with '
+        'the user signed out, and a second signOut deletes', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final FirebaseApp app = await newApp(
+        'signout-no-marker',
+        secureDefaultStorage(null),
+      );
+      final String key = DartFirebaseAuth.storageKeyOf(app);
+      final FirebaseAuth auth = FirebaseAuth.instanceFor(app: app);
+      expect(await auth.authStateChanges().first, isNull);
+      await auth.signInWithEmailAndPassword(
+        email: 'ada@example.com',
+        password: 'pw',
+      );
+      final List<String?> states = <String?>[];
+      final StreamSubscription<User?> s = auth
+          .authStateChanges()
+          .skip(1)
+          .listen((User? user) => states.add(user?.uid));
+
+      store.failures['delete'] = refusedDelete();
+      await expectLater(
+        auth.signOut(),
+        throwsA(
+          isA<SecureAuthStorageException>().having(
+            (SecureAuthStorageException e) => e.operation,
+            'operation',
+            'delete',
+          ),
+        ),
+      );
+      await pumpEventQueue();
+      expect(auth.currentUser, isNull);
+      expect(states, <String?>[null]);
+      expect(store.valueOf(key), contains(refreshToken));
+      expect(printed, isEmpty);
+
+      store.failures.clear();
+      await auth.signOut();
+      expect(store.valueOf(key), isNull);
+      final FirebaseAuth next = await nextRun(app, secureDefaultStorage(null));
+      expect(next.currentUser, isNull);
+      await s.cancel();
+    });
+
+    test('KNOWN GAP, without a marker: the app ends before a retry succeeds, '
+        'and the next start restores the session', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final FirebaseApp app = await newApp(
+        'signout-no-marker-gap',
+        secureDefaultStorage(null),
+      );
+      final FirebaseAuth auth = FirebaseAuth.instanceFor(app: app);
+      expect(await auth.authStateChanges().first, isNull);
+      await auth.signInWithEmailAndPassword(
+        email: 'ada@example.com',
+        password: 'pw',
+      );
+      store.failures['delete'] = refusedDelete();
+      await expectLater(
+        auth.signOut(),
+        throwsA(isA<SecureAuthStorageException>()),
+      );
+      store.failures.clear();
+      final FirebaseAuth next = await nextRun(app, secureDefaultStorage(null));
+      expect(next.currentUser?.uid, 'uid-of-ada@example.com');
+    });
 
     test('TB9: a sign-in with the store unavailable succeeds, and neither a '
         'file nor a printed line holds a token', () async {

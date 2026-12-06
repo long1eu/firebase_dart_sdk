@@ -272,7 +272,10 @@ void main() {
       final FallbackStorage storage = FallbackStorage(_SentinelStorage());
       await storage.write(key, session);
       expect(await storage.read(key), session);
+      // One line for both failures: the write, and the delete of what the
+      // storage may still hold.
       expectNoSentinel(1);
+      expect(printed.single, contains('next start may restore it'));
     });
 
     test('an old session file that cannot be read', () async {

@@ -968,7 +968,10 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// When the storage fails to delete the session, the user is signed out all the same (the streams emit) and the
   /// error of the storage is thrown; the delete is owed: [restore] on this instance deletes the session again
   /// instead of loading it, and the next [signOut] (also with nobody signed in) and [setStorage] try the delete again
-  /// and throw while it fails. A successful write of a session to that storage drops the owed delete.
+  /// and throw while it fails. A successful write of a session to that storage drops the owed delete. While it is
+  /// owed, the session is not taken back either when the storage reports a change of another tab
+  /// ([ObservableAuthStorage]). The same holds when the backend ends the session (a revoked refresh token, a
+  /// disabled account): the call throws the error of the backend, not that of the storage, and the delete is owed.
   ///
   /// Waits for a [restore] in progress first, so that a sign-out during the restore at start signs out the restored
   /// user too (and deletes its stored session). With nobody signed in after a restore whose read failed, it deletes
@@ -1011,7 +1014,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// it with `requires-recent-login` when the sign-in is too long ago: reauthenticate first.
   ///
   /// Throws a [FirebaseAuthException] with the code `null-user` (nobody is signed in),
-  /// `requires-recent-login`, `user-token-expired`, ...
+  /// `requires-recent-login`, `user-token-expired`, ...; and, like [signOut], the error of the storage when it fails
+  /// to delete the session: the account is deleted and the user signed out by then, and the delete is owed.
   Future<void> deleteCurrentUser() => _named(() async {
     await _forUser((String idToken, int generation) async {
       await _send(
@@ -2833,7 +2837,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
         rethrow;
       }
       if (e.code == 'user-disabled') {
-        await _clearSession();
+        await _clearSessionForced();
         rethrow;
       }
       if (e.code != 'user-token-expired' && e.code != 'invalid-user-token') {
@@ -2957,7 +2961,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       if (e.httpStatus == 400 &&
           e.code == 'user-disabled' &&
           generation == _generation) {
-        await _clearSession();
+        await _clearSessionForced();
       }
       if (!tokenRejected || rejected == null || generation != _generation) {
         throw _ChangeDone(e);
@@ -3484,7 +3488,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       );
     } on FirebaseAuthException catch (e) {
       if (e.invalidatesSession && generation == _generation) {
-        await _clearSession();
+        await _clearSessionForced();
       }
       rethrow;
     }
@@ -3752,6 +3756,23 @@ class FirebaseUserAuth implements AuthTokenProvider {
     }
   }
 
+  /// [_clearSession] for a sign-out the backend forced (the refresh token was revoked, the account disabled or
+  /// deleted): the caller rethrows the error of the backend (`user-token-expired`, `user-disabled`, ...), which an
+  /// app and a token consumer expect, so a storage that fails to delete the session does not replace it. The delete
+  /// is owed like that of a failed [signOut], and [restore], [signOut] and [setStorage] try it again.
+  Future<void> _clearSessionForced() async {
+    try {
+      await _clearSession();
+    } on Object catch (e) {
+      // The type only: an error of a storage may quote what it holds.
+      Log.w(
+        'FirebaseUserAuth',
+        'The storage failed to delete the session of a user the backend signed out: ${e.runtimeType}. The delete '
+            'is tried again at the next signOut, setStorage or restore.',
+      );
+    }
+  }
+
   /// Follows the changes other tabs make to the session in [_storage] when it reports them
   /// ([ObservableAuthStorage]), and stops following the storage used before.
   void _followStorage() {
@@ -3803,7 +3824,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
 
   /// Reads the session another tab stored and takes it over (the JS SDK's `_onStorageEvent`), after
   /// a [restore] in progress and the pending writes of this instance. A value this class did not
-  /// write is ignored, as by [restore]. When the session of this instance changes during the read,
+  /// write is ignored, as by [restore], and so is the session whose delete is owed since a failed
+  /// [signOut] (the delete is tried again instead). When the session of this instance changes during the read,
   /// the value is dropped and read again (JS runs `_onStorageEvent` in `auth.queue` with the
   /// sign-ins and the sign-out for the same reason).
   Future<void> _adoptStoredSession() async {
@@ -3848,6 +3870,18 @@ class FirebaseUserAuth implements AuthTokenProvider {
       return;
     }
     final _Stored read = _Stored.of(stored);
+    final (AuthStorage, String?)? owed = _owedDeletes[_itemOf(storage)];
+    final String? storedUid = read.session?.user.uid;
+    if (owed != null &&
+        storedUid != null &&
+        (owed.$2 == null || owed.$2 == storedUid)) {
+      // The session a failed sign-out left in the storage: its delete is owed, so it is never taken back, whatever
+      // tab reported a change. With nobody signed in the delete is tried again; its error is logged by the caller.
+      if (current == null) {
+        await _retryOwedDeletes();
+      }
+      return;
+    }
     if (!read.foreign) {
       _applyStoredSession(read.session);
     }

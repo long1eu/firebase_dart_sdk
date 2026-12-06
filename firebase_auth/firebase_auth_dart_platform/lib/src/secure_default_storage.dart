@@ -192,6 +192,11 @@ class MarkingFileStorage implements AuthStorage {
 ///   probe failed, or the store refused the write) marks the session
 ///   `sign-out` and deletes it from [legacyFile], whether it had a mark or
 ///   not: what the store or the file holds is older than that write.
+///   A sign-out (a delete) that the store refused, or that the failed probe
+///   kept from it, completes normally when that mark was written, and
+///   rethrows the error when it was not: without a marker (Android and iOS
+///   have no session file) or when the mark failed, nothing would complete
+///   the sign-out at the next start. A session write always rethrows.
 /// * A session marked `sign-out` is deleted from the store, and from the
 ///   file, by the first read of the next run that can use the store, before
 ///   anything is read; it is then marked `secure`.
@@ -285,7 +290,9 @@ class SecureDefaultStorage implements AuthStorage {
     try {
       usable = await _decide();
     } on Exception {
-      await _signOutLater(key);
+      if (await _signOutLater(key) && value == null) {
+        return;
+      }
       rethrow;
     }
     if (!usable) {
@@ -297,7 +304,14 @@ class SecureDefaultStorage implements AuthStorage {
     try {
       await _writeSecure(key, value, await marker?.markOf(key));
     } on Exception {
-      await _signOutLater(key);
+      // A sign-out the mark recorded is done: the next read, in this run or
+      // the next, deletes the session before anything is read. Without the
+      // mark (no marker file on Android and iOS, or the mark failed) the
+      // store still holds the session and nothing remembers it: the caller
+      // is told. A session that could not be written is always reported.
+      if (await _signOutLater(key) && value == null) {
+        return;
+      }
       rethrow;
     }
   }
@@ -325,14 +339,18 @@ class SecureDefaultStorage implements AuthStorage {
   /// neither the store's copy nor the file's comes back at the next start.
   /// Never throws: the session is in memory and the sign-in must not fail. A
   /// failed mark is printed, and the file's copy is deleted all the same.
-  Future<void> _signOutLater(String key) async {
+  /// Returns whether the mark was written: false without a marker, and when
+  /// the mark failed.
+  Future<bool> _signOutLater(String key) async {
     final SecureStoreMarker? marker = this.marker;
     if (marker == null) {
-      return;
+      return false;
     }
+    bool marked = true;
     try {
       await marker.mark(key, SessionMark.signOut);
     } on Exception catch (e) {
+      marked = false;
       debugPrint(
         'firebase_auth_dart_platform: a sign-in or sign-out could not be '
         'recorded in the marker of the secure store '
@@ -341,6 +359,7 @@ class SecureDefaultStorage implements AuthStorage {
       );
     }
     await _deleteFromFile(key);
+    return marked;
   }
 
   /// Deletes the session of [key] from the old session file. A failure is
