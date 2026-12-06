@@ -1569,6 +1569,67 @@ void main() {
         );
       }
 
+      for (final String how in <String>[
+        'deleteCurrentUser()',
+        'a sign-out the backend forces (a revoked refresh token)',
+      ]) {
+        test(
+          '$how during the move returns only once the move has deleted the session from the new '
+          'storage',
+          () async {
+            final FirebaseUserAuth one = await onLocal();
+            final Completer<void> look = local.holdNext();
+            final int held = local.lastHeld;
+            final Completer<void> delete = session.hold(1);
+            final Future<void> moved = one.setPersistence(
+              AuthPersistence.session,
+            );
+            await local.entered(held);
+            final bool deletes = how.startsWith('delete');
+            if (!deletes) {
+              backend.on(
+                'token',
+                (Map<String, Object?> body) => errorResponse('TOKEN_EXPIRED'),
+              );
+            }
+            bool returned = false;
+            Object? error;
+            final Future<Object?> call = deletes
+                ? one.deleteCurrentUser()
+                : one.getAccessToken(forceRefresh: true);
+            unawaited(
+              call
+                  .then<void>((_) {}, onError: (Object e) => error = e)
+                  .whenComplete(() => returned = true),
+            );
+            await until(() => one.uid == null);
+            look.complete();
+            await session.entered(1);
+            await turns();
+            expect(returned, isFalse);
+            expect(session.storedUid, uidB, reason: 'still there');
+            delete.complete();
+            await moved;
+            await until(() => returned);
+            if (deletes) {
+              expect(error, isNull);
+            } else {
+              expect(
+                error,
+                isA<FirebaseAuthException>().having(
+                  (FirebaseAuthException e) => e.code,
+                  'code',
+                  'user-token-expired',
+                ),
+              );
+            }
+            expect(session.calls, <String>['write $uidB', 'delete']);
+            expect(session.storedUid, isNull);
+            expect(local.storedUid, isNull);
+          },
+        );
+      }
+
       test(
         'a second signOut() issued behind the first waits for the move as well',
         () async {

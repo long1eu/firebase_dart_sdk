@@ -1125,7 +1125,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
   ///
   /// Throws a [FirebaseAuthException] with the code `null-user` (nobody is signed in),
   /// `requires-recent-login`, `user-token-expired`, ...; and, like [signOut], the error of the storage when it fails
-  /// to delete the session: the account is deleted and the user signed out by then, and the delete is owed.
+  /// to delete the session: the account is deleted and the user signed out by then, and the delete is owed. Like
+  /// [signOut], it waits for a move under way ([setStorage], [setPersistence]) before it returns.
   Future<void> deleteCurrentUser() => _named(() async {
     await _forUser((String idToken, int generation) async {
       await _send(
@@ -1133,7 +1134,20 @@ class FirebaseUserAuth implements AuthTokenProvider {
         json: <String, Object?>{'idToken': idToken},
       );
       if (generation == _generation) {
-        await _clearSession();
+        final Future<void>? moving;
+        try {
+          await _clearSession();
+        } finally {
+          // As in [signOut]: a move under way deletes the session it has written to the storage it moves to.
+          moving = _moving;
+          if (moving != null) {
+            await moving;
+          }
+        }
+        if (moving != null) {
+          // A delete the move failed to make is owed: tried again, and thrown while it fails.
+          await _retryOwedDeletes();
+        }
       }
     });
   });
@@ -3942,7 +3956,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// [_clearSession] for a sign-out the backend forced (the refresh token was revoked, the account disabled or
   /// deleted): the caller rethrows the error of the backend (`user-token-expired`, `user-disabled`, ...), which an
   /// app and a token consumer expect, so a storage that fails to delete the session does not replace it. The delete
-  /// is owed like that of a failed [signOut], and [restore], [signOut] and [setStorage] try it again.
+  /// is owed like that of a failed [signOut], and [restore], [signOut] and [setStorage] try it again. Waits for a
+  /// move under way, like [signOut].
   Future<void> _clearSessionForced() async {
     try {
       await _clearSession();
@@ -3953,6 +3968,12 @@ class FirebaseUserAuth implements AuthTokenProvider {
         'The storage failed to delete the session of a user the backend signed out: ${e.runtimeType}. The delete '
             'is tried again at the next signOut, setStorage or restore.',
       );
+    }
+    // As in [signOut]: a move under way deletes the session it has written to the storage it moves to, and the
+    // call that reports the forced sign-out returns after that. A delete the move fails to make is owed.
+    final Future<void>? moving = _moving;
+    if (moving != null) {
+      await moving;
     }
   }
 

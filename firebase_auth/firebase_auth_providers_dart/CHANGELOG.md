@@ -18,7 +18,9 @@
     sent.
   - `signOut()` during a `setPersistence` or `setStorage`: it could return while the storage the move was going
     to still held the session, until the move deleted it. It now returns after the move, with both storages
-    empty; when the move could not delete, the sign-out throws and the delete is owed.
+    empty; when the move could not delete, the sign-out throws and the delete is owed. The same holds for
+    `deleteCurrentUser()` and for a sign-out the backend forces (a revoked refresh token, a disabled account):
+    the call returns, or throws the error of the backend, after the move.
 
   What else changes: while a move reads the storage it leaves, the other storage calls of the same key wait (a
   `signOut()` issued then returns after that read); a storage whose read never returns holds them, as one whose

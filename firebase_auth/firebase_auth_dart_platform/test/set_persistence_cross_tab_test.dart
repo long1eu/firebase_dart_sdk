@@ -954,6 +954,71 @@ void main() {
           },
         );
 
+        for (final String call in <String>[
+          'deleteCurrentUser()',
+          'a sign-out the backend forces (a revoked refresh token)',
+        ]) {
+          test(
+            '$call during the look, the new storage deletes slowly: it returns only once that delete '
+            'is done',
+            () async {
+              final _Store local = _Store();
+              final _Plain session = _Plain();
+              final FirebaseUserAuth one = await signedInB(local, session);
+              final _Gate look = local.hold('read');
+              final _Gate delete = session.hold('delete');
+              final Future<Object?> moved = res(
+                one.setPersistence(AuthPersistence.session),
+              );
+              await look.entered.future;
+              final bool deletes = call.startsWith('delete');
+              _backend.override = (http.Request request) {
+                if (deletes && request.url.path.endsWith('accounts:delete')) {
+                  return jsonResponse(<String, Object?>{});
+                }
+                if (!deletes &&
+                    request.url.host == 'securetoken.googleapis.com') {
+                  return errorResponse('TOKEN_EXPIRED');
+                }
+                return null;
+              };
+              final _Outcome out = watch(
+                deletes
+                    ? one.deleteCurrentUser()
+                    : one.getAccessToken(forceRefresh: true),
+              );
+              await _settle();
+              expect(one.uid, isNull, reason: 'control: signed out in memory');
+              look.release.complete();
+              await delete.entered.future;
+              await _settle();
+              expect(
+                out.done,
+                isFalse,
+                reason: 'the session storage still holds B',
+              );
+              expect(session.user(key), 'b');
+              delete.release.complete();
+              expect(await moved, isNull);
+              await _settle();
+              expect(out.done, isTrue);
+              if (deletes) {
+                expect(out.error, isNull);
+              } else {
+                expect('${out.error}', contains('user-token-expired'));
+              }
+              expectState(
+                one,
+                local,
+                session,
+                user: null,
+                inLocal: null,
+                inSession: null,
+              );
+            },
+          );
+        }
+
         test(
           'a second signOut() issued behind the first waits for the move as well',
           () async {
