@@ -1,4 +1,4 @@
-## Unreleased
+## 0.3.3
 
 - Security: the marker of the default storage now exists on Android and iOS, and a sign-out is recorded in it
   before the secure store is asked, on every platform but the web.

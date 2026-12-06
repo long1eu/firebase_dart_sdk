@@ -3,7 +3,7 @@ description: >-
   Unofficial pure-Dart implementation of the FlutterFire Firebase Auth platform
   interface: the official firebase_auth API on Linux, or on any platform you
   choose.
-version: 0.3.2
+version: 0.3.3
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_auth/firebase_auth_dart_platform
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
