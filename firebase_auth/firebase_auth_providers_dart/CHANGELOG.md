@@ -51,7 +51,7 @@
 - While the delete of a sign-out is owed, a session of another user that another tab stores over it settles the
   owed delete: the storage no longer holds the session that was to be deleted. Until now the entry stayed, and the
   tab refused to follow a fresh sign-in of the first user in another tab until its own next sign-out or write. The
-  session left by the refused sign-out is still never taken back, and an owed delete of a user not known is kept.
+  session left by the refused sign-out is still never taken back while its delete is owed, and an owed delete of a user not known is kept.
 - New dependency: `_firebase_transport_dart` `^0.1.3`. The lower bound of `http` is therefore 1.6.0.
 - Removed the package's private copy of the loopback rule.
 
