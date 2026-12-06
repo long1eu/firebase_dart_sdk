@@ -1,5 +1,10 @@
 ## Unreleased
 
+- `useDartCore: true` no longer replaces a `firebase_core` implementation that is already in place: like the
+  default, it installs the pure-Dart core only over the method-channel one. Before, it replaced any core but this
+  package's own, so with two adapters of this repository in one app (Firestore and Storage, say) the second
+  `use(useDartCore: true)` dropped the first one's core and the apps made on it. Every FlutterFire adapter of this
+  repository now follows the same rule: the first to install a core keeps it, and all of them see the same apps.
 - Security, with `firebase_storage_dart` after 0.2.3: the host of `useStorageEmulator` and the value of
   `FIREBASE_STORAGE_EMULATOR_HOST` are read by the one emulator host rule of these packages. A production host of
   Google or Firebase, a name with `_` or `%`, an IPv6 zone id, a port outside 1 to 65535 or an IPv4 address in
