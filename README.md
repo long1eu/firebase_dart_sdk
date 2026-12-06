@@ -131,7 +131,7 @@ has the details.
 | [`cloud_functions_dart`](cloud_functions/cloud_functions_dart/) | on pub.dev | VM, Chrome | callable functions, streaming included ([parity](docs/functions_parity.md)); unit, Functions emulator, Chrome |
 | [`firebase_app_check_dart`](firebase_app_check/firebase_app_check_dart/) | [![pub](https://img.shields.io/pub/v/firebase_app_check_dart?label=)](https://pub.dev/packages/firebase_app_check_dart) | VM, Chrome | debug and custom providers ([parity](docs/app_check_parity.md)); unit, Chrome |
 | [`firebase_ai_dart`](firebase_ai/firebase_ai_dart/) | [![pub](https://img.shields.io/pub/v/firebase_ai_dart?label=)](https://pub.dev/packages/firebase_ai_dart) | VM, Chrome | Gemini through Firebase AI Logic ([parity](docs/ai_logic_parity.md)); unit, Chrome |
-| [`firebase_data_connect_dart`](firebase_data_connect/firebase_data_connect_dart/) | not published | VM (gRPC), Chrome (REST) | queries and mutations ([parity](docs/data_connect_parity.md)); Data Connect emulator, not run against production |
+| [`firebase_data_connect_dart`](firebase_data_connect/firebase_data_connect_dart/) | [pub.dev](https://pub.dev/packages/firebase_data_connect_dart) | VM (gRPC), Chrome (REST) | queries and mutations ([parity](docs/data_connect_parity.md)); Data Connect emulator, not run against production |
 
 pub.dev scores (checked 2026-11-30): 160 of 160 for every package on pub.dev except `cloud_firestore_dart` (140),
 `google_sign_in_dartio` (150) and the internal `_firebase_transport_dart` (150). The Linux rows above list the other published packages.

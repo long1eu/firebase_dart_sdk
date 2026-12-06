@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Security: a host the server names in its hello or a reset is refused when it holds a character outside ASCII,
+  before it is lowercased: a letter such as U+212A KELVIN SIGN lowercases to an ASCII one and could pass as a
+  `firebaseio.com` name. The accepted hosts stay those under `firebaseio.com` and `firebasedatabase.app`.
+- NOTICE: attribution of the ported Firebase SDK code.
 - Security: the emulator host (`FirebaseDatabase.emulator`, `emulatorFromEnvironment` and
   `FIREBASE_DATABASE_EMULATOR_HOST`, `FirebaseDatabase.test(emulatorHost:)`, and the emulator key of
   `persistenceDatabaseUrl`) must also pass the one emulator host rule of these packages (`EmulatorHost` of
