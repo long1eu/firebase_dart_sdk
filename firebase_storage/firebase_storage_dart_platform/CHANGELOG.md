@@ -1,3 +1,13 @@
+## Unreleased
+
+- Security, with `firebase_storage_dart` after 0.2.3: the host of `useStorageEmulator` and the value of
+  `FIREBASE_STORAGE_EMULATOR_HOST` are read by the one emulator host rule of these packages. A production host of
+  Google or Firebase, a name with `_` or `%`, an IPv6 zone id, a port outside 1 to 65535 or an IPv4 address in
+  another spelling than `127.0.0.1` is refused: the next use of the instance (the creation of its client) throws
+  an `ArgumentError` that does not contain the value, and nothing is sent. Before, such a value was used or
+  refused by a narrower check. The changelog of `firebase_storage_dart` lists the values and what to write
+  instead.
+
 ## 0.3.1
 
 - Keeps its clients in an identity set: a `FirebaseStorage` of `firebase_storage_dart` now equals another of the same

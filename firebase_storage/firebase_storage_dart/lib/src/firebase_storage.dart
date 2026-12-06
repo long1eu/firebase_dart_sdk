@@ -1,12 +1,13 @@
 import 'dart:async';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show EmulatorHost;
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 
 import 'environment_stub.dart' if (dart.library.io) 'environment_io.dart';
 import 'location.dart';
-import 'loopback.dart';
 import 'reference.dart';
 import 'request/requester.dart';
 import 'retry_policy.dart';
@@ -53,9 +54,13 @@ class FirebaseStorage {
   /// * [bucket] is a bucket name (`my-bucket`) or a `gs://my-bucket` URL; by default the `storageBucket` of the
   ///   app's options. An [ArgumentError] is thrown when there is neither, or when [bucket] has an object path
   ///   (`gs://my-bucket/a`).
-  /// * [emulatorHost] (`host:port`) sends the requests to the Cloud Storage emulator over plain HTTP; see
-  ///   [emulatorHostFromEnvironment]. Anything else than a host and a port (a host with an empty label, such as
-  ///   a trailing dot, included) throws an [ArgumentError]. The
+  /// * [emulatorHost] (`host:port`, or `[ipv6]:port`) sends the requests to the Cloud Storage emulator over
+  ///   plain HTTP; see [emulatorHostFromEnvironment]. It follows the one emulator host rule of these packages:
+  ///   the host is a name of letters, digits, `.` and `-` or an IP address (an IPv4 address as four decimal
+  ///   parts), the port is 1 to 65535, and a production host of Google or Firebase (`*.googleapis.com`,
+  ///   `*.firebasestorage.app`, `*.appspot.com` and the like) is never an emulator. Anything else (a scheme, a
+  ///   path, user info, `_`, `%`, a space, a missing port, an empty label such as a trailing dot) throws an
+  ///   [ArgumentError], whose message never repeats the value. The
   ///   tokens of the app are sent to it in clear text: set it only for an emulator you run. A Cloud
   ///   Workstations host (a name ending in `.cloudworkstations.dev`, as in Firebase Studio) is reached over
   ///   HTTPS instead, as the JS SDK does.
@@ -111,38 +116,67 @@ class FirebaseStorage {
   /// attempts.
   @visibleForTesting
   FirebaseStorage.test(
-    this.app, {
+    FirebaseApp app, {
     String? bucket,
-    this.emulatorHost,
+    String? emulatorHost,
     String? mockUserToken,
-    this.retry = const StorageRetryPolicy(),
+    StorageRetryPolicy retry = const StorageRetryPolicy(),
     http.Client? httpClient,
     Duration requestTimeout = const Duration(minutes: 1),
-    this.maxConcurrentUploads = 8,
+    int maxConcurrentUploads = 8,
     int? maxUploadChunkSize,
     DateTime Function()? clock,
     double Function()? random,
     Future<void> Function(Duration duration)? delay,
-  }) : host = _hostOf(emulatorHost),
+  }) : this._(
+         app,
+         _emulatorOf(emulatorHost),
+         bucket: bucket,
+         emulatorHost: emulatorHost,
+         mockUserToken: mockUserToken,
+         retry: retry,
+         httpClient: httpClient,
+         requestTimeout: requestTimeout,
+         maxConcurrentUploads: maxConcurrentUploads,
+         maxUploadChunkSize: maxUploadChunkSize,
+         clock: clock,
+         random: random,
+         delay: delay,
+       );
+
+  /// [emulator] is the parsed [emulatorHost]: the only form of it that requests are built from.
+  FirebaseStorage._(
+    this.app,
+    EmulatorHost? emulator, {
+    required String? bucket,
+    required this.emulatorHost,
+    required String? mockUserToken,
+    required this.retry,
+    required http.Client? httpClient,
+    required Duration requestTimeout,
+    required this.maxConcurrentUploads,
+    required int? maxUploadChunkSize,
+    required DateTime Function()? clock,
+    required double Function()? random,
+    required Future<void> Function(Duration duration)? delay,
+  }) : _emulator = emulator,
+       host = emulator?.authority ?? defaultHost,
        bucket = _bucketOf(
          bucket ?? app.options.storageBucket,
-         _hostOf(emulatorHost),
+         emulator?.authority ?? defaultHost,
        ),
        maxUploadChunkSize = _chunkSizeOf(maxUploadChunkSize),
        uploadSlots = UploadSlots(_checkConcurrency(maxConcurrentUploads)) {
-    if (mockUserToken != null && emulatorHost == null) {
-      throw ArgumentError.value(
-        mockUserToken,
-        'mockUserToken',
-        'Only valid with an emulatorHost',
-      );
+    if (mockUserToken != null && emulator == null) {
+      // The token is not put in the error.
+      throw ArgumentError('Only valid with an emulatorHost', 'mockUserToken');
     }
     requester = Requester(
       app: app,
       client: httpClient ?? http.Client(),
       ownsClient: httpClient == null,
       requestTimeout: requestTimeout,
-      emulatorHost: emulatorHost,
+      emulator: emulator,
       mockUserToken: mockUserToken,
       clock: clock,
       random: random,
@@ -167,8 +201,11 @@ class FirebaseStorage {
   /// The name of the bucket, without `gs://`.
   final String bucket;
 
-  /// The `host:port` of the emulator, or null for Google's servers.
+  /// The `host:port` of the emulator as it was given, or null for Google's servers.
   final String? emulatorHost;
+
+  /// The parsed [emulatorHost]; null for Google's servers.
+  final EmulatorHost? _emulator;
 
   /// How long requests keep being retried.
   final StorageRetryPolicy retry;
@@ -187,7 +224,9 @@ class FirebaseStorage {
   @internal
   final UploadSlots uploadSlots;
 
-  /// The host requests go to: `firebasestorage.googleapis.com`, or [emulatorHost].
+  /// The host requests go to: `firebasestorage.googleapis.com`, or the `host:port` of the emulator as the
+  /// emulator host rule returned it (lowercase, an IPv6 address in brackets and in its shortest text), never the
+  /// text of [emulatorHost] itself.
   @internal
   final String host;
 
@@ -195,12 +234,15 @@ class FirebaseStorage {
   @internal
   late final Requester requester;
 
-  /// The scheme and host of the REST API: `https://firebasestorage.googleapis.com`, `http://<emulatorHost>`, or
-  /// `https://<emulatorHost>` for a Cloud Workstations host (see `isCloudWorkstationHost`).
+  /// The scheme and host of the REST API: `https://firebasestorage.googleapis.com`, `http://<host:port>` of the
+  /// emulator, or `https://<host:port>` for a Cloud Workstations host (`EmulatorHost.httpScheme`).
   @internal
-  String get origin => emulatorHost == null || isCloudWorkstationHost(host)
-      ? 'https://$host'
-      : 'http://$host';
+  String get origin {
+    final EmulatorHost? emulator = _emulator;
+    return emulator == null
+        ? 'https://$host'
+        : '${emulator.httpScheme}://${emulator.authority}';
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -259,35 +301,20 @@ class FirebaseStorage {
     return value < unit ? unit : value - value % unit;
   }
 
-  static String _hostOf(String? emulatorHost) {
+  /// [emulatorHost] read by the emulator host rule (`EmulatorHost.parse`), or null without one. The error
+  /// holds the message of the rule that failed and never the value, which may hold a password.
+  static EmulatorHost? _emulatorOf(String? emulatorHost) {
     if (emulatorHost == null) {
-      return defaultHost;
+      return null;
     }
-    Uri? uri;
     try {
-      uri = Uri.parse('http://$emulatorHost');
-    } on FormatException {
-      uri = null;
-    }
-    if (uri == null ||
-        uri.host.isEmpty ||
-        !uri.hasPort ||
-        uri.path.isNotEmpty ||
-        uri.hasQuery ||
-        uri.hasFragment ||
-        uri.userInfo.isNotEmpty ||
-        // An empty label, as `EmulatorHost` of the transport refuses: `a.cloudworkstations.dev.` would
-        // otherwise pass the https rule's suffix test on one side and not on the other.
-        uri.host.startsWith('.') ||
-        uri.host.endsWith('.') ||
-        uri.host.contains('..')) {
-      throw ArgumentError.value(
-        emulatorHost,
+      return EmulatorHost.parse(emulatorHost);
+    } on ArgumentError catch (e) {
+      throw ArgumentError(
+        '${e.message} (for example 127.0.0.1:9199)',
         'emulatorHost',
-        'Expected host:port, for example 127.0.0.1:9199',
       );
     }
-    return emulatorHost;
   }
 
   static String _bucketOf(String? spec, String host) {
