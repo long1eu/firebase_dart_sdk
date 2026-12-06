@@ -63,20 +63,26 @@ class _Captured {
   final List<String> rawLines;
 }
 
-/// The parameters the encoder sends for [request]: the query as the server decodes it, and the lines.
+/// The parameters the encoder sends for [request]: the query as the server decodes it, and the lines, less
+/// `ep.origin=firebase`. That one is what the Firebase JavaScript SDK adds to gtag.js
+/// (test/fixtures/gtag_firebase_capture.json); this capture is of gtag.js alone.
 ({Map<String, String> query, List<Map<String, String>> lines}) _sent(
   GtagEncoder encoder,
   OutgoingRequest request,
 ) {
+  Map<String, String> withoutOrigin(Map<String, String> parameters) =>
+      <String, String>{...parameters}..removeWhere(
+        (String k, String v) => k == 'ep.origin' && v == 'firebase',
+      );
   final Uri url = encoder.url('region1.google-analytics.com', request);
   final String body = utf8.decode(request.body);
   return (
-    query: url.queryParameters,
+    query: withoutOrigin(url.queryParameters),
     lines: body.isEmpty
         ? <Map<String, String>>[]
         : <Map<String, String>>[
             for (final String line in body.split('\r\n'))
-              Uri.splitQueryString(line),
+              withoutOrigin(Uri.splitQueryString(line)),
           ],
   );
 }
@@ -365,8 +371,10 @@ void main() {
       expect(request.contentType, captured[7].contentType);
       final sent = _sent(encoder, request);
       _expectSame(sent.query, captured[7].query);
-      String strip(String line) =>
-          line.replaceAll('&_ee=1', '').replaceAll(RegExp(r'&_et=\d+'), '');
+      String strip(String line) => line
+          .replaceAll('&_ee=1', '')
+          .replaceAll('&ep.origin=firebase', '')
+          .replaceAll(RegExp(r'&_et=\d+'), '');
       expect(
         utf8.decode(request.body).split('\r\n').map(strip),
         captured[7].rawLines.map(strip),
@@ -396,4 +404,80 @@ void main() {
       expect(sent.query['_p'], isNot(encoder.pageLoadId));
     });
   });
+
+  // test/fixtures/gtag_firebase_capture.json: what the Firebase JavaScript SDK adds to gtag.js for a user in a
+  // Remote Config experiment. The encoder sends the same Firebase parameters: `_fid` just before `cid`,
+  // `ep.origin=firebase` on every event, and the experiment as the user property `up.firebase_exp_<n>`.
+  final Map<String, Object?> firebaseFixture =
+      jsonDecode(
+            File('test/fixtures/gtag_firebase_capture.json').readAsStringSync(),
+          )
+          as Map<String, Object?>;
+  for (final MapEntry<String, Object?> version
+      in (firebaseFixture['captures']! as Map<String, Object?>).entries) {
+    test('the Firebase JavaScript SDK ${version.key}: _fid, ep.origin and '
+        'the experiment property', () {
+      final List<_Captured> requests = <_Captured>[
+        for (final Object? r
+            in (version.value! as Map<String, Object?>)['requests']! as List)
+          _Captured(r! as Map<String, Object?>),
+      ];
+      final _Captured experiment = requests.firstWhere(
+        (_Captured r) => r.lines.isNotEmpty,
+      );
+      final String fid = experiment.query['_fid']!;
+      final List<String> capturedKeys = experiment.query.keys.toList();
+      expect(capturedKeys.indexOf('_fid') + 1, capturedKeys.indexOf('cid'));
+      expect(experiment.lines.map((Map<String, String> l) => l['en']), <String>[
+        'set_firebase_experiment_state',
+        'linux_abt_variant',
+        'linux_abt_goal',
+      ]);
+
+      final GtagEncoder encoder = GtagEncoder(
+        measurementId: experiment.query['tid']!,
+        random: Random(1),
+      );
+      const EventContext context = EventContext(
+        userProperties: <String, String>{'firebase_exp_42': '1'},
+      );
+      final OutgoingRequest request = encoder.encode(clientId, <QueuedEvent>[
+        for (final Map<String, String> line in experiment.lines)
+          QueuedEvent(
+            name: line['en']!,
+            parameters: <String, Object>{
+              for (final MapEntry<String, String> e in line.entries)
+                if (e.key.startsWith('ep.') && e.key != 'ep.origin')
+                  e.key.substring(3): e.value,
+              'session_id': sessionId,
+            },
+            timestampMicros: sessionId * 1000000,
+            context: context,
+            session: const SessionFacts(number: 1, engaged: false),
+          ),
+      ]).single;
+      final Uri url = encoder.url(
+        'region1.google-analytics.com',
+        request,
+        firebaseInstallationId: fid,
+      );
+      final List<String> sentKeys = url.queryParameters.keys.toList();
+      expect(url.queryParameters['_fid'], fid);
+      expect(sentKeys.indexOf('_fid') + 1, sentKeys.indexOf('cid'));
+      final List<Map<String, String>> lines = <Map<String, String>>[
+        for (final String line in utf8.decode(request.body).split('\r\n'))
+          Uri.splitQueryString(line),
+      ];
+      for (int i = 0; i < lines.length; i++) {
+        expect(lines[i]['en'], experiment.lines[i]['en']);
+        expect(lines[i]['ep.origin'], experiment.lines[i]['ep.origin']);
+        for (final String key in experiment.lines[i].keys.where(
+          (String k) => k.startsWith('ep.') || k.startsWith('up.'),
+        )) {
+          expect(lines[i][key], experiment.lines[i][key], reason: key);
+        }
+      }
+      expect(experiment.lines.first['up.firebase_exp_42'], '1');
+    });
+  }
 }

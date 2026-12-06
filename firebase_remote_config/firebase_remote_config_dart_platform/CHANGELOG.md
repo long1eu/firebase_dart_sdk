@@ -5,6 +5,9 @@
   experiment variants (user properties `firebase<experimentId>`) and the event `set_firebase_experiment_state`; the
   README shows one built on `firebase_analytics_dart_platform`. Without it (the default) nothing changes: the
   experiments reach no Analytics.
+- `FirebaseRemoteConfigDart.installationIdFor(app)` answers the Firebase installation id the app's fetches send as
+  `app_instance_id`, for the `firebaseInstallationId` of `firebase_analytics_dart`'s gtag transport, which sends it
+  as `_fid` as the Firebase JavaScript SDK does.
 
 ## 0.2.2
 

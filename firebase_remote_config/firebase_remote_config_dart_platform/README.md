@@ -104,6 +104,10 @@ final class AbtConnector implements RemoteConfigAnalytics {
 FirebaseRemoteConfigDart.use(analyticsFor: (FirebaseApp app) => AbtConnector(app));
 ```
 
+Over the gtag transport, also pass the app's installation id, which the Firebase JavaScript SDK sends to Analytics
+as `_fid`: `AnalyticsTransport.gtag(measurementId: ..., firebaseInstallationId: () =>
+FirebaseRemoteConfigDart.installationIdFor(Firebase.app()))`.
+
 `analyticsFor` is called once per app, when its clients are created. Tested against a fake backend only; no
 experiment has been run end to end with a real Analytics stream yet.
 

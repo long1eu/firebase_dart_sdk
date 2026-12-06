@@ -104,11 +104,23 @@ sealed class AnalyticsTransport {
   /// [measurementId] must be the `G-…` id the client sends to; `FirebaseAnalytics` throws an
   /// [ArgumentError] when its own `measurementId` is a different one. This throws an [ArgumentError] when
   /// [measurementId] is not a `G-` id.
+  ///
+  /// Each event carries `ep.origin=firebase`, as from the Firebase JavaScript SDK, which configures gtag.js
+  /// with `origin: 'firebase'`. [firebaseInstallationId], when given, answers the Firebase installation id
+  /// (FID) of the app, sent as `_fid` with each request, where the JavaScript SDK sends the FID of its
+  /// `firebase_id`; pass the FID that Remote Config fetches with, so that A/B Testing can join the two. It is
+  /// asked before each request until it answers an id; a request goes without `_fid` while it answers null,
+  /// throws, takes longer than 10 seconds or answers something that is not a FID.
   @experimental
   factory AnalyticsTransport.gtag({
     required String measurementId,
     AnalyticsRegion region = AnalyticsRegion.global,
-  }) => GtagTransport._(measurementId: measurementId, region: region);
+    Future<String?> Function()? firebaseInstallationId,
+  }) => GtagTransport._(
+    measurementId: measurementId,
+    region: region,
+    firebaseInstallationId: firebaseInstallationId,
+  );
 }
 
 /// The transport of [AnalyticsTransport.relay].
@@ -167,8 +179,11 @@ final class DirectTransport extends AnalyticsTransport {
 /// The transport of [AnalyticsTransport.gtag]. **Experimental**; see there.
 @experimental
 final class GtagTransport extends AnalyticsTransport {
-  GtagTransport._({required this.measurementId, required this.region})
-    : super._() {
+  GtagTransport._({
+    required this.measurementId,
+    required this.region,
+    this.firebaseInstallationId,
+  }) : super._() {
     if (!measurementIdPattern.hasMatch(measurementId)) {
       throw ArgumentError.value(
         measurementId,
@@ -183,6 +198,9 @@ final class GtagTransport extends AnalyticsTransport {
 
   /// The collection endpoint the requests go to.
   final AnalyticsRegion region;
+
+  /// Answers the Firebase installation id sent as `_fid`; none is sent when null.
+  final Future<String?> Function()? firebaseInstallationId;
 
   @override
   String toString() =>
