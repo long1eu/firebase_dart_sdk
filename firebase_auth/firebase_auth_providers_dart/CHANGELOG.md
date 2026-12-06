@@ -1,3 +1,27 @@
+## Unreleased
+
+- Security: a sign-out could return normally while the storage kept the session of an earlier user, which the
+  next start of the app restored. The calls on the storage run one after the other, and a sign-out spares a
+  session that another instance on the same storage has stored since; in the cases below that rule spared a
+  session nobody held any more. Now the delete is sent, and when the storage refuses it the call throws and the
+  delete is owed, as for any refused sign-out:
+  - `signOut()` (also `deleteCurrentUser()` and a sign-out the backend forces) issued before the write of a
+    sign-in had its turn, for example while a slow write of the user before was still in the storage. Also when
+    `dispose()` follows the `signOut()`, and when the slow write was that of an instance disposed since.
+  - `setStorage` or `setPersistence` during which another tab signed out: the session the move had already
+    written to the new storage stayed there.
+  - `setStorage` or `setPersistence` during which a sign-in happened and whose second write the new storage
+    refused: the call threw, the session of the earlier user stayed in the new storage, and no later call
+    deleted it. Its delete is now owed, and the next `signOut()`, `restore()` or `setStorage` makes it.
+  - `restore()` called right after `signOut()` without awaiting it, on a slow storage: the restore loaded the
+    session the sign-out was deleting and stored it again. Such a restore now loads nothing.
+
+  Two outcomes change for apps with several instances on one storage key and one storage object. When a
+  sign-out overtakes the write of its own sign-in, a session that another live instance stored just before
+  that write is deleted from the storage too. And a `signOut()` that overtakes the read of a `restore()` (the
+  two called in one turn, on a slow storage) deletes what the storage holds, also a session another instance
+  of the same app stored there. In both cases that instance stays signed in.
+
 ## 0.5.1
 
 - While the delete of a sign-out is owed, a sign-out in another tab settles it: the storage reports the change and
