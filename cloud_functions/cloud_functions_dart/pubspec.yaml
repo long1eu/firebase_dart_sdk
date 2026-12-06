@@ -2,7 +2,7 @@ name: cloud_functions_dart
 description: >-
   Firebase callable Cloud Functions for pure Dart: calls and streaming calls on
   the VM and the web.
-version: 0.1.0
+version: 0.1.1
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/cloud_functions/cloud_functions_dart
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues

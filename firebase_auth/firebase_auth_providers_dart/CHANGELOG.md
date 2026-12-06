@@ -1,4 +1,4 @@
-## Unreleased
+## 0.5.1
 
 - While the delete of a sign-out is owed, a sign-out in another tab settles it: the storage reports the change and
   is empty, so nothing is left to delete. Until now the entry stayed. When the same user then signed in afresh in

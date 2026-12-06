@@ -1,3 +1,7 @@
+## 0.1.1
+
+- Accepts `firebase_auth_providers_dart` 0.5.x (`^0.5.0`); 0.4.x is no longer allowed.
+
 ## 0.1.0
 
 First release.
