@@ -49,8 +49,9 @@ class GtagEncoder {
   /// servers and proxies take (8 KiB).
   static const int maxQueryBytes = 8000;
 
-  /// Room kept in the query for `_s`, which [url] adds: `&_s=` and up to ten digits.
-  static const int _requestNumberBytes = 14;
+  /// Room kept in the query for `_s` and `_fid`, which [url] adds: `&_s=` and up to ten digits, and
+  /// `&_fid=` and a FID of 22 characters.
+  static const int _requestNumberBytes = 14 + 28;
 
   /// The `tid` of every request.
   final String measurementId;
@@ -176,12 +177,21 @@ class GtagEncoder {
     );
   }
 
-  /// The URL of [request] on [host], with the next request number. Call it once per attempt, just before
-  /// sending.
-  Uri url(String host, OutgoingRequest request) {
+  /// The URL of [request] on [host], with the next request number, and the Firebase installation id as
+  /// `_fid` when [firebaseInstallationId] is given: the Firebase JavaScript SDK configures gtag.js with
+  /// `firebase_id`, which gtag.js sends as `_fid` before `cid` in every request (capture of Firebase JS SDK
+  /// 12.8.0 and 13.4.0, docs/analytics_gtag.md, section 3). Call it once per attempt, just before sending.
+  Uri url(
+    String host,
+    OutgoingRequest request, {
+    String? firebaseInstallationId,
+  }) {
     _sent++;
     final Map<String, String> query = <String, String>{};
     request.query.forEach((String key, String value) {
+      if (key == 'cid' && firebaseInstallationId != null) {
+        query['_fid'] = firebaseInstallationId;
+      }
       query[key] = value;
       if (key == '_p') {
         query['_s'] = '$_sent';
@@ -250,6 +260,11 @@ class GtagEncoder {
     if (event.session.sessionStart) {
       out['_nsi'] = '1';
       out['_ss'] = '1';
+    }
+    // The Firebase JavaScript SDK configures gtag.js with `origin: 'firebase'`, which gtag.js sends with
+    // every event; an event with an `origin` parameter of its own sends that one instead.
+    if (!event.parameters.containsKey('origin')) {
+      out['ep.origin'] = 'firebase';
     }
     final Object? items = event.parameters['items'];
     if (items is List) {

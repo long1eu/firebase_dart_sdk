@@ -136,6 +136,26 @@ abstract final class FirebaseRemoteConfigDart {
       _registered = platform;
     }
   }
+
+  /// The Firebase installation id (FID) that Remote Config of [app] fetches
+  /// with, the `app_instance_id` A/B Testing assigns a variant to. Creates the
+  /// app's Remote Config clients when they do not exist yet.
+  ///
+  /// For Analytics over gtag, which sends the FID as `_fid` as the Firebase
+  /// JavaScript SDK does:
+  ///
+  /// ```dart
+  /// AnalyticsTransport.gtag(
+  ///   measurementId: 'G-XXXXXXXXXX',
+  ///   firebaseInstallationId: () =>
+  ///       FirebaseRemoteConfigDart.installationIdFor(Firebase.app()),
+  /// )
+  /// ```
+  ///
+  /// Throws a `FirebaseException` of the plugin `firebase_remote_config` when
+  /// the clients cannot be created or the id cannot be read.
+  static Future<String> installationIdFor(FirebaseApp app) =>
+      DartFirebaseRemoteConfig.forApp(app).installationId();
 }
 
 /// Whether the program runs under `flutter test`, which sets `FLUTTER_TEST`.

@@ -119,11 +119,13 @@ class _Env {
     AnalyticsRegion region = AnalyticsRegion.global,
     AnalyticsDevice? device,
     int seed = 7,
+    Future<String?> Function()? firebaseInstallationId,
   }) => FirebaseAnalytics.test(
     app,
     transport: AnalyticsTransport.gtag(
       measurementId: _measurementId,
       region: region,
+      firebaseInstallationId: firebaseInstallationId,
     ),
     store: store ?? AnalyticsStore.memory(),
     device: device,
@@ -208,6 +210,7 @@ void main() {
         '_fv': '1',
         '_nsi': '1',
         '_ss': '1',
+        'ep.origin': 'firebase',
         '_et': '1',
       });
       expect(encoder.pageLoadId, matches(RegExp(r'^[1-9]\d{12}$')));
@@ -238,14 +241,12 @@ void main() {
       expect(request.query.containsKey('en'), isFalse);
       expect(request.query['seg'], '1');
       expect(String.fromCharCodes(request.body), contains('\r\n'));
-      // The capture's lines, without `_ee` (not sent) and `_et` (a time).
+      // The capture's lines, without `_ee` (not sent) and `_et` (a time), with the `ep.origin` the Firebase
+      // JavaScript SDK adds.
       expect(_lines(request).map(_withoutEt), <String>[
-        'en=capture_event&ep.capture_text=hello&epn.capture_number=42',
-        'en=capture_batch&epn.capture_index=0',
-        'en=capture_batch&epn.capture_index=1',
-        'en=capture_batch&epn.capture_index=2',
-        'en=capture_batch&epn.capture_index=3',
-        'en=capture_batch&epn.capture_index=4',
+        'en=capture_event&ep.origin=firebase&ep.capture_text=hello&epn.capture_number=42',
+        for (int i = 0; i < 5; i++)
+          'en=capture_batch&ep.origin=firebase&epn.capture_index=$i',
       ]);
     });
 
@@ -268,8 +269,8 @@ void main() {
         ],
       );
       expect(_lines(requests.single).map(_withoutEt), <String>[
-        'en=capture_debug&ep.debug_mode=true',
-        'en=capture_long&ep.capture_long=${'a' * 150}'
+        'en=capture_debug&ep.origin=firebase&ep.debug_mode=true',
+        'en=capture_long&ep.origin=firebase&ep.capture_long=${'a' * 150}'
             '&ep.capture_text=%C4%83%C3%AE%C8%99%C8%9B%20%E2%82%AC%20%E6%97%A5%E6%9C%AC',
       ]);
     });
@@ -733,6 +734,47 @@ void main() {
       expect(_encoder(seed: 2).pageLoadId, isNot(encoder.pageLoadId));
     });
 
+    test('every event carries ep.origin=firebase, unless it has an origin of '
+        'its own', () {
+      final GtagEncoder encoder = _encoder();
+      final OutgoingRequest request = encoder.encode(_clientId, <QueuedEvent>[
+        _event('a'),
+        _event('b', parameters: <String, Object>{'origin': 'mine'}),
+        _event('c', parameters: <String, Object>{'origin': 3}),
+      ]).single;
+      final List<Map<String, String>> lines = <Map<String, String>>[
+        for (final String line in _lines(request)) Uri.splitQueryString(line),
+      ];
+      expect(lines[0]['ep.origin'], 'firebase');
+      expect(lines[1]['ep.origin'], 'mine');
+      expect(lines[2].containsKey('ep.origin'), isFalse);
+      expect(lines[2]['epn.origin'], '3');
+    });
+
+    test('_fid goes just before cid when given, as from the Firebase '
+        'JavaScript SDK', () {
+      final GtagEncoder encoder = _encoder();
+      final OutgoingRequest request = encoder.encode(_clientId, <QueuedEvent>[
+        _event('e'),
+      ]).single;
+      const String fid = 'fAAAAAAAAAAAAAAAAAAAAA';
+      final Uri withFid = encoder.url(
+        'www.google-analytics.com',
+        request,
+        firebaseInstallationId: fid,
+      );
+      final List<String> keys = withFid.queryParameters.keys.toList();
+      expect(withFid.queryParameters['_fid'], fid);
+      expect(keys.indexOf('_fid') + 1, keys.indexOf('cid'));
+      expect(
+        encoder
+            .url('www.google-analytics.com', request)
+            .queryParameters
+            .containsKey('_fid'),
+        isFalse,
+      );
+    });
+
     test('nothing the browser alone knows is sent', () {
       final OutgoingRequest request = _encoder().encode(
         _clientId,
@@ -774,6 +816,61 @@ void main() {
         fakeAsync((FakeAsync fa) => body(_Env(fa, app)));
       });
     }
+
+    fakeTest('the FID of firebaseInstallationId goes as _fid; a request goes '
+        'without it while the provider fails, and it is asked again', (
+      _Env env,
+    ) {
+      const String fid = 'fAAAAAAAAAAAAAAAAAAAAA';
+      int asked = 0;
+      final List<Object? Function()> answers = <Object? Function()>[
+        () => throw StateError('not yet'),
+        () => null,
+        () => 'not a fid',
+        () => fid,
+      ];
+      final FirebaseAnalytics analytics = env.create(
+        firebaseInstallationId: () async {
+          final Object? answer = answers[asked++]();
+          return answer as String?;
+        },
+      );
+      for (int i = 0; i < 5; i++) {
+        env.wait(analytics.logEvent(name: 'e$i'));
+        env.wait(analytics.flush());
+      }
+      expect(env.sent, hasLength(5));
+      expect(
+        <String?>[for (final _Sent s in env.sent) s.query['_fid']],
+        <String?>[null, null, null, fid, fid],
+      );
+      // Once it answered a FID, the provider is not asked again.
+      expect(asked, 4);
+      expect(env.sent.last.events.single['ep.origin'], 'firebase');
+    });
+
+    fakeTest('a provider that never answers holds a request 10 seconds at '
+        'most; it goes without _fid and the provider is asked again', (
+      _Env env,
+    ) {
+      const String fid = 'fAAAAAAAAAAAAAAAAAAAAA';
+      int asked = 0;
+      final FirebaseAnalytics analytics = env.create(
+        firebaseInstallationId: () =>
+            asked++ == 0 ? Completer<String?>().future : Future.value(fid),
+      );
+      env.wait(analytics.logEvent(name: 'a'));
+      final Future<void> flushed = analytics.flush();
+      env.fa.elapse(const Duration(seconds: 9));
+      expect(env.sent, isEmpty);
+      env.fa.elapse(const Duration(seconds: 1));
+      env.wait(flushed);
+      expect(env.sent.single.query.containsKey('_fid'), isFalse);
+      env.wait(analytics.logEvent(name: 'b'));
+      env.wait(analytics.flush());
+      expect(env.sent.last.query['_fid'], fid);
+      expect(asked, 2);
+    });
 
     fakeTest('posts to /g/collect with no secret and no token', (_Env env) {
       final FirebaseAnalytics analytics = env.create();

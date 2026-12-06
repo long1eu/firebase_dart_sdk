@@ -279,7 +279,11 @@ class AnalyticsSender {
         });
       case final GtagTransport gtag:
         // No headers: a gtag request carries no token and no app id, as from a web page.
-        url = _gtag!.url(gtag.region.host, outgoing);
+        url = _gtag!.url(
+          gtag.region.host,
+          outgoing,
+          firebaseInstallationId: await _firebaseInstallationId(gtag),
+        );
     }
     if (!await stillWanted(tokenUser)) {
       return SendOutcome.skipped;
@@ -408,6 +412,34 @@ class AnalyticsSender {
       return null;
     }
   }
+
+  /// The FID of a gtag transport, asked of its provider until it answers one; null while it answers none,
+  /// throws, takes longer than [tokenTimeout] or answers something that is not a FID.
+  Future<String?> _firebaseInstallationId(GtagTransport gtag) async {
+    final String? known = _fid;
+    if (known != null) {
+      return known;
+    }
+    final Future<String?> Function()? provider = gtag.firebaseInstallationId;
+    if (provider == null) {
+      return null;
+    }
+    try {
+      final String? id = await provider().timeout(tokenTimeout);
+      if (id != null && _fidPattern.hasMatch(id)) {
+        return _fid = id;
+      }
+    } on Object {
+      // Sent without `_fid`; asked again before the next request.
+    }
+    return null;
+  }
+
+  /// The FID once the provider of a gtag transport answered one.
+  String? _fid;
+
+  /// A FID: 22 characters of URL-safe base64.
+  static final RegExp _fidPattern = RegExp(r'^[A-Za-z0-9_-]{22}$');
 
   Future<String?> _appCheckToken() async {
     final AppCheckTokenProvider? provider = app.appCheckProvider;

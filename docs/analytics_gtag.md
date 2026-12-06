@@ -150,6 +150,29 @@ this page; the names are what matters.
 - The body limit and the number of lines per request: no scenario reached them.
 - The answers to malformed requests.
 
+### What the Firebase JavaScript SDK adds
+
+A second capture, on 2026-12-06, ran the Firebase JavaScript SDK 12.8.0 and 13.4.0 (`firebase/analytics` and
+`firebase/remote-config` from `www.gstatic.com/firebasejs/`) in headless Chrome, for a user in a Remote Config
+experiment: the capture script answered every Firebase endpoint itself (Installations, the Analytics web config,
+the Remote Config fetch with `experimentDescriptions` `[{experimentId: "_exp_42", variantId: "1"}]`) and blocked
+every `/g/collect` request, so nothing reached Google. The requests are in
+`firebase_analytics/firebase_analytics_dart/test/fixtures/gtag_firebase_capture.json`. Besides what gtag.js sends
+alone, both versions sent:
+
+| Parameter | Where | Value |
+| --- | --- | --- |
+| `_fid` | the query of every request, just before `cid` | the FID, the same as the Remote Config fetch's `app_instance_id` (from `firebase_id` in the SDK's `gtag('config')`) |
+| `ep.origin` | every event | `firebase` (from `origin: 'firebase'` in the same `config`) |
+| `up.firebase_exp_42` | the first event after activation, `set_firebase_experiment_state` | `1`, the variant id |
+
+The gtag encoder sends `ep.origin=firebase` on every event, and `_fid` when the transport is given
+`firebaseInstallationId`. The Remote Config fetch body of the JavaScript SDK has the same fields as ours, with
+`sdk_version` its own version and each custom signal value as a string (`{"abt_linux_demo": "1"}`).
+
+That page set no consent default: it sent `gcd=13l3l3l2l1l1` and `npa=1`, which bears on the open question of the
+letter of a type never set (section 5). The encoder is unchanged on that point.
+
 ## 4. The capture
 
 The owner of the project captures the traffic. This repository sends nothing to Google Analytics endpoints.
