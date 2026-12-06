@@ -48,6 +48,24 @@ final Settings settings = emulator == null
       );
 ```
 
+Without TLS the requests would carry the ID token and the App Check token in clear text, so
+`withEmulator`, `useFirestoreEmulator` and `Settings(sslEnabled: false)` take only an emulator host:
+`localhost`, an IP address (`127.0.0.1`, `10.0.2.2`, `::1` or `[::1]`), or another name of letters,
+digits, `-` and `.` (`my-mac.local`, `host.docker.internal`, a Compose service name such as
+`firestore`), with a port from 1 to 65535. An `ArgumentError`, which does not repeat the host, refuses:
+
+- a production host of Google or Firebase (`googleapis.com`, `run.app`, `web.app`, `firebaseapp.com`,
+  `cloudfunctions.net`, ... and their subdomains);
+- a name with `_` (rename the Compose service, for example `firestore-emulator`), with `%`, or with a
+  trailing dot;
+- an IPv6 zone id (`fe80::1%en0`) and the numeric spellings of an IPv4 address (`127.1`, `0x7f.1`);
+- a Cloud Workstations host (`*.cloudworkstations.dev`, Firebase Studio): it is public and reached over
+  TLS. Call `firestore.useFirestoreEmulator(host, 443, sslEnabled: true)` for it; TLS is not chosen
+  from the host as the JS SDK does.
+
+With TLS (`Settings(host: ..., port: ...)`) the host is not checked against this rule: the tokens then
+go, over TLS, to whatever host you configure.
+
 The settings of the creating call decide where the requests go. Compare the two paths and what each
 backend checks:
 

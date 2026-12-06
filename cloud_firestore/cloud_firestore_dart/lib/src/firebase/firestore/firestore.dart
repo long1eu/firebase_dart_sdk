@@ -150,12 +150,31 @@ class FirebaseFirestore {
   /// FirebaseFirestore.instance.useFirestoreEmulator('127.0.0.1', 8080);
   /// ```
   ///
+  /// Pass `sslEnabled: true` for an emulator behind TLS. A Cloud Workstations host (`*.cloudworkstations.dev`,
+  /// Firebase Studio) needs it: without TLS the ID token and the App Check token would cross the internet in clear
+  /// text, so such a host is refused. Unlike `connectFirestoreEmulator` of the JS SDK, TLS is not chosen from the
+  /// host.
+  ///
+  /// ```dart
+  /// FirebaseFirestore.instance.useFirestoreEmulator(
+  ///   '8080-my-workstation.cluster-abc.cloudworkstations.dev',
+  ///   443,
+  ///   sslEnabled: true,
+  /// );
+  /// ```
+  ///
   /// Throws a [FirestoreException] with [FirestoreErrorCode.failedPrecondition] once the instance was used, and an
-  /// [ArgumentError] for the production host.
+  /// [ArgumentError], which does not repeat the host, when [host] and [port] do not pass the emulator host rule
+  /// described on [Settings.sslEnabled] (a production host of Google or Firebase, a name with `_`, an IPv6 zone
+  /// id, a port outside 1 to 65535), with or without [sslEnabled]; the settings are then unchanged.
   void useFirestoreEmulator(String host, int port, {bool sslEnabled = false}) {
     _checkNotStarted('useFirestoreEmulator');
-    final Settings emulated = _settings.withEmulator(host, port);
-    _settings = sslEnabled ? emulated.copyWith(sslEnabled: true) : emulated;
+    _settings = emulatorSettingsOf(
+      _settings,
+      host,
+      port,
+      sslEnabled: sslEnabled,
+    );
   }
 
   void _checkNotStarted(String what) {

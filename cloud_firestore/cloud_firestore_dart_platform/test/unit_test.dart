@@ -362,17 +362,28 @@ void main() {
       expect(parse('[FE80::1]:8080'), ('fe80::1', 8080));
     });
 
-    test('a zone id is kept for the socket, and refused on the web', () {
+    test('a zone id is kept for the socket with TLS, and refused without TLS '
+        'and on the web', () {
       expect(parse('fe80::1%en0'), ('fe80::1%en0', 443));
       expect(parse('fe80::1%en0:8080'), ('fe80::1%en0', 8080));
       expect(parse('[FE80::1%en0]:8080'), ('fe80::1%en0', 8080));
       expect(parse('[fe80::1%lo0]'), ('fe80::1%lo0', 443));
-      final DartFirebaseFirestore firestore = DartFirebaseFirestore()
-        ..useEmulator('fe80::1%en0', 8080);
+      // Without TLS the host must pass the emulator host rule of cloud_firestore_dart, which has no zone id.
+      final DartFirebaseFirestore firestore = DartFirebaseFirestore();
+      expect(
+        () => firestore.useEmulator('fe80::1%en0', 8080),
+        throwsArgumentError,
+      );
+      expect(firestore.settings.host, isNull);
+      firestore.settings = const Settings(
+        host: '[fe80::1%en0]:8080',
+        sslEnabled: true,
+      );
       final fs.Settings settings = DartFirebaseFirestore.dartSettingsOf(
         firestore.settings,
       );
       expect((settings.host, settings.port), ('fe80::1%en0', 8080));
+      expect(settings.sslEnabled, isTrue);
       for (final String text in <String>[
         'fe80::1%en0',
         'fe80::1%en0:8080',

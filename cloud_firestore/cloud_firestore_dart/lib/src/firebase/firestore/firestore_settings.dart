@@ -2,6 +2,8 @@
 // Lung Razvan <long1eu>
 // on 25/09/2018
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show EmulatorHost;
 import 'package:cloud_firestore_dart/src/firebase/firestore/auth/emulator_credentials_provider.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/local_cache_settings.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/long_polling_options.dart';
@@ -32,12 +34,14 @@ import 'package:collection/collection.dart';
 /// );
 /// ```
 ///
-/// `Settings` is an alias of this class.
-class Settings {
+/// The class is final: it cannot be extended or implemented, so the [host] and [sslEnabled] an instance reads are
+/// always the checked ones.
+final class Settings {
   /// Creates settings; every argument has the default of the field of the same name.
   ///
   /// Throws an [ArgumentError] when [host] is not a plain host name or IP address (it must not contain a scheme,
-  /// user info or path), when [sslEnabled] is false with the production host, when [cacheSizeBytes] is below
+  /// user info or path), when [sslEnabled] is false with the production host or with a [host] and [port] that are
+  /// not those of an emulator (see [sslEnabled]), when [cacheSizeBytes] is below
   /// [minimumCacheBytes] (and not [cacheSizeUnlimited]), when both long-polling options are turned on, and for the
   /// invalid values described on [webExperimentalLongPollingOptions] and [grpcFlowControlWindow]. Throws a [StateError]
   /// when [cacheSettings] is given together with a non-default [persistenceEnabled] or [cacheSizeBytes].
@@ -94,8 +98,9 @@ class Settings {
        grpcFlowControlWindow = _checkGrpcFlowControlWindow(
          grpcFlowControlWindow,
        ),
-       host = _checkHost(host),
-       sslEnabled = _checkSslEnabled(sslEnabled, host),
+       host = _resolveHost(host, port, sslEnabled),
+       // ignore: prefer_initializing_formals, checked together with the host by _resolveHost.
+       sslEnabled = sslEnabled,
        webExperimentalAutoDetectLongPolling = _resolveAutoDetectLongPolling(
          webExperimentalForceLongPolling,
          experimentalAutoDetectLongPolling,
@@ -140,6 +145,10 @@ class Settings {
   /// The host of the Firestore backend, [defaultHost] by default.
   ///
   /// A host name or an IP address only, without scheme, user info or path. For the emulator use [withEmulator].
+  ///
+  /// With [sslEnabled] true it is the text that was given. With [sslEnabled] false it is the host the emulator rule
+  /// read: in lowercase, and an IPv6 address in its canonical text without brackets (`[::1]` and `0:0:0:0:0:0:0:1`
+  /// both read `::1`), so two spellings of one emulator give equal settings.
   final String host;
 
   /// The port of the Firestore backend. Defaults to 443.
@@ -147,8 +156,20 @@ class Settings {
 
   /// Enables or disables SSL for communication. The default is to use SSL.
   ///
-  /// It can only be turned off for another host than [defaultHost], such as an emulator or a proxy: the requests
-  /// carry the auth token.
+  /// The requests carry the ID token and the App Check token, so SSL can be turned off only for an emulator (or a
+  /// clear-text proxy on a private name). With `sslEnabled: false` the [host] and the [port] must pass the emulator
+  /// host rule that Auth, Storage and Realtime Database use, or the constructor throws an [ArgumentError]:
+  ///
+  /// * the port is 1 to 65535;
+  /// * the host is a name of letters, digits, `.` and `-` (no `_`, no `%`, no trailing dot), an IPv4 address of
+  ///   four decimal parts, or an IPv6 address without a zone id;
+  /// * the host is not a production host of Google or Firebase (`googleapis.com`, `run.app`, `web.app`, ... and
+  ///   their subdomains);
+  /// * the host is not a Cloud Workstations host (`*.cloudworkstations.dev`), which is public and reached over
+  ///   TLS: keep `sslEnabled` true for it.
+  ///
+  /// With `sslEnabled: true` the host is not checked against that rule: the tokens go, over TLS, to the host the
+  /// application configured, as in the other Firestore SDKs.
   final bool sslEnabled;
 
   /// Enables or disables local persistent storage. The default is to use local
@@ -337,11 +358,18 @@ class Settings {
     return normalized == defaultHost;
   }
 
-  /// TLS can be turned off only for another host than the production one (an
-  /// emulator or a proxy the caller configured). Checked in every build mode:
-  /// without TLS the auth token of every request would be sent in clear text.
-  static bool _checkSslEnabled(bool sslEnabled, String host) {
-    if (!sslEnabled && _isProductionHost(host)) {
+  /// The host that is stored for [host], [port] and [sslEnabled], after every check of the three.
+  ///
+  /// In this order: the character rule of [_checkHost]; TLS off with the exact production host (the error names
+  /// `sslEnabled`); and, only when TLS is off, the emulator host rule (see [_emulatorHost]). With TLS on the host is
+  /// stored as given and the port is not checked. Checked in every build mode: without TLS the tokens of every
+  /// request are sent in clear text.
+  static String _resolveHost(String host, int port, bool sslEnabled) {
+    _checkHost(host);
+    if (sslEnabled) {
+      return host;
+    }
+    if (_isProductionHost(host)) {
       throw ArgumentError.value(
         sslEnabled,
         'sslEnabled',
@@ -349,8 +377,44 @@ class Settings {
             "non-default 'host'.",
       );
     }
-    return sslEnabled;
+    final EmulatorHost emulator = _emulatorHost(host, port);
+    if (emulator.isCloudWorkstation) {
+      // A public host: without TLS the ID token and the App Check token would cross the internet in clear text.
+      throw ArgumentError(
+        'A Cloud Workstations host needs sslEnabled: true (useFirestoreEmulator(host, port, sslEnabled: true), or '
+            'Settings(host:, port:))',
+        'host',
+      );
+    }
+    return emulator.host;
   }
+
+  /// [host] and [port] read by the emulator host rule of `_firebase_transport_dart` (`EmulatorHost.parse`, the one
+  /// parser: nothing is split here). An IPv6 address may come with or without brackets; the brackets cannot turn a
+  /// name into an address, since the parser takes only an IPv6 address inside them.
+  ///
+  /// Throws an [ArgumentError] that names `port` for a port outside 1 to 65535 and `host` for a refused host. No
+  /// message repeats the host, which may hold a password.
+  static EmulatorHost _emulatorHost(String host, int port) {
+    if (port < 1 || port > 65535) {
+      throw ArgumentError(
+        '$_emulatorOnly emulator host: the port must be 1 to 65535',
+        'port',
+      );
+    }
+    final String text = host.contains(':') && !host.startsWith('[')
+        ? '[$host]:$port'
+        : '$host:$port';
+    try {
+      return EmulatorHost.parse(text);
+    } on ArgumentError catch (e) {
+      // One of the five fixed messages of the rule; none repeats its input.
+      throw ArgumentError('$_emulatorOnly ${e.message}', 'host');
+    }
+  }
+
+  static const String _emulatorOnly =
+      'sslEnabled can be false only for an emulator:';
 
   static Object? _checkMockUserToken(
     Object? mockUserToken,
@@ -362,12 +426,12 @@ class Settings {
       return null;
     }
     if (!emulator || _isProductionHost(host) || sslEnabled) {
-      throw ArgumentError.value(
-        host,
-        'host',
+      // Without the host: it may hold a password.
+      throw ArgumentError(
         'mockUserToken can only be used with the Firestore emulator: set it '
             'with withEmulator(host, port, mockUserToken: ...) and do not '
             'change the host, port or SSL setting afterwards',
+        'host',
       );
     }
     if (mockUserToken is String) {
@@ -446,8 +510,11 @@ class Settings {
   /// emulator options replace the previous ones: without [mockUserToken] the
   /// copy has none.
   ///
-  /// Throws an [ArgumentError] when [host] is the production host
-  /// ([defaultHost]).
+  /// Throws an [ArgumentError] when [host] is the production host ([defaultHost]), and when [host] and [port] do
+  /// not pass the emulator host rule described on [sslEnabled]: a production host of Google or Firebase, a name
+  /// with `_`, an IPv6 zone id, a port outside 1 to 65535. The error does not repeat the host. A Cloud Workstations
+  /// host (`*.cloudworkstations.dev`) is refused here too, because these settings have no TLS: reach such an
+  /// emulator with `useFirestoreEmulator(host, port, sslEnabled: true)` or with `Settings(host:, port:)`.
   ///
   /// ```dart
   /// final FirebaseFirestore firestore = FirebaseFirestore.instanceFor(
@@ -460,19 +527,37 @@ class Settings {
   /// );
   /// ```
   Settings withEmulator(String host, int port, {Object? mockUserToken}) {
-    if (_isProductionHost(host)) {
-      throw ArgumentError.value(
-        host,
-        'host',
-        'The production host is not an emulator',
-      );
-    }
+    _checkNotProduction(host);
     return _copy(
       host: host,
       port: port,
       sslEnabled: false,
       emulator: true,
       mockUserToken: mockUserToken,
+    );
+  }
+
+  /// Kept beside the rule of [_resolveHost] for its message only: without it the exact production host would get the
+  /// `sslEnabled` error, which names an argument the caller of [withEmulator] did not pass.
+  static void _checkNotProduction(String host) {
+    if (_isProductionHost(host)) {
+      throw ArgumentError('The production host is not an emulator', 'host');
+    }
+  }
+
+  /// The settings of `useFirestoreEmulator(host, port, sslEnabled: true)`: an emulator behind TLS, for example on
+  /// Cloud Workstations. [host] and [port] pass the emulator host rule as in [withEmulator] (a production host is
+  /// refused), and the copy has TLS on and no mock user token.
+  Settings _withTlsEmulator(String host, int port) {
+    _checkHost(host);
+    _checkNotProduction(host);
+    final EmulatorHost emulator = _emulatorHost(host, port);
+    return _copy(
+      host: emulator.host,
+      port: emulator.port,
+      sslEnabled: true,
+      emulator: false,
+      mockUserToken: null,
     );
   }
 
@@ -504,15 +589,24 @@ class Settings {
     // The settings stay emulator settings (and keep their mock user token)
     // only while they point at the same emulator. Changing the host of
     // settings that have a token is an error: see [_checkMockUserToken].
+    // The hosts are compared as the rule stores them (`LOCALHOST` is `localhost`), and only by equality of that
+    // text: anything looser would keep a mock user token for another host.
+    final int newPort = port ?? this.port;
+    final bool newSslEnabled = sslEnabled ?? this.sslEnabled;
+    final String newHost = _resolveHost(
+      host ?? this.host,
+      newPort,
+      newSslEnabled,
+    );
     final bool emulator =
         _emulator &&
-        (host ?? this.host) == this.host &&
-        (port ?? this.port) == this.port &&
-        !(sslEnabled ?? this.sslEnabled);
+        newHost == this.host &&
+        newPort == this.port &&
+        !newSslEnabled;
     return _copy(
-      host: host,
-      port: port,
-      sslEnabled: sslEnabled,
+      host: newHost,
+      port: newPort,
+      sslEnabled: newSslEnabled,
       persistenceEnabled: persistenceEnabled,
       cacheSizeBytes: cacheSizeBytes,
       cacheSettings: cacheSettings,
@@ -623,4 +717,18 @@ class Settings {
       'webExperimentalLongPollingOptions=$webExperimentalLongPollingOptions, '
       // The token is a credential: only whether there is one.
       'mockUserToken=${mockUserToken == null ? null : '<set>'}}';
+}
+
+/// The settings of `useFirestoreEmulator` of the main and the Lite library: [base] pointed at the emulator on
+/// [host] and [port]. Without TLS it is `base.withEmulator(host, port)`; with [sslEnabled] the host passes the same
+/// emulator host rule and the settings have TLS on. Not exported by the public libraries.
+Settings emulatorSettingsOf(
+  Settings base,
+  String host,
+  int port, {
+  required bool sslEnabled,
+}) {
+  return sslEnabled
+      ? base._withTlsEmulator(host, port)
+      : base.withEmulator(host, port);
 }

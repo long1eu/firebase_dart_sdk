@@ -1,5 +1,44 @@
 ## Unreleased
 
+### Breaking changes
+
+- Security: with `sslEnabled: false` the host and the port of `Settings` (the main library and Lite) must be those of
+  an emulator. They are read by the one emulator host rule of these packages (`EmulatorHost` of
+  `_firebase_transport_dart`, now a dependency, `^0.1.3`), which Auth, Storage, Realtime Database, Cloud Functions and
+  Data Connect use already. The rule holds at every way to make such settings: `Settings(sslEnabled: false)`,
+  `copyWith`, `withEmulator` and `useFirestoreEmulator`. Before, only the exact host `firestore.googleapis.com` was
+  refused, so `withEmulator('nam5-firestore.googleapis.com', 443)` sent the ID token and the App Check token in
+  clear text. What was accepted and now throws an `ArgumentError`, with what to change:
+  - A production host of Google or Firebase, or a subdomain of one (`googleapis.com`, `google.com`, `run.app`,
+    `web.app`, `firebaseapp.com`, `cloudfunctions.net`, `googleusercontent.com`, `goog`, ...): none is an emulator.
+    Use TLS (`Settings(host: ..., port: ...)`); there is no way to opt out.
+  - A Cloud Workstations host (`*.cloudworkstations.dev`, Firebase Studio): it is public and reached over TLS. Call
+    `useFirestoreEmulator(host, 443, sslEnabled: true)`, or pass `Settings(host: host, port: 443)`. TLS is not chosen
+    from the host, as the JS SDK does.
+  - A name with `_` (`firestore_emulator`, a Docker Compose service name) or `%`: rename the service with `-`
+    (`firestore-emulator`), or add a network alias.
+  - An IPv6 zone id (`fe80::1%en0`): use an address without a zone, or a name.
+  - A numeric spelling of an IPv4 address (`127.1`, `2130706433`, `0x7f.1`): write the four parts (`127.0.0.1`).
+  - A trailing dot or an empty label (`localhost.`, `a..b`): remove the dot.
+  - A port outside 1 to 65535: the error now comes from `Settings`, and names `port`.
+- With TLS nothing changes: the host is not checked against that rule and is stored as given. The tokens then go,
+  over TLS, to whatever host is configured.
+- `Settings.host` of settings without TLS is the host the rule read: in lowercase, an IPv6 address in its canonical
+  text without brackets (`withEmulator('[::1]', 8080).host` and `withEmulator('0:0:0:0:0:0:0:1', 8080).host` are
+  `::1`; `LOCALHOST` is `localhost`). Two spellings of one emulator are now equal settings, and `[::1]` connects
+  (before, the brackets reached the socket).
+- `useFirestoreEmulator(host, port, sslEnabled: true)` (the main library and Lite) applies the same rule to the host
+  and the port and then turns TLS on; the settings it gives have no `mockUserToken`.
+- `Settings` (the main library and Lite) is a `final class`: it cannot be extended or implemented outside the
+  package, so the host and `sslEnabled` an instance reads are always the checked ones. Code with
+  `class X extends Settings` or `implements Settings` (a test double, mostly) no longer compiles: build real
+  `Settings` instead.
+- The errors of `Settings` about a host no longer repeat it (`ArgumentError.invalidValue` is null): a host may hold a
+  password (`user:password@host`). The error of `withEmulator` for the production host has the name `host` and the
+  text `The production host is not an emulator`.
+
+### Other changes
+
 - The gRPC channel of the VM transport is now the one of `_firebase_transport_grpc_dart` (a new dependency, imported
   only by the VM side) instead of Firestore's own copy of the same code: keepalive, connect timeout, flow-control
   window, the 17 MiB message limit and the untraced calls are unchanged. One difference: a `Settings.port` outside 1 to

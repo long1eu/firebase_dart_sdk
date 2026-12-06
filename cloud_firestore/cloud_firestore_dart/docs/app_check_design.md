@@ -49,8 +49,8 @@ re-read. Lite has no explicit parameter.
 * `firebase_app_dart`: `FirebaseApp.appCheckProvider`, `PlatformDependencies.appCheckProvider`.
 * `auth/app_check_token_provider.dart`: the wrapper that resolves the source per request, bounds the call, maps the
   result and keeps the `forceRefresh` flag.
-* `remote/clear_text_token_warning.dart` and `util/loopback.dart` (a copy of the transport's `isLoopbackHost`): the
-  warning for tokens in clear text.
+* `remote/clear_text_token_warning.dart`, with `isLoopbackHost` of `_firebase_transport_dart`: the warning for tokens
+  in clear text.
 * `remote/firestore_call_credentials.dart` sets the header; `remote/datastore/channel_options_provider.dart` passes the
   provider in and forwards `invalidateToken()`; `Datastore`, `core/FirestoreClient`, `Firestore` thread it through.
 

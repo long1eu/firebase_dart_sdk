@@ -134,6 +134,10 @@ if (emulator != null) {
 final FirebaseFirestore db = FirebaseFirestore.instanceFor(app: serverApp, settings: settings);
 ```
 
+`withEmulator` throws an `ArgumentError` for a host that is not an emulator host: a production host of
+Google or Firebase, or a name with `_` (a Compose service called `firestore_emulator`: rename it to
+`firestore-emulator`). The [emulator guide](emulator_and_testing.md) has the rule.
+
 The package does not read `FIRESTORE_EMULATOR_HOST` by itself. The examples carry a fuller
 version of this switch, with a named database and an optional API key, in
 `lib/firestore_from_env.dart` (for example
