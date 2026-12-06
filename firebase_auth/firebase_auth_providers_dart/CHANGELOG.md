@@ -1,4 +1,4 @@
-## Unreleased
+## 0.5.4
 
 - Security: more cases in which a storage kept a session that should have been deleted, or lost the session of
   another user:
