@@ -24,6 +24,11 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
   2.x), `examples/playground` and `examples/worker_queue` (they take the released packages from
   pub.dev on purpose), `examples/cloud_run_job` (its Dockerfile resolves that folder alone with
   `--enforce-lockfile`, so it keeps its own `pubspec.lock`), `tool/release_plan`, `tool/analytics_probe_test`, `tool/bench` and `dev/`.
+  Also `firebase_database/firebase_admin_database_prototype`, a prototype of the Realtime Database
+  module for the official Dart Admin SDK (firebase-admin-dart): it is written to move there, so it
+  keeps that repository's SDK floor (`^3.9.0`, above the workspace's), lints
+  (`dart_flutter_team_lints`) and dependency set, depends on none of our packages and is not
+  published (`publish_to: none`).
 - The Flutter library packages (`cloud_firestore_dart_platform`, `cloud_firestore_dart_flutterfire`,
   `firebase_auth_dart_platform`, `firebase_auth_secure_storage_flutter`, `firebase_app_identity`,
   `firebase_flutter_dart`, `firebase_database_dart_platform`, `firebase_storage_dart_platform`,

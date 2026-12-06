@@ -1,0 +1,19 @@
+name: firebase_admin_database_prototype
+description: >-
+  Prototype of a Realtime Database module for the Dart Admin SDK
+  (firebase_admin_sdk), over REST, server-sent events and ETag transactions.
+publish_to: none
+
+environment:
+  sdk: ^3.9.0
+
+# The same versions firebase_admin_sdk 0.6.0 already depends on; nothing new.
+dependencies:
+  collection: ^1.19.1
+  http: ^1.6.0
+  meta: ^1.17.0
+
+dev_dependencies:
+  dart_flutter_team_lints: ^3.0.0
+  googleapis_auth: ^2.3.3
+  test: ^1.26.3
