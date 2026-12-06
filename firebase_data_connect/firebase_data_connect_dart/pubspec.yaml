@@ -24,8 +24,8 @@ environment:
 resolution: workspace
 
 dependencies:
-  # Local development resolves the three internal packages from the sibling
-  # directories through pubspec_overrides.yaml (not published yet).
+  # Inside the repository the workspace resolves the three internal packages from the sibling
+  # directories. EmulatorHost (rule E) is in _firebase_transport_dart since 0.1.0.
   _firebase_transport_dart: ^0.1.0
   _firebase_transport_grpc_dart: ^0.1.0
   firebase_app_dart: ^0.2.4

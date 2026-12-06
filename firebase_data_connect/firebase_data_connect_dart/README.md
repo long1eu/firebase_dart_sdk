@@ -6,7 +6,7 @@ VM (macOS, Windows, Linux, servers, command-line tools) over gRPC and on the web
 REST. A compatibility library lets the Dart code that `firebase dataconnect:sdk:generate` writes run on the VM
 without Flutter.
 
-Status: first release, not published yet. The client was built against the emulator and the official SDKs'
+Status: on pub.dev. The client was built against the emulator and the official SDKs'
 source; it has not run against a production service yet. The production verification kit
 (`tool/verify_production_data_connect/`) will check a real project, only after the owner's approval; its program,
 `tool/verify_production.dart`, is not written yet.
@@ -15,32 +15,17 @@ Not in the first release: server-pushed (realtime) subscriptions and the normali
 
 ## Install
 
-The dependency is the pub.dev one. Where each package stands today:
-
-- `firebase_app_dart`, `_firebase_transport_dart` and `_firebase_transport_grpc_dart`: on pub.dev, pulled in by this
-  package, so they need no override.
-- This package: not on pub.dev yet, so the `dependency_overrides` entry points pub at this repository (a
-  `pubspec_overrides.yaml` would not apply to git dependencies):
+Add the package; pub.dev also supplies `firebase_app_dart` and the internal transport packages it builds on:
 
 ```yaml
 dependencies:
   firebase_app_dart: ^0.2.4
   firebase_data_connect_dart: ^0.1.0
-# Temporary: this package is not on pub.dev. Remove the entry once it is published.
-dependency_overrides:
-  firebase_data_connect_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_data_connect/firebase_data_connect_dart
 ```
-
-Once the package is published, drop the override.
 
 Inside this repository the package needs no overrides: it is a member of the root pub workspace, which resolves
 the three internal packages (`_firebase_transport_dart`, `_firebase_transport_grpc_dart` and `firebase_app_dart`)
-to the sibling directories (`dart pub get` at the repository root). Outside it, the entry above is the only
-one you need.
+to the sibling directories (`dart pub get` at the repository root).
 
 Dart 3.8 or later. No Flutter dependency.
 

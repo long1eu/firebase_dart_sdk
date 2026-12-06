@@ -4,8 +4,7 @@
 code. On the Dart VM (macOS, Windows, Linux) it speaks gRPC to the service; on the web (dart2js and dart2wasm) it
 speaks REST. It runs the queries and mutations of a connector, hands back typed results, reports GraphQL errors
 together with the partial data, and sends the Auth and App Check tokens of your `FirebaseApp`. A compatibility
-library runs the code that `firebase dataconnect:sdk:generate` writes on the VM without Flutter. The package is at
-0.1.0 and not on pub.dev yet.
+library runs the code that `firebase dataconnect:sdk:generate` writes on the VM without Flutter. The package is on pub.dev.
 
 This guide covers the setup, the untyped and the typed calls, the rules for values, errors, tokens, the emulator
 and testing, generated code and the web. How the client compares with the official SDKs is in
@@ -21,31 +20,17 @@ against your own project, with the owner's approval, is planned; its program is 
 
 ## What you add
 
-The dependency is the pub.dev one. Where each package stands today:
-
-- `firebase_app_dart`, `_firebase_transport_dart` and `_firebase_transport_grpc_dart`: on pub.dev, pulled in by this
-  package, so they need no override.
-- This package: not on pub.dev yet, so the `dependency_overrides` entry points pub at this repository (a
-  `pubspec_overrides.yaml` would not apply to git dependencies):
+Add the package; pub.dev also supplies `firebase_app_dart` and the internal transport packages it builds on:
 
 ```yaml
 dependencies:
   firebase_app_dart: ^0.2.4
   firebase_data_connect_dart: ^0.1.0
-# Temporary: this package is not on pub.dev. Remove the entry once it is published.
-dependency_overrides:
-  firebase_data_connect_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_data_connect/firebase_data_connect_dart
 ```
-
-Once the package is published, drop the override.
 
 Inside this repository the package needs no overrides: it is a member of the root pub workspace, which resolves the
 three internal packages (`_firebase_transport_dart`, `_firebase_transport_grpc_dart` and `firebase_app_dart`) to
-the sibling directories; outside it, the entry above is all you need. Dart 3.8 or later; no Flutter dependency.
+the sibling directories. Dart 3.8 or later; no Flutter dependency.
 
 ## Set up
 
