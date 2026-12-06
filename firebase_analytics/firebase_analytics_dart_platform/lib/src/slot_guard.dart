@@ -1,3 +1,8 @@
+// Copies of this file (same code; doc comments may differ):
+//   cloud_functions/cloud_functions_dart_platform/lib/src/slot_guard.dart
+//   firebase_storage/firebase_storage_dart_platform/lib/src/slot_guard.dart
+// A fix here must be made in each copy.
+
 import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:http/http.dart' as http;
 
