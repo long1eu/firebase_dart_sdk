@@ -902,6 +902,38 @@ void main() {
       expect(store.uidOf(key), isNull);
     });
 
+    test('memory is in use, the sign-out is refused, then another tab reports a change: it is not passed on, '
+        'and the next signOut still sends the delete', () async {
+      final _BrowserStore store = _BrowserStore();
+      final (FirebaseUserAuth client, _) = await openTab(store);
+      await client.signInWithEmailAndPassword(
+        email: 'a@example.com',
+        password: 'pw',
+      );
+
+      // A token-refresh write is refused: memory from now on. The delete of the sign-out is refused too.
+      _rotateRefreshTokens();
+      store.failWrites = true;
+      await client.getAccessToken(forceRefresh: true);
+      expect(printed.single, contains('kept in memory'));
+      store.failDeletes = true;
+      await expectLater(client.signOut(), _throwsRefusedDelete);
+      expect(store.uidOf(key), _uidA);
+
+      // A change of another tab. Passed on, its read would be answered from memory, which is empty, and the
+      // client would take that for a sign-out elsewhere and drop the delete it owes.
+      store.changed(key, sessionOf(_uidA, 'refresh:$_uidA:other-tab'));
+      await _settle();
+      expect(client.currentUser, isNull);
+      expect(store.uidOf(key), _uidA);
+
+      store.failDeletes = false;
+      final int deletes = store.count('delete');
+      await client.signOut();
+      expect(store.count('delete'), deletes + 1, reason: 'the delete is still owed');
+      expect(store.uidOf(key), isNull);
+    });
+
     test('a token-refresh write that fails in one tab does not sign out the others', () async {
       final _BrowserStore store = _BrowserStore();
       final (FirebaseUserAuth one, _) = await openTab(store);

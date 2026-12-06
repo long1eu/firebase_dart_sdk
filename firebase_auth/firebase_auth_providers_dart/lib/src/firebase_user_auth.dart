@@ -979,9 +979,10 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// and throw while it fails. A successful write of a session to that storage drops the owed delete. While it is
   /// owed, the session is not taken back either when the storage reports a change of another tab
   /// ([ObservableAuthStorage]); once another tab has stored the session of another user over it, or has signed out
-  /// (the storage reports a change and is empty), nothing is owed any more. A [signOut] issued while the delete of another one is under way waits for it, tries a failed delete again
-  /// and throws when it fails again. The same holds when the backend ends the session (a revoked refresh token, a
-  /// disabled account): the call throws the error of the backend, not that of the storage, and the delete is owed.
+  /// (the storage reports a change and is empty), nothing is owed any more. A [signOut] issued while the delete of
+  /// another one is under way waits for it, tries a failed delete again and throws when it fails again. The same
+  /// holds when the backend ends the session (a revoked refresh token, a disabled account): the call throws the
+  /// error of the backend, not that of the storage, and the delete is owed.
   ///
   /// Waits for a [restore] in progress first, so that a sign-out during the restore at start signs out the restored
   /// user too (and deletes its stored session). With nobody signed in after a restore whose read failed, it deletes
@@ -3810,6 +3811,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
     if (previous != null) {
       unawaited(previous.cancel());
     }
+    // What the storage used before reported says nothing about this one.
+    _changedSinceFailedDelete = false;
     final AuthStorage storage = _storage;
     if (storage is! ObservableAuthStorage || _disposed) {
       return;
