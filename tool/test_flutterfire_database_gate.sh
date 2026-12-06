@@ -208,6 +208,8 @@ dependency_overrides:
     path: $ROOT/firebase_database/firebase_database_dart
   firebase_app_dart:
     path: $ROOT/firebase_core/firebase_app_dart
+  _firebase_transport_dart:
+    path: $ROOT/firebase_core/_firebase_transport_dart
 EOF
 
 OPTIONS="$APP/lib/firebase_options.dart"
