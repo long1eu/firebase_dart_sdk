@@ -1,4 +1,4 @@
-## Unreleased
+## 0.5.2
 
 - Security: a sign-out could return normally while the storage kept the session of an earlier user, which the
   next start of the app restored. The calls on the storage run one after the other, and a sign-out spares a
