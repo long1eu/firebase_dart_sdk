@@ -1,3 +1,23 @@
+## Unreleased
+
+- Security: the emulator host (`FirebaseDatabase.emulator`, `emulatorFromEnvironment` and
+  `FIREBASE_DATABASE_EMULATOR_HOST`, `FirebaseDatabase.test(emulatorHost:)`, and the emulator key of
+  `persistenceDatabaseUrl`) must also pass the one emulator host rule of these packages (`EmulatorHost` of
+  `_firebase_transport_dart`), after the package's own check: a production host of Google or Firebase, or a
+  subdomain of one (`firebaseio.com`, `firebasedatabase.app`, `googleapis.com`, `google.com`, `web.app`,
+  `firebaseapp.com`, `appspot.com`, `firebasestorage.app`, `cloudfunctions.net`, `run.app`,
+  `googleusercontent.com`, `hosted.app`, `firebase.com`, `goog`, `gstatic.com`, `googleapis.cn`, `recaptcha.net`,
+  `crashlytics.com`, `app-measurement.com`, `google-analytics.com`), is not an emulator and throws the
+  `ArgumentError` of the entry point (`Emulator address: a production host is not an emulator`). There is no way
+  to opt out. `databaseUrl` is not affected: with an emulator it only names the namespace, so
+  `FirebaseDatabase.emulator(app, host: 'localhost', port: 9000, databaseUrl:
+  'https://my-proj-default-rtdb.firebaseio.com')` works as before.
+- A name in brackets (`[localhost]:9000`) is refused as an emulator host: brackets are for an IPv6 address. Write
+  `localhost:9000`.
+- The `ArgumentError` for a refused `host` of `FirebaseDatabase.emulator` no longer contains the host (its
+  `invalidValue` is null): the value may hold a secret.
+- New dependency: `_firebase_transport_dart` `^0.1.3`.
+
 ## 0.2.2
 
 - README: the status line no longer names a version; the CHANGELOG lists what each version changed.
