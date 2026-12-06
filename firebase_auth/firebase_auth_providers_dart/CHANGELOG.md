@@ -12,7 +12,13 @@
     restored it. After a refused write, what a read shows no longer counts as "the session of another user" when
     it is of a user this instance may have left on that storage itself (stored, restored or taken over from
     another tab since its last successful delete there). A session that another instance wrote there, or that a
-    read shows for any other user, is left alone as before.
+    read shows for any other user, is left alone as before. That set is emptied when this instance learns that
+    the storage holds a session it did not leave there (a write of its own dropped for the session another
+    instance stored, a session taken over from another tab): the same user stored there again later by another
+    instance is left alone.
+  - A delete owed without a user (`setPersistence(none)` whose delete of the local storage was refused, a
+    `signOut()` with nobody signed in) is not given up for a session that a read showed there: that
+    session may be the very one the delete was for. Only a session written there since stops it.
   - With two storages (local and session) the client knew what one of them held at a time: a call on one made it
     forget the other, and what it does not know it treats as its own. A `setPersistence`, or the retry of an owed
     delete, could then delete the session another instance or tab had stored there meanwhile. It now keeps what it
@@ -21,7 +27,8 @@
     and the next start restored a user that no longer exists. The call now looks at the storage in use, at the
     storage a move had written to and at the storages with an owed delete, and deletes the session of that
     account where it finds it; a session of another user stays. A storage that cannot be read is left alone, and
-    the call throws the error of the read.
+    the call throws the error of the read. The storages are looked at also when the sign-out of the call
+    itself threw (a refused delete); that error is the one thrown.
   - `deleteCurrentUser()` now tries the owed deletes again, as `signOut()` does, and throws while one fails:
     a session of the deleted account in a storage no longer in use does not stay.
 
