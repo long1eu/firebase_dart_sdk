@@ -1,3 +1,13 @@
+## Unreleased
+
+- 0.3.0 left out of its CHANGELOG: the `settings` setter refuses every setting `cloud_firestore_dart` refuses (a
+  `cacheSizeBytes` below the minimum, for example) at the call also before the first operation. Before, with no
+  client running yet, that error came at the first operation; with a running client it already came at the call.
+- `useFirestoreEmulator(host, port, sslEnabled: true)` of `cloud_firestore` reaches this adapter as settings with
+  `sslEnabled: true`: the adapter does not apply the emulator host rule to that call, and connects to the host as a
+  plain TLS host, as `Settings(host: 'host:port')` does. An emulator behind TLS under a suffix the rule refuses (on
+  Cloud Run, `*.run.app`) therefore keeps working here.
+
 ## 0.3.0
 
 ### Breaking changes

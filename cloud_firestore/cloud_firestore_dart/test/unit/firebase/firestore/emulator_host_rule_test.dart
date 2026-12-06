@@ -529,6 +529,46 @@ void main() {
       }
     });
 
+    test('useFirestoreEmulator(sslEnabled: true) refuses with its own message, '
+        'which names the remedy and does not repeat the host', () {
+      const String prefix =
+          'useFirestoreEmulator(sslEnabled: true) is only for an emulator '
+          '(another host behind TLS: Settings(host:, port:)): ';
+      for (final MapEntry<String, _Result Function(String, int)> entry
+          in tlsEmulator.entries) {
+        for (final (String host, int port) in _refusedByRule) {
+          final String reason = '${entry.key}: $host';
+          final ArgumentError e = refused(
+            () => entry.value(host, port),
+            host,
+            reason,
+          );
+          expect(e.message, startsWith(prefix), reason: reason);
+          expect(e.message, isNot(contains('sslEnabled can be false')));
+        }
+        final ArgumentError cloudRun = refused(
+          () => entry.value('x.a.run.app', 443),
+          'x.a.run.app',
+          entry.key,
+        );
+        expect(cloudRun.name, 'host', reason: entry.key);
+        expect(cloudRun.message, startsWith(prefix), reason: entry.key);
+        expect(
+          () => entry.value('localhost', 0),
+          throwsA(
+            isA<ArgumentError>()
+                .having((ArgumentError e) => e.name, 'name', 'port')
+                .having(
+                  (ArgumentError e) => e.message,
+                  'message',
+                  startsWith(prefix),
+                ),
+          ),
+          reason: entry.key,
+        );
+      }
+    });
+
     test('useFirestoreEmulator(sslEnabled: true) keeps the other settings and '
         'has no mock user token', () {
       main.settings = Settings(

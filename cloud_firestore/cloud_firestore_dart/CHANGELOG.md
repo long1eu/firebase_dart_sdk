@@ -1,3 +1,13 @@
+## Unreleased
+
+- 0.4.0 left one case out of its list: an emulator behind TLS under a refused suffix (on Cloud Run, `*.run.app`)
+  worked with `useFirestoreEmulator(host, port, sslEnabled: true)` and now throws. Pass `Settings(host:, port:)`
+  instead (TLS is on by default), which does not apply the emulator host rule.
+- The error of `useFirestoreEmulator(host, port, sslEnabled: true)` for a refused host or port (the main library and
+  Lite) starts with `useFirestoreEmulator(sslEnabled: true) is only for an emulator (another host behind TLS:
+  Settings(host:, port:)):`, not with `sslEnabled can be false only for an emulator:`, which named an argument the
+  caller had set to true. It still does not repeat the host.
+
 ## 0.4.0
 
 ### Breaking changes

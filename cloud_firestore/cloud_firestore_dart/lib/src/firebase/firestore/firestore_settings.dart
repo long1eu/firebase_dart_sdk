@@ -393,12 +393,17 @@ final class Settings {
   /// parser: nothing is split here). An IPv6 address may come with or without brackets; the brackets cannot turn a
   /// name into an address, since the parser takes only an IPv6 address inside them.
   ///
-  /// Throws an [ArgumentError] that names `port` for a port outside 1 to 65535 and `host` for a refused host. No
+  /// Throws an [ArgumentError] that names `port` for a port outside 1 to 65535 and `host` for a refused host, its
+  /// message starting with [prefix] ([_emulatorOnly] without TLS, [_tlsEmulatorOnly] for [_withTlsEmulator]). No
   /// message repeats the host, which may hold a password.
-  static EmulatorHost _emulatorHost(String host, int port) {
+  static EmulatorHost _emulatorHost(
+    String host,
+    int port, {
+    String prefix = _emulatorOnly,
+  }) {
     if (port < 1 || port > 65535) {
       throw ArgumentError(
-        '$_emulatorOnly emulator host: the port must be 1 to 65535',
+        '$prefix emulator host: the port must be 1 to 65535',
         'port',
       );
     }
@@ -409,12 +414,16 @@ final class Settings {
       return EmulatorHost.parse(text);
     } on ArgumentError catch (e) {
       // One of the five fixed messages of the rule; none repeats its input.
-      throw ArgumentError('$_emulatorOnly ${e.message}', 'host');
+      throw ArgumentError('$prefix ${e.message}', 'host');
     }
   }
 
   static const String _emulatorOnly =
       'sslEnabled can be false only for an emulator:';
+
+  static const String _tlsEmulatorOnly =
+      'useFirestoreEmulator(sslEnabled: true) is only for an emulator '
+      '(another host behind TLS: Settings(host:, port:)):';
 
   static Object? _checkMockUserToken(
     Object? mockUserToken,
@@ -551,7 +560,11 @@ final class Settings {
   Settings _withTlsEmulator(String host, int port) {
     _checkHost(host);
     _checkNotProduction(host);
-    final EmulatorHost emulator = _emulatorHost(host, port);
+    final EmulatorHost emulator = _emulatorHost(
+      host,
+      port,
+      prefix: _tlsEmulatorOnly,
+    );
     return _copy(
       host: emulator.host,
       port: emulator.port,
