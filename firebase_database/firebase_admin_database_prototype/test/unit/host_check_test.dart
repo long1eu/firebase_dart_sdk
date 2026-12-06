@@ -114,6 +114,8 @@ const untrusted = <String>[
   'https://[::1].firebaseio.com',
   // Schemes.
   'http://my-db.firebaseio.com',
+  'http://my-db.firebaseio.com:443',
+  'http://my-db.firebaseio.com:443/x',
   'ftp://my-db.firebaseio.com',
   'ws://my-db.firebaseio.com',
   'https:my-db.firebaseio.com',
