@@ -3665,9 +3665,9 @@ class FirebaseUserAuth implements AuthTokenProvider {
   ///
   /// [generation] (the read of a [restore]): the session count when the read was issued. When a sign-out of this
   /// instance was issued while the storage was read (the count changed and nobody is signed in), the read does not
-  /// tell the lane what the item holds: the delete of that sign-out is next in the lane, and what was read is what
-  /// it is there to delete, whoever stored it. Decided here, inside the lane, because the delete has its turn
-  /// before the caller of this read runs again.
+  /// tell the lane what the item holds, and the lane forgets what it knew about it: the delete of that sign-out
+  /// is next in the lane, and what was read is what it is there to delete, whoever stored it. Decided here, inside
+  /// the lane, because the delete has its turn before the caller of this read runs again.
   Future<String?> _read(AuthStorage storage, {int? generation}) {
     final _Lane lane = _Lane.of(_storageKey);
     final Object item = _itemOf(storage);

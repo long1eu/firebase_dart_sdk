@@ -16,9 +16,11 @@
   - `restore()` called right after `signOut()` without awaiting it, on a slow storage: the restore loaded the
     session the sign-out was deleting and stored it again. Such a restore now loads nothing.
 
-  One outcome changes for apps with several instances on one storage key and one storage object: when a
+  Two outcomes change for apps with several instances on one storage key and one storage object. When a
   sign-out overtakes the write of its own sign-in, a session that another live instance stored just before
-  that write is deleted from the storage too. That instance stays signed in.
+  that write is deleted from the storage too. And a `signOut()` that overtakes the read of a `restore()` (the
+  two called in one turn, on a slow storage) deletes what the storage holds, also a session another instance
+  of the same app stored there. In both cases that instance stays signed in.
 
 ## 0.5.1
 

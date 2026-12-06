@@ -995,6 +995,89 @@ void main() {
       },
     );
 
+    // The overtaken read makes the lane forget what it knew, not only "does not teach it" (the code review's
+    // X1). On main the storage kept B, and this instance loaded B.
+    for (final bool awaited in <bool>[false, true]) {
+      test(
+        awaited
+            ? 'control: with signOut awaited before restore, it stays'
+            : 'ACCEPTED: signOut, then restore in the same turn, with a slow read, deletes a session '
+                  'another live instance stored earlier',
+        () async {
+          final FirebaseUserAuth one = create(store);
+          await one.signInAnonymously();
+          final FirebaseUserAuth two = create(store);
+          await signInB(two);
+          if (awaited) {
+            await one.signOut();
+            await one.restore();
+            expect(store.calls, <String>['write $uidA', 'write $uidB', 'read']);
+            expect(store.storedUid, uidB);
+            expect(one.uid, uidB, reason: 'restored, as on any start');
+            return;
+          }
+          final Completer<void> release = store.holdNext();
+          final Future<void> out = one.signOut();
+          final Future<void> restoring = quiet(one.restore());
+          await turns();
+          release.complete();
+          await out;
+          await settle(<Future<Object?>>[restoring]);
+          await turns();
+          expect(store.calls, <String>[
+            'write $uidA',
+            'write $uidB',
+            'read',
+            'delete',
+          ]);
+          expect(store.storedUid, isNull, reason: 'accepted: fail closed');
+          expect(one.uid, isNull);
+          expect(two.uid, uidB, reason: 'still signed in, in memory');
+        },
+      );
+    }
+
+    test(
+      'a sign-in that follows the signOut before the slow read returns: the read tells the lane what the '
+      'storage holds, and the sign-in replaces it without a delete',
+      () async {
+        final FirebaseUserAuth one = create(store);
+        await one.signInAnonymously();
+        final FirebaseUserAuth two = create(store);
+        await signInB(two);
+        final Completer<void> release = store.holdNext();
+        final Future<void> out = one.signOut();
+        final Future<void> restoring = quiet(one.restore());
+        await turns();
+        expect(
+          one.uid,
+          isNull,
+          reason: 'control: signed out before the sign-in',
+        );
+        unawaited(quiet(signInC(one)));
+        await until(() => one.uid == uidC);
+        expect(store.calls.last, 'read', reason: 'control: the read is held');
+        release.complete();
+        await out;
+        await settle(<Future<Object?>>[restoring]);
+        await turns();
+        // The read was overtaken, but somebody is signed in again: it teaches the lane (B). The delete of the
+        // sign-out of A then spares B, and the write of C replaces it.
+        expect(store.calls, <String>[
+          'write $uidA',
+          'write $uidB',
+          'read',
+          'write $uidC',
+        ]);
+        expect(one.uid, uidC);
+        expect(store.storedUid, uidC);
+
+        await one.signOut();
+        expect(store.calls.last, 'delete');
+        expect(store.storedUid, isNull);
+      },
+    );
+
     test(
       'control: a restore read that no sign-out overtook still protects the session of another '
       'instance',
