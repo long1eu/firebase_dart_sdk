@@ -5,8 +5,9 @@
 // its `guard` lets through), the real client, the real FallbackStorage that `forApp` builds, and the fake backend
 // of the other tests. The store is the part under test, so it is the one fake: a map with a switch per operation.
 // Where a real storage can be made to fail it is used instead: a FileAuthStorage in a directory made read-only.
-// The default storage with its marker (the real SecureDefaultStorage) has its cases in
-// secure_default_storage_test.dart.
+// The default storage with its marker (the real SecureDefaultStorage over a fake of the plugin's channel) has
+// its storage cases in secure_default_storage_test.dart, and the ones that need the client in the last groups
+// here.
 //
 // A restart is a deleted app and a new one of the same name: a new client and a new FallbackStorage over the same
 // store. It happens inside one process, so the client's order of the storage calls per key (a static of the
@@ -21,6 +22,7 @@ import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';
+import 'package:firebase_auth_dart_platform/src/secure_default_storage.dart';
 import 'package:firebase_auth_dart_platform/src/storage.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     show
@@ -32,15 +34,18 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
         ObservableAuthStorage;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
 import 'fake_backend.dart';
+import 'fake_secure_store.dart';
 
 const String _apiKey = 'AIzaApiKeyKeptOutOfTheLogs';
 const String _uidAnon = 'anon-user';
 const String _uidA = 'uid-of-a@example.com';
 const String _uidB = 'uid-of-b@example.com';
+const String _uidC = 'uid-of-c@example.com';
 
 const FirebaseOptions _options = FirebaseOptions(
   apiKey: _apiKey,
@@ -1424,6 +1429,515 @@ void main() {
       expect(await storage.read(key), sessionOf(_uidB));
     });
   });
+
+  // The default storage (the real SecureDefaultStorage with its marker file,
+  // over a fake of the plugin's channel) behind the real FallbackStorage and
+  // client: cases 11, 13 and 14 of the design note of 2026-12-06, section 9.
+  for (final bool desktop in <bool>[false, true]) {
+    group('the default storage with its marker, '
+        '${desktop ? 'desktop' : 'mobile'} wiring:', () {
+      late FakeSecureStore store;
+      late Directory dir;
+      late String sessionFile;
+      late String markerFile;
+
+      setUp(() {
+        store = FakeSecureStore();
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(secureStoreChannel, store.handle);
+        dir = Directory.systemTemp.createTempSync('fallback_marker');
+        sessionFile =
+            '${dir.path}/app/firebase_auth_dart_platform/sessions.json';
+        markerFile = desktop
+            ? '$sessionFile.secure'
+            : '${dir.path}/support/firebase_auth_dart_platform/'
+                  'sessions.json.secure';
+      });
+
+      tearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(secureStoreChannel, null);
+        dir.deleteSync(recursive: true);
+      });
+
+      /// What `defaultStorage` builds in a new process.
+      SecureDefaultStorage storage() {
+        resetMemoryAnnouncement();
+        return desktop
+            ? secureDefaultStorage(sessionFile)
+            : secureDefaultStorage(null, markerFile: () => markerFile);
+      }
+
+      /// A run of the app [name], after the run [after] ended.
+      Future<FirebaseAuth> run(
+        String name, {
+        FirebaseAuth? after,
+        AuthStorage? over,
+      }) async {
+        await after?.app.delete();
+        return _start(over ?? storage(), name: name);
+      }
+
+      Future<void> signIn(FirebaseAuth auth, String who) =>
+          auth.signInWithEmailAndPassword(
+            email: '$who@example.com',
+            password: 'pw',
+          );
+
+      /// The uid of the session the store holds for [key], or null.
+      String? uidIn(String key) {
+        final String? value = store.valueOf(key);
+        if (value == null) {
+          return null;
+        }
+        for (final String uid in <String>[_uidA, _uidB, _uidC]) {
+          if (value.contains('"uid":"$uid"')) {
+            return uid;
+          }
+        }
+        return '?';
+      }
+
+      Object? mark(String key) => marksIn(markerFile)?[key];
+      String markerText() => File(markerFile).readAsStringSync();
+
+      PlatformException refused() => PlatformException(code: 'refused');
+
+      /// Run 1: A signs in, and the store holds A.
+      Future<(FirebaseAuth, String)> withA() async {
+        final String name = 'marker${_apps++}';
+        final FirebaseAuth auth = await run(name);
+        await signIn(auth, 'a');
+        expect(uidIn(_keyOf(name)), _uidA);
+        expect(mark(_keyOf(name)), 'secure');
+        return (auth, name);
+      }
+
+      /// Every call of the store fails, the probe's too: with an error that
+      /// says nothing about the run ([throws]: an iPhone that is locked for
+      /// now), or as a store that is unavailable for the run (no plugin).
+      void breakStore({required bool throws}) {
+        for (final String method in <String>['read', 'write', 'delete']) {
+          store.failures[method] = throws
+              ? refused()
+              : MissingPluginException(method);
+        }
+      }
+
+      void markerReadOnly() {
+        final String folder = File(markerFile).parent.path;
+        chmod('500', folder);
+        addTearDown(() => chmod('700', folder));
+      }
+
+      void markerWritable() => chmod('700', File(markerFile).parent.path);
+
+      group('11, R4 (the store refuses a session after a good probe):', () {
+        test('the same user: nothing is deleted, the mark is unchanged, and '
+            'the next start restores that user', () async {
+          final (FirebaseAuth first, String name) = await withA();
+          final String key = _keyOf(name);
+          final FirebaseAuth second = await run(name, after: first);
+          expect(second.currentUser!.uid, _uidA);
+
+          final List<String> deletes = <String>[];
+          store.onCall = (String method, String sessionKey) {
+            if (method == 'delete' && sessionKey == key) {
+              deletes.add(sessionKey);
+            }
+          };
+          store.writeFailures[key] = refused();
+          _rotateRefreshTokens();
+          await second.currentUser!.getIdToken(true);
+          await _settle();
+          expect(
+            printed.where((String line) => line.contains('kept in memory')),
+            hasLength(1),
+          );
+          expect(deletes, isEmpty);
+          expect(uidIn(key), _uidA);
+          expect(mark(key), 'secure');
+          expectNoSecretPrinted();
+
+          store.writeFailures.clear();
+          final FirebaseAuth third = await run(name, after: second);
+          expect(third.currentUser!.uid, _uidA);
+        });
+
+        test('another user (also the guard of 14: a run that restored A): '
+            'the stored session is deleted through R1, the mark is '
+            'sign-out, and the next start is signed out', () async {
+          final (FirebaseAuth first, String name) = await withA();
+          final String key = _keyOf(name);
+          final FirebaseAuth second = await run(name, after: first);
+          expect(second.currentUser!.uid, _uidA);
+
+          store.writeFailures[key] = refused();
+          await signIn(second, 'b');
+          expect(second.currentUser!.uid, _uidB);
+          expect(uidIn(key), isNull);
+          expect(mark(key), 'sign-out');
+
+          store.writeFailures.clear();
+          final FirebaseAuth third = await run(name, after: second);
+          expect(third.currentUser, isNull);
+        });
+
+        test('a user not known (a FallbackStorage that has read nothing): '
+            'as another user', () async {
+          const String key = 'k';
+          String sessionOf(String uid) =>
+              '{"version":2,"uid":"$uid","refreshToken":"r"}';
+          store.seed(key, sessionOf(_uidA));
+          final FallbackStorage app = FallbackStorage(storage());
+          store.writeFailures[key] = refused();
+          await app.write(key, sessionOf(_uidA));
+          expect(await app.read(key), sessionOf(_uidA), reason: 'in memory');
+          expect(store.valueOf(key), isNull);
+          expect(mark(key), 'sign-out');
+        });
+      });
+
+      for (final bool throws in <bool>[true, false]) {
+        final String mode = throws
+            ? 'the probe throws'
+            : 'the store is unavailable';
+        group('13, R6 (run 2: $mode):', () {
+          test('B signs in: no mark, no delete of A; A is restored', () async {
+            final (FirebaseAuth first, String name) = await withA();
+            final String key = _keyOf(name);
+            final String before = markerText();
+
+            breakStore(throws: throws);
+            final FirebaseAuth second = await run(name, after: first);
+            expect(second.currentUser, isNull);
+            await signIn(second, 'b');
+            expect(second.currentUser!.uid, _uidB);
+            expect(markerText(), before);
+            expect(uidIn(key), _uidA);
+            // The session is written again: still nothing.
+            _rotateRefreshTokens();
+            await second.currentUser!.getIdToken(true);
+            await _settle();
+            expect(markerText(), before);
+            expectNoSecretPrinted();
+
+            store.failures.clear();
+            final FirebaseAuth third = await run(name, after: second);
+            expect(third.currentUser!.uid, _uidA);
+            expect(mark(key), 'secure');
+          });
+
+          test('B signs in and signs out: signOut returns normally, the file '
+              'says sign-out, and the next start deletes A', () async {
+            final (FirebaseAuth first, String name) = await withA();
+            final String key = _keyOf(name);
+            if (desktop) {
+              await FileAuthStorage(sessionFile).write(key, 'old copy');
+            }
+
+            breakStore(throws: throws);
+            final FirebaseAuth second = await run(name, after: first);
+            await signIn(second, 'b');
+            if (desktop) {
+              expect(await FileAuthStorage(sessionFile).read(key), 'old copy');
+            }
+            await second.signOut();
+            expect(second.currentUser, isNull);
+            expect(mark(key), 'sign-out');
+            expect(uidIn(key), _uidA);
+            if (desktop) {
+              expect(await FileAuthStorage(sessionFile).read(key), isNull);
+            }
+
+            store.failures.clear();
+            final FirebaseAuth third = await run(name, after: second);
+            expect(third.currentUser, isNull);
+            expect(uidIn(key), isNull);
+          });
+
+          test(
+            throws
+                ? 'nobody signs in, signOut(): the file says sign-out, and '
+                      'the next start deletes A (the table of deletes)'
+                : 'nobody signs in, signOut(): nothing is written, and A is '
+                      'restored',
+            () async {
+              final (FirebaseAuth first, String name) = await withA();
+              final String key = _keyOf(name);
+              final String before = markerText();
+
+              breakStore(throws: throws);
+              final FirebaseAuth second = await run(name, after: first);
+              expect(second.currentUser, isNull);
+              await second.signOut();
+
+              store.failures.clear();
+              if (throws) {
+                expect(mark(key), 'sign-out');
+                final FirebaseAuth third = await run(name, after: second);
+                expect(third.currentUser, isNull);
+                expect(uidIn(key), isNull);
+              } else {
+                expect(markerText(), before);
+                final FirebaseAuth third = await run(name, after: second);
+                expect(third.currentUser!.uid, _uidA);
+              }
+            },
+          );
+
+          test('B signs in and deletes the account: marked, and the next '
+              'start deletes A', () async {
+            final (FirebaseAuth first, String name) = await withA();
+            final String key = _keyOf(name);
+
+            breakStore(throws: throws);
+            final FirebaseAuth second = await run(name, after: first);
+            await signIn(second, 'b');
+            _backend.override = (http.Request request) =>
+                request.url.path.endsWith('accounts:delete')
+                ? jsonResponse(<String, Object?>{})
+                : null;
+            await second.currentUser!.delete();
+            expect(second.currentUser, isNull);
+            expect(mark(key), 'sign-out');
+
+            store.failures.clear();
+            final FirebaseAuth third = await run(name, after: second);
+            expect(third.currentUser, isNull);
+            expect(uidIn(key), isNull);
+          });
+
+          test('setPersistence(NONE) with nobody signed in: marked, and the '
+              'next start deletes A', () async {
+            final (FirebaseAuth first, String name) = await withA();
+            final String key = _keyOf(name);
+
+            breakStore(throws: throws);
+            final FirebaseAuth second = await run(name, after: first);
+            expect(second.currentUser, isNull);
+            await second.setPersistence(Persistence.NONE);
+            expect(mark(key), 'sign-out');
+
+            store.failures.clear();
+            final FirebaseAuth third = await run(name, after: second);
+            expect(third.currentUser, isNull);
+            expect(uidIn(key), isNull);
+          });
+
+          test('the mark of the sign-out fails twice, then the directory is '
+              'writable and C signs in: the file says sign-out for the key, '
+              'and A is not restored', () async {
+            final (FirebaseAuth first, String name) = await withA();
+            final String key = _keyOf(name);
+
+            breakStore(throws: throws);
+            final FirebaseAuth second = await run(name, after: first);
+            await signIn(second, 'b');
+            markerReadOnly();
+            if (throws) {
+              // Neither the store nor the mark: R1 rethrows.
+              await expectLater(second.signOut(), throwsA(anything));
+            } else {
+              await second.signOut();
+            }
+            expect(second.currentUser, isNull);
+            expect(mark(key), 'secure');
+            expect(
+              printed.where(
+                (String line) =>
+                    line.contains('could not be recorded in the marker'),
+              ),
+              isNotEmpty,
+            );
+
+            markerWritable();
+            await signIn(second, 'c');
+            expect(second.currentUser!.uid, _uidC);
+            expect(mark(key), 'sign-out');
+            expectNoSecretPrinted();
+
+            store.failures.clear();
+            final FirebaseAuth third = await run(name, after: second);
+            expect(third.currentUser, isNull);
+            expect(uidIn(key), isNull);
+          }, skip: noReadOnly);
+        });
+      }
+
+      group('13, R6 (run 2: the probe throws, then works):', () {
+        test('the probe works again at the write of B: B is stored, and '
+            'restored', () async {
+          final (FirebaseAuth first, String name) = await withA();
+          final String key = _keyOf(name);
+
+          breakStore(throws: true);
+          final FirebaseAuth second = await run(name, after: first);
+          expect(second.currentUser, isNull);
+          store.failures.clear();
+          await signIn(second, 'b');
+          expect(uidIn(key), _uidB);
+          expect(mark(key), 'secure');
+          expect(printed, isEmpty);
+
+          final FirebaseAuth third = await run(name, after: second);
+          expect(third.currentUser!.uid, _uidB);
+        });
+
+        test('two Firebase apps on one default storage: B signs in on X '
+            'while the probe throws, the probe then succeeds through Y, and '
+            'X writes its session again: no delete and no mark for the key '
+            'of X; A is restored on X', () async {
+          final (FirebaseAuth first, String x) = await withA();
+          final String keyX = _keyOf(x);
+          final String y = 'marker${_apps++}';
+          final String before = markerText();
+
+          breakStore(throws: true);
+          final SecureDefaultStorage shared = storage();
+          final FirebaseAuth second = await run(x, after: first, over: shared);
+          final FirebaseAuth other = await run(y, over: shared);
+          await signIn(second, 'b');
+          expect(markerText(), before);
+
+          // The store answers again, and Y is the one that finds out.
+          store.failures.clear();
+          await signIn(other, 'c');
+          expect(uidIn(_keyOf(y)), _uidC);
+          expect(shared.storeNotUsedInThisRun, isFalse);
+
+          final List<String> deletes = <String>[];
+          store.onCall = (String method, String sessionKey) {
+            if (method == 'delete' && sessionKey == keyX) {
+              deletes.add(sessionKey);
+            }
+          };
+          _rotateRefreshTokens();
+          await second.currentUser!.getIdToken(true);
+          await _settle();
+          expect(deletes, isEmpty);
+          expect(uidIn(keyX), _uidA);
+          expect(mark(keyX), 'secure');
+          expectNoSecretPrinted();
+
+          await other.app.delete();
+          final FirebaseAuth third = await run(x, after: second);
+          expect(third.currentUser!.uid, _uidA);
+        });
+      });
+
+      group('13, R6 (a sign-out before the write that goes to memory):', () {
+        test('the restore throws, a sign-out fails with its mark, B signs in '
+            'while the probe still throws: the key is not spared, and the '
+            'next write of B marks sign-out; A is not restored', () async {
+          final (FirebaseAuth first, String name) = await withA();
+          final String key = _keyOf(name);
+
+          breakStore(throws: true);
+          final FirebaseAuth second = await run(name, after: first);
+          expect(second.currentUser, isNull);
+          markerReadOnly();
+          await expectLater(second.signOut(), throwsA(anything));
+          expect(mark(key), 'secure');
+
+          await signIn(second, 'b');
+          await _settle();
+          expect(second.currentUser!.uid, _uidB);
+          expect(mark(key), 'secure');
+          expect(uidIn(key), _uidA);
+
+          // The marker can be written again: the session of B stays in
+          // memory, and its next write tries the delete again, which marks.
+          markerWritable();
+          _rotateRefreshTokens();
+          await second.currentUser!.getIdToken(true);
+          await _settle();
+          expect(mark(key), 'sign-out');
+          expectNoSecretPrinted();
+
+          store.failures.clear();
+          final FirebaseAuth third = await run(name, after: second);
+          expect(third.currentUser, isNull);
+          expect(uidIn(key), isNull);
+        }, skip: noReadOnly);
+      });
+
+      group('14, the guards of R6:', () {
+        test('the probe threw at the read and then succeeded (B stored); B '
+            'signs out with the delete refused and the mark failing twice; '
+            'C signs in and the write is refused: marked, and B is never '
+            'restored', () async {
+          final (FirebaseAuth first, String name) = await withA();
+          final String key = _keyOf(name);
+
+          breakStore(throws: true);
+          final FirebaseAuth second = await run(name, after: first);
+          store.failures.clear();
+          await signIn(second, 'b');
+          expect(uidIn(key), _uidB);
+
+          store.deleteFailures[key] = refused();
+          markerReadOnly();
+          await expectLater(second.signOut(), throwsA(anything));
+          expect(mark(key), 'secure');
+
+          markerWritable();
+          store.writeFailures[key] = refused();
+          await signIn(second, 'c');
+          expect(second.currentUser!.uid, _uidC);
+          expect(mark(key), 'sign-out');
+
+          store.deleteFailures.clear();
+          store.writeFailures.clear();
+          final FirebaseAuth third = await run(name, after: second);
+          expect(third.currentUser, isNull);
+          expect(uidIn(key), isNull);
+        }, skip: noReadOnly);
+
+        test('the same with the marker still not writable when C signs in '
+            '(FallbackStorage alone): the store is asked whether it was '
+            'used at that write, not earlier, so B is deleted through '
+            'R1', () async {
+          const String key = 'k';
+          String sessionOf(String uid) =>
+              '{"version":2,"uid":"$uid","refreshToken":"r"}';
+          store.seed(key, sessionOf(_uidA));
+
+          breakStore(throws: true);
+          final SecureDefaultStorage sds = storage();
+          final FallbackStorage app = FallbackStorage(sds);
+          await expectLater(
+            Future<String?>.sync(() => app.read(key)),
+            throwsA(isA<Exception>()),
+          );
+          expect(sds.storeNotUsedInThisRun, isTrue);
+
+          store.failures.clear();
+          await app.write(key, sessionOf(_uidB));
+          expect(store.valueOf(key), sessionOf(_uidB));
+          expect(sds.storeNotUsedInThisRun, isFalse);
+
+          store.deleteFailures[key] = refused();
+          markerReadOnly();
+          await expectLater(
+            Future<void>.sync(() => app.write(key, null)),
+            throwsA(isA<Exception>()),
+          );
+          expect(mark(key), 'secure');
+
+          store.deleteFailures.clear();
+          store.writeFailures[key] = refused();
+          await app.write(key, sessionOf(_uidC));
+          expect(await app.read(key), sessionOf(_uidC), reason: 'in memory');
+          expect(store.valueOf(key), isNull);
+
+          markerWritable();
+          store.writeFailures.clear();
+          expect(await storage().read(key), isNull);
+        }, skip: noReadOnly);
+      });
+    });
+  }
 }
 
 /// A store whose delete throws an Error, which FallbackStorage never catches.

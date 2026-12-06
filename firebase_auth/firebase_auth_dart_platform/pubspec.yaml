@@ -59,6 +59,9 @@ dependencies:
   flutter:
     sdk: flutter
   http: ^1.2.0
+  # Finds the application support directory on Android and iOS, where the
+  # marker of the secure store is kept (lib/src/storage_path_io.dart).
+  path_provider: ^2.1.5
   # The reCAPTCHA of the web (the in-page presenter behind RecaptchaVerifier and
   # the default reCAPTCHA Enterprise source). Already in the dependency graph
   # through firebase_auth_providers_dart; resolved from the sibling directory

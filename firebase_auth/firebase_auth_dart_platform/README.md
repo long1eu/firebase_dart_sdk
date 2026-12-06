@@ -125,10 +125,11 @@ memory until the program ends, and is never written to a file**:
 - A sign-in lasts until the program ends; the user signs in again at the next start.
 - One line per process says so, with the platform, the failed operation, the error code and what to do about it. It
   shows no token and no session key.
-- A sign-in in such a run, and a sign-out after it, is recorded in the marker (below), so that a session the store
-  or the old file still holds does not come back at the next start that can open the store. When nobody signed in
-  during the run there is nothing to record (a sign-out with nobody signed in writes nothing): the session the store
-  or the old file holds is not touched, and that user is signed in again at the next start with the store.
+- A sign-in in such a run records nothing and deletes nothing: the session the store or the old file holds is one
+  the user never left, and that user is signed in again at the next start with the store, also when somebody else
+  signed in during the run without it.
+- A sign-out in such a run is recorded in the marker (below): the session the store or the old file holds is deleted
+  at the next start that can open the store. A sign-out with nobody signed in writes nothing here.
 
 Any other failure of the probe is thrown by the operation that waited for it, and the next operation probes again.
 Once the probe has succeeded, a later failure in the same run is not a reason to switch: it is thrown. Other errors
@@ -153,22 +154,58 @@ to this file. What it still does with it:
   the secure store moves there: it is written, read back and compared, marked (see below), and only then deleted
   from the file (the file goes with its last session). When the secure store already has a session for an app that is
   not marked, it wins, and the file's copy is deleted; the two are never merged.
-- With the secure store unavailable, the file is not read: the user signs in again for that run, and the app's entry
-  is deleted from the file at the first sign-in or sign-out.
+- With the secure store unavailable, the file is not read: the user signs in again for that run. A sign-in leaves
+  the file as it is; a sign-out deletes the app's entry from it.
 
-**The marker.** `<session file>.secure`, next to the old session file, records which apps' sessions live in the
-secure store. It is a JSON object from the session key to `secure` or `sign-out`, written atomically and owner-only
-by `FileAuthStorage`, and it never holds a token. A session is marked `secure` before it is first written to the
-store, and before it is deleted from the file after a move. From then on the file is never read for that app: a copy
-left there (a crash between the move and the delete) is deleted at the next read, and never restored. A marker
-that cannot be written does not keep a session in the file: the entry is deleted all the same, and a line is printed.
+**The marker.** A small file records, for each app, whether its session lives in the secure store (`secure`) or
+was signed out (`sign-out`). It is a JSON object from the session key to one of the two, replaced atomically and
+owner-only at each change, and it never holds a token. A file can be written when the store refuses, and it is on
+disk when the call returns.
 
-A sign-in or sign-out that does not reach the store (the store is unavailable in that run, or it refuses the write
-later in a run that started with it) marks the session `sign-out` and deletes the app's entry from the old file. The
-first read of the next run that can use the store deletes a session marked `sign-out` from the store and from the
-file before anything is read, so the account of an earlier run never comes back after the user signed out or signed
-in again. Android and iOS have no session file and so no marker: there, a sign-out in a run where the store is
-unavailable is not recorded, and the session the store holds returns at the next run that can open it.
+| Platform | Marker file |
+| --- | --- |
+| Linux, macOS, Windows | `<session file>.secure`, next to the old session file |
+| Android, iOS | `<application support directory>/firebase_auth_dart_platform/sessions.json.secure` (the directory [`path_provider`](https://pub.dev/packages/path_provider) gives; asked at each use) |
+
+- A session is marked `secure` before it is first written to the store, and before it is deleted from the old file
+  after a move. From then on the old file is never read for that app: a copy left there (a crash between the move
+  and the delete) is deleted at the next read, and never restored.
+- A sign-out marks the session `sign-out` before the store is asked, so it holds when the store refuses the
+  delete, when the store cannot be used in that run, and when the app is killed right after `signOut()` returned
+  (Android reports a delete as done before it is on disk). Every read of a session marked `sign-out` deletes it from
+  the store and from the old file before anything is read, until the next session is written.
+- The next sign-in deletes the stored session first, then marks `secure`, then writes. Nothing else turns `sign-out`
+  into `secure`.
+- A marker that is damaged (empty, not JSON, an unknown value) counts as `sign-out` for every app: the users sign in
+  again once. A marker that cannot be read, or whose path cannot be found, makes the restore fail: the app starts
+  signed out with the error in `authStateReady()`, nothing is read or deleted, and a sign-in of that run stays in
+  memory. It never keeps a sign-out from the store.
+
+In a run where the secure store was not used (it is unavailable, or its probe threw: an iPhone started in the
+background while locked), nothing could be restored, so only a delete marks:
+
+| In a run where the store was not used | Marker | The session the store holds |
+| --- | --- | --- |
+| A sign-in, a token refresh | unchanged | kept, and restored at the next start with the store |
+| `signOut()` after a sign-in, `User.delete()`, `setPersistence(NONE)` or `SESSION` | `sign-out` | deleted at the next start with the store |
+| `signOut()` with nobody signed in, the probe threw | `sign-out` | deleted at the next start with the store |
+| `signOut()` with nobody signed in, the store unavailable | unchanged | kept |
+
+So do not call `signOut()` or `setPersistence(NONE)` at every start "to be sure": in a background start on a locked
+iPhone it signs the user out for good.
+
+What the marker does not cover:
+
+- Do not delete `<application support directory>/firebase_auth_dart_platform/` (or the marker next to the old
+  session file) after a sign-out: without the file, a session that the store refused to delete is restored.
+- One isolate uses the default storage. A second isolate (a background service with its own Firebase) is not
+  ordered with the first: it can store its session again after the first one signed out.
+- A store that reports both a delete and the write after it as done and keeps neither (a process killed at that
+  moment on Android) restores the older account once.
+- An install from before the marker, and on iOS a reinstall (the Keychain keeps the item, the file is gone), has a
+  session without a mark: it is restored.
+- A session stored by an earlier run comes back at the next start when a run without the store ended without a
+  sign-out, also when another user signed in during it.
 
 **Keeping a session file.** A session is written to a file only when the app passes a file storage. `storageFor`
 replaces the default entirely, and then no probe runs:
@@ -193,16 +230,19 @@ unavailable, or for one app after a failed write. A failed read is never answere
 
 A session kept in memory makes what the storage holds older. Unless the storage is known to hold a session of the
 same user, the older one is deleted, so the next start does not restore another account: it starts signed out.
-When that delete fails too, the printed line says so and the delete is tried again at each later write.
+When that delete fails too, the printed line says so and the delete is tried again at each later write. One
+exception, with the default storage: while the secure store has not been used in the run (see the table above),
+the session it holds is kept, until the first sign-out.
 
 **Failed sign-outs.** The delete of a sign-out is never kept in memory only. It always goes to the storage, and
 when the storage refuses it `signOut()` throws what the storage threw (`SecureAuthStorageException`, or
 `internal-error` for a file that cannot be written), with the user signed out in memory. Catch it and offer a
 retry: the next `signOut()` tries the delete again. `setPersistence` away from `LOCAL` throws the same way and
-leaves the user signed in. On Linux, macOS and Windows the default storage records the sign-out in its marker file
-and completes it at the next start, so `signOut()` returns normally there unless the mark fails too. On Android
-and iOS, and with a storage of your own, nothing outside the storage remembers a refused sign-out: when the app
-ends before a retry succeeds, the next start restores the session.
+leaves the user signed in. The default storage records the sign-out in its marker file first, on every platform
+but the web, and completes it at the next read or the next start, so `signOut()` returns normally there unless the
+mark fails too (a mark that failed is tried again at the next write of that app's session). With a storage of your
+own, nothing outside the storage remembers a refused sign-out: when the app ends before a retry succeeds, the next
+start restores the session.
 
 Under `flutter test`, the registration on Linux uses neither the default storage nor this package's
 `firebase_core`, so tests do not share a file, need no secure storage plugin and print nothing, and

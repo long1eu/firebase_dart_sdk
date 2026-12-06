@@ -1,3 +1,32 @@
+## Unreleased
+
+- Security: the marker of the default storage now exists on Android and iOS, and a sign-out is recorded in it
+  before the secure store is asked, on every platform but the web.
+  - Android and iOS: the marker file is `<application support directory>/firebase_auth_dart_platform/`
+    `sessions.json.secure` (new dependency: `path_provider`). Until now a sign-out that the store refused threw
+    there, and the session came back when the app ended before a retry succeeded; a sign-out in a run where the
+    store could not be opened was not recorded at all. Now `signOut()` returns normally once the mark is written,
+    and the next start deletes the session before anything is read. It also holds when the app is killed right
+    after `signOut()` returned (Android reports the delete as done before it is on disk).
+  - A `sign-out` mark now stays until the next session is written: every read deletes the session again. The next
+    sign-in deletes the stored session, then marks `secure`, then writes; nothing else replaces a `sign-out` mark.
+  - **Changed on Linux, macOS and Windows too:** in a run where the secure store was not used (unavailable, or its
+    probe threw), a sign-in no longer marks anything and no longer deletes the app's entry from the old session
+    file; only a delete marks (`signOut()`, `User.delete()`, `setPersistence` away from `LOCAL`). The session the
+    store holds is restored at the next start with the store, also when another user signed in during the run
+    without it and did not sign out. Before, such a sign-in signed the earlier user out for good, which on a phone
+    happened in every background start while locked. Do not call `signOut()` or `setPersistence(NONE)` at every
+    start: it marks.
+  - A session the store refuses after a good probe marks nothing by itself; `FallbackStorage` deletes the stored
+    session (and so marks it) unless it is known to be the same user's.
+  - The marker reads its whole file at every use and keeps nothing in memory. A damaged file (empty, not JSON, an
+    unknown value) counts as `sign-out` for every app and is replaced by `{"*":"sign-out"}`: the users sign in
+    again once. A marker that cannot be read, or whose path cannot be found, fails the restore (signed out, nothing
+    read or deleted) and keeps a sign-in of that run in memory.
+  - Not covered, see the README: the marker directory deleted by the app after a sign-out, a second isolate on the
+    default storage, an iOS reinstall (the Keychain keeps a session without a mark), a store that loses both a
+    delete and the next write.
+
 ## 0.3.2
 
 - `useDartCore: true` no longer replaces a `firebase_core` implementation that is already in place: like the

@@ -264,6 +264,9 @@ void main() {
       expect(await storage.read(key), isNull);
       await storage.write(key, session);
       expect(await storage.read(key), session);
+      // A sign-in in a run without the store marks nothing; the sign-out
+      // does, and its mark fails.
+      await storage.write(key, null);
       // The store is unavailable; the marker could not be written.
       expectNoSentinel(2);
     });
