@@ -1,6 +1,9 @@
 # Local development only: use the sibling checkouts instead of the hosted
 # packages. pub leaves this file out of the published archive.
 dependency_overrides:
+  # firebase_auth_providers_dart, firebase_storage_dart and firebase_database_dart depend on it.
+  _firebase_transport_dart:
+    path: ../../firebase_core/_firebase_transport_dart
   firebase_auth_providers_dart:
     path: ../firebase_auth_providers_dart
   firebase_app_dart:

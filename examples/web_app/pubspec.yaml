@@ -29,6 +29,9 @@ dev_dependencies:
 # packages come from this repository. Outside the repository, remove this
 # section and depend on the versions on pub.dev.
 dependency_overrides:
+  # firebase_auth_providers_dart, firebase_storage_dart and firebase_database_dart depend on it.
+  _firebase_transport_dart:
+    path: ../../firebase_core/_firebase_transport_dart
   cloud_firestore_dart:
     path: ../../cloud_firestore/cloud_firestore_dart
   cloud_firestore_dart_sqlite:

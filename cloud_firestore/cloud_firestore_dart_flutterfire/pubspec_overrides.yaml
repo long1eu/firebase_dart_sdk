@@ -8,6 +8,9 @@ dependency_overrides:
     path: ../../firebase_core/firebase_app_dart
   firebase_auth_dart_platform:
     path: ../../firebase_auth/firebase_auth_dart_platform
+  # firebase_auth_providers_dart, firebase_storage_dart and firebase_database_dart depend on it.
+  _firebase_transport_dart:
+    path: ../../firebase_core/_firebase_transport_dart
   firebase_auth_providers_dart:
     path: ../../firebase_auth/firebase_auth_providers_dart
   firebase_auth_secure_storage_flutter:

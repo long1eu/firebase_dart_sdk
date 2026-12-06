@@ -11,6 +11,8 @@ dependencies:
   firebase_database_dart:
     path: ../../../firebase_database/firebase_database_dart
 dependency_overrides:
+  _firebase_transport_dart:
+    path: ../../../firebase_core/_firebase_transport_dart
   # firebase_database_dart asks for the hosted package; use the sibling checkout.
   firebase_app_dart:
     path: ../../../firebase_core/firebase_app_dart
