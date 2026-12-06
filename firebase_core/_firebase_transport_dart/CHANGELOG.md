@@ -1,3 +1,14 @@
+## Unreleased
+
+- Security: rule E (`EmulatorHost`) refuses more production hosts: `googleusercontent.com`, `hosted.app`,
+  `firebase.com`, `goog`, `gstatic.com`, `googleapis.cn`, `recaptcha.net`, `crashlytics.com`, `app-measurement.com`,
+  `google-analytics.com`, and the subdomains of each. The list may grow in any release.
+- Security: rule E refuses a host that a resolver reads as an IPv4 address in another spelling than four decimal
+  parts: `2130706433`, `0x7f.1`, `0177.0.0.1`, `127.1`, `127.0.0.01`. They were accepted as names, so the host that
+  was checked was not the host that was connected to. The new message is `emulator host: not an IPv4 address`.
+  Migration: write the address as `127.0.0.1`.
+- Auth, Storage and Realtime Database now use rule E for their emulator host too (they had parsers of their own).
+
 ## 0.1.2
 
 - New: `EmulatorHost.isCloudWorkstation` and `EmulatorHost.httpScheme`. An emulator on a Cloud Workstations host (a
