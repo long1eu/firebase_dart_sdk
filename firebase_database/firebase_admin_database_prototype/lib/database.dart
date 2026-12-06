@@ -24,5 +24,6 @@ export 'src/database/database.dart'
         DatabaseHttpResult,
         DatabaseRequestHandler,
         DatabaseStreamTiming,
-        DatabaseTarget;
+        DatabaseTarget,
+        isRealtimeDatabaseUri;
 export 'src/seam.dart' show FirebaseAdminException;

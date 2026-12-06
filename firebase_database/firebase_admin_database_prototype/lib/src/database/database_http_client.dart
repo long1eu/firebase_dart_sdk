@@ -18,6 +18,45 @@ part of 'database.dart';
 /// streams) with a `307` to the server that holds the namespace.
 const _maxRedirects = 5;
 
+/// The domains Realtime Database serves from: `<ns>.firebaseio.com` and
+/// `<ns>.<region>.firebasedatabase.app` (and the servers both redirect to).
+final _databaseHost = RegExp(
+  r'^[a-z0-9-]+(\.[a-z0-9-]+)*\.(firebaseio\.com|firebasedatabase\.app)$',
+);
+
+/// Control characters, space and backslash: never part of a URL this module
+/// sends a request to.
+final _unsafeUrlChars = RegExp(r'[\x00-\x20\x7f\\]');
+
+/// `host:port` of an emulator: a name, an IPv4 address or a bracketed IPv6
+/// address, then a port.
+final _emulatorHostPort = RegExp(
+  r'^([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?|\[[0-9A-Fa-f:.]+\]):([0-9]{1,5})$',
+);
+
+/// Parses [url], refusing text with control characters, spaces or a
+/// backslash (which URL parsers do not agree on).
+Uri? _parseUrl(String url) =>
+    _unsafeUrlChars.hasMatch(url) ? null : Uri.tryParse(url);
+
+/// Whether [uri] is a production Realtime Database URL: the only kind of URL
+/// the authenticated client (and so the access token) is used for.
+///
+/// `https` only, no user info, the default port, and a host made of plain
+/// labels (lower-case letters, digits, `-`; [Uri] lower-cases ASCII and
+/// percent-encodes the rest, so `%` never matches) that ends in
+/// `.firebaseio.com` or `.firebasedatabase.app`. A trailing dot, an IP
+/// address and the bare domains do not match.
+///
+/// The one rule for both the database URL and every redirect.
+@internal
+bool isRealtimeDatabaseUri(Uri uri) =>
+    uri.isScheme('https') &&
+    uri.hasAuthority &&
+    uri.userInfo.isEmpty &&
+    uri.port == 443 &&
+    _databaseHost.hasMatch(uri.host);
+
 /// Result of a Realtime Database HTTP call: status, body text and the `ETag`
 /// header (sent only when the request asked for it).
 @internal
@@ -33,12 +72,17 @@ final class DatabaseTarget {
     required this.isEmulator,
   });
 
-  /// Resolves a database URL the way Node and Python do.
+  /// Resolves a database URL.
   ///
   /// `https://<ns>.firebaseio.com` and `https://<ns>.<region>.firebasedatabase.app`
   /// are production URLs; `http://host:port?ns=<ns>` is an explicit emulator
   /// URL. A non-null [emulatorHost] (`FIREBASE_DATABASE_EMULATOR_HOST`) sends
   /// every request to that emulator, with the namespace taken from the URL.
+  ///
+  /// Stricter than Node, which accepts any host: a production URL must pass
+  /// [isRealtimeDatabaseUri], because the authenticated client sends the
+  /// access token to it. Anything else is `invalid-argument`, before any
+  /// request.
   factory DatabaseTarget.resolve(String? url, {String? emulatorHost}) {
     if (url == null || url.isEmpty) {
       throw FirebaseDatabaseException(
@@ -46,7 +90,7 @@ final class DatabaseTarget {
         "Can't determine Firebase Database URL.",
       );
     }
-    final uri = Uri.tryParse(url);
+    final uri = _parseUrl(url);
     if (uri == null ||
         !(uri.isScheme('http') || uri.isScheme('https')) ||
         uri.host.isEmpty) {
@@ -65,7 +109,9 @@ final class DatabaseTarget {
     final nsParameter = uri.queryParameters['ns'];
     final namespace = nsParameter ?? uri.host.split('.').first;
     if (emulatorHost != null) {
-      if (emulatorHost.isEmpty || emulatorHost.contains('//')) {
+      final match = _emulatorHostPort.firstMatch(emulatorHost);
+      final port = match == null ? null : int.parse(match[3]!);
+      if (port == null || port < 1 || port > 65535) {
         throw FirebaseDatabaseException(
           DatabaseErrorCode.invalidArgument,
           'Invalid FIREBASE_DATABASE_EMULATOR_HOST: "$emulatorHost". '
@@ -92,8 +138,17 @@ final class DatabaseTarget {
         isEmulator: true,
       );
     }
+    if (!isRealtimeDatabaseUri(uri)) {
+      throw FirebaseDatabaseException(
+        DatabaseErrorCode.invalidArgument,
+        'Invalid Firebase Database URL: "$url". It must be '
+        'https://<namespace>.firebaseio.com or '
+        'https://<namespace>.<region>.firebasedatabase.app, with no user '
+        'info and no port (the access token is sent to it).',
+      );
+    }
     return DatabaseTarget._(
-      origin: Uri(scheme: 'https', host: uri.host, port: uri.port),
+      origin: Uri(scheme: 'https', host: uri.host),
       namespace: namespace,
       isEmulator: false,
     );
@@ -133,6 +188,7 @@ class DatabaseHttpClient {
     required this.target,
     required this.hasAuthOverride,
     required this.authOverride,
+    this.requestTimeout = const Duration(seconds: 60),
   });
 
   /// The authenticated client (production) or the plain client the emulator
@@ -147,6 +203,10 @@ class DatabaseHttpClient {
 
   /// The `auth` variable the rules see; `null` means unauthenticated.
   final Map<String, Object?>? authOverride;
+
+  /// How long a request may make no progress (no response headers, then no
+  /// body bytes) before it is aborted.
+  final Duration requestTimeout;
 
   /// The URL of `<path>.json` (or of [suffix] after the path) with [query].
   ///
@@ -190,18 +250,31 @@ class DatabaseHttpClient {
     String? body,
     Map<String, String> headers = const {},
   }) async {
-    final response = await _sendFollowingRedirects(
-      method,
-      uri,
-      body: body,
-      headers: headers,
-    );
-    final bytes = await response.stream.toBytes();
-    return (
-      status: response.statusCode,
-      body: _decodeBody(bytes),
-      etag: response.headers['etag'],
-    );
+    final abort = Completer<void>();
+    try {
+      final response = await _sendFollowingRedirects(
+        method,
+        uri,
+        body: body,
+        headers: headers,
+        abortTrigger: abort.future,
+      ).timeout(requestTimeout);
+      final bytes = await ByteStream(
+        response.stream.timeout(requestTimeout),
+      ).toBytes();
+      return (
+        status: response.statusCode,
+        body: _decodeBody(bytes),
+        etag: response.headers['etag'],
+      );
+    } on TimeoutException {
+      abort.complete();
+      throw FirebaseDatabaseException(
+        DatabaseErrorCode.unavailable,
+        'The request made no progress for ${requestTimeout.inSeconds} s and '
+        'was aborted.',
+      );
+    }
   }
 
   /// Opens a server-sent-events stream on [uri]; the caller reads the body.
@@ -248,33 +321,61 @@ class DatabaseHttpClient {
         return response;
       }
       await response.stream.drain<void>();
-      final next = current.resolve(location);
-      if (hops == _maxRedirects || !_isTrustedRedirect(next)) {
+      if (hops == _maxRedirects) {
         throw FirebaseDatabaseException(
           DatabaseErrorCode.unavailable,
-          hops == _maxRedirects
-              ? 'Too many redirects for $uri.'
-              : 'Refusing to follow a redirect to $next.',
+          'Too many redirects for ${uri.origin}${uri.path}.',
+        );
+      }
+      final next = _resolveRedirect(current, location);
+      if (next == null || !_isTrustedRedirect(next)) {
+        throw FirebaseDatabaseException(
+          DatabaseErrorCode.unavailable,
+          'Refusing to follow a redirect to ${jsonEncode(location)}.',
         );
       }
       current = next;
     }
   }
 
-  /// A redirect is followed only to a Realtime Database host (or, for an
-  /// emulator, the same origin): the authenticated client adds the access
-  /// token to every request, so following one elsewhere would leak it.
+  /// [location] resolved against [current], or `null` when it is malformed.
+  Uri? _resolveRedirect(Uri current, String location) {
+    final reference = _parseUrl(location);
+    if (reference == null) return null;
+    try {
+      return current.resolveUri(reference);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// A redirect is followed only to a Realtime Database host
+  /// ([isRealtimeDatabaseUri], the rule the database URL passed) or, for an
+  /// emulator, to the same scheme, host and port: the authenticated client
+  /// adds the access token to every request, so following one elsewhere
+  /// would leak it.
   bool _isTrustedRedirect(Uri next) {
-    if (target.isEmulator) return next.origin == target.origin.origin;
-    return next.isScheme('https') &&
-        (next.host.endsWith('.firebaseio.com') ||
-            next.host.endsWith('.firebasedatabase.app'));
+    if (!target.isEmulator) return isRealtimeDatabaseUri(next);
+    final origin = target.origin;
+    return next.scheme == origin.scheme &&
+        next.hasAuthority &&
+        next.userInfo.isEmpty &&
+        next.host == origin.host &&
+        next.port == origin.port;
   }
 
   /// The body as text, inflating it when it is still gzip (a pooled HTTP/2
   /// client passes gzip bytes through; see Remote Config's `_decodeBody`).
   String _decodeBody(List<int> bytes) {
     final isGzip = bytes.length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b;
-    return utf8.decode(isGzip ? gzip.decode(bytes) : bytes);
+    try {
+      return utf8.decode(isGzip ? gzip.decode(bytes) : bytes);
+    } on FormatException {
+      throw FirebaseDatabaseException(
+        DatabaseErrorCode.unknownError,
+        'The server sent a body that is not valid '
+        '${isGzip ? 'gzip or ' : ''}UTF-8.',
+      );
+    }
   }
 }

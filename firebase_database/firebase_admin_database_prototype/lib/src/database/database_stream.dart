@@ -35,18 +35,33 @@ final class DatabaseEvent {
       'after: $previousChildKey)';
 }
 
-/// Timing of listener connections.
+/// Timing and limits of requests and listener connections.
 @internal
 final class DatabaseStreamTiming {
   const DatabaseStreamTiming({
     this.keepAliveTimeout = const Duration(seconds: 60),
     this.initialBackoff = const Duration(seconds: 1),
     this.maxBackoff = const Duration(seconds: 30),
+    this.maxAuthRevocations = 3,
+    this.requestTimeout = const Duration(seconds: 60),
+    this.maxEventLength = SseParser.defaultMaxLength,
   });
 
-  /// With no event (the server sends `keep-alive` about every 30 s) for this
-  /// long, the connection is treated as dropped.
+  /// With no bytes (the server sends `keep-alive` about every 30 s) for this
+  /// long, the connection is treated as dropped. Also the time a connection
+  /// has to answer with its response headers.
   final Duration keepAliveTimeout;
+
+  /// How many connections in a row may end with `auth_revoked`, with no data
+  /// in between, before the stream fails with `unauthenticated`.
+  final int maxAuthRevocations;
+
+  /// How long a plain (not listener) request may make no progress.
+  final Duration requestTimeout;
+
+  /// The longest line of an event stream, and the longest data of one event,
+  /// in UTF-16 code units; a longer one fails the stream with `too-big`.
+  final int maxEventLength;
 
   /// First reconnect delay; doubles per failed attempt up to [maxBackoff],
   /// with jitter, and resets once a connection delivers data.
@@ -66,6 +81,11 @@ final class _Listener {
 
 /// Why one connection ended.
 enum _ConnectionEnd { ended, authRevoked, cancelled, closed }
+
+/// A listener connection got no response headers in time.
+final class _ConnectTimeout implements Exception {
+  const _ConnectTimeout();
+}
 
 /// The single HTTP event stream of one query, shared by all its listeners.
 ///
@@ -138,6 +158,11 @@ final class _QueryStream {
 
   Future<void> _run() async {
     var backoff = _timing.initialBackoff;
+    // Connections in a row that ended with `auth_revoked` and no data.
+    var revocations = 0;
+    // When an `auth_revoked` last led to a reconnect with no delay.
+    final clock = Stopwatch()..start();
+    Duration? lastImmediate;
     while (!_closed) {
       var gotData = false;
       _ConnectionEnd end;
@@ -149,17 +174,40 @@ final class _QueryStream {
           return;
         }
         end = _ConnectionEnd.ended;
-      } on Object {
-        // Network errors, timeouts, aborted requests: reconnect.
+      } on Exception {
+        // Network errors, timeouts, aborted requests: reconnect. An Error
+        // (a bug) is not caught: it must not be retried in silence.
         end = _ConnectionEnd.ended;
       }
       if (_closed) return;
-      if (end == _ConnectionEnd.authRevoked) {
-        // The token expired: reconnect at once; the client sends a fresh one.
+      if (gotData) {
         backoff = _timing.initialBackoff;
-        continue;
+        revocations = 0;
       }
-      if (gotData) backoff = _timing.initialBackoff;
+      if (end == _ConnectionEnd.authRevoked) {
+        if (++revocations >= _timing.maxAuthRevocations) {
+          _fail(
+            FirebaseDatabaseException(
+              DatabaseErrorCode.unauthenticated,
+              'The server revoked the credential of $revocations listener '
+              'connections in a row before sending any data. Check the '
+              "client's credential and the clock of this machine.",
+            ),
+          );
+          return;
+        }
+        // The usual case: the token of a connection that worked expired.
+        // Reconnect at once (the client sends a fresh one), but not twice
+        // within maxBackoff: a server that keeps revoking is retried with
+        // the same backoff as any other failure.
+        final now = clock.elapsed;
+        if (gotData &&
+            (lastImmediate == null ||
+                now - lastImmediate >= _timing.maxBackoff)) {
+          lastImmediate = now;
+          continue;
+        }
+      }
       var delay = backoff * (0.5 + _random.nextDouble() / 2);
       if (_serverRetry case final retry? when retry > delay) delay = retry;
       await _wait(delay);
@@ -191,13 +239,36 @@ final class _QueryStream {
       _query._path,
       query: {..._query._params.toRest(), 'format': 'export'},
     );
-    final response = await http
-        .openStream(uri, abortTrigger: abort.future)
-        .timeout(_timing.keepAliveTimeout);
-    if (_closed) return _ConnectionEnd.closed;
+    final opening = http.openStream(uri, abortTrigger: abort.future);
+    final StreamedResponse response;
+    try {
+      response = await opening.timeout(
+        _timing.keepAliveTimeout,
+        onTimeout: () => throw const _ConnectTimeout(),
+      );
+    } on _ConnectTimeout {
+      // Abort the request; should it answer all the same, drop the body.
+      if (!abort.isCompleted) abort.complete();
+      opening.then((late) => late.stream.listen(null).cancel()).ignore();
+      rethrow;
+    }
+    if (_closed) {
+      if (!abort.isCompleted) abort.complete();
+      unawaited(response.stream.listen(null).cancel());
+      return _ConnectionEnd.closed;
+    }
     if (response.statusCode != 200) {
-      final body = await response.stream.bytesToString();
-      throw FirebaseDatabaseException.fromResponse(response.statusCode, body);
+      try {
+        final bytes = await ByteStream(
+          response.stream.timeout(_timing.keepAliveTimeout),
+        ).toBytes();
+        throw FirebaseDatabaseException.fromResponse(
+          response.statusCode,
+          utf8.decode(bytes, allowMalformed: true),
+        );
+      } finally {
+        if (!abort.isCompleted) abort.complete();
+      }
     }
 
     final done = Completer<_ConnectionEnd>();
@@ -216,11 +287,21 @@ final class _QueryStream {
 
     arm();
     final subscription = response.stream
-        .transform(const SseParser())
+        // Any bytes show the connection is alive, not only whole events: a
+        // large first `put` may take longer than the timeout to arrive.
+        .map((chunk) {
+          arm();
+          return chunk;
+        })
+        .transform(SseParser(maxLength: _timing.maxEventLength))
         .listen(
           (event) {
-            arm();
-            if (event.retry case final retry?) _serverRetry = retry;
+            if (event.retry case final retry?) {
+              // The server may slow reconnects down, up to maxBackoff.
+              _serverRetry = retry > _timing.maxBackoff
+                  ? _timing.maxBackoff
+                  : retry;
+            }
             switch (event.event) {
               case 'put' || 'patch':
                 if (_closed) return;
@@ -238,7 +319,22 @@ final class _QueryStream {
                 finish(_ConnectionEnd.authRevoked);
             }
           },
-          onError: (Object _) => finish(_ConnectionEnd.ended),
+          onError: (Object error) {
+            if (error is SseTooLongException) {
+              // Reconnecting would download the same data again.
+              finish(_ConnectionEnd.cancelled);
+              _fail(
+                FirebaseDatabaseException(
+                  DatabaseErrorCode.tooBig,
+                  'An event of this listener is longer than '
+                  '${error.maxLength} characters. Listen to a smaller '
+                  'location or a narrower query.',
+                ),
+              );
+              return;
+            }
+            finish(_ConnectionEnd.ended);
+          },
           onDone: () => finish(_ConnectionEnd.ended),
           cancelOnError: true,
         );

@@ -447,11 +447,15 @@ interface class Reference extends Query {
     if (values.isEmpty) return;
     final paths = <List<String>>[];
     for (final MapEntry(:key, :value) in values.entries) {
-      final path = _parsePath(key, what: 'values');
+      final path = _parseUpdatePath(key);
       if (path.isEmpty) {
         throw ArgumentError.value(key, 'values', 'empty path');
       }
-      _checkWritable(value, 'values');
+      if (path.last == _priorityKey) {
+        _checkPriority(value);
+      } else {
+        _checkWritable(value, 'values');
+      }
       paths.add(path);
     }
     paths.sort((a, b) {
@@ -477,8 +481,19 @@ interface class Reference extends Query {
     }
     await _database._handler.update(_path, {
       for (final MapEntry(:key, :value) in values.entries)
-        _parsePath(key).join('/'): value,
+        _parseUpdatePath(key).join('/'): value,
     });
+  }
+
+  /// The segments of an [update] key. As in Node, the last one may be
+  /// `.priority`, which sets the priority of the location before it.
+  static List<String> _parseUpdatePath(String key) {
+    final segments = key.split('/').where((s) => s.isNotEmpty).toList();
+    if (segments.isEmpty || segments.last != _priorityKey) {
+      return _parsePath(key, what: 'values');
+    }
+    segments.removeLast();
+    return [..._parsePath(segments.join('/'), what: 'values'), _priorityKey];
   }
 
   /// Deletes the data at this location.

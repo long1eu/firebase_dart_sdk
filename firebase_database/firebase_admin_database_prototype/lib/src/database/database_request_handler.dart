@@ -44,12 +44,20 @@ class DatabaseRequestHandler {
       _rulesUri(const {'format': 'strict'}),
     );
     _checkRules(result);
-    final decoded = jsonDecode(result.body);
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(result.body);
+    } on FormatException {
+      throw FirebaseDatabaseException(
+        DatabaseErrorCode.internalError,
+        'Error while accessing security rules: the response is not JSON.',
+      );
+    }
     if (decoded is! Map<String, Object?>) {
       throw FirebaseDatabaseException(
         DatabaseErrorCode.internalError,
-        'Error while accessing security rules: unexpected response '
-        '${result.body}',
+        'Error while accessing security rules: the response is not a JSON '
+        'object.',
       );
     }
     return decoded;
@@ -79,7 +87,7 @@ class DatabaseRequestHandler {
           httpClient.uri(path, query: {...query, 'format': 'export'}),
         );
         _check(result);
-        return jsonDecode(result.body);
+        return _decode(result);
       });
 
   /// `PUT <path>.json?print=silent`.
@@ -115,7 +123,7 @@ class DatabaseRequestHandler {
     var result = await httpClient.send('GET', uri, headers: etagHeader);
     _check(result);
     for (var attempt = 0; attempt < _maxTransactionAttempts; attempt++) {
-      final current = jsonDecode(result.body);
+      final current = _decode(result);
       final etag = result.etag;
       if (etag == null) {
         throw FirebaseDatabaseException(
@@ -145,11 +153,7 @@ class DatabaseRequestHandler {
           _check(result);
           return TransactionResult._(
             committed: true,
-            snapshot: DataSnapshot._(
-              ref,
-              jsonDecode(result.body),
-              _Index.priority,
-            ),
+            snapshot: DataSnapshot._(ref, _decode(result), _Index.priority),
           );
       }
     }
@@ -159,6 +163,19 @@ class DatabaseRequestHandler {
       'the data kept changing; giving up.',
     );
   });
+
+  /// The JSON of a successful response; one that is not JSON (a proxy's
+  /// page, a truncated body) is `unknown-error`, not a `FormatException`.
+  Object? _decode(DatabaseHttpResult result) {
+    try {
+      return jsonDecode(result.body);
+    } on FormatException {
+      throw FirebaseDatabaseException(
+        DatabaseErrorCode.unknownError,
+        'The server answered ${result.status} with a body that is not JSON.',
+      );
+    }
+  }
 
   void _check(DatabaseHttpResult result) {
     if (result.status < 200 || result.status >= 300) {

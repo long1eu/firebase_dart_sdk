@@ -88,6 +88,24 @@ void main() {
     });
   });
 
+  test('update sets priorities through .priority paths', () async {
+    final ref = db.ref('u');
+    await ref.set({
+      'a': 'first',
+      'b': {'x': 1},
+      'c': 'third',
+    });
+    await ref.update({'a/.priority': 2, 'b/.priority': 1, 'c': 'changed'});
+    await ref.child('b').update({'.priority': 3, 'y': 2});
+    final snapshot = await ref.get();
+    expect(keysOf(snapshot), ['c', 'a', 'b']);
+    expect(snapshot.exportVal(), {
+      'a': {'.value': 'first', '.priority': 2},
+      'b': {'x': 1, 'y': 2, '.priority': 3},
+      'c': 'changed',
+    });
+  });
+
   test('ServerValue.timestamp and increment', () async {
     final ref = db.ref('sv');
     final before = DateTime.now().millisecondsSinceEpoch;

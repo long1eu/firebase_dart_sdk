@@ -80,12 +80,31 @@ class DatabaseService {
        _hasAuthOverride = !identical(databaseAuthVariableOverride, _unset),
        _authOverride = switch (databaseAuthVariableOverride) {
          _Unset() || null => null,
-         final Map<String, Object?> map => Map.unmodifiable(map),
+         final Map<String, Object?> map => _jsonCopy(map),
          _ => throw FirebaseDatabaseException(
            DatabaseErrorCode.invalidArgument,
            'databaseAuthVariableOverride must be a map or null.',
          ),
        };
+
+  /// A deep copy of [override] through JSON: it fails here, not at the first
+  /// request, when a value is not JSON, and later changes to the caller's
+  /// map do not change the identity the rules see.
+  static Map<String, Object?> _jsonCopy(Map<String, Object?> override) {
+    try {
+      return Map.unmodifiable(
+        jsonDecode(jsonEncode(override)) as Map<String, Object?>,
+      );
+      // The only way to learn that a value is not JSON.
+      // ignore: avoid_catching_errors
+    } on JsonUnsupportedObjectError catch (error) {
+      throw FirebaseDatabaseException(
+        DatabaseErrorCode.invalidArgument,
+        'databaseAuthVariableOverride must contain only JSON values: '
+        '${error.unsupportedObject.runtimeType} is not one.',
+      );
+    }
+  }
 
   final Client _client;
   final DatabaseStreamTiming _streamTiming;
@@ -115,6 +134,7 @@ class DatabaseService {
             target: target,
             hasAuthOverride: _hasAuthOverride,
             authOverride: _authOverride,
+            requestTimeout: _streamTiming.requestTimeout,
           ),
         ),
       );
