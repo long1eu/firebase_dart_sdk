@@ -1,7 +1,10 @@
-## 0.3.1
+## Unreleased
 
 - The read of the app's identity at `Firebase.initializeApp` (Android) is `readAppIdentityAtInitializeApp` of
-  `firebase_app_identity` (`^0.1.1`), not a copy in this package; the behaviour is unchanged.
+  `firebase_app_identity` (`^0.1.2`), not a copy in this package; the behaviour is unchanged.
+
+## 0.3.1
+
 - `setPersistence` calls the new `setPersistence` of the client (`AuthPersistence` of `firebase_auth_providers_dart`)
   instead of choosing the storage itself; the storages behind each `Persistence` are the same as before. The client is
   created with the app's storage, the tab's `sessionStorage` on the web without `storageFor`, and the persistence a

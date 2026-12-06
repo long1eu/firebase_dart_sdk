@@ -1,9 +1,12 @@
-## 0.1.4
+## Unreleased
 
 - A failed `delete` (a sign-out) is never `isUnavailable`, and its `remedy` never suggests another storage, as in
   `firebase_auth_secure_storage_dart`: it says the session may still be in the secure store, how to retry, and to
   revoke the refresh tokens when in doubt. A caller that moves to another storage when the store is unavailable would
   otherwise leave the session in the store, where it is read again at a later start.
+
+## 0.1.4
+
 - A sign-out whose delete fails in the secure store still deletes the session from the old storage of `migrateFrom`
   (the plaintext session file of earlier versions), as `firebase_auth_secure_storage_dart` does: that copy is no longer
   moved back as the session at a later read. The error of the store is still thrown.
