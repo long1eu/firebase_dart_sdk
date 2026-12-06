@@ -1,3 +1,8 @@
+// Copies of this file (same code; doc comments may differ):
+//   cloud_functions/cloud_functions_dart_platform/lib/src/app.dart
+//   firebase_storage/firebase_storage_dart_platform/lib/src/app.dart
+// A fix here must be made in each copy.
+
 import 'dart:async';
 
 import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;

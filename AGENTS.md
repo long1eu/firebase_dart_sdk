@@ -35,7 +35,7 @@ Maintained, tested and published (`cloud_firestore_dart` 0.3.4, Dart `^3.8.0`):
 | `firebase_app_check_dart` (0.1.0; App Check client: debug and custom providers) | `firebase_app_check/firebase_app_check_dart` |
 | `firebase_error_reporting_dart` (0.1.1) | `firebase_error_reporting/firebase_error_reporting_dart` |
 | `firebase_ai_dart` (0.1.0) | `firebase_ai/firebase_ai_dart` |
-| `firebase_data_connect_dart` (0.1.0; Data Connect client, gRPC on the VM and REST on the web; not on pub.dev yet) | `firebase_data_connect/firebase_data_connect_dart` |
+| `firebase_data_connect_dart` (0.1.0; Data Connect client, gRPC on the VM and REST on the web) | `firebase_data_connect/firebase_data_connect_dart` |
 
 - `examples/`: complete example packages (`server_shelf`, `cli`, `storage_cli`, `cloud_run_job`).
 - `docs/`: guides (`docs/guides/`), parity, support policy, how we test, upstream sync records.

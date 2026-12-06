@@ -125,13 +125,17 @@ final class RealtimeTarget {
   /// Accepted only when it is a bare DNS name (no port, userinfo, path, query, fragment, no
   /// trailing dot, at most 253 chars) equal to the configured host or ending in `.firebaseio.com`
   /// / `.firebasedatabase.app` on a label boundary; never with an emulator (threat model T1).
-  /// Upper case is lowercased first. Returns whether it was stored.
+  /// A non-ASCII character is refused; upper case is then lowercased. Returns whether it was stored.
   ///
   /// The configured host itself is accepted by going back to it (with its configured port).
   /// A refused host leaves the current one in place; the caller decides whether to call
   /// [forgetServerHost] (a reset to an invalid host does, iOS U-I21).
   bool acceptServerHost(String host) {
     if (repoInfo.isUsingEmulator) {
+      return false;
+    }
+    // ASCII first: lowercasing folds some non-ASCII letters (U+212A KELVIN SIGN) into ASCII ones.
+    if (host.codeUnits.any((int unit) => unit > 0x7f)) {
       return false;
     }
     final String name = host.toLowerCase();

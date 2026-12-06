@@ -97,6 +97,40 @@ void main() {
       expect(t.connectionUri().toString(), 'ws://10.0.0.5:9000/.ws?v=5&ns=n');
     });
 
+    test('non-ASCII letters that lowercase to ASCII are refused', () {
+      final RealtimeTarget t = target(production);
+      for (final String host in <String>[
+        's-\u212A.firebaseio.com', // KELVIN SIGN, lowercases to k
+        's-\u0130.firebaseio.com', // I WITH DOT ABOVE
+        's-1.firebaseio.co\u1E3F', // m with acute
+      ]) {
+        expect(t.acceptServerHost(host), isFalse, reason: host);
+      }
+      expect(t.connectionUri().host, 'x.firebaseio.com');
+    });
+
+    test('an accepted host may receive tokens on the connection it makes', () {
+      for (final RepoInfo info in <RepoInfo>[
+        production,
+        parseDatabaseUrl('https://db.example.com?ns=n'),
+        parseDatabaseUrl(
+          'https://x-default-rtdb.europe-west1.firebasedatabase.app',
+        ),
+      ]) {
+        for (final String host in <String>[
+          's-1.firebaseio.com',
+          'S-2.FIREBASEIO.COM',
+          'x.europe-west1.firebasedatabase.app',
+          info.host.split(':').first,
+        ]) {
+          final RealtimeTarget t = target(info);
+          if (t.acceptServerHost(host)) {
+            expect(t.mayReceiveTokens(t.connectionUri()), isTrue, reason: host);
+          }
+        }
+      }
+    });
+
     test('the WebSocket scheme cannot be changed by a host', () {
       final RealtimeTarget t = target(production);
       t.acceptServerHost('s-1.firebaseio.com');
