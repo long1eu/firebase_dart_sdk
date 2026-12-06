@@ -5,6 +5,13 @@
 // * a sign-out the backend forced (a revoked refresh token, a disabled account) throws the error of the backend,
 //   not that of the storage; the delete is owed all the same.
 //
+// And two things about when it is owed:
+//
+// * a signOut issued while the delete of another signOut is under way does not report the sign-out as done when
+//   that delete fails: it tries the delete again and throws too;
+// * once another tab has stored the session of another user over the owed one, nothing is owed any more: a fresh
+//   sign-in of the first user in another tab is followed.
+//
 // The storage is the only fake: one browser storage whose deletes (or every write) can be made to fail, and which
 // tells its listeners about the writes of "another tab" (writeElsewhere).
 
@@ -39,6 +46,12 @@ class _Store implements AuthStorage {
   int deletes = 0;
   int reads = 0;
 
+  /// While set, a delete that has arrived waits for it before it fails or deletes.
+  Completer<void>? holdDeletes;
+
+  /// Completes when a delete has arrived.
+  final Completer<void> deleteArrived = Completer<void>();
+
   @override
   FutureOr<String?> read(String key) {
     reads++;
@@ -52,6 +65,10 @@ class _Store implements AuthStorage {
   Future<void> write(String key, String? value) async {
     if (value == null) {
       deletes++;
+      if (!deleteArrived.isCompleted) {
+        deleteArrived.complete();
+      }
+      await holdDeletes?.future;
       if (failDeletes) {
         throw const _Refused('delete');
       }
@@ -204,6 +221,47 @@ void main() {
       expect(store.values[_key], isNull);
     });
 
+    test('once another tab has stored another user over the owed session, a fresh sign-in of the first user '
+        'in another tab is followed', () async {
+      await signOutIsRefused();
+      // Still owed: the session left behind is not taken back.
+      store.writeElsewhere(_key, _sessionOf(_uidA));
+      await _settle();
+      expect(auth.currentUser, isNull);
+
+      // Another tab signs in B: the storage holds B, and A's session is gone from it.
+      store.writeElsewhere(_key, _sessionOf(_uidB));
+      await _settle();
+      expect(auth.uid, _uidB);
+
+      // A signs in afresh in another tab: followed, like any sign-in elsewhere.
+      store.writeElsewhere(_key, _sessionOf(_uidA, refreshToken: 'fresh-sign-in-of-a'));
+      await _settle();
+      expect(auth.uid, _uidA);
+      expect(auth.refreshToken, 'fresh-sign-in-of-a');
+
+      // Nothing is owed: a sign-out now is an ordinary one.
+      store.failDeletes = false;
+      await auth.signOut();
+      expect(store.values[_key], isNull);
+    });
+
+    test('the same after the other user signed out again elsewhere, with nobody signed in here', () async {
+      await signOutIsRefused();
+      store.writeElsewhere(_key, _sessionOf(_uidB));
+      await _settle();
+      expect(auth.uid, _uidB);
+      store.writeElsewhere(_key, null);
+      await _settle();
+      expect(auth.currentUser, isNull);
+      final int deletes = store.deletes;
+
+      store.writeElsewhere(_key, _sessionOf(_uidA, refreshToken: 'fresh-sign-in-of-a'));
+      await _settle();
+      expect(auth.uid, _uidA);
+      expect(store.deletes, deletes, reason: 'no delete is owed, so none is tried');
+    });
+
     test('while a user whose write failed is signed in, the owed session does not replace it', () async {
       await signOutIsRefused();
       store.failWrites = true;
@@ -216,6 +274,82 @@ void main() {
       store.writeElsewhere(_key, _sessionOf(_uidA));
       await _settle();
       expect(auth.uid, _uidB);
+    });
+  });
+
+  group('two signOut calls at once, with a storage that refuses the delete', () {
+    late _Store store;
+    late FirebaseUserAuth auth;
+
+    setUp(() async {
+      store = _Store();
+      auth = backend.create(storage: store);
+      await auth.signInWithEmailAndPassword(email: 'a@x.com', password: 'pw');
+    });
+
+    tearDown(() => auth.dispose());
+
+    Future<void> retryDeletes() async {
+      expect(auth.currentUser, isNull);
+      expect(store.values[_key], contains(_uidA), reason: 'the delete failed');
+      store.failDeletes = false;
+      await auth.signOut();
+      expect(store.values[_key], isNull);
+    }
+
+    test('issued together: both throw the error of the storage', () async {
+      store.failDeletes = true;
+      final Future<void> first = auth.signOut();
+      final Future<void> second = auth.signOut();
+      await Future.wait(<Future<void>>[
+        expectLater(first, _throwsRefused),
+        expectLater(second, _throwsRefused),
+      ]);
+      await retryDeletes();
+    });
+
+    test('the second is issued while the delete of the first is in the storage: both throw', () async {
+      store.failDeletes = true;
+      final Completer<void> release = store.holdDeletes = Completer<void>();
+      final Future<void> first = auth.signOut();
+      await store.deleteArrived.future;
+      expect(auth.currentUser, isNull);
+      final Future<void> second = auth.signOut();
+      await _settle();
+      store.holdDeletes = null;
+      release.complete();
+      await Future.wait(<Future<void>>[
+        expectLater(first, _throwsRefused),
+        expectLater(second, _throwsRefused),
+      ]);
+      expect(store.deletes, 2, reason: 'the second call tried the delete again, once');
+      await retryDeletes();
+    });
+
+    test('the storage recovers before the second tries again: the first throws, the second has deleted', () async {
+      store.failDeletes = true;
+      final Completer<void> release = store.holdDeletes = Completer<void>();
+      final Future<void> first = auth.signOut();
+      await store.deleteArrived.future;
+      final Future<void> second = auth.signOut();
+      await _settle();
+      // The second delete is held too, until the storage works again.
+      final Completer<void> releaseSecond = store.holdDeletes = Completer<void>();
+      release.complete();
+      await expectLater(first, _throwsRefused);
+      store.failDeletes = false;
+      store.holdDeletes = null;
+      releaseSecond.complete();
+      await second;
+      expect(store.values[_key], isNull, reason: 'done is only said once the session is deleted');
+      expect(store.deletes, 2);
+    });
+
+    test('control: with a storage that deletes, both complete and one delete is made', () async {
+      await Future.wait(<Future<void>>[auth.signOut(), auth.signOut()]);
+      expect(auth.currentUser, isNull);
+      expect(store.values[_key], isNull);
+      expect(store.deletes, 1);
     });
   });
 

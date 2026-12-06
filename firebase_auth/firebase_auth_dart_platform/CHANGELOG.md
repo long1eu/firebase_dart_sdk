@@ -32,6 +32,9 @@
   - A sign-out the backend forces (`user-token-expired`, `user-disabled`) keeps throwing that error when the
     storage refuses the delete; the delete is retried as above. Needs `firebase_auth_providers_dart` 0.5, which the
     constraint now requires.
+- Security: with the same release of `firebase_auth_providers_dart`, two `signOut()` calls issued together both
+  throw when the storage refuses the delete (the second returned normally until now). A tab whose refused sign-out
+  was followed by another account's sign-in in another tab follows a fresh sign-in of the first account again.
 - Security: `useAuthEmulator(host, port)` passes the host to `firebase_auth_providers_dart` 0.5, whose one emulator
   host rule refuses production hosts of Google or Firebase, names with `_`, IPv6 zone ids and IPv4 addresses not
   written as four decimal parts (see its CHANGELOG). Such a host now throws an `ArgumentError` whose message does not
