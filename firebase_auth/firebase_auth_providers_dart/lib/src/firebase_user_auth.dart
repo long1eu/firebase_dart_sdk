@@ -1077,7 +1077,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// Waits for a move under way ([setStorage], [setPersistence]) before it returns: the move may have written the
   /// session to the storage it moves to already, and deletes it there. Both storages are empty when this call
   /// returns normally (unless the instance was disposed meanwhile: a disposed instance issues no delete); when
-  /// that delete fails, this call tries it again and throws while it fails.
+  /// that delete fails, this call tries it again and throws while it fails. A sign-in issued right after this call,
+  /// while it waits for a move, is cancelled (`cancelled`): the sign-out takes effect when the move ends.
   ///
   /// It makes no request: the refresh token is not revoked on the backend (as in the other Firebase SDKs).
   /// Firestore continues without a token; the pending writes of the user stay with that user.
