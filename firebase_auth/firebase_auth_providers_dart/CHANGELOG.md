@@ -15,7 +15,8 @@
     thrown by that call only.
   - `signOut()` after a sign-in whose write the storage refused and a `restore()`: the session of the earlier
     user stayed stored, the sign-out returned normally, and the next start restored that user. The delete is now
-    sent.
+    sent. Also when the `restore()` was reading that storage while a `setPersistence` or `setStorage` moved away
+    from it: the move now deletes the session of the earlier user.
   - `signOut()` during a `setPersistence` or `setStorage`: it could return while the storage the move was going
     to still held the session, until the move deleted it. It now returns after the move, with both storages
     empty; when the move could not delete, the sign-out throws and the delete is owed. The same holds for

@@ -869,6 +869,9 @@ class FirebaseUserAuth implements AuthTokenProvider {
     // Apart from the future that is returned: a listener that ignores the error must not be on that one, or the
     // error of a move nobody awaits would count as handled and no longer reach the zone.
     final Completer<void> done = Completer<void>();
+    // Before the move starts: a storage that calls a move of this instance from inside the first call of this
+    // one (issued in the call) has to find this one under way.
+    _moving = done.future;
     final Future<void> result =
         (earlier == null
                 ? Future<void>.sync(move)
@@ -882,7 +885,6 @@ class FirebaseUserAuth implements AuthTokenProvider {
               }
               done.complete();
             });
-    _moving = done.future;
     return result;
   }
 
@@ -891,7 +893,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
   Future<void>? _moving;
 
   /// The items (see [_itemOf]) on which a write of a session by this instance failed, until a write or a delete
-  /// of the item succeeds. Together with [_unsaved] it says "what this storage holds is older than what this
+  /// of the item succeeds, or [_unsaved] is cleared for the item without one (a delete the lane dropped, the
+  /// stored session taken over, the switch of a move). Together with [_unsaved] it says "what this storage holds is older than what this
   /// instance holds in memory" (see [_read]). [_unsaved] alone does not: it is also set while a write is only
   /// waiting for its turn.
   final Set<Object> _failedWrites = <Object>{};
@@ -937,6 +940,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     // The session is stored now, also when an earlier write to the old storage had failed. A failed restore read
     // was of the old storage, not of this one.
     _unsaved = false;
+    _failedWrites.remove(_itemOf(_storage));
     _restoreFailed = false;
     _followStorage();
     await _write(previous, null, owner: true, ownerUid: moved?.user.uid);
@@ -1072,7 +1076,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
   ///
   /// Waits for a move under way ([setStorage], [setPersistence]) before it returns: the move may have written the
   /// session to the storage it moves to already, and deletes it there. Both storages are empty when this call
-  /// returns normally; when that delete fails, this call tries it again and throws while it fails.
+  /// returns normally (unless the instance was disposed meanwhile: a disposed instance issues no delete); when
+  /// that delete fails, this call tries it again and throws while it fails.
   ///
   /// It makes no request: the refresh token is not revoked on the backend (as in the other Firebase SDKs).
   /// Firestore continues without a token; the pending writes of the user stay with that user.
@@ -1087,6 +1092,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
         _unsaved = true;
         await _writeStored(null);
         _unsaved = false;
+        _failedWrites.remove(_itemOf(_storage));
         _restoreFailed = false;
       }
       await _retryOwedAfterPendingWrites();
@@ -1126,13 +1132,17 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// Throws a [FirebaseAuthException] with the code `null-user` (nobody is signed in),
   /// `requires-recent-login`, `user-token-expired`, ...; and, like [signOut], the error of the storage when it fails
   /// to delete the session: the account is deleted and the user signed out by then, and the delete is owed. Like
-  /// [signOut], it waits for a move under way ([setStorage], [setPersistence]) before it returns.
+  /// [signOut], it waits for a move under way ([setStorage], [setPersistence]) before it returns, and throws
+  /// when the move failed to delete the session; also when a [signOut] issued meanwhile overtakes it.
   Future<void> deleteCurrentUser() => _named(() async {
     await _forUser((String idToken, int generation) async {
       await _send(
         _identityToolkit('accounts:delete'),
         json: <String, Object?>{'idToken': idToken},
       );
+      // Read before the sign-out below: a move whose delete is refused at once has ended by the time the
+      // sign-out returns, and the delete it failed to make is reported all the same.
+      final bool wasMoving = _moving != null;
       if (generation == _generation) {
         final Future<void>? moving;
         try {
@@ -1144,10 +1154,13 @@ class FirebaseUserAuth implements AuthTokenProvider {
             await moving;
           }
         }
-        if (moving != null) {
+        if (wasMoving || moving != null) {
           // A delete the move failed to make is owed: tried again, and thrown while it fails.
           await _retryOwedDeletes();
         }
+      } else if (wasMoving && _session == null) {
+        // Overtaken by a [signOut]: like that call, this one returns once the move has deleted.
+        await _retryOwedAfterPendingWrites();
       }
     });
   });
@@ -3592,11 +3605,30 @@ class FirebaseUserAuth implements AuthTokenProvider {
     return now.add(Duration(milliseconds: (seconds * 1000).round()));
   }
 
-  /// Exchanges the refresh token for a new ID token. One request at a time. Completes with null when the session
-  /// changed while the request was in flight (the token then belongs to the previous session and is dropped).
+  /// Exchanges the refresh token for a new ID token. One request at a time for a session. Completes with null
+  /// when the session changed while the request was in flight (the token then belongs to the previous session and
+  /// is dropped).
+  ///
+  /// A caller joins the request in flight only when it is of the current session. That of an earlier session can
+  /// stay in flight long after that session ended (its forced sign-out waits for a move under way), and the next
+  /// user would get its result: the `user-token-expired` of somebody else.
   Future<String?> _refresh() {
-    return _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
+    final Future<String?>? running = _refreshing;
+    if (running != null && _refreshingGeneration == _generation) {
+      return running;
+    }
+    _refreshingGeneration = _generation;
+    late final Future<String?> mine;
+    mine = _doRefresh().whenComplete(() {
+      if (identical(_refreshing, mine)) {
+        _refreshing = null;
+      }
+    });
+    return _refreshing = mine;
   }
+
+  /// The session count ([_generation]) when [_refreshing] was started.
+  int _refreshingGeneration = -1;
 
   Future<String?> _doRefresh() async {
     final _Session session = _session!;
@@ -3698,6 +3730,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
         if (await _writeStored(session, update: update) &&
             identical(session, _session)) {
           _unsaved = false;
+          _failedWrites.remove(_itemOf(_storage));
           // What the storage holds is known again.
           _restoreFailed = false;
         }
@@ -3764,10 +3797,16 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// of somebody else. Taught as "another user", it would make the lane drop the delete of the next sign-out and
   /// the write of the next update, and the older session would come back at the next start. Unknown counts as this
   /// instance's own, so both go ahead; the cost is that a session another live instance stored in the item
-  /// meanwhile is written over or deleted too.
+  /// meanwhile is written over or deleted too. It holds when it was so at either end of the read: a move that
+  /// ends while the storage is read clears both and switches the storage, and what was read is still the older
+  /// state that the move is about to delete.
   Future<String?> _read(AuthStorage storage, {int? generation}) {
     final _Lane lane = _Lane.of(_storageKey);
     final Object item = _itemOf(storage);
+    final bool failedAtIssue =
+        _unsaved &&
+        _failedWrites.contains(item) &&
+        identical(storage, _storage);
     return lane.run(() async {
       final String? stored;
       try {
@@ -3780,6 +3819,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
               generation != _generation &&
               _session == null) ||
           // The session this instance holds in memory could not be stored: what was read is older than that.
+          failedAtIssue ||
           (_unsaved &&
               _failedWrites.contains(item) &&
               identical(storage, _storage))) {
@@ -3891,6 +3931,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       await _write(storage, null, owner: true, ownerUid: ownerUid, owed: true);
       if (identical(storage, _storage) && _session == null) {
         _unsaved = false;
+        _failedWrites.remove(_itemOf(_storage));
       }
     }
   }
@@ -3942,6 +3983,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
         _restoreFailed = false;
       }
       _unsaved = false;
+      _failedWrites.remove(_itemOf(_storage));
     } finally {
       // Signed out in memory even when the write failed, like `directlySetCurrentUser` of the JS SDK.
       if (_open(_userChanges)) {
@@ -4076,6 +4118,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
         stored == encodeSession(current.user, current.refreshToken)) {
       // The storage holds this instance's own session.
       _unsaved = false;
+      _failedWrites.remove(_itemOf(_storage));
       return;
     }
     final _Stored read = _Stored.of(stored);
@@ -4111,6 +4154,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// so a session whose write failed here ([_unsaved]) is not written again.
   void _applyStoredSession(({AuthUser user, String refreshToken})? stored) {
     _unsaved = false;
+    _failedWrites.remove(_itemOf(_storage));
     final _Session? current = _session;
     if (stored == null) {
       if (current != null) {

@@ -150,6 +150,21 @@ class _Reentrant extends _Plain {
   }
 }
 
+/// A storage whose next delete calls [onDelete] first, in the call.
+class _CallsBack extends _Plain {
+  void Function()? onDelete;
+
+  @override
+  Future<void> write(String key, String? value) {
+    final void Function()? call = onDelete;
+    if (call != null && value == null) {
+      onDelete = null;
+      call();
+    }
+    return super.write(key, value);
+  }
+}
+
 /// What became of a call so far.
 class _Outcome {
   bool done = false;
@@ -1018,6 +1033,194 @@ void main() {
             },
           );
         }
+
+        for (final String at in <String>['look', 'write']) {
+          test(
+            'code review F1: deleteCurrentUser() during the $at of the move, the new storage refuses the '
+            'delete at once: it throws, and the next signOut() deletes',
+            () async {
+              final _Store local = _Store();
+              final _Plain session = _Plain();
+              final FirebaseUserAuth one = await signedInB(local, session);
+              final _Gate gate = at == 'look'
+                  ? local.hold('read')
+                  : session.hold('write');
+              final Future<Object?> moved = res(
+                one.setPersistence(AuthPersistence.session),
+              );
+              await gate.entered.future;
+              session.failDeletes = true;
+              _backend.override = (http.Request request) =>
+                  request.url.path.endsWith('accounts:delete')
+                  ? jsonResponse(<String, Object?>{})
+                  : null;
+              final _Outcome out = watch(one.deleteCurrentUser());
+              await _settle();
+              expect(one.uid, isNull, reason: 'control: signed out in memory');
+              gate.release.complete();
+              expect('${await moved}', contains('refused delete'));
+              await _settle();
+              expect(out.done, isTrue);
+              expect('${out.error}', contains('refused delete'));
+              expect(session.user(key), 'b', reason: 'control: still stored');
+              session.failDeletes = false;
+              expect(await res(one.signOut()), isNull);
+              expectState(
+                one,
+                local,
+                session,
+                user: null,
+                inLocal: null,
+                inSession: null,
+              );
+            },
+          );
+        }
+
+        test(
+          'code review F1: deleteCurrentUser() overtaken by a signOut() in the same turn returns only '
+          'once the move has deleted',
+          () async {
+            final _Store local = _Store();
+            final _Plain session = _Plain();
+            final FirebaseUserAuth one = await signedInB(local, session);
+            final _Gate write = session.hold('write');
+            final _Gate delete = session.hold('delete');
+            final Future<Object?> moved = res(
+              one.setPersistence(AuthPersistence.session),
+            );
+            await write.entered.future;
+            _backend.override = (http.Request request) =>
+                request.url.path.endsWith('accounts:delete')
+                ? jsonResponse(<String, Object?>{})
+                : null;
+            final _Outcome deleted = watch(one.deleteCurrentUser());
+            final _Outcome out = watch(one.signOut());
+            await _settle();
+            write.release.complete();
+            await delete.entered.future;
+            await _settle();
+            expect(deleted.done, isFalse);
+            expect(out.done, isFalse);
+            expect(session.user(key), 'b');
+            delete.release.complete();
+            expect(await moved, isNull);
+            await _settle();
+            expect(deleted.done, isTrue);
+            expect(deleted.error, isNull);
+            expect(out.done, isTrue);
+            expect(out.error, isNull);
+            expectState(
+              one,
+              local,
+              session,
+              user: null,
+              inLocal: null,
+              inSession: null,
+            );
+          },
+        );
+
+        test(
+          'code review F2: a forced sign-out of B waits for the move, C signs in meanwhile: a fresh '
+          'token asked for C is the token of C, not the error of B',
+          () async {
+            final _Store local = _Store();
+            final _Plain session = _Plain();
+            final FirebaseUserAuth one = await signedInB(local, session);
+            final http.Response? Function(http.Request) rotate =
+                _backend.override!;
+            final _Gate write = session.hold('write');
+            final _Gate delete = session.hold('delete');
+            final _Outcome moved = watch(
+              one.setPersistence(AuthPersistence.session),
+            );
+            await write.entered.future;
+            _backend.override = (http.Request request) =>
+                request.url.host == 'securetoken.googleapis.com'
+                ? errorResponse('TOKEN_EXPIRED')
+                : null;
+            final _Outcome forced = watch(
+              one.getAccessToken(forceRefresh: true),
+            );
+            await _settle();
+            expect(one.uid, isNull, reason: 'control: signed out in memory');
+            write.release.complete();
+            await delete.entered.future;
+            await _settle();
+            expect(
+              forced.done,
+              isFalse,
+              reason: 'control: the forced sign-out waits for the move',
+            );
+            _backend.override = rotate;
+            final _Outcome signedIn = watch(signIn(one, 'c'));
+            await _settle();
+            expect(letter(one.uid), 'c');
+            final _Outcome asked = watch(
+              one.getAccessToken(forceRefresh: true),
+            );
+            await _settle();
+            // Its write of the rotated session waits behind the delete of the move.
+            expect(asked.error, isNull);
+            delete.release.complete();
+            await _settle();
+            await _settle();
+            expect(asked.done, isTrue);
+            expect(asked.error, isNull);
+            expect(moved.done, isTrue);
+            expect(signedIn.done, isTrue);
+            expect(signedIn.error, isNull);
+            expect(forced.done, isTrue);
+            expect('${forced.error}', contains('user-token-expired'));
+            expectState(
+              one,
+              local,
+              session,
+              user: 'c',
+              inLocal: null,
+              inSession: 'c',
+            );
+          },
+        );
+
+        test(
+          'code review: a storage that starts a move from inside the first call of a move: the second '
+          'runs after the first',
+          () async {
+            final _CallsBack local = _CallsBack();
+            final _Plain session = _Plain();
+            final FirebaseUserAuth one = make(
+              wrap(local),
+              session: wrap(session),
+              persistence: AuthPersistence.session,
+            );
+            await one.restore();
+            await signIn(one, 'b');
+            expect(session.user(key), 'b', reason: 'control');
+            Future<Object?>? inner;
+            local.onDelete = () {
+              inner = res(one.setPersistence(AuthPersistence.session));
+            };
+            final Future<Object?> outer = res(
+              one.setPersistence(AuthPersistence.none),
+            );
+            expect(inner, isNotNull, reason: 'control: issued in the call');
+            expect(await outer, isNull);
+            expect(await inner, isNull);
+            await _settle();
+            // Started at once it would find the session storage in use and do nothing, and the first would then
+            // empty it.
+            expectState(
+              one,
+              local,
+              session,
+              user: 'b',
+              inLocal: null,
+              inSession: 'b',
+            );
+          },
+        );
 
         test(
           'a second signOut() issued behind the first waits for the move as well',
@@ -2266,6 +2469,138 @@ void main() {
                 expect(letter(two.uid), 'c');
               },
             );
+
+            test(
+              'code review F3: the refused write was followed by a sign-out whose delete was dropped and '
+              'a restore that took over the session of another instance: nothing is unsaved any more, '
+              'and a token refresh does not write over a newer sign-in of that instance',
+              () async {
+                final _Plain local = _Plain();
+                final FirebaseUserAuth one = make(local);
+                await one.restore();
+                await signIn(one, 'a');
+                local.failWrites = true;
+                await res(one.getAccessToken(forceRefresh: true));
+                local.failWrites = false;
+                final FirebaseUserAuth two = make(local);
+                await signIn(two, 'c');
+                expect(await res(one.signOut()), isNull);
+                await one.restore();
+                expect(letter(one.uid), 'c', reason: 'control: took C over');
+                expect(local.user(key), 'c', reason: 'control: not deleted');
+                // In the order of the lane: two signs B in, the read of a restore of one, its token refresh.
+                final _Gate write = local.hold('write');
+                final Future<Object?> signedIn = res(signIn(two, 'b'));
+                await write.entered.future;
+                final Future<Object?> restored = res(one.restore());
+                final Future<Object?> refreshed = res(
+                  one.getAccessToken(forceRefresh: true),
+                );
+                await _settle();
+                write.release.complete();
+                expect(await signedIn, isNull);
+                expect(await restored, isNull);
+                await refreshed;
+                await _settle();
+                expect(local.user(key), 'b');
+                expect(await restart(local), 'b');
+              },
+            );
+
+            test(
+              'code review: a write that succeeds ends the "write failed" state, also when the session '
+              'changed meanwhile: the next read tells the lane what the storage holds, and an update is '
+              'not written over the sign-in of another instance',
+              () async {
+                final _Plain local = _Plain();
+                final FirebaseUserAuth one = make(local);
+                await one.restore();
+                await signIn(one, 'a');
+                local.failWrites = true;
+                await res(one.getAccessToken(forceRefresh: true));
+                local.failWrites = false;
+                final FirebaseUserAuth two = make(local);
+                // In the order of the lane: the sign-in of B here (stored), its token refresh (stored; the
+                // session is a newer one by then), two signs C in, the read of a restore here, a reload here.
+                final _Gate first = local.hold('write');
+                final _Gate second = local.hold('write');
+                final Future<Object?> signedIn = res(signIn(one, 'b'));
+                await first.entered.future;
+                final Future<Object?> refreshed = res(
+                  one.getAccessToken(forceRefresh: true),
+                );
+                await _settle();
+                first.release.complete();
+                await second.entered.future;
+                final Future<Object?> other = res(signIn(two, 'c'));
+                await _settle();
+                final Future<Object?> restored = res(one.restore());
+                final Future<Object?> reloaded = res(one.reload());
+                await _settle();
+                second.release.complete();
+                expect(await signedIn, isNull);
+                expect(await other, isNull);
+                expect(await restored, isNull);
+                expect(await refreshed, isNull);
+                expect(await reloaded, isNull);
+                await _settle();
+                expect(local.calls, <String>[
+                  'read',
+                  'write a',
+                  'write a',
+                  'write b',
+                  'write b',
+                  'write c',
+                  'read',
+                ]);
+                expect(local.user(key), 'c');
+              },
+            );
+
+            for (final String target in <String>['none', 'session']) {
+              for (final int distance in <int>[0, 1]) {
+                test(
+                  'code review F4 (fuzz seed 1428): B is stored, the sign-in of C could not be stored, '
+                  'setPersistence($target), $distance microtasks later a restore() whose read is slow: '
+                  'the move deletes B and a new start restores nobody',
+                  () async {
+                    final _Plain local = _Plain();
+                    final _Plain session = _Plain();
+                    final FirebaseUserAuth one = make(local, session: session);
+                    await one.restore();
+                    await signIn(one, 'b');
+                    local.failWrites = true;
+                    expect(await res(signIn(one, 'c')), isA<_Refused>());
+                    final _Gate read = local.hold('read');
+                    final Future<Object?> moved = res(
+                      one.setPersistence(
+                        target == 'none'
+                            ? AuthPersistence.none
+                            : AuthPersistence.session,
+                      ),
+                    );
+                    for (int i = 0; i < distance; i++) {
+                      await Future<void>.microtask(() {});
+                    }
+                    final Future<Object?> restored = res(one.restore());
+                    await read.entered.future;
+                    await _settle();
+                    read.release.complete();
+                    expect(await moved, isNull);
+                    expect(await restored, isNull);
+                    await _settle();
+                    local.failWrites = false;
+                    expect(letter(one.uid), 'c');
+                    expect(local.user(key), isNull);
+                    expect(await res(one.signOut()), isNull);
+                    await _settle();
+                    expect(local.user(key), isNull);
+                    expect(session.user(key), isNull);
+                    expect(await restart(local, session), isNull);
+                  },
+                );
+              }
+            }
           });
         },
       );
