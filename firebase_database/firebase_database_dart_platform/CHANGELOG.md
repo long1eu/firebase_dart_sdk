@@ -1,3 +1,11 @@
+## Unreleased
+
+- Security, with `firebase_database_dart` after 0.2.2: the host of `useDatabaseEmulator` is read by the one emulator
+  host rule of these packages, so a production host of Google or Firebase (`x.firebaseio.com`, `googleapis.com`,
+  ...) is refused when the client is created, with an `ArgumentError`.
+- The `ArgumentError` for an emulator host that is not `host:port` no longer contains the value (its `invalidValue`
+  is null): the value may hold a secret.
+
 ## 0.2.1
 
 - README: the status line no longer names a version; the CHANGELOG lists what each version changed.

@@ -125,7 +125,8 @@ fs.FirebaseDatabase createClient(
   final int colon = emulator.lastIndexOf(':');
   final String digits = colon < 0 ? '' : emulator.substring(colon + 1);
   if (!_portDigits.hasMatch(digits)) {
-    throw ArgumentError.value(emulator, 'emulatorHost', 'Must be host:port.');
+    // Without the value: it may hold a secret (user:password@host).
+    throw ArgumentError('Must be host:port.', 'emulatorHost');
   }
   final int port = int.parse(digits);
   String host = emulator.substring(0, colon);

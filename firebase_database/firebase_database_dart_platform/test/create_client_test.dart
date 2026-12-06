@@ -65,6 +65,7 @@ void main() {
     'localhost:0x10',
     'localhost:-1',
     'localhost:123456',
+    'user:secret@localhost:x',
   ]) {
     test('an emulator host $bad that is not host:port: ArgumentError', () {
       expect(
@@ -76,7 +77,9 @@ void main() {
           isA<ArgumentError>()
               .having((ArgumentError e) => e.runtimeType, 'type', ArgumentError)
               .having((ArgumentError e) => e.name, 'name', 'emulatorHost')
-              .having((ArgumentError e) => e.invalidValue, 'invalidValue', bad)
+              // The value is not repeated: it may hold a secret.
+              .having((ArgumentError e) => e.invalidValue, 'invalidValue', isNull)
+              .having((ArgumentError e) => '$e', 'text', isNot(contains(bad)))
               .having(
                 (ArgumentError e) => e.message,
                 'message',
@@ -106,4 +109,55 @@ void main() {
       );
     });
   }
+
+  // The one emulator host rule, through firebase_database_dart (D7 of the design note of
+  // 2026-12-06): no client is made, and the host is not repeated.
+  for (final String refused in <String>[
+    'x.firebaseio.com:443',
+    'my-proj-default-rtdb.europe-west1.firebasedatabase.app:443',
+    'identitytoolkit.googleapis.com:443',
+    'firebasestorage%2egoogleapis%2ecom:443',
+    'firebase_emulators:9000',
+    'user:secret@localhost:9000',
+    '127.1:9000',
+  ]) {
+    test('the emulator host $refused is refused: ArgumentError', () {
+      expect(
+        () => createClient(
+          _app(),
+          DatabaseClientSettings(logger: logger, emulatorHost: refused),
+        ),
+        throwsA(
+          isA<ArgumentError>()
+              .having((ArgumentError e) => e.name, 'name', 'host')
+              .having((ArgumentError e) => e.invalidValue, 'invalidValue', isNull)
+              .having(
+                (ArgumentError e) => '$e',
+                'text',
+                allOf(
+                  isNot(contains(refused.substring(0, refused.lastIndexOf(':')))),
+                  isNot(contains('secret')),
+                ),
+              ),
+        ),
+      );
+    });
+  }
+
+  test('a production host: the message of the rule', () {
+    final dart_app.FirebaseApp app = _app();
+    expect(
+      () => createClient(
+        app,
+        DatabaseClientSettings(logger: logger, emulatorHost: 'x.firebaseio.com:443'),
+      ),
+      throwsA(
+        isA<ArgumentError>().having(
+          (ArgumentError e) => e.message,
+          'message',
+          'Emulator address: a production host is not an emulator',
+        ),
+      ),
+    );
+  });
 }

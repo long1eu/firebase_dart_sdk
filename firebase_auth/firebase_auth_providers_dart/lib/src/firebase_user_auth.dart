@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show EmulatorHost;
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_app_dart/internal.dart' show Log;
 import 'package:http/http.dart' as http;
@@ -24,7 +26,6 @@ import 'app_verification.dart';
 import 'auth_credential.dart';
 import 'auth_emulator_config.dart';
 import 'auth_exception.dart';
-import 'loopback.dart';
 import 'auth_storage.dart';
 import 'auth_user.dart';
 import 'storage/file_auth_storage_stub.dart'
@@ -154,11 +155,16 @@ class FirebaseUserAuth implements AuthTokenProvider {
   ///   `WebAuthStorage.session()`); without it that persistence is memory. [persistence] is the storage the
   ///   instance starts on, and restores from: [storage] by default ([AuthPersistence.local]). See [setPersistence].
   /// * [emulatorHost] (`host:port`) sends every request to the Firebase Auth emulator instead of Google, over plain
-  ///   HTTP (or over HTTPS when given as `https://host:port`, like the URL of `connectAuthEmulator` in the JS SDK).
-  ///   It is checked like the host of the Firestore settings: an [ArgumentError] is thrown for anything with user
-  ///   info, a path, a query or a bad port, and for a Google host (`*.googleapis.com`, `*.google.com`), which is
-  ///   never an emulator. An emulator that is not on the loopback interface gets a warning in the log, like the
-  ///   JS SDK warns for every emulator: passwords and tokens travel unencrypted to it;
+  ///   HTTP (over HTTPS for a Cloud Workstations host, a name ending in `.cloudworkstations.dev`). A URL is
+  ///   accepted too, like the one of `connectAuthEmulator` in the JS SDK: `http://host:port` or
+  ///   `https://host[:port]`, whose scheme is then used and whose port may be left out (80 or 443). The host and
+  ///   the port follow the one emulator host rule of these packages: the host is a name of letters, digits, `.`
+  ///   and `-` or an IP address (an IPv6 address in brackets, an IPv4 address as four decimal parts), the port is
+  ///   1 to 65535, and a production host of Google or Firebase (`*.googleapis.com`, `*.google.com`, `*.run.app`,
+  ///   `*.web.app`, `*.appspot.com` and the like) is never an emulator. An [ArgumentError] is thrown for anything
+  ///   else: user info, a path, a query, `_`, `%`, a bare host without a port. Its message never repeats the
+  ///   value. An emulator that is not on the loopback interface gets a warning in the log, like the JS SDK warns
+  ///   for every emulator: passwords and tokens travel to it, unencrypted over `http`;
   ///   `emulatorOptions: AuthEmulatorOptions(disableWarnings: true)` leaves that warning out. See
   ///   [emulatorHostFromEnvironment] and [emulatorConfig].
   ///
@@ -294,11 +300,13 @@ class FirebaseUserAuth implements AuthTokenProvider {
       environmentVariable('FIREBASE_AUTH_EMULATOR_HOST');
 
   /// Checks [emulatorHost] the way the constructor does and returns the origin requests to the Auth emulator go
-  /// to: `http://host:port`, or `https://host:port` when given with that scheme.
+  /// to: `http://host:port`, `https://host:port` for a Cloud Workstations host, or the scheme the value was given
+  /// with. The host is in lowercase, an IPv6 address in its shortest text (`http://[::1]:9099`); a URL given
+  /// without a port has none in the result.
   ///
   /// For other clients of the Auth emulator (for example `firebase_admin_dart`), so that they accept the
-  /// same values. Throws an [ArgumentError] for user info, a path, a query, a bad port or a Google host, and logs
-  /// a warning for a host off the loopback interface.
+  /// same values. Throws an [ArgumentError] for user info, a path, a query, a bad or missing port or a production
+  /// host of Google or Firebase, and logs a warning for a host off the loopback interface.
   ///
   /// ```dart
   /// print(FirebaseUserAuth.emulatorOrigin('127.0.0.1:9099')); // http://127.0.0.1:9099
@@ -411,97 +419,66 @@ class FirebaseUserAuth implements AuthTokenProvider {
     return '${config.protocol}://${config.host}${port == null ? '' : ':$port'}';
   }
 
-  static final RegExp _notAuthorityCharacters = RegExp(r'[/@?#\\\s]');
   static final RegExp _scheme = RegExp(
     r'^([a-z][a-z0-9+.-]*)://',
     caseSensitive: false,
   );
 
-  /// Checks [value], the `host:port` (optionally with an `http://` or `https://` scheme and a trailing `/`) of an
-  /// Auth emulator, and returns it parsed.
+  /// A host without a port: a bracketed text, or a text without `:`, `[` and `]`.
+  static final RegExp _withoutPort = RegExp(r'^(\[[^\]]*\]|[^:\[\]]*)$');
+
+  /// Checks [value], the `host:port` (or `http://host[:port]`, `https://host[:port]`, each with an optional final
+  /// `/`) of an Auth emulator, and returns it parsed.
+  ///
+  /// The host and the port are read by `EmulatorHost.parse` of `_firebase_transport_dart` only (the one emulator
+  /// host rule), and the result holds what it returned, never a part of [value]. No error repeats [value], which
+  /// may hold a password.
   static AuthEmulatorConfig _emulatorConfigOf(
     String value,
     AuthEmulatorOptions options,
   ) {
-    Never invalid(String why) =>
-        throw ArgumentError.value(value, 'emulatorHost', why);
-    String authority = value.trim();
-    String scheme = 'http';
-    final RegExpMatch? match = _scheme.firstMatch(authority);
+    String rest = value.trim();
+    String? scheme;
+    final RegExpMatch? match = _scheme.firstMatch(rest);
     if (match != null) {
       scheme = match.group(1)!.toLowerCase();
       if (scheme != 'http' && scheme != 'https') {
-        invalid(
+        throw ArgumentError(
           'The scheme must be http or https (invalid-emulator-scheme in the JS SDK)',
+          'emulatorHost',
         );
       }
-      authority = authority.substring(match.end);
+      rest = rest.substring(match.end);
     }
-    if (authority.endsWith('/')) {
-      authority = authority.substring(0, authority.length - 1);
+    if (rest.endsWith('/')) {
+      rest = rest.substring(0, rest.length - 1);
     }
-    if (authority.isEmpty || _notAuthorityCharacters.hasMatch(authority)) {
-      invalid(
-        'Must be host:port (or http://host:port), without user info, path or query',
+    // Only a URL may leave the port out: it is then the default of its scheme.
+    final bool defaultPort = scheme != null && _withoutPort.hasMatch(rest);
+    final EmulatorHost emulator;
+    try {
+      emulator = EmulatorHost.parse(
+        defaultPort ? '$rest:${scheme == 'https' ? 443 : 80}' : rest,
       );
+    } on ArgumentError catch (e) {
+      // The message of the rule that failed; it holds no part of the value.
+      throw ArgumentError(e.message, 'emulatorHost');
     }
-    final String host;
-    String? portText;
-    if (authority.startsWith('[')) {
-      // An IPv6 address: [::1]:9099.
-      final int end = authority.indexOf(']');
-      if (end < 0) {
-        invalid('The IPv6 address is not closed with "]"');
-      }
-      host = authority.substring(0, end + 1);
-      final String rest = authority.substring(end + 1);
-      if (rest.isNotEmpty) {
-        if (!rest.startsWith(':')) {
-          invalid('Must be host:port');
-        }
-        portText = rest.substring(1);
-      }
-    } else {
-      final List<String> parts = authority.split(':');
-      if (parts.length > 2) {
-        invalid('Must be host:port (an IPv6 address goes in brackets)');
-      }
-      host = parts[0];
-      portText = parts.length == 2 ? parts[1] : null;
-    }
-    if (host.isEmpty || host == '[]') {
-      invalid('The host is empty');
-    }
-    final int? port = portText == null ? null : int.tryParse(portText);
-    if (portText != null && (port == null || port < 1 || port > 65535)) {
-      invalid('The port must be a number from 1 to 65535');
-    }
-    String normalized = host.toLowerCase();
-    while (normalized.endsWith('.')) {
-      normalized = normalized.substring(0, normalized.length - 1);
-    }
-    if (normalized == 'googleapis.com' ||
-        normalized.endsWith('.googleapis.com') ||
-        normalized == 'google.com' ||
-        normalized.endsWith('.google.com')) {
-      invalid(
-        'A Google host is not an emulator: requests to the emulator carry passwords and tokens without the '
-        'protection of the real service',
-      );
-    }
-    if (!isLoopbackHost(normalized) && !options.disableWarnings) {
+    final String authority = emulator.authority;
+    final AuthEmulatorConfig config = AuthEmulatorConfig(
+      protocol: scheme ?? emulator.httpScheme,
+      host: authority.substring(0, authority.lastIndexOf(':')),
+      port: defaultPort ? null : emulator.port,
+      options: options,
+    );
+    if (!emulator.isLoopback && !options.disableWarnings) {
       Log.w(
         'FirebaseUserAuth',
-        'WARNING: You are using the Auth Emulator at $scheme://$authority, which is intended for local testing '
+        'WARNING: You are using the Auth Emulator at ${_originOf(config)}, which is intended for local testing '
             'only. Do not use with production credentials.',
       );
     }
-    return AuthEmulatorConfig(
-      protocol: scheme,
-      host: host,
-      port: port,
-      options: options,
-    );
+    return config;
   }
 
   /// The storage in use: one of [_storageFor] until [setStorage] picks another.

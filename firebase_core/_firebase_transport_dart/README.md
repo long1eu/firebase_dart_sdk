@@ -36,10 +36,16 @@ contains `:` and parses as the IPv6 address `::1`. Nothing else is loopback: not
 **Rule E (emulator host).** `EmulatorHost.parse` accepts `host:port` or `[ipv6]:port`. The port must be 1 to 65535. A
 bracketed host must be an IPv6 address. A host equal to, or ending with a dot and one of, a list of production domains
 (`googleapis.com`, `google.com`, `cloudfunctions.net`, `run.app`, `firebaseio.com`, `firebasedatabase.app`,
-`firebaseapp.com`, `web.app`, `appspot.com`, `firebasestorage.app`) is refused. A text with a scheme, a path, user info,
-`%` or whitespace is refused. A host that starts or ends with `.`, or has an empty label, is refused. The error message
-names the rule that failed and never repeats any part of the input. The list of domains is a best effort: a production
-service behind a custom domain passes it, and then only the application's explicit configuration protects.
+`firebaseapp.com`, `web.app`, `appspot.com`, `firebasestorage.app`, `googleusercontent.com`, `hosted.app`,
+`firebase.com`, `goog`, `gstatic.com`, `googleapis.cn`, `recaptcha.net`, `crashlytics.com`, `app-measurement.com`,
+`google-analytics.com`) is refused. A text with a scheme, a path, user info, `%`, `_` or whitespace is refused. A host
+that starts or ends with `.`, or has an empty label, is refused. A host whose last label is a number (all digits, or
+`0x` and hexadecimal digits) must be an IPv4 address of four decimal parts without leading zeros: `2130706433`,
+`0x7f.1`, `0177.0.0.1` and `127.1`, which a resolver reads as `127.0.0.1`, are refused. The error message names the
+rule that failed and never repeats any part of the input. The list of domains is a best effort and may grow in any
+release: a production service behind a custom domain or an IP address passes it, and then only the application's
+explicit configuration protects. There is no way to opt out: an emulator hosted under a refused domain needs another
+name or its IP address.
 
 **Rule T (tokens).** `mayCarryTokens` is true only when the URL has a non-empty host and empty user info, and: the
 scheme is `https` or `wss`; or the scheme is `http` or `ws` and the host is loopback; or the scheme is `http` or `ws`,

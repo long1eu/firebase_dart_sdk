@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Security: `useAuthEmulator(host, port)` passes the host to `firebase_auth_providers_dart` 0.5, whose one emulator
+  host rule refuses production hosts of Google or Firebase, names with `_`, IPv6 zone ids and IPv4 addresses not
+  written as four decimal parts (see its CHANGELOG). Such a host now throws an `ArgumentError` whose message does not
+  repeat it.
 - The read of the app's identity at `Firebase.initializeApp` (Android) is `readAppIdentityAtInitializeApp` of
   `firebase_app_identity` (`^0.1.2`), not a copy in this package; the behaviour is unchanged.
 

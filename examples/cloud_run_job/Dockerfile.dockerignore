@@ -7,6 +7,8 @@
 !cloud_firestore/cloud_firestore_dart/lib/**
 !firebase_core/firebase_app_dart/pubspec.yaml
 !firebase_core/firebase_app_dart/lib/**
+!firebase_core/_firebase_transport_dart/pubspec.yaml
+!firebase_core/_firebase_transport_dart/lib/**
 !firebase_auth/firebase_auth_providers_dart/pubspec.yaml
 !firebase_auth/firebase_auth_providers_dart/lib/**
 !secure_flow/secure_flow/pubspec.yaml

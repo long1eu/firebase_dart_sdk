@@ -6,6 +6,8 @@
 /// quotes the URL or a query value: a URL can carry user info or a credential by mistake (T8).
 library;
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show EmulatorHost;
 import 'package:firebase_database_dart/src/core/repo_info.dart';
 
 /// Firebase database names: lowercase letters, digits and `-` (threat model T6). The emulator
@@ -294,12 +296,20 @@ RepoInfo defaultDatabase(String projectId) {
 /// question 13); a project's default one is `<projectId>-default-rtdb` ([defaultDatabase]).
 RepoInfo emulatorDatabase(String host, int port, {required String namespace}) {
   final String name = _unbracket(host).toLowerCase();
-  final String? problem = _hostProblem(name, anyIp: true);
+  final String? problem =
+      _bracketProblem(host, name) ?? _hostProblem(name, anyIp: true);
   if (problem != null) {
-    throw ArgumentError.value(host, 'host', problem);
+    // Without the host: it may hold a secret (user:password@host).
+    throw ArgumentError(problem, 'host');
   }
   if (port < 1 || port > 65535) {
     throw ArgumentError.value(port, 'port', 'must be in 1..65535');
+  }
+  final EmulatorHost emulator;
+  try {
+    emulator = _ruleE(name, port);
+  } on FormatException catch (e) {
+    throw ArgumentError(e.message, 'host');
   }
   final String lowerNamespace = namespace.toLowerCase();
   if (!_namespacePattern.hasMatch(lowerNamespace)) {
@@ -312,7 +322,7 @@ RepoInfo emulatorDatabase(String host, int port, {required String namespace}) {
   return RepoInfo(
     host: joinHostPort(name, port),
     namespace: lowerNamespace,
-    secure: name.endsWith(_cloudWorkstationSuffix),
+    secure: emulator.isCloudWorkstation,
     isUsingEmulator: true,
   );
 }
@@ -329,11 +339,36 @@ RepoInfo emulatorDatabase(String host, int port, {required String namespace}) {
     throw const FormatException('Emulator address must be host:port');
   }
   final String host = parts.host.toLowerCase();
-  final String? problem = _hostProblem(host, anyIp: true);
+  final String? problem =
+      _bracketProblem(value, host) ?? _hostProblem(host, anyIp: true);
   if (problem != null) {
     throw FormatException('Emulator address: $problem');
   }
+  _ruleE(host, port);
   return (host: host, port: port);
+}
+
+/// Brackets are for an IPv6 address only: `[localhost]` is not a way to write a name.
+String? _bracketProblem(String given, String name) =>
+    given.startsWith('[') && !name.contains(':')
+    ? 'only an IPv6 address is written in brackets'
+    : null;
+
+/// The one emulator host rule of these packages ([EmulatorHost] of `_firebase_transport_dart`),
+/// after this file's own grammar: a production host of Google or Firebase is not an emulator.
+/// [name] is the lowercased host without brackets that the [RepoInfo] is built from, never a
+/// `databaseUrl` (that one only names the namespace). Throws a [FormatException] whose text does
+/// not repeat the host.
+EmulatorHost _ruleE(String name, int port) {
+  try {
+    return EmulatorHost(name, port);
+  } on ArgumentError catch (e) {
+    final String message = '${e.message}';
+    const String prefix = 'emulator host: ';
+    throw FormatException(
+      'Emulator address: ${message.startsWith(prefix) ? message.substring(prefix.length) : message}',
+    );
+  }
 }
 
 /// Splits a [RepoInfo.host] value (`host`, `host:port` or `[ipv6]:port`) into the host, without

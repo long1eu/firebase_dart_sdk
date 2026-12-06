@@ -8,12 +8,16 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show EmulatorHost;
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    as transport
+    show mayCarryTokens;
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
 
 import '../errors.dart';
-import '../loopback.dart';
 import '../version.dart';
 
 /// The most of an error response's body that is kept in `FirebaseStorageException.serverResponse`.
@@ -131,8 +135,8 @@ final class StorageResponse {
 class Requester {
   /// Creates a requester that sends through [client] (closed by [close] when [ownsClient]).
   ///
-  /// [mockUserToken] replaces the token of the app's auth provider (emulator only). [emulatorHost] is the
-  /// `host:port` of the emulator, which may receive tokens over plain HTTP (see [mayCarryTokens]).
+  /// [mockUserToken] replaces the token of the app's auth provider (emulator only). [emulator] is the
+  /// emulator, which may receive tokens over plain HTTP (see [mayCarryTokens]).
   /// [requestTimeout] is an idle timeout: an attempt fails like a network error (so it is retried) when the
   /// client takes no byte of the request body for that long, when no response arrives that long after the body
   /// was sent, or when a response body pauses that long. [clock], [random] and [delay] are for tests.
@@ -141,14 +145,14 @@ class Requester {
     required http.Client client,
     required bool ownsClient,
     required this.requestTimeout,
-    String? emulatorHost,
+    EmulatorHost? emulator,
     String? mockUserToken,
     DateTime Function()? clock,
     double Function()? random,
     Future<void> Function(Duration duration)? delay,
   }) : _client = client,
        _ownsClient = ownsClient,
-       _emulatorHost = emulatorHost?.toLowerCase(),
+       _emulator = emulator,
        _mockUserToken = mockUserToken,
        _clock = clock ?? DateTime.now,
        random = random ?? _defaultRandom,
@@ -168,7 +172,7 @@ class Requester {
 
   final http.Client _client;
   final bool _ownsClient;
-  final String? _emulatorHost;
+  final EmulatorHost? _emulator;
   final String? _mockUserToken;
   final DateTime Function() _clock;
   final Future<void> Function(Duration duration)? _delay;
@@ -209,16 +213,12 @@ class Requester {
     return done.future;
   }
 
-  /// Whether a request to [url] may carry the auth and App Check tokens: over HTTPS, to the emulator host, or
-  /// to a loopback host. Like `StorageTokenAuthorizer` of the iOS SDK, tokens never travel in clear text to
-  /// anybody else.
-  bool mayCarryTokens(Uri url) {
-    if (url.scheme == 'https') {
-      return true;
-    }
-    return url.authority.toLowerCase() == _emulatorHost ||
-        isLoopbackHost(url.host);
-  }
+  /// Whether a request to [url] may carry the auth and App Check tokens: over HTTPS, to the emulator (its host
+  /// and port, an IPv6 address in any spelling), or to a loopback host; never to a URL with user info. Like
+  /// `StorageTokenAuthorizer` of the iOS SDK, tokens never travel in clear text to anybody else. This is rule T
+  /// of `_firebase_transport_dart`.
+  bool mayCarryTokens(Uri url) =>
+      transport.mayCarryTokens(url, emulator: _emulator);
 
   /// Whether [close] was called.
   bool get isClosed => _closed;

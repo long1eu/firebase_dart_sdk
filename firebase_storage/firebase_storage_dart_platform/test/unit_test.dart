@@ -348,6 +348,32 @@ void main() {
       expect(FirebaseStorageDart.clientFor(app).emulatorHost, '[::1]:9199');
     });
 
+    test('useStorageEmulator with a host the rule refuses: the next use throws, '
+        'without the host, and nothing is sent', () async {
+      for (final (String host, int port) in <(String, int)>[
+        ('firebasestorage.googleapis.com', 443),
+        ('firebasestorage%2egoogleapis%2ecom', 443),
+        ('firebase_emulators', 9199),
+        ('user:secret@localhost', 9199),
+        ('localhost', 0),
+        ('127.1', 9199),
+      ]) {
+        final FirebaseApp app = await newApp();
+        tokens[app.name] = 'user-token';
+        final FirebaseStorage storage = FirebaseStorage.instanceFor(app: app);
+        await storage.useStorageEmulator(host, port);
+        final Matcher refused = throwsA(
+          isA<ArgumentError>()
+              .having((ArgumentError e) => e.name, 'name', 'emulatorHost')
+              .having((ArgumentError e) => '$e', 'text', isNot(contains(host))),
+        );
+        expect(() => FirebaseStorageDart.clientFor(app), refused, reason: host);
+        await expectLater(storage.ref('a').getMetadata(), refused);
+        await expectLater(storage.ref('a').putString('x'), refused);
+      }
+      expect(backend.requests, isEmpty);
+    });
+
     test('the requests go to FIREBASE_STORAGE_EMULATOR_HOST when it is set, '
         'else to Google', () async {
       final FirebaseApp app = await newApp();

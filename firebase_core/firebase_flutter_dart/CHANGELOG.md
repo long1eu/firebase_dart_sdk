@@ -1,3 +1,9 @@
+## Unreleased
+
+- Security: `authEmulatorHost` goes through the one emulator host rule of `firebase_auth_providers_dart` 0.5 (see its
+  CHANGELOG): a production host of Google or Firebase, a name with `_` or a host without a port now throws an
+  `ArgumentError` whose message does not repeat it.
+
 ## 0.1.1
 
 - README: the status line no longer names a version; the CHANGELOG lists what each version changed.
