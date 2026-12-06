@@ -9,11 +9,15 @@
 import 'dart:async';
 import 'dart:io';
 
+// The connector of the shared gRPC transport, which Firestore's channel is built on.
+// ignore: implementation_imports
+import 'package:_firebase_transport_grpc_dart/src/keep_alive_transport.dart';
 import 'package:cloud_firestore_dart/cloud_firestore_dart.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/core/database_info.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/channel_options_provider.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/datastore.dart';
-import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/keep_alive_transport.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/grpc_channel.dart'
+    show defaultMaxInboundMessageBytes;
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/web/web_channel_transport.dart';
 import 'package:cloud_firestore_dart/src/proto/google/firestore/v1/firestore.pbgrpc.dart'
     as proto;
@@ -176,6 +180,7 @@ void main() {
         pingInterval: const Duration(seconds: 30),
         pingTimeout: const Duration(seconds: 20),
         connectTimeout: const Duration(seconds: 5),
+        maxInboundMessageBytes: defaultMaxInboundMessageBytes,
       );
       channel = ClientTransportConnectorChannel(
         connector,

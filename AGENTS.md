@@ -14,7 +14,7 @@ Maintained, tested and published (`cloud_firestore_dart` 0.3.4, Dart `^3.8.0`):
 | `firebase_app_identity` (0.1.0; Flutter plugin) | `firebase_core/firebase_app_identity` |
 | `firebase_flutter_dart` (0.1.0-dev.1; Flutter, one-call setup of the pure-Dart clients, not on pub.dev) | `firebase_core/firebase_flutter_dart` |
 | `_firebase_transport_dart` (0.1.0; internal request helpers) | `firebase_core/_firebase_transport_dart` |
-| `_firebase_transport_grpc_dart` (0.1.0; internal gRPC transport for Data Connect) | `firebase_core/_firebase_transport_grpc_dart` |
+| `_firebase_transport_grpc_dart` (0.1.0; internal gRPC transport of Firestore and Data Connect) | `firebase_core/_firebase_transport_grpc_dart` |
 | `firebase_auth_providers_dart` (0.4.4) | `firebase_auth/firebase_auth_providers_dart` |
 | `secure_flow` (0.4.2; the browser flows of the Auth client) | `secure_flow/secure_flow` |
 | `google_sign_in_dartio` (0.3.2, Flutter; the `google_sign_in` API in Dart, for desktop) | `google_sign_in/google_sign_in_dartio` |

@@ -395,8 +395,8 @@ final DocumentSnapshot<Map<String, Object?>> cached = await users.doc('ada').get
 
 ## Transport
 
-On the Dart VM and in Flutter the client uses gRPC over HTTP/2 (`remote/datastore/grpc_channel.dart`,
-`keep_alive_transport.dart`):
+On the Dart VM and in Flutter the client uses gRPC over HTTP/2 (`remote/datastore/grpc_channel.dart`, on the
+channel of the internal `_firebase_transport_grpc_dart` package):
 
 - one gRPC channel per instance for all streams and calls;
 - a keepalive ping every 30 seconds while calls are active, the connection dropped when a ping gets no

@@ -1,3 +1,11 @@
+## Unreleased
+
+- The gRPC channel of the VM transport is now the one of `_firebase_transport_grpc_dart` (a new dependency, imported
+  only by the VM side) instead of Firestore's own copy of the same code: keepalive, connect timeout, flow-control
+  window, the 17 MiB message limit and the untraced calls are unchanged. One difference: a `Settings.port` outside 1 to
+  65535 now fails the instance's operations with an `ArgumentError` when the transport is created, instead of failing
+  each connection attempt.
+
 ## 0.3.6
 
 - App Check: the provider of the app (`app.appCheckProvider`) is read at each request, from the `FirebaseApp`

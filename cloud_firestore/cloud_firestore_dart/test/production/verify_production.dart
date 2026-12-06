@@ -18,6 +18,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+// The connector of the shared gRPC transport, which Firestore's channel is built on.
+// ignore: implementation_imports
+import 'package:_firebase_transport_grpc_dart/src/keep_alive_transport.dart';
 import 'package:cloud_firestore_dart/cloud_firestore_dart.dart';
 import 'package:cloud_firestore_dart/src/internal_access.dart';
 import 'package:cloud_firestore_dart/lite.dart' as lite;
@@ -32,7 +35,6 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/dat
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/firestore_transport.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/grpc_channel.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/grpc_transport.dart';
-import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/keep_alive_transport.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/web/rest_transport.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/web/web_channel_transport.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/web/web_http_client.dart';
@@ -183,6 +185,7 @@ ClientChannelBase proxiedGrpcChannel({
       pingInterval: defaultKeepAlivePingInterval,
       pingTimeout: defaultKeepAliveTimeout,
       connectTimeout: defaultConnectTimeout,
+      maxInboundMessageBytes: defaultMaxInboundMessageBytes,
     ),
     options: ChannelOptions(
         credentials: credentials, connectTimeout: defaultConnectTimeout),
