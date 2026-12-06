@@ -1,3 +1,7 @@
+## 0.1.8
+
+- Requires cloud_firestore_dart >=0.4.0 <0.5.0.
+
 ## 0.1.7
 
 - README: the status line no longer names a version; the CHANGELOG lists what each version changed.

@@ -54,14 +54,14 @@ packages:
       path: "../../cloud_firestore/cloud_firestore_dart"
       relative: true
     source: path
-    version: "0.3.6"
+    version: "0.4.0"
   cloud_firestore_dart_sqlite:
     dependency: "direct overridden"
     description:
       path: "../../cloud_firestore/cloud_firestore_dart_sqlite"
       relative: true
     source: path
-    version: "0.1.6"
+    version: "0.1.7"
   code_assets:
     dependency: transitive
     description:
@@ -123,21 +123,21 @@ packages:
       path: "../../firebase_core/firebase_app_identity"
       relative: true
     source: path
-    version: "0.1.1"
+    version: "0.1.2"
   firebase_auth_providers_dart:
     dependency: "direct overridden"
     description:
       path: "../../firebase_auth/firebase_auth_providers_dart"
       relative: true
     source: path
-    version: "0.4.6"
+    version: "0.5.0"
   firebase_auth_secure_storage_flutter:
     dependency: "direct overridden"
     description:
       path: "../../firebase_auth/firebase_auth_secure_storage_flutter"
       relative: true
     source: path
-    version: "0.1.4"
+    version: "0.1.5"
   firebase_core_platform_interface:
     dependency: transitive
     description:
@@ -152,21 +152,21 @@ packages:
       path: "../../firebase_database/firebase_database_dart"
       relative: true
     source: path
-    version: "0.2.2"
+    version: "0.2.3"
   firebase_database_dart_sqlite:
     dependency: "direct overridden"
     description:
       path: "../../firebase_database/firebase_database_dart_sqlite"
       relative: true
     source: path
-    version: "0.2.2"
+    version: "0.2.3"
   firebase_flutter_dart:
     dependency: "direct main"
     description:
       path: "../../firebase_core/firebase_flutter_dart"
       relative: true
     source: path
-    version: "0.1.1"
+    version: "0.1.2"
   fixnum:
     dependency: transitive
     description:

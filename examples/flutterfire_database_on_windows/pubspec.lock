@@ -149,21 +149,21 @@ packages:
       path: "../../firebase_database/firebase_database_dart"
       relative: true
     source: path
-    version: "0.2.2"
+    version: "0.2.3"
   firebase_database_dart_platform:
     dependency: "direct main"
     description:
       path: "../../firebase_database/firebase_database_dart_platform"
       relative: true
     source: path
-    version: "0.2.1"
+    version: "0.2.2"
   firebase_database_dart_sqlite:
     dependency: "direct main"
     description:
       path: "../../firebase_database/firebase_database_dart_sqlite"
       relative: true
     source: path
-    version: "0.2.2"
+    version: "0.2.3"
   firebase_database_platform_interface:
     dependency: transitive
     description:

@@ -117,14 +117,14 @@ packages:
       path: "../../firebase_auth_providers_dart"
       relative: true
     source: path
-    version: "0.4.6"
+    version: "0.5.0"
   firebase_auth_secure_storage_flutter:
     dependency: "direct main"
     description:
       path: ".."
       relative: true
     source: path
-    version: "0.1.4"
+    version: "0.1.5"
   flutter:
     dependency: "direct main"
     description: flutter

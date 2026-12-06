@@ -3,7 +3,7 @@ description: >-
   Unofficial bridge from FlutterFire (firebase_core, firebase_auth) to
   cloud_firestore_dart: the pure-Dart Firestore client uses the FlutterFire
   app options and signed-in user.
-version: 0.1.7
+version: 0.1.8
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/cloud_firestore/cloud_firestore_dart_flutterfire
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -20,7 +20,7 @@ environment:
 dependencies:
   # Local development resolves these from the sibling packages through
   # pubspec_overrides.yaml (not published).
-  cloud_firestore_dart: '>=0.2.0 <0.4.0'
+  cloud_firestore_dart: '>=0.4.0 <0.5.0'
   firebase_app_dart: ^0.2.5
   firebase_auth: '>=5.0.0 <8.0.0'
   firebase_core: '>=3.0.0 <6.0.0'
@@ -36,7 +36,7 @@ dev_dependencies:
   # with an in-memory session storage and a fake backend over package:http.
   # Resolved from the sibling directories through pubspec_overrides.yaml.
   firebase_auth_dart_platform: ^0.3.1
-  firebase_auth_providers_dart: ^0.4.3
+  firebase_auth_providers_dart: ^0.5.0
   # The official web implementations, for the tests that run in Chrome.
   firebase_auth_web: '>=5.13.0 <7.0.0'
   firebase_core_web: '>=2.18.0 <5.0.0'

@@ -117,7 +117,7 @@ packages:
       path: "../../firebase_core/firebase_app_identity"
       relative: true
     source: path
-    version: "0.1.1"
+    version: "0.1.2"
   firebase_core:
     dependency: "direct main"
     description:
@@ -170,7 +170,7 @@ packages:
       path: "../../firebase_remote_config/firebase_remote_config_dart_platform"
       relative: true
     source: path
-    version: "0.2.1"
+    version: "0.2.2"
   firebase_remote_config_platform_interface:
     dependency: transitive
     description:

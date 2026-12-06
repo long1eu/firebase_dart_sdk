@@ -15,7 +15,7 @@ dependencies:
   # Names the app to an API key limited to it (package and SHA-1, or bundle ID).
   firebase_app_identity:
     path: ../../../firebase_core/firebase_app_identity
-  firebase_auth_providers_dart: ^0.4.2
+  firebase_auth_providers_dart: ^0.5.0
   flutter:
     sdk: flutter
   secure_flow: ^0.4.2

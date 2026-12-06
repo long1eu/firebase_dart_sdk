@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.1
 
 - No code change. `cloud_firestore_dart` now builds its channel on this package instead of keeping copies of its
   files; the file headers and the README say so. The flow-control window tests moved here from Firestore.
