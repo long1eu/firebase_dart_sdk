@@ -1,0 +1,99 @@
+name: Analytics on Linux (real GA4 stream)
+
+# Builds examples/flutterfire_analytics_on_linux for Linux (release) and runs it headless under Xvfb, once per
+# new installation (a new XDG_DATA_HOME, so a new client id), against a real GA4 web data stream. The app
+# sends its events through the official firebase_analytics API and firebase_analytics_dart_platform, over
+# the experimental gtag transport: the public measurement id and no API secret. There are no secrets in
+# this workflow and none may be added.
+#
+# By hand only (workflow_dispatch), and dispatchable only once the file is on the default branch. Each run
+# adds events to the property of the stream; the example's README ("Verification") says what to look for in
+# GA4 Realtime and DebugView, and the step summary lists the run ids.
+on:
+  workflow_dispatch:
+    inputs:
+      measurement_id:
+        description: The G-... id of the GA4 web data stream (public, not a secret)
+        default: G-QN4VC4V9SG
+        required: true
+      installs:
+        description: How many new installations to run (1 to 10)
+        default: '3'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+      MEASUREMENT_ID: ${{ inputs.measurement_id }}
+      INSTALLS: ${{ inputs.installs }}
+    steps:
+      - name: Check the inputs
+        run: |
+          [[ "$MEASUREMENT_ID" =~ ^G-[A-Z0-9]{4,20}$ ]] || { echo "::error::Not a measurement id: $MEASUREMENT_ID"; exit 1; }
+          [[ "$INSTALLS" =~ ^([1-9]|10)$ ]] || { echo "::error::installs must be 1 to 10"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.47.8
+          cache: false
+      - name: Toolchain
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev lld llvm xvfb dbus-daemon libgl1-mesa-dri jq
+      - name: Build release
+        working-directory: examples/flutterfire_analytics_on_linux
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          { uname -srm; git rev-parse HEAD; flutter --version; } > "$RUNNER_TEMP/out/environment.txt"
+          flutter pub get > /dev/null
+          flutter build linux --release --dart-define=MEASUREMENT_ID="$MEASUREMENT_ID"
+      - name: Fresh installs
+        working-directory: examples/flutterfire_analytics_on_linux
+        run: |
+          set -o pipefail
+          app=build/linux/x64/release/bundle/flutterfire_analytics_on_linux
+          for i in $(seq 1 "$INSTALLS"); do
+            run_id="gh${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-i$i"
+            export XDG_DATA_HOME="$RUNNER_TEMP/install$i"; mkdir -p "$XDG_DATA_HOME"
+            echo "== install $i, run id $run_id, $(date -u +%FT%TZ)"
+            timeout 120 xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session -- \
+              "$app" --run-id="$run_id" --exit-when-done --report="$RUNNER_TEMP/out/report$i.json" \
+              || echo "== install $i exited with $?"
+            echo "| $run_id | $(jq -r '[.requests[].status] | map(tostring) | join(", ")' "$RUNNER_TEMP/out/report$i.json" 2>/dev/null) | $(jq -r '[.requests[].events[].name] | join(", ")' "$RUNNER_TEMP/out/report$i.json" 2>/dev/null) |" >> "$RUNNER_TEMP/rows.md"
+          done 2>&1 | tee "$RUNNER_TEMP/out/installs.log"
+          # The report each run wrote decides, not the log: it says whether every request was accepted.
+          for i in $(seq 1 "$INSTALLS"); do
+            jq -e '.succeeded == true' "$RUNNER_TEMP/out/report$i.json" > /dev/null \
+              || { echo "::error::Install $i did not send every event, see report$i.json"; exit 1; }
+          done
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Analytics on Linux: stream $MEASUREMENT_ID"
+            echo
+            echo "Sent at $(date -u +%FT%TZ) from a GitHub runner (the location GA4 shows is the runner's)."
+            echo
+            echo "| run id (user property linux_run, event parameter run_id) | HTTP status | events |"
+            echo "| --- | --- | --- |"
+            cat "$RUNNER_TEMP/rows.md" 2>/dev/null || true
+            echo
+            echo "In GA4 Realtime: one new user per installation; page_view, linux_example_start, login,"
+            echo "linux_example_debug, linux_example_done, and first_visit and session_start derived by GA4."
+            echo "In DebugView: linux_example_debug only. Details: examples/flutterfire_analytics_on_linux/README.md."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: analytics-linux-real
+          path: ${{ runner.temp }}/out
+          retention-days: 7
