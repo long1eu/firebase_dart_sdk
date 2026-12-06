@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
@@ -550,7 +551,18 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// the item drops its entry, and so does a change of another tab that left the storage in use without the
   /// session ([_adoptStoredSession]).
   final Map<Object, (AuthStorage, String?)> _owedDeletes =
-      <Object, (AuthStorage, String?)>{};
+      LinkedHashMap<Object, (AuthStorage, String?)>(
+        equals: _sameItem,
+        hashCode: _itemHash,
+      );
+
+  /// One item is one storage object (not one that is equal to it), or one file id: the same for
+  /// [_owedDeletes], [_failedWrites], [_ownOn] and the lane.
+  static bool _sameItem(Object a, Object b) =>
+      a is String ? a == b : identical(a, b);
+
+  static int _itemHash(Object item) =>
+      item is String ? item.hashCode : identityHashCode(item);
 
   /// Whether [_storage] has reported a change of another tab since a delete of this instance last failed. Only
   /// then does a read that shows an empty storage settle an owed delete ([_adoptStoredSession]): a storage that
@@ -839,8 +851,11 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// called: each starts from the storage the one before ended on. One that fails does not stop those behind it.
   /// A [signOut] waits for the moves under way.
   ///
-  /// Throws whatever the `write` of either storage throws. When writing to [storage] fails, nothing changes (when
-  /// an earlier write of this move had put a session there, its delete is owed); when
+  /// Throws whatever the `write` of either storage throws. When writing to [storage] fails, the storage in use
+  /// does not change. A write that throws may have landed all the same, so [storage] is then read, and emptied
+  /// when it holds the session of the user being moved (also one that another instance or tab stored there for
+  /// the same user) or cannot be read; the session of another user is left alone. Only when that delete is
+  /// refused too is it owed. When
   /// deleting from the old storage fails, [storage] is in use and the old storage may still hold the session: the
   /// delete is owed, and the next [signOut], [restore] or [setStorage] (also with the storage in use) tries it again.
   /// Deletes owed from earlier calls are tried again at the end.
@@ -897,7 +912,25 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// stored session taken over, the switch of a move). Together with [_unsaved] it says "what this storage holds is older than what this
   /// instance holds in memory" (see [_read]). [_unsaved] alone does not: it is also set while a write is only
   /// waiting for its turn.
-  final Set<Object> _failedWrites = <Object>{};
+  final Set<Object> _failedWrites = LinkedHashSet<Object>(
+    equals: _sameItem,
+    hashCode: _itemHash,
+  );
+
+  /// The storage the last move wrote to, or null when that move ended with an error of the storage while the
+  /// instance was open (the move has cleaned up after itself then, see [_setStorage]). After the switch it is the
+  /// storage in use. It differs from it when [dispose] ended the move between its first write and the switch:
+  /// the session may be in both storages then, and [_removeDeletedAccount] looks at both.
+  AuthStorage? _moveTarget;
+
+  /// Per item (see [_itemOf]): the users whose session, put there or taken from there by this instance, the item
+  /// may still hold. The user of its last successful write there, of every write there that failed since (it may
+  /// have landed), and of a session it took over from there (restore, another tab). Emptied by a successful
+  /// delete. See the owner check of [_write].
+  final Map<Object, Set<String>> _ownOn = LinkedHashMap<Object, Set<String>>(
+    equals: _sameItem,
+    hashCode: _itemHash,
+  );
 
   Future<void> _setStorage(AuthStorage storage) async {
     _checkNotDisposed();
@@ -912,6 +945,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     _Session? moved;
     // The user whose session the pass before wrote to [storage].
     String? placed;
+    _moveTarget = storage;
     do {
       moved = _session;
       try {
@@ -919,10 +953,25 @@ class FirebaseUserAuth implements AuthTokenProvider {
         // the session of another user of the same storage alone.
         await _write(storage, moved, owner: moved == null, ownerUid: placed);
       } on Object {
-        if (moved != null && placed != null) {
-          // The session of the pass before is still in [storage], which does not come into use: its delete is
-          // owed. (A failed delete is owed by _write itself.)
-          _owedDeletes[_itemOf(storage)] = (storage, placed);
+        if (moved != null && !_closed) {
+          // The write may have landed all the same, and the session of the pass before may still be in
+          // [storage], which does not come into use: looked at, and deleted when it is one of the two. Only a
+          // delete that fails then is owed. (A failed delete, the move of nobody, is owed by _write itself.)
+          // Not after dispose: a disposed instance issues nothing more, and the target stays in [_moveTarget].
+          try {
+            await _deleteIfOf(storage, <String>{
+              moved.user.uid,
+              ?placed,
+            }, unreadable: true);
+          } on _LeftBehind catch (left) {
+            _owedDeletes[_itemOf(storage)] = (
+              storage,
+              left.uid ?? placed ?? moved.user.uid,
+            );
+          }
+        }
+        if (!_closed) {
+          _moveTarget = null;
         }
         rethrow;
       }
@@ -1134,37 +1183,86 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// `requires-recent-login`, `user-token-expired`, ...; and, like [signOut], the error of the storage when it fails
   /// to delete the session: the account is deleted and the user signed out by then, and the delete is owed. Like
   /// [signOut], it waits for a move under way ([setStorage], [setPersistence]) before it returns, and throws
-  /// when the move failed to delete the session; also when a [signOut] issued meanwhile overtakes it.
+  /// when the move failed to delete the session; also when a [signOut] issued meanwhile overtakes it. Like
+  /// [signOut], it tries the deletes owed since an earlier move or sign-out again (the session of the deleted
+  /// account may be in a storage no longer in use) and throws while one fails.
+  ///
+  /// When the instance is disposed before the backend has answered, or during the sign-out that follows, the
+  /// account is deleted all the same, and this call still removes the session of that account from the storages
+  /// of this instance: the one in use, the one a move was writing to when [dispose] ended it, and those on which
+  /// a delete is owed. Each is read first, and emptied only when it holds the session of the deleted account,
+  /// also when a new instance has restored it meanwhile; the session of another user is left alone. A storage
+  /// that cannot be read is left as it is and the error of the read is thrown; a refused delete is thrown too
+  /// (and not owed: nothing retries it after dispose). Such an error can come after the sign-out of this call
+  /// has completed, when the account is deleted and the storage in use is empty already. It needs an
+  /// `httpClient` passed to the constructor: see [dispose].
   Future<void> deleteCurrentUser() => _named(() async {
     await _forUser((String idToken, int generation) async {
+      final String? uid = _session?.user.uid;
       await _send(
         _identityToolkit('accounts:delete'),
         json: <String, Object?>{'idToken': idToken},
       );
+      final bool disposedBefore = _closed;
+      if (disposedBefore && uid != null) {
+        await _removeDeletedAccount(uid);
+      }
       // Read before the sign-out below: a move whose delete is refused at once has ended by the time the
       // sign-out returns, and the delete it failed to make is reported all the same.
       final bool wasMoving = _moving != null;
       if (generation == _generation) {
-        final Future<void>? moving;
         try {
           await _clearSession();
         } finally {
           // As in [signOut]: a move under way deletes the session it has written to the storage it moves to.
-          moving = _moving;
+          final Future<void>? moving = _moving;
           if (moving != null) {
             await moving;
           }
         }
-        if (wasMoving || moving != null) {
-          // A delete the move failed to make is owed: tried again, and thrown while it fails.
-          await _retryOwedDeletes();
-        }
+        // As in [signOut]: a delete owed since a move or an earlier sign-out may be of the session of this
+        // account, in a storage no longer in use. Tried again, and thrown while it fails.
+        await _retryOwedDeletes();
       } else if (wasMoving && _session == null) {
         // Overtaken by a [signOut]: like that call, this one returns once the move has deleted.
         await _retryOwedAfterPendingWrites();
       }
+      if (!disposedBefore && _closed && uid != null) {
+        // Disposed during the sign-out above: a delete it still owed is tried by nobody.
+        await _removeDeletedAccount(uid);
+      }
     });
   });
+
+  /// The account of [uid] is deleted at the backend and this instance is disposed. A disposed instance signs
+  /// nobody out, but the session of a deleted account is nobody's: it is removed from the storage in use, from
+  /// the storage a move had written to when dispose ended it and from the storages on which a delete is owed
+  /// (nothing retries it after dispose), where one of them still holds it, also when a new instance has restored
+  /// it. A session of another user is left alone. So is a storage that cannot be read: only a look says that
+  /// what it holds is the session of the deleted account. Every storage is looked at, also after one has
+  /// failed; throws the first error of a storage.
+  Future<void> _removeDeletedAccount(String uid) async {
+    Object? failure;
+    StackTrace? failureTrace;
+    for (final AuthStorage storage in <AuthStorage>{
+      _storage,
+      ?_moveTarget,
+      for (final (AuthStorage owing, String? _) in _owedDeletes.values) owing,
+    }) {
+      try {
+        await _deleteIfOf(storage, <String>{uid}, unreadable: false);
+      } on _LeftBehind catch (left, stackTrace) {
+        failure ??= left.error;
+        failureTrace ??= stackTrace;
+      } on Object catch (error, stackTrace) {
+        failure ??= error;
+        failureTrace ??= stackTrace;
+      }
+    }
+    if (failure != null) {
+      Error.throwWithStackTrace(failure, failureTrace!);
+    }
+  }
 
   /// Revokes the Sign in with Apple token of the signed-in user with the [authorizationCode] that Apple returned
   /// (`revokeToken(withAuthorizationCode:)` of the iOS SDK; `v2/accounts:revokeToken`). Apple asks apps that let
@@ -2899,7 +2997,12 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// land afterwards; the calls of all instances on one storage key run in the order they were issued, so it lands
   /// before anything a later instance on that key reads or writes. A session write still waiting for its turn is
   /// dropped (a delete goes ahead). A call of this instance that ends later issues nothing more ([setStorage] and a
-  /// sign-in throw a [FirebaseUserAuthDisposedError]).
+  /// sign-in throw a [FirebaseUserAuthDisposedError]), with one exception: a [deleteCurrentUser] that the backend
+  /// answers afterwards reads the storages of this instance and deletes the session of the deleted account from
+  /// them (see there). That holds with an `httpClient` passed to the constructor. The client this instance
+  /// created is closed here, which ends a request in flight with `network-request-failed`: the backend may have
+  /// deleted the account all the same, and its session then stays stored until a new instance restores it and
+  /// its first token refresh fails.
   ///
   /// Afterwards the instance has no user and gives no token: [currentUser], [uid] and [refreshToken] are null,
   /// and [getAccessToken], the sign-in and the account operations throw a [FirebaseUserAuthDisposedError] (a
@@ -3717,6 +3820,9 @@ class FirebaseUserAuth implements AuthTokenProvider {
       return;
     }
     _session = session;
+    if (!persist) {
+      (_ownOn[_itemOf(_storage)] ??= <String>{}).add(session.user.uid);
+    }
     _sessionOfUser[session.user] = (apiKey, session);
     try {
       if (persist || _unsaved) {
@@ -3813,7 +3919,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       try {
         stored = await storage.read(_storageKey);
       } on Object {
-        lane.forget();
+        lane.forgetItem(item);
         rethrow;
       }
       if ((generation != null &&
@@ -3826,7 +3932,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
               identical(storage, _storage))) {
         lane.forgetItem(item);
       } else {
-        lane.learn(item, _Stored.of(stored).session?.user.uid);
+        lane.learn(item, _Stored.of(stored).session?.user.uid, written: false);
       }
       return stored;
     });
@@ -3890,10 +3996,18 @@ class FirebaseUserAuth implements AuthTokenProvider {
         // move wrote there), or another delete did.
         return false;
       }
-      if (owner && lane.holdsOther(item, ownerUid)) {
+      // After a session write of this instance to the item failed, what a read showed there may be this
+      // instance's own older session, or the session of the failed write (it may have landed). So a read that
+      // shows a user this instance may have left there ([_ownOn]) does not count as another's; a session that
+      // a write stored there since does, and so does a read that shows any other user.
+      final Set<String>? writtenOnly = _failedWrites.contains(item)
+          ? (_ownOn[item] ?? const <String>{})
+          : null;
+      if (owner && lane.holdsOther(item, ownerUid, writtenOnly: writtenOnly)) {
         final String? owedUid = _owedDeletes[item]?.$2;
         if (owedUid == null || lane.holdsOther(item, owedUid)) {
-          // Not when the item is known to hold the very session whose delete is owed.
+          // Not when the item is known to hold the very session whose delete is owed. (The fact counted
+          // above, so it counts here without the set of own users.)
           _owedDeletes.remove(item);
         }
         return false;
@@ -3901,19 +4015,71 @@ class FirebaseUserAuth implements AuthTokenProvider {
       try {
         await storage.write(_storageKey, value);
       } on Object {
-        lane.forget();
+        lane.forgetItem(item);
         if (session == null) {
           _owedDeletes[item] = (storage, ownerUid);
           _changedSinceFailedDelete = false;
         } else {
           _failedWrites.add(item);
+          (_ownOn[item] ??= <String>{}).add(session.user.uid);
         }
         rethrow;
       }
-      lane.learn(item, session?.user.uid);
+      lane.learn(item, session?.user.uid, written: true);
       _owedDeletes.remove(item);
       _failedWrites.remove(item);
+      if (session == null) {
+        _ownOn.remove(item);
+      } else {
+        _ownOn[item] = <String>{session.user.uid};
+      }
       return true;
+    });
+  }
+
+  /// Looks at [storage] and deletes the session it holds when that is of one of [uids], in one turn of the
+  /// lane, so that nothing comes between the look and the delete. Nothing is deleted when the storage is empty or
+  /// holds another user's session or a value this class did not write. A storage that cannot be read is emptied
+  /// when [unreadable] (if in doubt, delete); otherwise it is left alone and the error of the read is thrown.
+  /// Throws a [_LeftBehind] when the delete fails.
+  Future<void> _deleteIfOf(
+    AuthStorage storage,
+    Set<String> uids, {
+    required bool unreadable,
+  }) {
+    final _Lane lane = _Lane.of(_storageKey);
+    final Object item = _itemOf(storage);
+    return lane.run(() async {
+      String? found;
+      try {
+        found = _Stored.of(await storage.read(_storageKey)).session?.user.uid;
+        lane.learn(item, found, written: false);
+        if (found == null) {
+          // Nothing is there: the write that failed did not land, or was deleted since.
+          _failedWrites.remove(item);
+          return;
+        }
+        if (!uids.contains(found)) {
+          // Not what was just written. It may still be an older session of this instance (the mark of the failed
+          // write stays), which the delete of the next sign-out or an owed delete removes.
+          return;
+        }
+      } on Object {
+        lane.forgetItem(item);
+        if (!unreadable) {
+          rethrow;
+        }
+      }
+      try {
+        await storage.write(_storageKey, null);
+      } on Object catch (error) {
+        lane.forgetItem(item);
+        throw _LeftBehind(found, error);
+      }
+      lane.learn(item, null, written: true);
+      _owedDeletes.remove(item);
+      _failedWrites.remove(item);
+      _ownOn.remove(item);
     });
   }
 
@@ -4200,6 +4366,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     _generation++;
     final _Session session = _Session(user, refreshToken, null, null);
     _session = session;
+    (_ownOn[_itemOf(_storage)] ??= <String>{}).add(user.uid);
     _sessionOfUser[user] = (apiKey, session);
     _refreshFailures = 0;
     _cancelProactiveRefresh();
@@ -4564,11 +4731,12 @@ class _Lane {
   /// The calls issued and not yet finished.
   int _pending = 0;
 
-  /// The item whose content is known, or null when it is not known.
-  Object? _item;
+  /// What each item is known to hold; no entry when it is not known. A storage object is held weakly (an
+  /// instance that is gone takes its entry along), a file by its id.
+  final Expando<_Held> _objects = Expando<_Held>();
+  final Map<String, _Held> _files = <String, _Held>{};
 
-  /// The uid of the session [_item] holds; null when it holds none, or a value this class did not write.
-  String? _uid;
+  _Held? _held(Object item) => item is String ? _files[item] : _objects[item];
 
   /// Runs [call] after the calls issued before it have finished (successfully or not). A call that never finishes
   /// holds up the key for good.
@@ -4587,28 +4755,59 @@ class _Lane {
     return result;
   }
 
-  /// After a read or a successful write: [item] holds the session of [uid] (null: none).
-  void learn(Object item, String? uid) {
-    _item = item;
-    _uid = uid;
-  }
-
-  /// After a failed call: the content may have changed, or not.
-  void forget() {
-    _item = null;
-    _uid = null;
-  }
-
-  /// [forget], when [item] is the item whose content is known. What is known about another item stays.
-  void forgetItem(Object item) {
-    if (_item == item) {
-      forget();
+  /// After a read or a successful write: [item] holds the session of [uid] (null: none, or a value this class
+  /// did not write). [written]: a write stored it there; false after a read.
+  void learn(Object item, String? uid, {required bool written}) {
+    final _Held? known = _held(item);
+    final _Held held = _Held(
+      uid,
+      written: written || (known != null && known.written && known.uid == uid),
+    );
+    if (item is String) {
+      _files[item] = held;
+    } else {
+      _objects[item] = held;
     }
   }
 
-  /// Whether [item] is known to hold the session of a user other than [uid].
-  bool holdsOther(Object item, String? uid) =>
-      _item == item && _uid != null && _uid != uid;
+  /// After a failed call on [item] (its content may have changed, or not), or when what is known about it no
+  /// longer says whose it is. What is known about another item stays.
+  void forgetItem(Object item) {
+    if (item is String) {
+      _files.remove(item);
+    } else {
+      _objects[item] = null;
+    }
+  }
+
+  /// Whether [item] is known to hold the session of a user other than [uid]. With [writtenOnly], only when a
+  /// write stored that session there: what a read showed does not count.
+  bool holdsOther(Object item, String? uid, {Set<String>? writtenOnly}) {
+    final _Held? held = _held(item);
+    return held != null &&
+        held.uid != null &&
+        held.uid != uid &&
+        (held.written ||
+            writtenOnly == null ||
+            !writtenOnly.contains(held.uid));
+  }
+}
+
+/// What the lane knows about one item: the user whose session it holds, and whether a write put it there.
+class _Held {
+  _Held(this.uid, {required this.written});
+
+  final String? uid;
+  final bool written;
+}
+
+/// A delete of [FirebaseUserAuth]'s `_deleteIfOf` that failed: the user whose session was seen there (null when
+/// the storage could not be read) and the error of the storage.
+class _LeftBehind implements Exception {
+  _LeftBehind(this.uid, this.error);
+
+  final String? uid;
+  final Object error;
 }
 
 /// The error of the account read after a change of the account: [FirebaseUserAuth]'s `_forUser` rethrows it

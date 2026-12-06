@@ -1257,8 +1257,8 @@ void main() {
     );
 
     test(
-      'F1: a sign-in during the move whose write the new storage refuses: the session of the first pass '
-      'is owed, and the next signOut deletes it',
+      'F1: a sign-in during the move whose write the new storage refuses: the new storage is looked at, the '
+      'delete of the session of the first pass is refused too and owed, and the next signOut deletes it',
       () async {
         final (
           FirebaseUserAuth one,
@@ -1281,13 +1281,25 @@ void main() {
         expect(
           session.storedUid,
           uidA,
-          reason: 'control: the first pass landed',
+          reason: 'control: the first pass landed, and its delete was refused',
         );
+        expect(session.calls, <String>[
+          'write $uidA',
+          'write $uidB',
+          'read',
+          'delete',
+        ]);
 
         await one.signOut();
         expect(local.storedUid, isNull);
         expect(session.storedUid, isNull);
-        expect(session.calls, <String>['write $uidA', 'write $uidB', 'delete']);
+        expect(session.calls, <String>[
+          'write $uidA',
+          'write $uidB',
+          'read',
+          'delete',
+          'delete',
+        ]);
       },
     );
   });
@@ -2041,7 +2053,8 @@ void main() {
       );
 
       test(
-        'control: the write of the move is refused: the entry stays, and the retry deletes',
+        'control: the write of the move is refused: the entry stays, and the retry deletes; the move then '
+        'looks at the storage, which is empty',
         () async {
           final (FirebaseUserAuth one, int before) = await owed();
           final Completer<void> write = session.holdNext();
@@ -2059,6 +2072,7 @@ void main() {
           expect(session.calls.sublist(before), <String>[
             'write $uidB',
             'delete',
+            'read',
           ]);
           expect(session.storedUid, isNull);
           expect(one.uid, uidB);
