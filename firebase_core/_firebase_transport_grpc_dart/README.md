@@ -5,8 +5,7 @@ this repository and not for application code: it can change between versions, an
 expose its types or exceptions in their own API. It follows pub's version rules: a change that can break a dependent's
 compile or behaviour bumps the second number (0.1.x to 0.2.0); an addition bumps the third.
 
-It runs on the Dart VM only (it imports `dart:io`); a product imports it only behind `if (dart.library.io)`. It is not
-published on pub.dev yet.
+It runs on the Dart VM only (it imports `dart:io`); a product imports it only behind `if (dart.library.io)`.
 
 ## What it holds
 
