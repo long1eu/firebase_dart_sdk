@@ -1924,4 +1924,215 @@ void main() {
       expect(local.user(key), 'b');
     });
   });
+
+  group('after the code review (B1, F1, F2):', () {
+    // F1: a delete owed without a user is not given up for what a read showed.
+    for (final String between in <String>[
+      'a move back to local whose write is refused',
+      'nothing',
+    ]) {
+      test('P6 (F1): the local storage holds C from an earlier run; '
+          'setPersistence(none) whose delete of it is refused (owed, no '
+          'user); $between; signOut (plain: C is deleted)', () async {
+        final _Plain local = _Plain();
+        final _Plain session = _Plain();
+        local.values[key] = _sessionOf('c');
+        final FirebaseUserAuth one = make(
+          wrap(local),
+          session: wrap(session),
+          persistence: AuthPersistence.session,
+        );
+        await one.restore();
+        await signIn(one, 'a');
+        local.failDeletes = true;
+        final String none = err(
+          await res(one.setPersistence(AuthPersistence.none)),
+        );
+        local.failDeletes = false;
+        String move = '-';
+        if (between != 'nothing') {
+          local.failWrites = true;
+          move = err(await res(one.setPersistence(AuthPersistence.local)));
+          local.failWrites = false;
+        }
+        final String out = err(await res(one.signOut()));
+        await _settle();
+        expectLine(
+          'none: $none; move: $move; signOut: $out; local=${local.user(key)} '
+          'localCalls=${local.calls} restart=${await restart(local)}',
+          <String, Object>{
+            'a move back to local whose write is refused':
+                'none: refused delete; move: refused write; signOut: ok; local=null localCalls=[delete, delete, write a, read, delete, read] restart=null',
+            'nothing':
+                'none: refused delete; move: -; signOut: ok; local=null localCalls=[delete, delete, delete, read] restart=null',
+          },
+          of: between,
+        );
+      });
+    }
+
+    // F2: the late clean-up of K runs also when the sign-out part throws.
+    for (final String how in <String>['refused', 'made']) {
+      test('F2: a delete owed on the session storage; deleteCurrentUser(), '
+          'disposed during the delete of its sign-out part, which is $how: '
+          'the session storage is looked at and cleaned', () async {
+        final _Plain local = _Plain();
+        final _Plain session = _Plain();
+        final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+        await signIn(one, 'b');
+        await one.setPersistence(AuthPersistence.session);
+        session.failDeletes = true;
+        final Object? moved = await res(
+          one.setPersistence(AuthPersistence.local),
+        );
+        session.failDeletes = false;
+        final _Gate gate = local.hold('delete');
+        final Future<Object?> deleting = res(one.deleteCurrentUser());
+        await gate.entered.future;
+        await one.dispose();
+        local.failDeletes = how == 'refused';
+        session.calls.clear();
+        gate.release.complete();
+        final Object? error = await deleting;
+        local.failDeletes = false;
+        await _settle();
+        expectLine(
+          'move: ${err(moved)}; delete: ${err(error)}; local=${local.user(key)} '
+          'session=${session.user(key)} sessionCalls=${session.calls} '
+          'restart(session)=${await restart(local, session, AuthPersistence.session)}',
+          <String, Object>{
+            'refused':
+                'move: refused delete; delete: refused delete; local=b session=null sessionCalls=[read, delete, read] restart(session)=null',
+            'made':
+                'move: refused delete; delete: ok; local=null session=null sessionCalls=[read, delete, read] restart(session)=null',
+          },
+          of: how,
+        );
+      });
+    }
+
+    // B1: a user is one "this instance may have left" on a storage only until the instance learns that the
+    // storage holds a session it did not leave there.
+    for (final bool wasD in <bool>[true, false]) {
+      final String dropped = wasD
+          ? 'one was D, and its signOut was dropped because two had stored E'
+          : 'control: one never was D';
+      for (final String last in <String>['signOut', 'a token refresh']) {
+        test('P1: $dropped; C refused; another process stores D and an '
+            'instance restores it; $last of one: D stays', () async {
+          final _Plain store = _Plain();
+          final FirebaseUserAuth one = make(store);
+          final FirebaseUserAuth two = make(store);
+          if (wasD) {
+            await signIn(one, 'd');
+            await signIn(two, 'e');
+            await one.signOut();
+            expect(store.user(key), 'e', reason: 'control: dropped');
+            await two.signOut();
+          }
+          store.failWrites = true;
+          expect(err(await res(signIn(one, 'c'))), 'refused write');
+          store.failWrites = false;
+          store.values[key] = _sessionOf('d');
+          final FirebaseUserAuth three = make(store);
+          await three.restore();
+          store.calls.clear();
+          await res(
+            last == 'signOut'
+                ? one.signOut()
+                : one.getAccessToken(forceRefresh: true),
+          );
+          await _settle();
+          expect(store.calls, isEmpty);
+          expect(store.user(key), 'd');
+          expect(letter(three.uid), 'd');
+        });
+      }
+
+      test('P1c: $dropped; C refused; two signs D in (a write); a read '
+          'fails, a read works; signOut of one: D stays', () async {
+        final _Plain store = _Plain();
+        final FirebaseUserAuth one = make(store);
+        final FirebaseUserAuth two = make(store);
+        if (wasD) {
+          await signIn(one, 'd');
+          await signIn(two, 'e');
+          await one.signOut();
+          await two.signOut();
+        }
+        store.failWrites = true;
+        expect(err(await res(signIn(one, 'c'))), 'refused write');
+        store.failWrites = false;
+        await signIn(two, 'd');
+        final FirebaseUserAuth three = make(store);
+        store.failReads = true;
+        await res(three.restore());
+        store.failReads = false;
+        await three.restore();
+        store.calls.clear();
+        expect(await res(one.signOut()), isNull);
+        await _settle();
+        expect(store.calls, isEmpty);
+        expect(store.user(key), 'd');
+        expect(letter(two.uid), 'd');
+      });
+
+      final String refreshed = wasD
+          ? 'one was D, and its token refresh was dropped because two had '
+                'stored E'
+          : 'control: one never was D';
+      test('P1d: $refreshed; C refused; another process stores D and an '
+          'instance restores it; signOut of one: D stays', () async {
+        final _Plain store = _Plain();
+        final FirebaseUserAuth one = make(store);
+        final FirebaseUserAuth two = make(store);
+        if (wasD) {
+          await signIn(one, 'd');
+          await signIn(two, 'e');
+          await res(one.getAccessToken(forceRefresh: true));
+          expect(store.user(key), 'e', reason: 'control: dropped');
+          await two.signOut();
+        }
+        store.failWrites = true;
+        expect(err(await res(signIn(one, 'c'))), 'refused write');
+        store.failWrites = false;
+        store.values[key] = _sessionOf('d');
+        final FirebaseUserAuth three = make(store);
+        await three.restore();
+        store.calls.clear();
+        expect(await res(one.signOut()), isNull);
+        await _settle();
+        expect(store.calls, isEmpty);
+        expect(store.user(key), 'd');
+        expect(letter(three.uid), 'd');
+      });
+
+      final String took = wasD
+          ? 'one was D and took over E from another tab'
+          : 'control: one never was D, and took over E from another tab';
+      test('P2: $took; C refused; another tab stores D (not reported yet) '
+          'and an instance restores it; signOut of one: D stays', () async {
+        final _Store store = _Store();
+        final FirebaseUserAuth one = make(store);
+        if (wasD) {
+          await signIn(one, 'd');
+        }
+        store.elsewhere(key, _sessionOf('e'));
+        await _settle();
+        expect(letter(one.uid), 'e', reason: 'control: taken over');
+        store.failWrites = true;
+        expect(err(await res(signIn(one, 'c'))), 'refused write');
+        store.failWrites = false;
+        store.elsewhere(key, _sessionOf('d'), notify: false);
+        final FirebaseUserAuth three = make(store);
+        await three.restore();
+        store.calls.clear();
+        expect(await res(one.signOut()), isNull);
+        await _settle();
+        expect(store.calls.where((String call) => call != 'read'), isEmpty);
+        expect(store.user(key), 'd');
+        expect(letter(three.uid), 'd');
+      });
+    }
+  });
 }
