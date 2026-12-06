@@ -7,11 +7,12 @@ import 'package:flutter/foundation.dart';
 /// [force] is true on any platform, when it is null on Linux only, never when
 /// it is false.
 ///
-/// Any other core is kept, also when [force] is true: another package may
-/// install a pure-Dart core of its own (the Firestore, Storage and Auth
-/// platform packages of this repository do), and whichever registers first is
-/// kept with its apps, so they can be in one app in any order. Nothing here
-/// depends on the type of the core that is in place.
+/// Any other core is kept, also when [force] is true. Every FlutterFire
+/// adapter of this repository installs a pure-Dart core of its own by this
+/// same rule (Firestore's is `DartFirebaseCore`), so in one app the first to
+/// register provides `firebase_core`, the others keep it, and all of them see
+/// the same apps, in any order. Nothing here depends on the type of the core
+/// that is in place, so no adapter needs to know the classes of the others.
 void installCoreIfNeeded({bool? force}) {
   final bool install =
       force ?? (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux);

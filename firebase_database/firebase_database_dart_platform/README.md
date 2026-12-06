@@ -130,7 +130,7 @@ Without it, or when it returns null, the connection sends no App Check token.
 | `tokenProviderFor` | the signed-in user of the registered auth implementation; no user when none is registered | Returns the token provider of a FlutterFire app in its place; called when a client is created and the app has no token provider yet (above), and must not return null. |
 | `appCheckProviderFor` | none: no App Check token | Returns the App Check token provider of a FlutterFire app; called as `tokenProviderFor` is. |
 | `persistenceFor` | SQLite in the application support directory; memory on the web | A `DatabasePersistenceFactory`: returns the client's `DatabasePersistence` for the cache size the app set (below). |
-| `useDartCore` | Linux only | Installs a small pure-Dart `firebase_core` in place of its method-channel implementation; a core another package installed is kept. Pass `true` for any platform (tests), `false` to never do it. |
+| `useDartCore` | Linux only | Installs a small pure-Dart `firebase_core` in place of its method-channel implementation; a core another package installed is kept, also with `true`. Pass `true` for any platform (tests), `false` to never do it. |
 
 `use()` throws a `StateError` once an instance has created its client, because the configuration is read then.
 Called again before that, it replaces the whole configuration: `tokenProviderFor`, `appCheckProviderFor` and

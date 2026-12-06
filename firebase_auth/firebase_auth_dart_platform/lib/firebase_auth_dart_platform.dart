@@ -125,12 +125,12 @@ abstract final class FirebaseAuthDart {
   ///   this returns one, for example `FileAuthStorage(defaultSessionFile()!)`.
   /// * [httpClient] sends the requests (for tests and proxies); by default
   ///   each app's client creates its own.
-  /// * [useDartCore] replaces the implementation of `firebase_core` with a
-  ///   small pure-Dart one. By default (null) that happens only on Linux, and
-  ///   only while `firebase_core` has no other implementation, so that another
-  ///   package that installed its own core (the Firestore platform package of
-  ///   this repository) keeps it; pass true to force it (for example in tests),
-  ///   false to never do it.
+  /// * [useDartCore] replaces the default (method channel) implementation of
+  ///   `firebase_core` with a small pure-Dart one. By default (null) that
+  ///   happens only on Linux; pass true to do it on any platform (for example
+  ///   in tests), false to never do it. Any other implementation is kept, also
+  ///   with true: the core another adapter of this repository installed
+  ///   first, with its apps, or one of the application's own.
   /// * [oauthProviders] back `signInWithProvider`, `User.linkWithProvider` and
   ///   `User.reauthenticateWithProvider` with the loopback OAuth flow of the
   ///   client (the system browser and a redirect to 127.0.0.1): the call with

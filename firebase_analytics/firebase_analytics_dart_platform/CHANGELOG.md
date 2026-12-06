@@ -1,5 +1,10 @@
 ## Unreleased
 
+- `useDartCore: true` no longer replaces a `firebase_core` implementation that is already in place: like the
+  default, it installs the pure-Dart core only over the method-channel one. Before, it replaced any core but this
+  package's own, so with two adapters of this repository in one app (Firestore and Storage, say) the second
+  `use(useDartCore: true)` dropped the first one's core and the apps made on it. Every FlutterFire adapter of this
+  repository now follows the same rule: the first to install a core keeps it, and all of them see the same apps.
 - **Breaking: a relay request carries the user's ID token only with `tokenProviderFor`.** The provider it returns
   now goes to this package's client and is no longer put on the shared `firebase_app_dart` app, and the client no
   longer reads the provider of that app. Before, the ID token of whatever provider another platform package had

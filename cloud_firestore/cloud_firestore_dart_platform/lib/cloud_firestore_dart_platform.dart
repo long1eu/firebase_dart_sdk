@@ -98,10 +98,12 @@ abstract final class CloudFirestoreDart {
   ///   queued for no user: await `FirebaseAuth.instance.authStateChanges()
   ///   .first` before the first write. A `firebase_app_dart` app that already exists with the
   ///   name of the FlutterFire app is used as it is, with its own providers.
-  /// * [useDartCore] replaces the implementation of `firebase_core` with
-  ///   [DartFirebaseCore]. By default (null) that happens only on Linux, and
-  ///   only while `firebase_core` has no other implementation; pass true to
-  ///   force it (for example in tests), false to never do it.
+  /// * [useDartCore] replaces the default (method channel) implementation of
+  ///   `firebase_core` with [DartFirebaseCore]. By default (null) that happens
+  ///   only on Linux; pass true to do it on any platform (for example in
+  ///   tests), false to never do it. Any other implementation is kept, also
+  ///   with true: the core another adapter of this repository installed
+  ///   first, with its apps, or one of the application's own.
   ///
   /// On Android it also has `Firebase.initializeApp` read the running app's
   /// package name and signing SHA-1 first (`firebase_app_identity`), so that
@@ -125,12 +127,13 @@ abstract final class CloudFirestoreDart {
       openDatabase: openDatabase,
       tokenProviderFor: tokenProviderFor,
     );
+    // The rule of every FlutterFire adapter of this repository: only the
+    // default (method channel) implementation is replaced, so a core that
+    // another adapter (or anything else) installed is kept with its apps.
     final bool replaceCore =
         useDartCore ??
-        (!kIsWeb &&
-            defaultTargetPlatform == TargetPlatform.linux &&
-            FirebasePlatform.instance is MethodChannelFirebase);
-    if (replaceCore && FirebasePlatform.instance is! DartFirebaseCore) {
+        (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux);
+    if (replaceCore && FirebasePlatform.instance is MethodChannelFirebase) {
       FirebasePlatform.instance = DartFirebaseCore();
     }
     if (!isRegistered) {

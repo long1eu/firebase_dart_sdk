@@ -78,7 +78,7 @@ On another platform, the same `configure()` call also replaces FlutterFire's imp
 | `options` | `AnalyticsOptions()` | The sessions, batching and queue: `sessionTimeout` (30 minutes: a new session starts after this long without events), `collectionEnabledByDefault` (`true`: whether events are collected before `setAnalyticsCollectionEnabled` is first called), `batchDelay` (5 s: how long a batch waits for more events) and `maxQueuedEvents` (1,000: the most events kept unsent). The EU endpoint of a direct transport is `AnalyticsTransport.direct(apiSecret:, region: AnalyticsRegion.eu)`. |
 | `device`, `userLocation` | none | Sent with every request when set. |
 | `onWarning` | `dart:developer` log | Receives what the client cannot throw (a store that fails, a refused request) as an `AnalyticsWarning`, a sealed type. |
-| `useDartCore` | Linux only, when `firebase_core` has no other implementation | Installs a small pure-Dart `firebase_core`. Pass `true` to force it (tests), `false` to never do it. |
+| `useDartCore` | Linux only | Installs a small pure-Dart `firebase_core` in place of its method-channel implementation; a core another package installed is kept, also with `true`. Pass `true` for any platform (tests), `false` to never do it. |
 
 `configure()` throws a `StateError` once a client was created, because the configuration is read then.
 

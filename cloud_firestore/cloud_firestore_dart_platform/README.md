@@ -78,7 +78,7 @@ arguments; it replaces the configuration of the automatic registration.
 | --- | --- | --- |
 | `openDatabase` | SQLite in the application support directory; memory on the web | Opens the SQLite database of the offline cache (`FirebaseFirestore.instanceFor(openDatabase:)` of `cloud_firestore_dart`), for example `sqliteOpener(directory: ...)` of `cloud_firestore_dart_sqlite`. `Settings(persistenceEnabled: false)` keeps an instance in memory. |
 | `tokenProviderFor` | the signed-in user of the registered auth implementation (below); no user when none is registered | Returns the token provider (`AuthTokenProvider` of `firebase_app_dart`) for the requests of a FlutterFire app in its place; must not return null. |
-| `useDartCore` | Linux only, when `firebase_core` has no other implementation | Installs `DartFirebaseCore`. Pass `true` to force it (tests), `false` to never do it. |
+| `useDartCore` | Linux only | Installs `DartFirebaseCore` in place of the method-channel implementation of `firebase_core`; a core another package installed is kept, also with `true`. Pass `true` for any platform (tests), `false` to never do it. |
 
 ### An API key limited to the app
 
@@ -239,8 +239,10 @@ What `cloud_firestore` can ask of a platform implementation, and what this one d
   error).
 - **BSON types** of Enterprise databases (`Int32Value`, `BsonObjectId`, ...) have no FlutterFire equivalent. They
   are returned as the `cloud_firestore_dart` classes and can be written the same way.
-- **`firebase_core` on Linux** keeps its apps in memory, needs `options`, and does not know the other FlutterFire
-  plugins; `firebase_auth`, `firebase_storage` and the rest still have no Linux implementation.
+- **`firebase_core` on Linux** keeps its apps in memory and needs `options`. The other FlutterFire adapters of this
+  repository (Auth, Storage, Database and the rest) install a core of their own by the same rule: the first to register
+  provides `firebase_core` and the others keep it, so they all see the same apps. FlutterFire plugins without such an
+  adapter still have no Linux implementation.
 - **Windows**: `cloud_firestore` itself throws `UnimplementedError` for `snapshots(source: ListenSource.cache)` and
   `persistentCacheIndexManager()` on Windows, whichever implementation is selected, because it checks the platform
   before it calls the implementation.

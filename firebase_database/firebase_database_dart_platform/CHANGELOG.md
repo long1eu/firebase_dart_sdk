@@ -1,5 +1,8 @@
 ## Unreleased
 
+- The rule for `useDartCore` is unchanged here (only the method-channel `firebase_core` is replaced, also with
+  `true`); every other FlutterFire adapter of this repository now follows it, so with Database and another adapter
+  in one app the first to install a core keeps it, whichever was called with `useDartCore: true`.
 - Security, with `firebase_database_dart` after 0.2.2: the host of `useDatabaseEmulator` is read by the one emulator
   host rule of these packages, so a production host of Google or Firebase (`x.firebaseio.com`, `googleapis.com`,
   ...) is refused when the client is created, with an `ArgumentError`.

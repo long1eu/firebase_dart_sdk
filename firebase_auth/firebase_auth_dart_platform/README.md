@@ -60,7 +60,7 @@ Future<void> main() async {
 | --- | --- | --- |
 | `storageFor` | the secure store of the platform, or memory for a run where that store is unavailable, never a file (see [The session](#the-session)); on the web `BestWebAuthStorage` (IndexedDB, else `localStorage`, else memory) | Returns the `AuthStorage` that keeps the session of a FlutterFire app, for example a `FileAuthStorage` at a path of your choice. It replaces the default entirely. |
 | `httpClient` | one per app | The `http.Client` of the requests (tests, proxies). |
-| `useDartCore` | Linux only, when `firebase_core` has no other implementation | Installs a small pure-Dart `firebase_core`. Pass `true` to force it (tests), `false` to never do it. |
+| `useDartCore` | Linux only | Installs a small pure-Dart `firebase_core` in place of its method-channel implementation; a core another package installed is kept, also with `true`. Pass `true` for any platform (tests), `false` to never do it. |
 | `oauthProviders` | none | The `OAuthLoopbackProvider`s of `signInWithProvider`, `User.linkWithProvider` and `User.reauthenticateWithProvider`, one per Firebase provider id (see [Provider sign-in](#provider-sign-in)). |
 | `oauthProvidersFor` | none | The providers of one FlutterFire app, for apps with several Firebase projects that each have their own OAuth client; called once per app. They are added to `oauthProviders`, and one with the same id as a provider of `oauthProviders` replaces it for that app. |
 | `presenter` | the presenter the `OAuthFlow` of `secure_flow` ranks best in the environment: the system browser on macOS, Linux and Windows, the URL on stderr over SSH or without a display | A `SecurePresenter` that runs the browser part of a provider sign-in: it shows the authorization URL and takes the redirect on 127.0.0.1. `CallbackPresenter((Uri url) => launchUrl(url))` with `url_launcher`, for example. Needed on Android and iOS: without it the provider calls throw `operation-not-supported-in-this-environment`. |
@@ -82,9 +82,9 @@ then.
 ### `firebase_core` on Linux
 
 `firebase_core` has no Linux implementation either. This package installs a small one (apps in memory,
-`initializeApp` needs `options`) only while `firebase_core` still has its default implementation. The Firestore
-platform package of this repository (`cloud_firestore_dart_platform`) does the same with its own, so the two can be
-in one app: whichever registers first provides `firebase_core`, and the other keeps it.
+`initializeApp` needs `options`) only while `firebase_core` still has its default implementation. The other platform
+packages of this repository (Firestore, Storage, Database and the rest) do the same with their own, so they can be in
+one app: whichever registers first provides `firebase_core`, and the others keep it and see the same apps.
 
 ### The session
 

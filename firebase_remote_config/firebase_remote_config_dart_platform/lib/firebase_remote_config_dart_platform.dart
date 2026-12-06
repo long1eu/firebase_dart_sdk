@@ -84,10 +84,12 @@ abstract final class FirebaseRemoteConfigDart {
   ///   each client creates its own.
   /// * [languageCode] is the language the templates' conditions see; by
   ///   default the platform's locale.
-  /// * [useDartCore] replaces the implementation of `firebase_core` with a
-  ///   small pure-Dart one. By default (null) that happens only on Linux, and
-  ///   only while `firebase_core` has no other implementation; pass true to
-  ///   force it (for example in tests), false to never do it.
+  /// * [useDartCore] replaces the default (method channel) implementation of
+  ///   `firebase_core` with a small pure-Dart one. By default (null) that
+  ///   happens only on Linux; pass true to do it on any platform (for example
+  ///   in tests), false to never do it. Any other implementation is kept, also
+  ///   with true: the core another adapter of this repository installed
+  ///   first, with its apps, or one of the application's own.
   ///
   /// On Android it also has `Firebase.initializeApp` read the running app's
   /// package name and signing SHA-1 first (`firebase_app_identity`), so that
