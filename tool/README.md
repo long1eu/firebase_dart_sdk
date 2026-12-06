@@ -118,9 +118,10 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
   `origin/main` (or the ref), with no `pubspec_overrides.yaml` (a member of the pub workspace gets one with only
   `resolution:`, so that it resolves outside the workspace), so its dependencies resolve from pub.dev. It checks the
   `CHANGELOG.md` heading for the pubspec version, runs `pub get` and `pub publish --dry-run` (`flutter pub` for Flutter
-  packages), then `pub publish`, which shows the archive and asks y/N. Use it for the first version of a new package,
-  which pub.dev does not allow `publish.yml` to publish; later versions go out by tag. `DRY_RUN=1` stops after the dry
-  run. It uses the pub.dev login of whoever runs it and never reads credentials. `KEEP_OVERRIDE="<package> ..."` is for
+  packages), then `pub publish`, which shows the archive and asks y/N. Before that it stops when a dev dependency from
+  this repository is not on pub.dev at its pubspec version yet: publish that one first (a later version may go out by
+  tag instead; a first version cannot). Use it for the first version of a new package, which pub.dev does not allow
+  `publish.yml` to publish; later versions go out by tag. `DRY_RUN=1` stops after the dry run. It uses the pub.dev login of whoever runs it and never reads credentials. `KEEP_OVERRIDE="<package> ..."` is for
   two packages that need each other before either is on pub.dev (`firebase_database_dart` has a dev dependency on
   `firebase_database_dart_sqlite`): the script then exports the whole repository and keeps only the named packages by
   path; it publishes that way only when each named package is a dev dependency, and otherwise only does the dry run.
@@ -175,7 +176,13 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     `firebase_auth_dart_platform`, `firebase_database_dart` and `firebase_database_dart_sqlite`) publish in either order
     as long as each one's constraint is met on pub.dev. A constraint the script cannot read counts. Ties go by name. A
     cycle that pub.dev cannot meet fails the round and names it. A package that needs one not on pub.dev at all fails
-    too.
+    too. A dev dependency on a package of the round orders it even when pub.dev meets its constraint, so that every
+    package of the round can also be published by hand (`publish_first_version.sh` resolves dev dependencies from
+    pub.dev, together with the rest of the round: `cloud_functions_dart_platform` failed by hand while its dev
+    dependency `firebase_auth_dart_platform` 0.3.2 was not out). A cycle through a dev dependency
+    (`cloud_firestore_dart_flutterfire` and `firebase_auth_dart_platform`) is no problem: a tag publish resolves dev
+    dependencies inside the repository. The order drops one dev edge of the cycle, at a package on it, and says so in a
+    note, naming that package, which then can only go out by tag.
   - **Checks before any tag**, all listed together, for each package: its folder is in the `for candidate in` list of
     `publish.yml` (or the publish job fails with "No publishable package is named ..."); release_plan's
     `--check-tag <package>-v<version>` passes (the pubspec version, and changes to release); `CHANGELOG.md` has a
