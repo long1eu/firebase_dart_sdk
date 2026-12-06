@@ -1,5 +1,6 @@
 ## Unreleased
 
+- NOTICE: attribution of the ported Firebase SDK code.
 - Security: the emulator host (`FirebaseDatabase.emulator`, `emulatorFromEnvironment` and
   `FIREBASE_DATABASE_EMULATOR_HOST`, `FirebaseDatabase.test(emulatorHost:)`, and the emulator key of
   `persistenceDatabaseUrl`) must also pass the one emulator host rule of these packages (`EmulatorHost` of

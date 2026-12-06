@@ -1,3 +1,7 @@
+## Unreleased
+
+- NOTICE: attribution of the ported Firebase SDK code.
+
 ## 0.2.2
 
 - README: the status line no longer names a version; the CHANGELOG lists what each version changed.
