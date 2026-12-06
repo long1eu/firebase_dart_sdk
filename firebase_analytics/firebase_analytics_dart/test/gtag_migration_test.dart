@@ -68,7 +68,12 @@ class _Env {
   int status = 204;
 
   String get stateKey => '${app.name}/$_measurementId/state';
+
+  /// The queue as earlier versions stored it.
   String get queueKey => '${app.name}/$_measurementId/queue';
+
+  /// The queue as this version stores it.
+  String get currentQueueKey => '${app.name}/$_measurementId/queue2';
 
   void put({String? state, String? queue}) {
     if (state != null) {
@@ -411,7 +416,7 @@ void main() {
         writer.logEvent(name: 'e', parameters: <String, Object>{'flag': true}),
       );
       first.drain(writer);
-      final String queue = first.wait(first.store.read(first.queueKey))!;
+      final String queue = first.wait(first.store.read(first.currentQueueKey))!;
       final String state = first.wait(first.store.read(first.stateKey))!;
       expect(queue, contains('"s":'));
       expect(queue, contains('"a":false'));

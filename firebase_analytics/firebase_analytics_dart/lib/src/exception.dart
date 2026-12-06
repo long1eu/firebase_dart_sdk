@@ -32,6 +32,9 @@ enum AnalyticsErrorCode {
   /// The event alone would not fit in one request body.
   eventTooLarge('event-too-large'),
 
+  /// `close` was asked to drop the queue and could not remove it from the store.
+  queueNotDropped('queue-not-dropped'),
+
   /// A code that this version does not know; only [fromCode] returns it.
   unknown('unknown');
 
@@ -70,6 +73,7 @@ enum AnalyticsErrorCode {
 /// | `too-many-user-properties` | setting the property would pass the limit of user properties |
 /// | `invalid-user-id` | the user id is empty or too long |
 /// | `event-too-large` | the event alone would not fit in one request body |
+/// | `queue-not-dropped` | not a rule: `close` was asked to drop the queue and could not remove it from the store |
 ///
 /// Delivery problems (no network, an answer of 5xx) are not thrown: events stay queued and are sent later.
 class FirebaseAnalyticsException extends FirebaseException {

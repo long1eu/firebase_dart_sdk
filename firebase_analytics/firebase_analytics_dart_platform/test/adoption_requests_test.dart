@@ -79,6 +79,7 @@ void main() {
     fa.AnalyticsOptions options = const fa.AnalyticsOptions(),
     http.Client? httpClient,
     bool withUser = true,
+    dart_app.AuthTokenProvider Function()? provider,
   }) {
     FirebaseAnalyticsDart.configure(
       transport: AnalyticsTransport.relay(relayUri),
@@ -89,7 +90,7 @@ void main() {
       tokenProviderFor: withUser
           ? (FirebaseApp app) {
               factoryAskedIn.add(incarnation);
-              return _Token('token-n$incarnation');
+              return provider?.call() ?? _Token('token-n$incarnation');
             }
           : null,
     );
@@ -343,6 +344,56 @@ void main() {
     );
     expect(relay.eventNames, contains('probe'));
   });
+
+  // How the client of n#1 ends, with an event of alice that it holds for bob.
+  for (final String end in <String>[
+    'the delete of n#1',
+    'the next use, after a first use in the window of the delete of n#1',
+    'the delete of its firebase_app_dart app, then that of n#1',
+  ]) {
+    test('held events of a user do not survive $end: n#2 does not send them '
+        'when that user signs in', () async {
+      String user = 'alice';
+      // The user's provider is this package's own (tokenProviderFor); nothing is put on the Dart app.
+      configure(
+        options: const fa.AnalyticsOptions(batchDelay: Duration(hours: 1)),
+        provider: () => _Current(() => user),
+      );
+      final bool window = end.startsWith('the next use');
+      final String name = 'held-${end.length}';
+      dart_app.FirebaseApp outside() =>
+          dart_app.FirebaseApp.withOptions(dartOptionsOf(options), name: name);
+      final dart_app.FirebaseApp dartApp = outside();
+      final FirebaseApp first = await create(name);
+      final ({Future<void> deleting, void Function() release})? opened = window
+          ? await core.startDelete(first)
+          : null;
+      await DartFirebaseAnalytics.forApp(first).logEvent(name: 'held_event');
+      user = 'bob';
+      final fa.FirebaseAnalytics client = await FirebaseAnalyticsDart.clientFor(
+        first,
+      );
+      await client.flush();
+      expect(sentWith('held_event'), isEmpty);
+      if (end.startsWith('the delete of its')) {
+        await dartApp.delete();
+        await client.close();
+        outside();
+      }
+      if (opened != null) {
+        opened.release();
+        await opened.deleting;
+      } else {
+        await first.delete();
+      }
+
+      final FirebaseApp second = await create(name);
+      expect(await tokenSentFor(second), 'Bearer bob');
+      user = 'alice';
+      expect(await tokenSentFor(second), 'Bearer alice');
+      expect(sentWith('held_event'), isEmpty);
+    });
+  }
 
   test('a firebase_app_dart app set up from outside: the client of the '
       'window of n#1, still held, sends nothing once another package put '

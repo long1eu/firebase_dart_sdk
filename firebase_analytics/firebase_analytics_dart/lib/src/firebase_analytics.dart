@@ -10,6 +10,7 @@ import 'package:meta/meta.dart';
 import 'client_identity.dart';
 import 'consent.dart';
 import 'device.dart';
+import 'event_user.dart';
 import 'exception.dart';
 import 'limits.dart';
 import 'options.dart';
@@ -42,6 +43,25 @@ import 'warning.dart';
 ///
 /// Invalid events throw a [FirebaseAnalyticsException] instead of being dropped; delivery problems never
 /// throw, and the events stay queued.
+///
+/// Over a relay that carries ID tokens, each queued event belongs to the Firebase user of the client's
+/// provider (the `authProvider` it was created with, or else `app.authProvider`) signed in when [logEvent] was called, and a request carries the ID token of that user only: the events of
+/// nobody go without an `Authorization` header (App Check still goes), and those of another user than the
+/// one signed in wait, also across restarts, until that user signs in again or they are too old to send
+/// ([EventsHeldForUser]). The provider must answer [AuthTokenProvider.uid] for the user whose token it gives:
+/// the user of an event is what it answers when [logEvent] is called, also when the program already signed
+/// another user in but the provider has not heard of it (that of FlutterFire Auth: await its
+/// `waitForCurrentUser` first). A token that does not name its user is taken to be of the user the provider
+/// answers before and after it gives the token.
+///
+/// A null [AuthTokenProvider.uid] is nobody, so **a provider without users authenticates no event**: with
+/// `OAuthTokenProvider` (a service account) requests carry no `Authorization` header. A relay that demands one
+/// (`REQUIRE_USER=true` of the example relay, or Cloud Run that allows authenticated callers only) answers 401
+/// or 403 to all of them, and the events are dropped when they are 72 hours old.
+///
+/// Use one client at a time for an app, a stream and a store: the stored queue belongs to the client that read
+/// it last, and only that one writes it. Await [close] before creating the next one; what an earlier one
+/// had not saved or sent by then is lost when its request fails.
 ///
 /// The configuration, an [AnalyticsOptions] among it, is fixed at construction. The collection switch, consent, the user id, user properties
 /// and default parameters are state, kept in the store across runs.
@@ -157,7 +177,8 @@ class FirebaseAnalytics {
     _activeSince = _clock();
     _resumedAt = _activeSince!;
     // A deleted app's name throws, so a deleted app is refused here: its onDeleteApp would never fire.
-    final String _ = app.name;
+    _appName = app.name;
+    _claim = _StoreClaim(_stored.nextEpoch++);
     _appDeleted = app.onDeleteApp.listen((String _) => _closeQuietly());
   }
 
@@ -212,6 +233,11 @@ class FirebaseAnalytics {
   /// The `user_location` block of every request, when set.
   final AnalyticsUserLocation? userLocation;
 
+  /// The user signed in now for this client: what its provider (the `authProvider` it was created with, or
+  /// that of [app]) answers.
+  AnalyticsEventUser get _eventUser =>
+      AnalyticsEventUser.of(() => _sender.provider);
+
   final DateTime Function() _clock;
   final Random _random;
   final AnalyticsWarningHandler _warn;
@@ -240,12 +266,53 @@ class FirebaseAnalytics {
 
   /// Bumped whenever the queue is emptied by the user, so a batch in flight does not remove other events.
   int _queueGeneration = 0;
+
+  /// Set when the queue was read from [_legacyQueueKey]: the next save removes that key.
+  bool _legacyQueueRead = false;
+
+  /// Set when the queue was dropped, until the store has no event from before: the save then removes both
+  /// keys, also what could not be read from them.
+  bool _dropStored = false;
+
+  /// Whether [close] was asked to drop the queue.
+  bool _closeDrops = false;
+
+  /// Whether the last [close] that was asked to drop the queue could not.
+  bool _closeDropFailed = false;
+
+  /// Whether a [close] dropped the queue while no later client had read it.
+  bool _closeDropOwned = false;
+
+  /// What the clients of this process know about the queue of this app and stream in [store].
+  late final _StoredQueue _stored = _StoredQueue.of(
+    store,
+    '$_appName/$measurementId',
+  );
+
+  /// Whether no later client read the stored queue.
+  bool get _ownsStored => identical(_stored.owner, _claim);
+
+  /// This client's right to the stored queue.
+  late final _StoreClaim _claim;
+
+  /// Whether it was reported that another client has the stored queue.
+  bool _warnedNotOwner = false;
+
+  /// The number of held events last reported with [EventsHeldForUser]; 0 when none wait.
+  int _heldReported = 0;
+
+  /// Whether [UserUnreadable] was reported since the uid was last read.
+  bool _userUnreadableReported = false;
   bool _queueDirty = false;
   bool _warnedQueueFull = false;
   Timer? _queueSaveTimer;
   Timer? _batchTimer;
   Timer? _retryTimer;
   int _failures = 0;
+
+  /// The users whose requests fail for a reason of their own (the endpoint refused their token, or the token
+  /// was not theirs), by [_tokenUserOf]: each is retried with its own backoff and holds nobody else back.
+  final Map<String, _Aside> _aside = <String, _Aside>{};
   Future<void>? _sending;
   bool _sendAgain = false;
 
@@ -259,8 +326,18 @@ class FirebaseAnalytics {
   /// While the app is inactive, how long it was active from [_resumedAt] until it went inactive.
   int _lastStretchMicros = 0;
 
-  String get _stateKey => '${app.name}/$measurementId/state';
-  String get _queueKey => '${app.name}/$measurementId/queue';
+  /// The app's name, read once: reading it throws once the app was deleted, when the close that follows
+  /// still has to write to the store, or to drop what is there.
+  late final String _appName;
+
+  String get _stateKey => '$_appName/$measurementId/state';
+
+  /// The queue, each event with the user it belongs to (`au`). Not the key of earlier versions, which do
+  /// not know `au`: after a downgrade they would send the events of one user with another user's token.
+  String get _queueKey => '$_appName/$measurementId/queue2';
+
+  /// The queue as earlier versions stored it: read once, its events of a user not known, then removed.
+  String get _legacyQueueKey => '$_appName/$measurementId/queue';
 
   static void _defaultWarning(AnalyticsWarning warning) => developer.log(
     warning.toString(),
@@ -283,15 +360,22 @@ class FirebaseAnalytics {
   ///
   /// Throws a [FirebaseAnalyticsException] when a rule is broken; nothing is queued then. While collection is
   /// disabled or analytics storage is denied, a valid event is dropped.
+  ///
+  /// The event belongs to the Firebase user signed in when this is called, not when it is stored: the returned
+  /// future need not be awaited before a sign-in. [user] is for integrations ([AnalyticsEventUser]).
   Future<void> logEvent({
     required String name,
     Map<String, Object?>? parameters,
+    AnalyticsEventUser? user,
   }) async {
+    // Before anything that could let a sign-in in between.
+    final AnalyticsEventUser caller = user ?? _eventUser;
     checkEventName(name);
     final Map<String, Object> checked = normalizeParameters(
       parameters ?? const <String, Object?>{},
     );
     return _locked(() async {
+      _noteUser(caller);
       if (!_collecting) {
         return;
       }
@@ -333,6 +417,7 @@ class FirebaseAnalytics {
         },
         timestampMicros: nowMicros,
         context: _context(),
+        user: caller.uid,
         session: SessionFacts(
           number: sessionCount,
           sessionStart: newSession,
@@ -362,11 +447,12 @@ class FirebaseAnalytics {
 
   /// Logs a screen view as `page_view`, since the Measurement Protocol allows `screen_view` for app streams
   /// only: `page_title` is [screenName], `page_location` is `app://<app id>/<screenName>`, and [screenClass]
-  /// goes in `screen_class`. [parameters] are added as in [logEvent].
+  /// goes in `screen_class`. [parameters] and [user] are as in [logEvent].
   Future<void> logScreenView({
     required String screenName,
     String? screenClass,
     Map<String, Object?>? parameters,
+    AnalyticsEventUser? user,
   }) async {
     if (screenName.isEmpty ||
         measuredLength(screenName) > AnalyticsLimits.maxParameterValueLength) {
@@ -382,9 +468,10 @@ class FirebaseAnalytics {
         ...?parameters,
         'page_title': screenName,
         'page_location':
-            'app://${app.options.appId}/${Uri.encodeComponent(screenName)}',
+            'app://${_sender.appId}/${Uri.encodeComponent(screenName)}',
         'screen_class': ?screenClass,
       },
+      user: user,
     );
   }
 
@@ -633,8 +720,8 @@ class FirebaseAnalytics {
     _active = active;
   }
 
-  /// Sends every queued event now, without waiting for the batch delay or a retry. Completes when the queue
-  /// is empty or a request failed in a way worth retrying; the events of that request stay queued and are
+  /// Sends every queued event now, without waiting for the batch delay or a retry, except those of another
+  /// user than the one signed in (see the class). Completes when nothing is left to send or a request failed in a way worth retrying; the events of that request stay queued and are
   /// retried later with backoff. Never throws; does nothing once [close] was called, also while it is still
   /// sending, or once the app was deleted.
   Future<void> flush() async {
@@ -649,6 +736,9 @@ class FirebaseAnalytics {
     _batchTimer = null;
     _retryTimer?.cancel();
     _retryTimer = null;
+    for (final _Aside aside in _aside.values) {
+      aside.stop();
+    }
     await _send();
     await _locked(_saveQueueNow, allowClosed: true);
   }
@@ -658,38 +748,131 @@ class FirebaseAnalytics {
 
   /// Sends what is queued, as [flush] does, saves the state and releases the HTTP client. Calls made before
   /// it complete. Calls made once it is called, also while it is still sending, throw a [StateError]; [flush]
-  /// and [setAppActive] do nothing then. Idempotent: calling it again returns the same future, whatever
-  /// [flush] says. It runs by itself when the app is deleted, with [flush].
+  /// and [setAppActive] do nothing then. Calling it again only
+  /// waits for the first call, except that a call with [flush] or [keepUnsent] false drops the queue, from
+  /// the store too, when the calls before kept it. It runs by itself when the app is deleted: with [flush]
+  /// and [keepUnsent], but with [flush] false when the app outlived its host (`FirebaseApp.outlivedHost`), as
+  /// the next app of the name may have another user.
+  ///
+  /// The events of another user than the one signed in are not sent; they are kept or dropped with the rest.
+  ///
+  /// A call that drops the queue fails with a [FirebaseAnalyticsException] of
+  /// [AnalyticsErrorCode.queueNotDropped] when the store refused it, or when another client has read the
+  /// queue already; the client is closed nevertheless. Such a call again retries. Until the store has taken
+  /// it, the clients on the same store object in this process do not read the queue, and remove it with
+  /// their next save; after a restart, or through another store object on the same directory, the program reads
+  /// it again (the events still go for their own user only).
   ///
   /// With [flush] false nothing more is sent: the queued events are dropped, from the store too (kept there,
   /// the next instance on the store would send them), and a request whose tokens are being read does not
   /// leave. A request already on its way is not called back. The rest of the state is saved. For a caller
   /// that knows the events no longer belong to the user the app's providers now answer for.
   ///
+  /// A client whose queue a later client has read neither writes nor removes it, and one that read nothing
+  /// yet does not read it when another client is in use or was created later.
+  ///
   /// With [keepUnsent] false the queue is sent as with [flush], and what the sending did not deliver (a
   /// request that failed) is dropped the same way instead of being kept for the next instance on the store.
   /// For a caller whose next instance may serve another user.
-  Future<void> close({bool flush = true, bool keepUnsent = true}) =>
-      _closing ??= _close(flush: flush, keepUnsent: keepUnsent);
+  Future<void> close({bool flush = true, bool keepUnsent = true}) {
+    final bool drops = !flush || !keepUnsent;
+    final Future<void>? running = _closing;
+    if (running == null) {
+      _closeDrops = drops;
+      return _closing = _close(flush: flush, keepUnsent: keepUnsent);
+    }
+    if (!drops || (_closeDrops && !_closeDropFailed)) {
+      return running;
+    }
+    // The client closed by itself before (its app was deleted) and kept the queue, or could not drop it.
+    _closeDrops = true;
+    _closeDropFailed = false;
+    return _closing = _dropAfter(running);
+  }
+
+  Future<void> _dropAfter(Future<void> running) async {
+    // Now, not after [running]: a request that has not left yet must not.
+    await _locked(
+      () async {
+        // What an earlier call dropped stays dropped when another client took over since.
+        _closeDropOwned = _ownForDrop() || _closeDropOwned;
+        _dropQueue();
+        await _saveQueueNow();
+        _queueSaveTimer?.cancel();
+      },
+      allowClosed: true,
+      load: false,
+    );
+    try {
+      await running;
+    } on Object {
+      // An earlier drop that failed; this one says how it went.
+    }
+    _checkDropped();
+  }
+
+  /// Throws when the stored queue may still hold the events that [close] was asked to drop.
+  void _checkDropped() {
+    // A client that read the queue after the drop saw it, and finishes it; one before has the events.
+    if (!_closeDropOwned || (_ownsStored && _dropStored)) {
+      _closeDropFailed = true;
+      throw analyticsException(
+        AnalyticsErrorCode.queueNotDropped,
+        'The queued events could not be removed from the store. Until they are, no client on this store '
+        'object reads them; call close again to retry.',
+      );
+    }
+  }
+
+  /// Whether this client, closing, may take the stored queue from [owner].
+  bool _mayTake(_StoreClaim? owner) =>
+      owner == null || (owner.dead && owner.epoch < _claim.epoch);
+
+  /// Whether this client may drop the stored queue: it read it last, or it read nothing and no client that
+  /// is in use or was created later did.
+  bool _ownForDrop() {
+    if (_loading == null && _mayTake(_stored.owner)) {
+      _stored.owner = _claim;
+    }
+    return _ownsStored;
+  }
+
+  /// Whether this client is closed or closing, and another has the stored queue: it writes nothing more.
+  bool get _superseded => isClosed && !_ownsStored;
 
   Future<void> _close({required bool flush, required bool keepUnsent}) async {
     // Not awaited: cancelling a broadcast subscription takes effect at once.
     unawaited(_appDeleted.cancel());
+    _claim.dead = true;
     if (flush) {
+      // A client that read nothing yet reads the queue to send it, but [_load] does not take it from a client
+      // that is in use or was created later.
       await _flush();
     }
-    await _locked(() async {
-      _closed = true;
-      if (!flush || !keepUnsent) {
-        // A request between its tokens and the wire asks stillWanted, which sees the new generation.
-        _dropQueue();
-      }
-      _batchTimer?.cancel();
-      _retryTimer?.cancel();
-      _queueSaveTimer?.cancel();
-      await _saveQueueNow();
-      _sender.close();
-    }, allowClosed: true);
+    await _locked(
+      () async {
+        _closed = true;
+        if (!flush || !keepUnsent) {
+          // A request between its tokens and the wire asks stillWanted, which sees the new generation.
+          _closeDropOwned = _ownForDrop();
+          _dropQueue();
+        }
+        _batchTimer?.cancel();
+        _retryTimer?.cancel();
+        for (final _Aside aside in _aside.values) {
+          aside.stop();
+        }
+        _queueSaveTimer?.cancel();
+        await _saveQueueNow();
+        _queueSaveTimer?.cancel();
+        _sender.close();
+      },
+      allowClosed: true,
+      load: false,
+    );
+    if (!flush || !keepUnsent) {
+      _checkDropped();
+    }
   }
 
   // ---------------------------------------------------------------------------------------------------------
@@ -723,7 +906,7 @@ class FirebaseAnalytics {
   }
 
   void _closeQuietly() {
-    close().catchError((Object error) {
+    close(flush: !app.outlivedHost).catchError((Object error) {
       _warn(SendingStopped(error.runtimeType));
     });
   }
@@ -733,13 +916,16 @@ class FirebaseAnalytics {
   Future<T> _locked<T>(
     Future<T> Function() action, {
     bool allowClosed = false,
+    bool load = true,
   }) {
     if (!allowClosed && _isClosedOrClose()) {
       return Future<T>.error(StateError('This FirebaseAnalytics was closed.'));
     }
     final Future<T> result = _tail.then((_) async {
-      await (_loading ??= _load());
-      if (_closed && !allowClosed) {
+      if (load) {
+        await (_loading ??= _load());
+      }
+      if ((_closed || _superseded) && !allowClosed) {
         throw StateError('This FirebaseAnalytics was closed.');
       }
       return action();
@@ -749,6 +935,16 @@ class FirebaseAnalytics {
   }
 
   Future<void> _load() async {
+    if (isClosed && !_mayTake(_stored.owner)) {
+      // A call made before the close comes to its turn when a later client has the store.
+      _stateUnreadable = true;
+      _state = AnalyticsState();
+      return;
+    }
+    // Before the first read: from here on the client before writes nothing more, and what it is writing lands
+    // before this one reads.
+    _stored.owner = _claim;
+    await _stored.settled;
     final DateTime now = _clock();
     AnalyticsState? state;
     Type? readError;
@@ -764,47 +960,96 @@ class FirebaseAnalytics {
     } else {
       _state = state;
     }
-    String? queueText;
+    if (_stored.dropped.isNotEmpty) {
+      // A drop that could not be written: its events are not read, and the next save removes them.
+      _dropStored = true;
+      _markQueueDirty();
+    }
+    final List<QueuedEvent> legacy = await _readQueue(
+      _legacyQueueKey,
+      now,
+      readUser: false,
+    );
+    if (_legacyQueueRead) {
+      _markQueueDirty();
+    }
+    final List<QueuedEvent> current = await _readQueue(
+      _queueKey,
+      now,
+      readUser: true,
+    );
+    // Both keys hold events after a downgrade and an upgrade: merged, oldest first.
+    int l = 0;
+    int c = 0;
+    while (l < legacy.length || c < current.length) {
+      final bool takeLegacy =
+          c == current.length ||
+          (l < legacy.length &&
+              legacy[l].timestampMicros <= current[c].timestampMicros);
+      _queue.add(takeLegacy ? legacy[l++] : current[c++]);
+    }
+    while (_queue.length > options.maxQueuedEvents) {
+      _queue.removeAt(0);
+    }
+    if (!_collecting && _queue.isNotEmpty) {
+      _queue.clear();
+      _markQueueDirty();
+    }
+    if (_queue.isNotEmpty) {
+      _scheduleSend();
+    }
+  }
+
+  /// The events stored under [key]; [readUser] reads the user of each.
+  Future<List<QueuedEvent>> _readQueue(
+    String key,
+    DateTime now, {
+    required bool readUser,
+  }) async {
+    final List<QueuedEvent> events = <QueuedEvent>[];
+    if (_stored.dropped.contains(key)) {
+      return events;
+    }
+    String? text;
     try {
-      queueText = await store.read(_queueKey);
+      text = await store.read(key);
     } on Object catch (error) {
       _warn(
         StoreReadFailed(item: StoredItem.queue, errorType: error.runtimeType),
       );
     }
-    if (queueText != null) {
-      int dropped = 0;
-      try {
-        final Object? json = jsonDecode(queueText);
-        if (json is List) {
-          for (final Object? item in json) {
-            final QueuedEvent? event = QueuedEvent.fromJson(item, now);
-            if (event == null) {
-              dropped++;
-            } else {
-              _queue.add(event);
-            }
+    if (text == null) {
+      return events;
+    }
+    if (!readUser) {
+      _legacyQueueRead = true;
+    }
+    int dropped = 0;
+    try {
+      final Object? json = jsonDecode(text);
+      if (json is List) {
+        for (final Object? item in json) {
+          final QueuedEvent? event = QueuedEvent.fromJson(
+            item,
+            now,
+            readUser: readUser,
+          );
+          if (event == null) {
+            dropped++;
+          } else {
+            events.add(event);
           }
-        } else {
-          dropped++;
         }
-      } on FormatException {
+      } else {
         dropped++;
       }
-      if (dropped > 0) {
-        _warn(StoredEventsDropped(dropped));
-      }
-      while (_queue.length > options.maxQueuedEvents) {
-        _queue.removeAt(0);
-      }
-      if (!_collecting && _queue.isNotEmpty) {
-        _queue.clear();
-        _markQueueDirty();
-      }
-      if (_queue.isNotEmpty) {
-        _scheduleSend();
-      }
+    } on FormatException {
+      dropped++;
     }
+    if (dropped > 0) {
+      _warn(StoredEventsDropped(dropped));
+    }
+    return events;
   }
 
   Future<String> _clientId() async {
@@ -816,6 +1061,43 @@ class FirebaseAnalytics {
     _state.clientId = created;
     await _saveState();
     return created;
+  }
+
+  /// The user signed in now (see [QueuedEvent.user]): the uid of the client's provider, an empty string when
+  /// nobody is signed in or there is no provider, null when the provider throws ([UserUnreadable]).
+  ///
+  /// A provider with users must answer the uid of the user whose token it gives: one that answers null
+  /// while it gives a token has its events sent as those of nobody, without the token.
+  String? _currentUser() {
+    final AnalyticsEventUser user = _eventUser;
+    _noteUser(user);
+    return user.uid;
+  }
+
+  void _noteUser(AnalyticsEventUser user) {
+    final Type? error = user.errorType;
+    if (error != null && !_userUnreadableReported) {
+      _warn(UserUnreadable(error));
+    }
+    _userUnreadableReported = error != null;
+  }
+
+  /// The user whose token a request of [event] carries: its uid, or an empty string for none (the events
+  /// of nobody, or of a user not known).
+  static String _tokenUserOf(QueuedEvent event) => event.user ?? '';
+
+  /// Which queued events can be sent now. Over a transport that carries ID tokens, those of nobody (or of a
+  /// user not known), without a token, and those of the user signed in; those of another user wait until
+  /// that user signs in again or they expire. Over another transport, all.
+  bool Function(QueuedEvent) _sendableNow() {
+    if (!_sender.carriesIdToken) {
+      return (QueuedEvent _) => true;
+    }
+    final String? signedIn = _currentUser();
+    return (QueuedEvent event) {
+      final String user = _tokenUserOf(event);
+      return user.isEmpty || user == signedIn;
+    };
   }
 
   EventContext _context() => EventContext(
@@ -875,6 +1157,14 @@ class FirebaseAnalytics {
     _retryTimer?.cancel();
     _retryTimer = null;
     _failures = 0;
+    for (final _Aside aside in _aside.values) {
+      aside.stop();
+    }
+    _aside.clear();
+    if (_ownsStored) {
+      _dropStored = true;
+      _stored.dropped.addAll(<String>[_queueKey, _legacyQueueKey]);
+    }
     _markQueueDirty();
   }
 
@@ -890,45 +1180,82 @@ class FirebaseAnalytics {
     if (!_queueDirty) {
       return;
     }
-    if (_stateUnreadable) {
+    // An unreadable state is left as it is, and so is the queue, unless it was dropped.
+    if (_stateUnreadable && !_dropStored) {
       return;
     }
     _queueDirty = false;
-    try {
-      await store.write(
-        _queueKey,
-        _queue.isEmpty
-            ? null
-            : jsonEncode(<Object>[
-                for (final QueuedEvent e in _queue) e.toJson(),
-              ]),
-      );
-    } on Object catch (error) {
+    if (!_ownsStored) {
+      if (!isClosed && !_warnedNotOwner) {
+        _warnedNotOwner = true;
+        _warn(
+          const StoreWriteFailed(item: StoredItem.queue, errorType: StateError),
+        );
+      }
+      return;
+    }
+    final String? text = _queue.isEmpty
+        ? null
+        : jsonEncode(<Object>[for (final QueuedEvent e in _queue) e.toJson()]);
+    final bool dropStored = _dropStored;
+    final bool legacyRead = _legacyQueueRead;
+    // Both keys as one: a client that takes over reads neither or both as this one leaves them.
+    final bool saved = await _stored.write(() async {
+      final bool saved = await _writeQueue(_queueKey, text);
+      if (dropStored || (saved && legacyRead)) {
+        // After the new key: a crash in between leaves both, and the next run reads both.
+        return await _writeQueue(_legacyQueueKey, null) && saved;
+      }
+      return saved;
+    });
+    if (saved) {
+      _legacyQueueRead = false;
+      _dropStored = false;
+    } else {
       _queueDirty = true;
+    }
+  }
+
+  /// Only from [_saveQueueNow], in the order of [_StoredQueue.write].
+  Future<bool> _writeQueue(String key, String? text) async {
+    try {
+      await store.write(key, text);
+      _stored.dropped.remove(key);
+      return true;
+    } on Object catch (error) {
       _warn(
         StoreWriteFailed(item: StoredItem.queue, errorType: error.runtimeType),
       );
+      return false;
     }
   }
 
   Future<void> _saveState() async {
-    if (_stateUnreadable) {
+    if (_stateUnreadable || _superseded) {
       return;
     }
-    try {
-      await store.write(_stateKey, _state.encode());
-    } on Object catch (error) {
-      _warn(
-        StoreWriteFailed(item: StoredItem.state, errorType: error.runtimeType),
-      );
-    }
+    final String text = _state.encode();
+    await _stored.write(() async {
+      try {
+        await store.write(_stateKey, text);
+      } on Object catch (error) {
+        _warn(
+          StoreWriteFailed(
+            item: StoredItem.state,
+            errorType: error.runtimeType,
+          ),
+        );
+      }
+      return true;
+    });
   }
 
   void _scheduleSend() {
     if (_closed || _retryTimer != null) {
       return;
     }
-    if (_queue.length >= ProtocolLimits.maxEventsPerRequest) {
+    if (_queue.where(_sendableNow()).where(_isNotAside).length >=
+        ProtocolLimits.maxEventsPerRequest) {
       _batchTimer?.cancel();
       _batchTimer = null;
       unawaited(_send());
@@ -985,29 +1312,50 @@ class FirebaseAnalytics {
           }, allowClosed: true);
         }
         for (final OutgoingRequest request in encoded.requests) {
+          bool otherUser = false;
           final SendOutcome outcome = await _sender.send(
             request,
             // Asked just before the request leaves, after the tokens were read: a switch turned off, a
-            // consent denied, a queue dropped or a close meanwhile stops it.
-            stillWanted: () => _locked(
-              () async =>
-                  !_closed &&
-                  _collecting &&
-                  batch.generation == _queueGeneration,
-              allowClosed: true,
-            ),
+            // consent denied, a queue dropped or a close meanwhile stops it, and so does a token that is not
+            // that of the batch's user.
+            stillWanted: (String? tokenUser) => _locked(() async {
+              if (_closed ||
+                  !_collecting ||
+                  batch.generation != _queueGeneration) {
+                return false;
+              }
+              if (batch.outgoing.withIdToken &&
+                  !_mayCarry(batch.user, tokenUser)) {
+                otherUser = true;
+                if (_currentUser() == batch.user) {
+                  _warn(const IdTokenOfAnotherUser());
+                }
+                return false;
+              }
+              return true;
+            }, allowClosed: true),
           );
           final bool keepGoing = await _locked(() async {
-            if (outcome == SendOutcome.skipped) {
+            if (outcome == SendOutcome.skipped && !otherUser) {
               return false;
             }
-            if (outcome == SendOutcome.retry) {
+            if (_sender.carriesIdToken &&
+                (otherUser || outcome == SendOutcome.refused)) {
+              // Of this user alone: a relay that wants a user refuses the events of nobody, and a token that
+              // is not this user's says nothing about the others.
+              _setAside(batch);
+              return true;
+            }
+            if (otherUser ||
+                outcome == SendOutcome.retry ||
+                outcome == SendOutcome.refused) {
               _failures++;
               if (!_closed) {
                 _scheduleRetry();
               }
               return false;
             }
+            _aside.remove(batch.user)?.stop();
             _failures = 0;
             if (batch.generation == _queueGeneration) {
               for (final QueuedEvent event in request.events) {
@@ -1025,23 +1373,58 @@ class FirebaseAnalytics {
     } while (_sendAgain);
   }
 
+  /// Whether a request of the events of [user] may leave now, with the ID token of [tokenUser]: [user] is
+  /// still signed in, and the token, when one could be read, was [user]'s at once after it was read (A, then
+  /// B, then A again does not send A's events with B's token).
+  bool _mayCarry(String user, String? tokenUser) =>
+      _currentUser() == user &&
+      (tokenUser == TokenUser.none || tokenUser == user);
+
   void _scheduleRetry() {
     _retryTimer?.cancel();
-    final int exponent = min(_failures - 1, 16);
+    _retryTimer = Timer(_backoff(_failures), () {
+      _retryTimer = null;
+      unawaited(_send());
+    });
+  }
+
+  /// Leaves the events of the user of [batch] out until their next attempt.
+  void _setAside(_Batch batch) {
+    if (batch.generation != _queueGeneration) {
+      return;
+    }
+    final _Aside aside = _aside.putIfAbsent(batch.user, _Aside.new)
+      ..stop()
+      ..waiting = true;
+    aside.attempts++;
+    if (_closed) {
+      return;
+    }
+    aside.timer = Timer(_backoff(aside.attempts), () {
+      aside.stop();
+      unawaited(_send());
+    });
+  }
+
+  bool _isNotAside(QueuedEvent event) =>
+      !_sender.carriesIdToken ||
+      !(_aside[_tokenUserOf(event)]?.waiting ?? false);
+
+  Duration _backoff(int failures) {
+    final int exponent = min(max(failures - 1, 0), 16);
     final int ceiling = min(
       _maxRetry.inMilliseconds,
       _firstRetry.inMilliseconds * (1 << exponent),
     );
     // Half fixed, half random: spread retries without ever retrying at once.
     final int delay = ceiling ~/ 2 + _random.nextInt(ceiling ~/ 2 + 1);
-    _retryTimer = Timer(Duration(milliseconds: delay), () {
-      _retryTimer = null;
-      unawaited(_send());
-    });
+    return Duration(milliseconds: delay);
   }
 
   /// The next request: the oldest events that share a user context, up to the event and size limits. Events
   /// too old to be dated correctly are dropped first.
+  ///
+  /// The events of a user set aside are left out.
   Future<_Batch?> _nextBatch() async {
     if (_closed || !_collecting) {
       return null;
@@ -1058,26 +1441,39 @@ class FirebaseAnalytics {
       return null;
     }
     final String clientId = await _clientId();
+    // Over a transport that carries ID tokens, a request holds the events of one user.
+    final bool perUser = _sender.carriesIdToken;
+    final bool Function(QueuedEvent) isSendable = _sendableNow();
+    final List<QueuedEvent> sendable = _queue.where(isSendable).toList();
+    final int held = _queue.length - sendable.length;
+    if (held > _heldReported) {
+      _warn(EventsHeldForUser(held));
+    }
+    _heldReported = held;
+    sendable.retainWhere(_isNotAside);
     // An event read from the store was never size-checked; one that cannot fit a request alone is dropped.
-    while (_queue.isNotEmpty &&
-        encodedSize(_requestBody(clientId, <QueuedEvent>[_queue.first])) >=
+    while (sendable.isNotEmpty &&
+        encodedSize(_requestBody(clientId, <QueuedEvent>[sendable.first])) >=
             ProtocolLimits.maxBodyBytes) {
-      _queue.removeAt(0);
+      _queue.remove(sendable.removeAt(0));
       _markQueueDirty();
       _warn(const StoredEventTooLarge());
     }
-    if (_queue.isEmpty) {
+    if (sendable.isEmpty) {
       return null;
     }
-    final EventContext context = _queue.first.context;
+    final QueuedEvent first = sendable.first;
+    final EventContext context = first.context;
+    final String user = perUser ? _tokenUserOf(first) : '';
     final List<QueuedEvent> events = <QueuedEvent>[];
     final int baseSize = encodedSize(
       _requestBody(clientId, const <QueuedEvent>[], context),
     );
     int size = baseSize;
-    for (final QueuedEvent event in _queue) {
+    for (final QueuedEvent event in sendable) {
       if (events.length == ProtocolLimits.maxEventsPerRequest ||
-          event.context != context) {
+          event.context != context ||
+          (perUser && _tokenUserOf(event) != user)) {
         break;
       }
       final int eventSize =
@@ -1098,8 +1494,10 @@ class FirebaseAnalytics {
         events: events,
         json: body,
         consent: _state.consent,
+        withIdToken: user.isNotEmpty,
       ),
       _queueGeneration,
+      user,
     );
   }
 
@@ -1130,9 +1528,71 @@ class FirebaseAnalytics {
   Future<int> get queuedEventCount => _locked(() async => _queue.length);
 }
 
+/// What the clients of this process know about one stored queue, per store object: kept in memory, so a drop
+/// that the store refused still holds for the clients created later.
+class _StoredQueue {
+  _StoredQueue._();
+
+  static final Expando<Map<String, _StoredQueue>> _ofStores =
+      Expando<Map<String, _StoredQueue>>();
+
+  static _StoredQueue of(AnalyticsStore store, String prefix) =>
+      (_ofStores[store] ??= <String, _StoredQueue>{})[prefix] ??=
+          _StoredQueue._();
+
+  /// The claim of the client that read the queue last, which alone writes it. Not the client itself: this
+  /// lives as long as the store.
+  _StoreClaim? owner;
+
+  int nextEpoch = 0;
+
+  /// The writes asked for so far; completes when they have all landed or failed.
+  Future<void> settled = Future<void>.value();
+
+  /// Runs [action] after the writes before it. A client checks that it may write before it calls this, not
+  /// after: one that takes over waits for [settled] before it reads.
+  Future<bool> write(Future<bool> Function() action) {
+    final Future<bool> result = settled.then((_) => action());
+    settled = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  /// The keys whose content was dropped and is not yet overwritten or removed: nobody reads them.
+  final Set<String> dropped = <String>{};
+}
+
+/// One client's right to a stored queue.
+class _StoreClaim {
+  _StoreClaim(this.epoch);
+
+  /// Grows with each client created for the queue.
+  final int epoch;
+
+  /// Whether the client is closed or closing.
+  bool dead = false;
+}
+
+/// A user whose requests fail for a reason of their own.
+class _Aside {
+  int attempts = 0;
+
+  /// Whether the next attempt is not due yet.
+  bool waiting = false;
+  Timer? timer;
+
+  void stop() {
+    waiting = false;
+    timer?.cancel();
+    timer = null;
+  }
+}
+
 class _Batch {
-  _Batch(this.outgoing, this.generation);
+  _Batch(this.outgoing, this.generation, this.user);
 
   final OutgoingBatch outgoing;
   final int generation;
+
+  /// The user whose events the batch holds: a uid, or an empty string for those sent without a token.
+  final String user;
 }

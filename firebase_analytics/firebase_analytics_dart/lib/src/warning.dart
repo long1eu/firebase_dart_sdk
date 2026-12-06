@@ -275,6 +275,49 @@ final class IdTokenUnavailable extends AnalyticsWarning {
       'the ID token could not be read${_of(errorType)}; sending without it.';
 }
 
+/// Queued events of a Firebase user other than the one signed in now wait until that user signs in again,
+/// or until they are too old to send: a relay request carries the ID token of the user signed in, and the
+/// events of one user never go with another user's token.
+final class EventsHeldForUser extends AnalyticsWarning {
+  /// [count] events wait.
+  const EventsHeldForUser(this.count);
+
+  /// How many events wait.
+  final int count;
+
+  @override
+  String get message =>
+      '$count queued events belong to another user than the one signed in and wait until that user '
+      'signs in again.';
+}
+
+/// The app's auth provider gave an ID token that is not of the user its uid names (the `sub` of the token is
+/// another, or the uid could not be read when the token came). The request was not sent; the events of that
+/// user stay queued and are tried again later, and those of the others go on.
+final class IdTokenOfAnotherUser extends AnalyticsWarning {
+  /// The token was not of the user the events belong to.
+  const IdTokenOfAnotherUser();
+
+  @override
+  String get message =>
+      'the ID token is not of the user that the auth provider names (its uid); the events of that user stay '
+      'queued and are tried again later.';
+}
+
+/// The uid of the app's auth provider could not be read. Until it can, the events logged go without an ID
+/// token, and the queued events of a user wait.
+final class UserUnreadable extends AnalyticsWarning {
+  /// Reading the uid threw an error of [errorType].
+  const UserUnreadable(this.errorType);
+
+  /// The runtime type of the error, never its message.
+  final Type errorType;
+
+  @override
+  String get message =>
+      'the signed-in user could not be read${_of(errorType)}; events go without an ID token until it can.';
+}
+
 /// The sending loop stopped on an unexpected error; the events stay queued.
 final class SendingStopped extends AnalyticsWarning {
   /// Sending stopped with an error of [errorType].

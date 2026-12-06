@@ -324,7 +324,10 @@ void main() {
         EndpointRefused() => 'refused',
         EndpointUnavailable() => 'unavailable',
         RequestRejected() => 'rejected',
+        IdTokenOfAnotherUser() => 'token',
         IdTokenUnavailable() => 'token',
+        EventsHeldForUser() => 'held',
+        UserUnreadable() => 'user',
         SendingStopped() => 'stopped',
       };
       expect(name(const QueueOverflow(25)), 'overflow');
