@@ -1,5 +1,8 @@
 ## Unreleased
 
+- The wrapper that `readAppIdentityAtInitializeApp` installs on Android is a `MethodChannelFirebase`, so it still
+  counts as `firebase_core`'s default implementation: an adapter's `use(useDartCore: true)` replaces it, as it replaces
+  the unwrapped one.
 - `readAppIdentityAtInitializeApp` (`package:firebase_app_identity/flutterfire.dart`): on Android, has FlutterFire's
   `Firebase.initializeApp` first pass the app's package name and signing SHA-1 to `FirebaseOptions.setAndroidApp`,
   once per process. It was a private copy in each of `cloud_firestore_dart_platform`, `firebase_auth_dart_platform`
