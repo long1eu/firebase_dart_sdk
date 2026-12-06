@@ -10,10 +10,11 @@ iOS, macOS and the web, keep FlutterFire's own implementation: it collects autom
 and device data that the Measurement Protocol cannot produce. It is not affiliated with or endorsed by Google or
 Firebase.
 
-> **Status: in development, not released.** The package has `publish_to: none`. Google's documentation says a web
-> event is valid only with a `client_id` that gtag.js has already used, and the client makes its own. Such
-> events were seen in Realtime; whether they reach the standard reports is not checked yet (see
-> [docs/analytics_spec.md](../../docs/analytics_spec.md), section 10). Do not rely on it yet.
+> **Status: first release (0.1.0).** Google's documentation says a web event is valid only with a `client_id` that
+> gtag.js has already used, and the client makes its own. Such events were seen in Realtime; they also reach
+> the standard reports (see [docs/analytics_protocol.md](../../docs/analytics_protocol.md), section 10). The gtag
+> transport is for apps on users' machines: GA4 drops gtag events from data centres, so from servers or CI use
+> `direct` or `relay`.
 
 The [Analytics guide](../../docs/guides/analytics.md) covers the client and this adapter.
 
@@ -22,24 +23,10 @@ throwing validation and the missing automatic events apply here unchanged.
 
 ## How to enable it
 
-The adapter needs Dart ^3.12 and Flutter >=3.44. Neither it nor the client is on pub.dev, so depend on them from
-this repository:
+The adapter needs Dart ^3.12 and Flutter >=3.44. Install it from pub.dev:
 
-```yaml
-dependencies:
-  firebase_core: ^5.1.0
-  firebase_analytics: ^13.1.0
-  firebase_analytics_dart_platform:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_analytics/firebase_analytics_dart_platform
-dependency_overrides:
-  firebase_analytics_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_analytics/firebase_analytics_dart
+```sh
+flutter pub add firebase_core firebase_analytics firebase_analytics_dart_platform
 ```
 
 On Windows and Linux Flutter registers the package before `main()`. Call `FirebaseAnalyticsDart.configure()` at

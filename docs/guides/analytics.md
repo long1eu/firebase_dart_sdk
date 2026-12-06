@@ -2,10 +2,8 @@
 
 `firebase_analytics_dart` is an unofficial pure-Dart client of Google Analytics for Firebase, over the GA4
 Measurement Protocol or, from an app in users' hands, the protocol of gtag.js. It is for programs the official SDKs do not cover: Windows and Linux desktop apps,
-command-line tools and Dart servers. It is **in development and not released** (`publish_to: none`, version
-`0.1.0-dev.1`): depend on it from this repository. Whether events from a `client_id`
-that gtag.js never used reach the standard reports is still being checked (see [Open questions](#open-questions)); the package will not be
-released unless it does. The wire facts with their sources are in [analytics_protocol.md](../analytics_protocol.md),
+command-line tools and Dart servers. It is on pub.dev as `firebase_analytics_dart` (first release, 0.1.0). Whether events from a `client_id`
+that gtag.js never used reach the standard reports too (see [Open questions](#open-questions)). The wire facts with their sources are in [analytics_protocol.md](../analytics_protocol.md),
 the plan in [analytics_spec.md](../analytics_spec.md) and the comparison with the official SDKs in
 [analytics_parity.md](../analytics_parity.md).
 
@@ -46,20 +44,26 @@ The size limits in [analytics_protocol.md](../analytics_protocol.md) were measur
 validation server, not on gtag.
 
 It was tried on 2026-12-01 with client ids the client made: the events of three users, with `first_visit` and
-`session_start`, were seen in Realtime. The standard reports were not checked yet.
+`session_start`, were seen in Realtime.
+
+Events sent from a cloud data centre (a CI runner, a server) are accepted with HTTP 204 and then dropped by GA4:
+nothing shows in Realtime, DebugView or the reports, while the same requests from a home connection show (2026-12-06,
+[../analytics_protocol.md](../analytics_protocol.md), section 5). Use the gtag transport in apps on users' machines;
+from servers or CI use the Measurement Protocol (`direct` or `relay`).
 
 ## Set up
 
-Add the package from this repository, and `firebase_app_dart`:
+Add the package from pub.dev, and `firebase_app_dart`:
 
-```yaml
-dependencies:
-  firebase_app_dart: ^0.2.4
-  firebase_analytics_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_analytics/firebase_analytics_dart
+```sh
+dart pub add firebase_app_dart firebase_analytics_dart
+```
+
+In a Flutter app that wants the official `firebase_analytics` API on Windows and Linux, install the adapter
+instead:
+
+```sh
+flutter pub add firebase_core firebase_analytics firebase_analytics_dart_platform
 ```
 
 Create the client from a `FirebaseApp`. The measurement id (`G-...`) is the one of a **web** data stream; it
@@ -317,10 +321,9 @@ validation refused one without `model` and `browser`, and no location is guessed
 
 ## Open questions
 
-Whether such events, seen in Realtime, also reach the standard reports, whether geography is reported
-without `user_location`, and the exact limits the validation server applies are listed in
-[analytics_protocol.md, section 10](../analytics_protocol.md). Do not rely on the package for reporting you need
-yet.
+Events from a `client_id` that gtag.js never used reach the standard reports (checked 2026-12-06), and a client
+without `user_location` shows Country "(not set)". The exact limits the validation server applies are listed in
+[analytics_protocol.md, section 10](../analytics_protocol.md).
 
 The experimental gtag transport leaves its own questions open (the codes of most item fields, the limits of
 `/g/collect`, whether user properties reach the reports): [analytics_gtag.md](../analytics_gtag.md), section 5.

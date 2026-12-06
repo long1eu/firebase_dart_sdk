@@ -133,7 +133,8 @@ fails unless every installation's `report<i>.json` says every request was accept
 ids, `gh<run id>-<attempt>-i<installation>`, the HTTP statuses and the events. The artifact `analytics-linux-real`
 has the reports, the log and the build environment.
 
-Then, in the GA4 property of the stream, within a few minutes:
+Then, in the GA4 property of the stream, within a few minutes (for a run on a GitHub runner, nothing shows: GA4
+drops data-centre traffic, see "What was observed"; the list below is for a run from a normal connection):
 
 - **Realtime** (Reports > Realtime): one new user per installation, located where the runner was (a GitHub data
   centre). In "Event count by Event name": `page_view`, `linux_example_start`, `login`,
@@ -149,8 +150,38 @@ Record what showed (and what did not) under "What was observed".
 
 ## What was observed
 
-Nothing yet: the workflow has not run. The widget tests pass against the `MockClient`, and `flutter analyze` is
-clean; the app has not been built for Linux yet, so the workflow's run is also its first Linux build.
+**GitHub-hosted runs (2026-12-06): accepted, but dropped by GA4.** Runs 47664285842 (about 15:02 UTC) and
+47677826087 of `analytics_linux_real.yml` on a GitHub ubuntu runner (Azure, US): three fresh installs each, every
+install one request answered with HTTP 204 carrying five events (`page_view`, `linux_example_start`, `login`,
+`linux_example_debug`, `linux_example_done`); run ids `gh47664285842-1-i1` to `-i3` for the first. Nothing appeared in
+Realtime, DebugView or the reports: GA4 discards gtag requests from cloud data centres after answering 204.
+
+**From a home connection, the same requests showed (2026-12-06, 17:57 to 17:58 UTC).** Run ids
+`mac1206-1758-dart` (the Dart client, with its `dart:io` user agent), `mac1206-1758-curl-dartua` and
+`mac1206-1758-curl-chrome` (curl with a Chrome user agent). Realtime: 3 users in Cluj-Napoca and all 7 events,
+`first_visit` and `session_start` included. DebugView: 3 devices, each with `linux_example_debug`, and the user
+property `linux_run` visible. So the user agent is not the cause. The standard reports of these runs were not
+looked at.
+
+**This example, built for Linux and run on a Linux machine on a home connection (2026-12-06, 18:07 UTC).** Release
+build on Debian 13 x86_64 (a container on a home server), three fresh installs under `xvfb`, run ids
+`mbp1206-1807-i1` to `-i3`, each one request answered with HTTP 204. Realtime: the three users in Cluj-Napoca, with
+`page_view`, `linux_example_start`, `login`, `linux_example_debug`, `linux_example_done`, `first_visit` and
+`session_start` once each, and the three run ids under `linux_example_start` > `run_id`. DebugView: one device per
+installation, each with `linux_example_debug` once and the user property `linux_run` set just before it.
+
+**The real check** needs a machine that is not in a data centre: build and run the example by hand on a Linux
+desktop or VM, with the flags of the workflow.
+
+```sh
+cd examples/flutterfire_analytics_on_linux
+flutter build linux --release --dart-define=MEASUREMENT_ID=G-QN4VC4V9SG
+export XDG_DATA_HOME="$(mktemp -d)"   # a new directory is a new installation and client id
+build/linux/x64/release/bundle/flutterfire_analytics_on_linux \
+  --run-id=mine-$(date -u +%H%M) --exit-when-done --report=report.json
+```
+
+Then look in Realtime and DebugView as above. The workflow proves the build and the requests, not the reports.
 
 ### Limits
 

@@ -109,11 +109,11 @@ production.
 - Queued events older than 72 hours are dropped instead of being sent and silently re-dated.
 - The client sends no `validation_behavior` in production. The kit sends `ENFORCE_RECOMMENDATIONS` to the
   validation server.
-- A batch is cut at 25 events or at 130,000 bytes of UTF-8 JSON, whichever comes first. 130,000 is the
-  smaller reading of "130kB". Strict validation refused bodies of exactly 130,000 and 133,120 bytes
+- A batch is cut at 25 events or at 128,000 bytes of UTF-8 JSON, whichever comes first. 128,000 is below
+  the 128,084 bytes the validation server accepted (the docs say "130kB"). Strict validation refused bodies of exactly 130,000 and 133,120 bytes
   (2026-11-29, run 6txypr) and of 129,999 (2026-11-30, run um4u3n). The largest the
   validation server accepted was 128,084 bytes, with one ASCII body shape (section 10, question 5). The
-  client's cap is above that.
+  client's cap is just below that.
 - `user_data`, `ip_override` and `non_personalized_ads` are not sent.
 
 ## 4. Names and limits
@@ -123,7 +123,7 @@ From [SEND] "Limitations" and [REF], unless marked otherwise.
 | Limit | Value | Constant |
 |---|---|---|
 | Events per request | 25 | `maxEventsPerRequest` |
-| Body size | under 130 kB | `maxBodyBytes = 130000` |
+| Body size | under 130 kB | `maxBodyBytes = 128000` |
 | Parameters per event | 25 | `ProtocolLimits.maxParametersPerRequestEvent`; `AnalyticsLimits.maxParametersPerEvent` is 23, the two the client adds taken off |
 | User properties per request | 25 ([SEND] says "per event", [REF] "per request"; the body carries them per request) | `maxUserProperties` |
 | Event name | 40 characters; letters, digits and underscores; starts with a letter | `maxEventNameLength` |
@@ -226,8 +226,17 @@ filters not checked):
   `probe_report` and two `select_content` events are one from each arm, generated and control.
 
 So events from a `client_id` that gtag.js never used are processed in DebugView and Realtime, despite the
-sentence in [VERIFY]. Whether they reach the standard reports after 24 to 48 hours is not checked yet. Run
+sentence in [VERIFY]. They also reach the standard reports (section 10, question 1). Run
 6txypr of 2026-11-29 showed the same in DebugView and Realtime without a control (section 10, question 1).
+
+**GA4 drops gtag requests from data centres (2026-12-06).** GitHub-hosted runs 47664285842 and 47677826087 (Azure,
+US) got HTTP 204 for every request, but nothing appeared in Realtime, DebugView or the reports. The same
+requests from a home connection (run ids `mac1206-1758-dart` with the Dart client and its `dart:io` user agent,
+`mac1206-1758-curl-dartua` and `mac1206-1758-curl-chrome`, sent 17:57 to 17:58 UTC) showed in Realtime (3 users,
+Cluj-Napoca, all 7 events including `first_visit` and `session_start`) and in DebugView (3 devices, each with
+`linux_example_debug`, the user property `linux_run` visible). So the user agent is not the cause: GA4 accepts the
+request and discards it as data-centre traffic. A 204 proves nothing about delivery. The gtag transport is for
+apps on users' machines; from servers or CI use the Measurement Protocol (`direct` or `relay`).
 
 ## 6. Sessions, engagement and consent
 
@@ -326,10 +335,13 @@ Steps 1k to 1r were added after run 6txypr, for what it left open.
    `session_start` in Realtime; it also had the control `client_id` from gtag.js, which may be where that came
    from (not checked). So a client that only uses the Measurement Protocol should not expect either event.
 
-   Still open: the standard reports, 24 to 48 hours after each run.
+   **The standard reports: yes** (checked 2026-12-06): the Measurement Protocol events of runs 22tjj8 and
+   6txypr (`probe_start`, `level_up`, `select_content`, `probe_report`, `page_view`) appear in Reports >
+   Engagement > Events for Nov 28 to Dec 6.
 2. Is geography reported for such a client without `user_location`? (Section 7.) **Not in Realtime**
    (2026-11-29, run 6txypr): the Realtime map showed no country for the user, and "Active users by User
-   property" showed no data. The reports are pending: Reports > User > Demographics, a country or "(not set)".
+   property" showed no data. **In the reports** (checked 2026-12-06): a client that uses only the Measurement Protocol shows
+   Country "(not set)" in Demographics (1 user), while users that came through gtag show Romania.
 3. Does the validation server, in strict mode, accept a `page_location` longer than 100 characters?
    (Section 4.) **Yes, up to some maximum below 1,000** (2026-11-29, run 6txypr): 100 characters accepted,
    101 accepted, 1,000 refused with `VALUE_TOO_LONG`. The probe cut the message to 300 characters, so the
@@ -350,15 +362,14 @@ Steps 1k to 1r were added after run 6txypr, for what it left open.
    values that the validation server accepts: at most 16 × `ă`, where the server takes at least 50.
 5. Is a body of 130,000 bytes accepted, and one of 133,120? (Section 3.) **Neither** (2026-11-29, run
    6txypr): both were refused with `VALUE_OUT_OF_BOUNDS`, "The request size is larger than the maximum size
-   supported by Google Analytics." The client cuts a batch strictly below 130,000 bytes (its checks are
-   `>=`), so the refusal at 130,000 fits it. But a 129,999-byte batch was not tried, and the real limit may
-   be lower.
+   supported by Google Analytics." The client now cuts a batch strictly below 128,000 bytes (its checks are
+   `>=`); before this run it cut below 130,000.
 
    Run um4u3n (2026-11-30): 129,999 bytes were refused too, with the same message. The search (step 1r, 9
    requests) **accepted 128,084 bytes and refused 128,358**; the limit is between them. A size is the
    `Content-Length` of the uncompressed JSON. The bodies held only ASCII `view_item_list` events, padded with
-   items; other shapes and `/mp/collect` itself were not measured. So the client, which cuts strictly below
-   130,000 bytes, can build a body that the validation server refuses.
+   items; other shapes and `/mp/collect` itself were not measured. The client's cap of 128,000 bytes is
+   below the largest accepted size.
 6. Which `device` fields does strict mode require, and does it accept a block with all nine? (Section 7;
    step 1b of the probe.) **All nine are accepted** (2026-11-29, run 6txypr): no validation messages. With
    run 22tjj8, strict mode requires at least `model` and `browser`. Whether it requires the others is not
