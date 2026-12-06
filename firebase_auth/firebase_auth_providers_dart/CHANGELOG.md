@@ -1,3 +1,15 @@
+## Unreleased
+
+- While the delete of a sign-out is owed, a sign-out in another tab settles it: the storage reports the change and
+  is empty, so nothing is left to delete. Until now the entry stayed. When the same user then signed in afresh in
+  another tab, this tab did not follow, and its next delete that the storage accepted removed the fresh session,
+  which signed the other tab out. An empty read settles the delete only when the storage reported a change after
+  the delete last failed. A change reported earlier does not count, because a storage that keeps the sessions in
+  memory after a failed write (the `FallbackStorage` of `firebase_auth_dart_platform`) answers such a read with
+  "nothing" while the storage behind it still holds the session. The delete then stays owed, and the next
+  `signOut()`, `setStorage` or `restore` tries it again as before. A stored session of the user who signed out is
+  still never taken back while its delete is owed.
+
 ## 0.5.0
 
 ### Breaking changes
