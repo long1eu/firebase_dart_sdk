@@ -1676,7 +1676,12 @@ void main() {
             expect(await restored, isNull);
             session.failWrites = false;
             await _settle();
-            expect(session.calls, <String>['write b', 'delete']);
+            // The client sees the refused write and looks at the storage, which the retry has emptied.
+            expect(session.calls, <String>[
+              'write b',
+              'delete',
+              if (!shim) 'read',
+            ]);
             expect(session.user(key), isNull);
             expect(letter(one.uid), 'b');
             expect(local.user(key), shim ? isNull : 'b');

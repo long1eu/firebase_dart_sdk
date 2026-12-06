@@ -1,3 +1,45 @@
+## Unreleased
+
+- Security: more cases in which a storage kept a session that should have been deleted, or lost the session of
+  another user:
+  - `setPersistence` or `setStorage` whose write the new storage refused: the write can land all the same, and a
+    sign-in during the move can leave the session of the earlier user there. Nothing deleted it when the call
+    threw, and a later start on that storage restored the user. The move now reads the storage it could not
+    write to and deletes the session when it is one the move wrote; a storage that cannot be read then is
+    emptied. Only a delete that fails is owed. The call throws the error of the write, as before.
+  - `signOut()` after a sign-in whose write the storage refused, when another instance of the process had read
+    the storage in between (its `restore()`): the session of the earlier user stayed stored, and the next start
+    restored it. After a refused write, what a read shows no longer counts as "the session of another user" when
+    it is of a user this instance may have left on that storage itself (stored, restored or taken over from
+    another tab since its last successful delete there). A session that another instance wrote there, or that a
+    read shows for any other user, is left alone as before.
+  - With two storages (local and session) the client knew what one of them held at a time: a call on one made it
+    forget the other, and what it does not know it treats as its own. A `setPersistence`, or the retry of an owed
+    delete, could then delete the session another instance or tab had stored there meanwhile. It now keeps what it
+    knows of each storage object (of each file for `FileAuthStorage`).
+  - `deleteCurrentUser()` in flight at `dispose()`: the backend deleted the account, the session stayed stored,
+    and the next start restored a user that no longer exists. The call now looks at the storage in use, at the
+    storage a move had written to and at the storages with an owed delete, and deletes the session of that
+    account where it finds it; a session of another user stays. A storage that cannot be read is left alone, and
+    the call throws the error of the read.
+  - `deleteCurrentUser()` now tries the owed deletes again, as `signOut()` does, and throws while one fails:
+    a session of the deleted account in a storage no longer in use does not stay.
+
+  What else changes: a move whose write is refused calls `read` (and `write(key, null)`) on that storage;
+  `deleteCurrentUser()` on a disposed instance calls `read` and `write`, and can throw a storage error, also
+  after its own sign-out has completed. Owed deletes are kept by storage object, not by `==`.
+
+  Known, and left as they are (each has a test named ACCEPTED):
+  - `dispose()` closes the HTTP client the instance created, so a `deleteCurrentUser()` in flight then throws
+    `network-request-failed` and the session stays stored, although the backend may have deleted the account.
+    Pass `httpClient:` to the constructor to have the call finish.
+  - When a new instance has signed the same uid in again before the answer of `accounts:delete` arrives (a custom
+    token, an import), its session is deleted too.
+  - After a refused write of a move, a session of the same user that another instance or tab stored in the target
+    is deleted with it; and when the target cannot be read it is emptied, whoever's session it holds.
+  - Two storage objects over one store that are not the same object (and not a `FileAuthStorage` of one file) are
+    two storages to the client: one instance can delete what another stored through the other object.
+
 ## 0.5.3
 
 - Security: more cases in which the storage kept a session, or a tab stayed signed in, after a sign-out:
