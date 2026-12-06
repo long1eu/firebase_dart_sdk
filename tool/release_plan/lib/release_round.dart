@@ -231,15 +231,21 @@ String _stripComment(String line) {
   return line.replaceFirst(RegExp(r'\s+#.*$'), '');
 }
 
-/// An edge of the order: [from] needs [to] on pub.dev first.
-typedef Edge = ({String from, String to, bool dev});
+/// An edge of the order: [from] needs [to] on pub.dev first. [met] is a dev edge whose constraint
+/// a version already on pub.dev meets: it orders the round for a hand publish only.
+typedef Edge = ({String from, String to, bool dev, bool met});
 
 /// The packages of [pubspecs] (name to pubspec) that each one needs on pub.dev first, through
-/// `dependencies` or `dev_dependencies`, among the packages of [pubspecs] only. pub resolves the dev
-/// dependencies when it publishes, so a dev dependency on a version that is not on pub.dev blocks
-/// too. With [published] (a package's versions on pub.dev, without the retracted ones), a dependency whose constraint some
-/// published version already satisfies is no edge: pub resolves it today, so either order publishes.
-/// A constraint this tool cannot read counts as an edge.
+/// `dependencies` or `dev_dependencies`, among the packages of [pubspecs] only. With [published] (a
+/// package's versions on pub.dev, without the retracted ones), a dependency whose constraint some
+/// published version already satisfies is no edge: pub resolves it today, so either order
+/// publishes. A constraint this tool cannot read counts as an edge.
+///
+/// A dev dependency is always an edge, marked [Edge.dev] (and [Edge.met] when pub.dev already
+/// meets its constraint): a tag publish resolves it inside the repository, but a hand publish
+/// (publish_first_version.sh) resolves it from pub.dev, together with the rest of the round, so it
+/// needs the round's version there first (cloud_functions_dart_platform failed by hand while its
+/// dev dependency firebase_auth_dart_platform 0.3.2 was not out yet).
 List<Edge> roundEdges(
   Map<String, String> pubspecs, {
   Map<String, List<String>> published = const <String, List<String>>{},
@@ -260,9 +266,13 @@ List<Edge> roundEdges(
       ...dev.keys,
     }.toList()..sort()) {
       if (to == name || !pubspecs.containsKey(to)) continue;
-      final String? constraint = deps.containsKey(to) ? deps[to] : dev[to];
-      if (constraintMetOnPubDev(constraint, published[to])) continue;
-      edges.add((from: name, to: to, dev: !deps.containsKey(to)));
+      final bool isDev = !deps.containsKey(to);
+      final bool met = constraintMetOnPubDev(
+        isDev ? dev[to] : deps[to],
+        published[to],
+      );
+      if (met && !isDev) continue;
+      edges.add((from: name, to: to, dev: isDev, met: met));
     }
   }
   return edges;
@@ -278,30 +288,53 @@ bool constraintMetOnPubDev(String? constraint, List<String>? versions) {
   return c != null && c.allowsAny(versions);
 }
 
+/// A cycle of the order through a dev dependency, and the package of it that goes [first], before
+/// its dev dependency is on pub.dev.
+typedef DevCycle = ({String first, List<String> cycle});
+
 /// [names] in an order where every package comes after the packages it needs ([edges]); ties go
-/// by name. Throws a [ReleasePlanException] naming the cycle when there is one.
-List<String> dependencyOrder(Iterable<String> names, List<Edge> edges) {
+/// by name. A cycle of `dependencies` alone throws a [ReleasePlanException] naming it. A cycle
+/// through a dev dependency does not: a tag publish resolves dev dependencies inside the
+/// repository, so the order keeps every other edge and adds the cycle to [devCycles].
+List<String> dependencyOrder(
+  Iterable<String> names,
+  List<Edge> edges, {
+  List<DevCycle>? devCycles,
+}) {
   final List<String> all = names.toSet().toList()..sort();
-  final Map<String, Set<String>> needs = <String, Set<String>>{
-    for (final String n in all) n: <String>{},
-  };
-  for (final Edge e in edges) {
-    if (needs.containsKey(e.from) && needs.containsKey(e.to)) {
-      needs[e.from]!.add(e.to);
+  Map<String, Set<String>> needsOf({required bool dev}) {
+    final Map<String, Set<String>> needs = <String, Set<String>>{
+      for (final String n in all) n: <String>{},
+    };
+    for (final Edge e in edges) {
+      if ((dev || !e.dev) &&
+          needs.containsKey(e.from) &&
+          needs.containsKey(e.to)) {
+        needs[e.from]!.add(e.to);
+      }
     }
+    return needs;
   }
+
+  final Map<String, Set<String>> hard = needsOf(dev: false);
+  final Map<String, Set<String>> every = needsOf(dev: true);
   final List<String> order = <String>[];
   final Set<String> done = <String>{};
+  String? ready(Map<String, Set<String>> needs) => all
+      .where((String n) => !done.contains(n) && done.containsAll(needs[n]!))
+      .firstOrNull;
   while (order.length < all.length) {
-    final String? next = all
-        .where((String n) => !done.contains(n) && done.containsAll(needs[n]!))
-        .firstOrNull;
+    String? next = ready(every);
     if (next == null) {
-      throw ReleasePlanException(
-        'The packages need each other: ${_cycle(needs, done).join(' -> ')}. pub cannot publish '
-        'either before the other; break the cycle (a dev dependency can go through a path '
-        'override that is not published) or publish one by hand.',
-      );
+      next = ready(hard);
+      if (next == null) {
+        throw ReleasePlanException(
+          'The packages need each other: ${_cycle(hard, done).join(' -> ')}. pub cannot publish '
+          'either before the other; break the cycle (a dev dependency can go through a path '
+          'override that is not published) or publish one by hand.',
+        );
+      }
+      devCycles?.add((first: next, cycle: _cycle(every, done, next)));
     }
     order.add(next);
     done.add(next);
@@ -309,9 +342,13 @@ List<String> dependencyOrder(Iterable<String> names, List<Edge> edges) {
   return order;
 }
 
-List<String> _cycle(Map<String, Set<String>> needs, Set<String> done) {
+List<String> _cycle(
+  Map<String, Set<String>> needs,
+  Set<String> done, [
+  String? start,
+]) {
   // Every package left has an unpublished need that is left too, so walking needs finds a cycle.
-  String at = needs.keys.firstWhere((String n) => !done.contains(n));
+  String at = start ?? needs.keys.firstWhere((String n) => !done.contains(n));
   final List<String> path = <String>[];
   while (!path.contains(at)) {
     path.add(at);
@@ -564,7 +601,20 @@ class ReleaseRound {
     final List<Edge> edges = roundEdges(pubspecs, published: published);
     List<RoundPackage> order;
     try {
-      final List<String> names = dependencyOrder(pubspecs.keys, edges);
+      final List<DevCycle> devCycles = <DevCycle>[];
+      final List<String> names = dependencyOrder(
+        pubspecs.keys,
+        edges,
+        devCycles: devCycles,
+      );
+      for (final DevCycle c in devCycles) {
+        notes.add(
+          'a cycle through dev dependencies, ignored for the order: ${c.cycle.join(' -> ')}. '
+          'Fine for tag publishes (publish.yml resolves dev dependencies inside the repository); '
+          '${c.first} goes first, so it cannot be published by hand '
+          '(publish_first_version.sh) before its dev dependencies are on pub.dev',
+        );
+      }
       order = <RoundPackage>[
         for (final String n in names) members.firstWhere((m) => m.name == n),
       ];
@@ -622,7 +672,7 @@ class ReleaseRound {
     ];
     final Set<String> kept = order.map((RoundPackage m) => m.name).toSet();
     for (final Edge e in edges) {
-      if (!kept.contains(e.from)) continue;
+      if (!kept.contains(e.from) || e.met) continue;
       if (fromLeftOut.contains(e.to)) {
         problems.add(
           '--from $from leaves out ${e.to}, which ${e.from} needs and which is not on pub.dev '

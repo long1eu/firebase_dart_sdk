@@ -13,7 +13,8 @@
 #      pubspec_overrides.yaml in it or in its example, so every dependency resolves from pub.dev
 #      as users get it);
 #   3. checks that CHANGELOG.md has a heading for the pubspec version and that this version is not on
-#      pub.dev yet;
+#      pub.dev yet, and that each dev dependency from this repository is on pub.dev at its pubspec
+#      version (pub resolves dev dependencies from pub.dev here; KEEP_OVERRIDE names skip this);
 #      A member of the root pub workspace (`resolution: workspace`) gets a pubspec_overrides.yaml
 #      with `resolution:` alone, which makes it resolve on its own outside the workspace;
 #   4. runs `pub get` and `pub publish --dry-run` (flutter for Flutter packages);
@@ -105,6 +106,28 @@ else
 fi
 
 version="$(sed -n 's/^version: *//p' pubspec.yaml | head -1)"
+
+# pub resolves the dev dependencies from pub.dev here, so a dev dependency from this repository must
+# be on pub.dev at its pubspec version first (cloud_functions_dart_platform failed while
+# firebase_auth_dart_platform 0.3.2 was not out yet). release_round.dart orders the round that way.
+dev_deps="$(awk '/^[a-z_]+:/ { in_dev = ($1 == "dev_dependencies:") } in_dev && /^  [a-z0-9_]+:/ { sub(":.*", "", $1); print $1 }' pubspec.yaml)"
+for dev_dep in $dev_deps; do
+  if [ "${#keep[@]}" -gt 0 ] && printf '%s\n' "${keep[@]}" | grep -qx "$dev_dep"; then continue; fi
+  dev_dir="$(dir_of "$dev_dep")"
+  [ -n "$dev_dir" ] || continue
+  dev_pubspec="$(git -C "$root" show "$ref:$dev_dir/pubspec.yaml")"
+  if grep -Eq '^publish_to: *(none|"none"|'"'"'none'"'"')' <<<"$dev_pubspec"; then continue; fi
+  dev_version="$(sed -n 's/^version: *//p' <<<"$dev_pubspec" | head -1)"
+  [ -n "$dev_version" ] || continue
+  status="$(curl -s -o /dev/null -w '%{http_code}' "https://pub.dev/api/packages/$dev_dep/versions/$dev_version")"
+  if [ "$status" != 200 ]; then
+    echo "$name has a dev dependency on $dev_dep, whose version $dev_version at $ref is not on pub.dev." >&2
+    echo "Publish $dev_dep first, or publish $name by tag (publish.yml resolves dev dependencies inside" >&2
+    echo "the repository), or name it in KEEP_OVERRIDE." >&2
+    exit 1
+  fi
+done
+
 if ! grep -Eq "^## \\[?${version//./\\.}\\]?( |$)" CHANGELOG.md; then
   echo "CHANGELOG.md of $name has no '## $version' heading." >&2
   exit 1

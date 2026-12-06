@@ -372,8 +372,8 @@ class _PublishingGitHub implements GitHub {
   Future<String> failedLog(int id) => inner.failedLog(id);
 }
 
-Edge edge(String from, String to, {bool dev = false}) =>
-    (from: from, to: to, dev: dev);
+Edge edge(String from, String to, {bool dev = false, bool met = false}) =>
+    (from: from, to: to, dev: dev, met: met);
 
 void main() {
   group('order', () {
@@ -452,23 +452,68 @@ void main() {
       expect(edges, isEmpty);
     });
 
-    test('a constraint that a version on pub.dev meets is no edge', () {
+    test(
+      'a dependency constraint that a version on pub.dev meets is no edge',
+      () {
+        final List<Edge> edges = roundEdges(
+          <String, String>{
+            'x': pubspec('x', '1.0.0', deps: <String>['a: ^0.1.0']),
+            'a': pubspec('a', '0.1.1'),
+          },
+          published: <String, List<String>>{
+            'a': <String>['0.1.0'],
+          },
+        );
+        expect(edges, isEmpty);
+      },
+    );
+
+    test('a dev dependency met on pub.dev still orders, for a hand publish', () {
+      // cloud_functions_dart_platform failed by hand: its dev dependency firebase_auth_dart_platform
+      // ^0.3.0 was met by 0.3.1 on pub.dev, but 0.3.2 of the same round was not out yet.
       final Map<String, String> pubspecs = <String, String>{
-        // The two packages of a mutual dev dependency (cloud_firestore_dart_flutterfire and
-        // firebase_auth_dart_platform), each content with a version already on pub.dev.
-        'fs': pubspec('fs', '0.1.6', devDeps: <String>['auth: ^0.2.2']),
-        'auth': pubspec('auth', '0.3.0', devDeps: <String>['fs: ^0.1.3']),
+        'functions': pubspec(
+          'functions',
+          '0.1.1',
+          devDeps: <String>['zauth: ^0.3.0'],
+        ),
+        'zauth': pubspec('zauth', '0.3.2'),
       };
-      expect(roundEdges(pubspecs).length, 2);
       final List<Edge> edges = roundEdges(
         pubspecs,
         published: <String, List<String>>{
-          'fs': <String>['0.1.3', '0.1.5'],
-          'auth': <String>['0.2.1', '0.2.5'],
+          'zauth': <String>['0.3.1'],
         },
       );
-      expect(edges, isEmpty);
-      expect(dependencyOrder(pubspecs.keys, edges), <String>['auth', 'fs']);
+      expect(edges, <Edge>[edge('functions', 'zauth', dev: true, met: true)]);
+      expect(dependencyOrder(pubspecs.keys, edges), <String>[
+        'zauth',
+        'functions',
+      ]);
+    });
+
+    test('a cycle through dev dependencies is ignored and reported', () {
+      final Map<String, String> pubspecs = <String, String>{
+        // The two packages of a mutual dev dependency (cloud_firestore_dart_flutterfire and
+        // firebase_auth_dart_platform).
+        'fs': pubspec('fs', '0.1.6', devDeps: <String>['auth: ^0.2.2']),
+        'auth': pubspec('auth', '0.3.0', devDeps: <String>['fs: ^0.1.3']),
+        'app': pubspec('app', '1.0.0', deps: <String>['fs: ^0.1.6']),
+      };
+      final List<Edge> edges = roundEdges(pubspecs);
+      expect(edges, <Edge>[
+        edge('app', 'fs'),
+        edge('auth', 'fs', dev: true),
+        edge('fs', 'auth', dev: true),
+      ]);
+      final List<DevCycle> cycles = <DevCycle>[];
+      expect(dependencyOrder(pubspecs.keys, edges, devCycles: cycles), <String>[
+        'auth',
+        'fs',
+        'app',
+      ]);
+      expect(cycles.single.first, 'auth');
+      expect(cycles.single.cycle, <String>['auth', 'fs', 'auth']);
     });
 
     test('a constraint that no published version meets is an edge', () {
@@ -516,11 +561,11 @@ dev_dependencies:
       });
     });
 
-    test('a cycle fails and names it', () {
+    test('a cycle of dependencies fails and names it', () {
       expect(
         () => dependencyOrder(
           <String>['a', 'b', 'c', 'd'],
-          <Edge>[edge('a', 'd'), edge('b', 'c'), edge('c', 'b', dev: true)],
+          <Edge>[edge('a', 'd'), edge('b', 'c'), edge('c', 'b')],
         ),
         throwsA(
           isA<ReleasePlanException>().having(
@@ -660,18 +705,52 @@ dev_dependencies:
           'b',
           'c',
         ]);
-        expect(plan.edges, <Edge>[edge('c', 'b')]);
+        expect(plan.edges, <Edge>[
+          edge('a', 'b', dev: true, met: true),
+          edge('b', 'a', dev: true, met: true),
+          edge('c', 'b'),
+        ]);
         // Neither one needs the other first, so either may be skipped.
         final RoundPlan skipA = await repo.round().prepare(skip: <String>['a']);
         expect(skipA.problems, isEmpty);
       },
     );
 
-    test('a mutual dependency that pub.dev cannot meet still fails', () async {
+    test('a mutual dev dependency is a note, not a problem', () async {
       final Repo repo = Repo();
       repo.set(
         'f/a/pubspec.yaml',
         pubspec('a', '0.1.1', devDeps: <String>['b: ^0.2.1']),
+      );
+      final RoundPlan plan = await repo.round().prepare();
+      expect(plan.problems, isEmpty);
+      expect(plan.order.map((RoundPackage m) => m.name), <String>[
+        'a',
+        'b',
+        'c',
+      ]);
+      expect(
+        plan.notes,
+        contains(
+          allOf(
+            contains(
+              'a cycle through dev dependencies, ignored for the order: a -> b -> a',
+            ),
+            contains('a goes first, so it cannot be published by hand'),
+          ),
+        ),
+      );
+    });
+
+    test('a mutual dependency that pub.dev cannot meet still fails', () async {
+      final Repo repo = Repo();
+      repo.set(
+        'f/a/pubspec.yaml',
+        pubspec('a', '0.1.1', deps: <String>['b: ^0.2.1']),
+      );
+      repo.set(
+        'f/b/pubspec.yaml',
+        pubspec('b', '0.2.1', deps: <String>['a: ^0.1.1']),
       );
       final RoundPlan plan = await repo.round().prepare();
       expect(
@@ -687,7 +766,10 @@ dev_dependencies:
         'f/b/pubspec.yaml',
         pubspec('b', '0.2.1', devDeps: <String>['a: ^0.1.0']),
       );
-      expect((await repo.round().prepare()).edges, <Edge>[edge('c', 'b')]);
+      expect((await repo.round().prepare()).edges, <Edge>[
+        edge('b', 'a', dev: true, met: true),
+        edge('c', 'b'),
+      ]);
       repo.pub.retracted['a'] = <String>{'0.1.0'};
       expect((await repo.round().prepare()).edges, <Edge>[
         edge('b', 'a', dev: true),
