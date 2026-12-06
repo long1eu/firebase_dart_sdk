@@ -12,7 +12,7 @@ dependencies:
   firebase_app_dart: ^0.2.4
   firebase_database_dart:
     path: ../../firebase_database/firebase_database_dart
-  web: ^1.1.0
+  web: ^1.1.2
 
 dev_dependencies:
   lints: ^6.0.0

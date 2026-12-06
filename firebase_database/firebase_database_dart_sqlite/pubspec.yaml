@@ -36,7 +36,7 @@ dependencies:
   # The constraint of cloud_firestore_dart_sqlite: 3.x loads SQLite through a
   # build hook (Dart 3.10 or later); pub picks 2.x on older SDKs, which loads
   # the system library (see the README of cloud_firestore_dart_sqlite).
-  sqlite3: '>=2.7.3 <4.0.0'
+  sqlite3: ^3.9.2
 
 dev_dependencies:
   # FirebaseApp for the tests that run the client over this store.
