@@ -41,13 +41,18 @@ AuthStorage defaultStorage() =>
 
 /// What [defaultStorage] creates: [webStorage] (by default a
 /// [BestWebAuthStorage]) when [web] is true, else [secureDefaultStorage] with
-/// the session file of earlier versions to move from. Nothing is read or
-/// written here.
+/// the session file of earlier versions to move from and the marker of the
+/// platform (`defaultMarkerFile`). Nothing is read or written here.
 @visibleForTesting
 AuthStorage defaultStorageFor({
   required bool web,
   AuthStorage Function() webStorage = BestWebAuthStorage.new,
-}) => web ? webStorage() : secureDefaultStorage(path.defaultSessionFile());
+}) => web
+    ? webStorage()
+    : secureDefaultStorage(
+        path.defaultSessionFile(),
+        markerFile: path.defaultMarkerFile(),
+      );
 
 /// The persistence of the client that `setPersistence(persistence)` picks;
 /// the client moves the session to its storage.
@@ -115,25 +120,41 @@ AuthPersistence initialPersistence({
 /// [sessionFile] (see `defaultSessionFile`) is the file where earlier
 /// versions kept the sessions in plaintext: with the store available, a
 /// session found there moves into the store and is deleted from the file.
-/// It is passed as `legacyFile` only: nothing writes a session to it. The
-/// marker of the secure store is at `<sessionFile>.secure`. A second
-/// `SecureAuthStorage` in the same namespace, without `migrateFrom`, serves
-/// the probe and the sessions the marker places in the store, so that it
-/// never touches the file.
-SecureDefaultStorage secureDefaultStorage(String? sessionFile) {
+/// It is passed as `legacyFile` only: nothing writes a session to it. A
+/// second `SecureAuthStorage` in the same namespace, without `migrateFrom`,
+/// serves the probe and the sessions the marker places in the store, so that
+/// it never touches the file.
+///
+/// [markerFile] gives the path of the marker of the secure store, asked at
+/// each use; by default `<sessionFile>.secure`.
+///
+/// * With [sessionFile] (Linux, macOS, Windows): the store moves the sessions
+///   out of the file, and the marker is next to it.
+/// * Without [sessionFile] and with [markerFile] (Android and iOS, where
+///   `defaultMarkerFile` finds the application support directory): the store
+///   and the marker, no session file and no move.
+/// * With neither (no home directory to put a file in): the store alone,
+///   without a marker.
+SecureDefaultStorage secureDefaultStorage(
+  String? sessionFile, {
+  FutureOr<String> Function()? markerFile,
+}) {
+  final FutureOr<String> Function()? locate =
+      markerFile ?? (sessionFile == null ? null : () => '$sessionFile.secure');
+  final SecureStoreMarker? marker = locate == null
+      ? null
+      : SecureStoreMarker(locate);
   if (sessionFile == null) {
     return SecureDefaultStorage(
       secure: SecureAuthStorage(),
       direct: SecureAuthStorage(),
+      marker: marker,
     );
   }
   final FileAuthStorage file = FileAuthStorage(sessionFile);
-  final SecureStoreMarker marker = SecureStoreMarker(
-    FileAuthStorage('$sessionFile.secure'),
-  );
   return SecureDefaultStorage(
     secure: SecureAuthStorage(
-      migrateFrom: MarkingFileStorage(file, marker),
+      migrateFrom: MarkingFileStorage(file, marker!),
       onMigrationIssue: _printMigrationIssue,
     ),
     direct: SecureAuthStorage(),
@@ -172,6 +193,15 @@ void _printMigrationIssue(SecureAuthStorageMigrationIssue issue) {
 /// must not restore another account. A delete that fails too is said in the
 /// printed line and tried again at each later write of a session, once per
 /// write.
+///
+/// **A secure store that was not used in the run.** One exception: the
+/// storage of the app is the default storage ([SecureDefaultStorage]), no
+/// probe of the secure store has succeeded in this run (an iPhone started
+/// while locked), and this object never read or wrote the key. Nothing could
+/// be restored then, and the session the store holds is one the user never
+/// left: it is spared, at that write and at every later one, also when the
+/// store answers again later in the run (another app's probe must not change
+/// the answer). The first delete of the key (a sign-out) ends the exception.
 ///
 /// **A delete (a sign-out).** It is never kept in memory only: memory is
 /// cleared, the delete always goes to the storage of the app, also after a
@@ -223,6 +253,12 @@ class FallbackStorage implements AuthStorage {
   /// overtook says nothing about what the storage holds now.
   int _writes = 0;
 
+  /// The keys whose stored session is spared: the write that switched this
+  /// object to memory found that the secure store had not been used in the
+  /// run and that this object knew nothing of the key. Set once, at that
+  /// write, and never asked of the storage again; cleared by [_delete].
+  final Set<String> _spared = <String>{};
+
   /// Whether the line about an earlier session left in [_persistent] has been
   /// printed.
   bool _leftAnnounced = false;
@@ -268,6 +304,8 @@ class FallbackStorage implements AuthStorage {
   /// A sign-out: memory is cleared and the delete goes to [_persistent],
   /// whatever happened before. Its error is thrown.
   Future<void> _delete(String key) async {
+    // Whatever follows: from now on "not known" means a delete that failed.
+    _spared.remove(key);
     _memory.write(key, null);
     _writes++;
     try {
@@ -286,6 +324,12 @@ class FallbackStorage implements AuthStorage {
     } on Exception catch (e) {
       _persistentFailed = true;
       _memory.write(key, value);
+      final AuthStorage persistent = _persistent;
+      if (persistent is SecureDefaultStorage &&
+          persistent.storeNotUsedInThisRun &&
+          !_held.containsKey(key)) {
+        _spared.add(key);
+      }
       // Awaited here, so that it stays in the turn the client gave this
       // write among the calls of the key.
       final bool left = _mayHoldOther(key, value) && !await _deleteOlder(key);
@@ -343,8 +387,12 @@ class FallbackStorage implements AuthStorage {
 
   /// Whether [_persistent] may hold under [key] a session of another user
   /// than the one of [value]: not when it is known to hold none, or one of the
-  /// same user. If in doubt, yes.
+  /// same user. If in doubt, yes. Not either while the key is spared
+  /// ([_spared]): what the store holds then is not this object's to delete.
   bool _mayHoldOther(String key, String value) {
+    if (_spared.contains(key)) {
+      return false;
+    }
     final ({String? uid})? held = _held[key];
     if (held == null) {
       return true;

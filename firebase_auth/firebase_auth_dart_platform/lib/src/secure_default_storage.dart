@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     show AuthStorage, InMemoryAuthStorage;
@@ -58,67 +59,209 @@ enum SessionMark {
   /// file again. Kept as `secure`.
   secure,
 
-  /// A sign-out (or another write) did not reach the secure store: the next
-  /// run that can open the store deletes the session there, and in the old
-  /// session file, before anything reads it. Kept as `sign-out`.
+  /// The user signed out: the session is deleted from the secure store, and
+  /// from the old session file, before anything reads it, at every read until
+  /// the next session is written. Kept as `sign-out`.
   signOut,
 }
 
-/// The marker of the secure store: a small file next to the session file that
-/// says, for each session key, whether its session lives in the secure store
-/// ([SessionMark]). It never holds a secret.
+/// What the marker file says, after the strict read.
+typedef _Marks = ({Map<String, SessionMark> entries, bool all});
+
+/// The marker of the secure store: a small plain file that says, for each
+/// session key, whether its session lives in the secure store or was signed
+/// out ([SessionMark]). It never holds a secret.
 ///
 /// The file is a JSON object from the session key (as `FirebaseUserAuth`
-/// passes it) to `secure` or `sign-out`, kept by [file] (a `FileAuthStorage`
-/// at `<session file>.secure`: written atomically and owner-only). A value
-/// that is neither counts as `secure`. The marks of the keys already read are
-/// cached for the life of the object.
+/// passes it) to `secure` or `sign-out`. The entry `"*": "sign-out"` gives
+/// every key without an entry of its own the mark `sign-out`; `*` is refused
+/// as a session key. The path is asked from [locate] at each use and never
+/// stored. On Linux, macOS and Windows the file is `<session file>.secure`;
+/// on Android and iOS it is in the application support directory.
+///
+/// The marker reads and writes the file itself, and keeps nothing in memory:
+///
+/// * Every operation, [markOf] and [mark] alike, starts with a strict read of
+///   the whole file.
+/// * A write is one atomic replace of the whole file (a new owner-only file,
+///   flushed, renamed over the old one), made only when the file does not say
+///   the mark already.
+/// * The operations on one file run one at a time in the isolate, whatever
+///   the number of objects. Two isolates are not ordered: one isolate uses
+///   the default storage.
+///
+/// **A damaged file** is one that exists and is empty, is not UTF-8, is not a
+/// JSON object, is `{}`, has a value that is not `secure` or `sign-out`, or
+/// has a `*` that is not `sign-out`: the marker writes none of these. It
+/// counts as `sign-out` for every key, and is replaced in one step by
+/// `{"*":"sign-out"}` before the operation goes on. A file that does not
+/// exist is not damaged: no key has a mark.
+///
+/// **An unreadable marker** (the path cannot be found, the file cannot be
+/// read, a damaged file cannot be replaced) throws a `FileSystemException`
+/// from the operation; the next operation tries again.
 class SecureStoreMarker {
-  /// A marker kept in [file].
-  SecureStoreMarker(this.file);
+  /// A marker in the file whose path [locate] gives. [locate] is called at
+  /// each operation; what it throws, an `Error` too, becomes a
+  /// `FileSystemException` with a fixed text.
+  SecureStoreMarker(this.locate);
 
-  /// The file of the marker.
-  final AuthStorage file;
+  /// A marker in the file at [file].
+  SecureStoreMarker.at(String file) : this(() => file);
 
-  final Map<String, SessionMark?> _marks = <String, SessionMark?>{};
+  /// The key that stands for every key without an entry of its own.
+  static const String everyKey = '*';
+
+  /// Gives the path of the file.
+  final FutureOr<String> Function() locate;
+
+  /// Called with the new text of the file before each replace, for tests that
+  /// check what was written.
+  @visibleForTesting
+  void Function(String text)? onReplace;
+
+  /// The last operation on each file, by its absolute path, for all the
+  /// markers of the isolate.
+  static final Map<String, Future<void>> _last = <String, Future<void>>{};
+
+  Future<void> _own = Future<void>.value();
 
   /// The mark of the session of [key]; null when it has none (the session, if
-  /// any, is in the session file). A failed read of the file is thrown.
-  Future<SessionMark?> markOf(String key) async {
-    if (_marks.containsKey(key)) {
-      return _marks[key];
+  /// any, is in the store without a mark, or in the old session file).
+  /// Throws when the marker is unreadable.
+  Future<SessionMark?> markOf(String key) => _serial(key, (String file) async {
+    final _Marks marks = await _load(file);
+    return marks.entries[key] ?? (marks.all ? SessionMark.signOut : null);
+  });
+
+  /// Gives the session of [key] the mark [mark]. Writes nothing when the file
+  /// says so already. A failure is thrown, and the mark is as the file says.
+  Future<void> mark(String key, SessionMark mark) =>
+      _serial(key, (String file) async {
+        final _Marks marks = await _load(file);
+        final SessionMark? current =
+            marks.entries[key] ?? (marks.all ? SessionMark.signOut : null);
+        if (current == mark) {
+          return;
+        }
+        await _replace(file, (
+          entries: <String, SessionMark>{...marks.entries, key: mark},
+          all: marks.all,
+        ));
+      });
+
+  /// Runs [operation] with the path of the file, after the earlier operations
+  /// of this object and of every other marker of the same file.
+  Future<T> _serial<T>(String key, Future<T> Function(String file) operation) {
+    if (key == everyKey) {
+      throw ArgumentError.value(key, 'key', 'is not a session key');
     }
-    final String? text = await file.read(key);
-    final SessionMark? mark = switch (text) {
-      null => null,
-      'sign-out' => SessionMark.signOut,
-      _ => SessionMark.secure,
-    };
-    return _marks[key] = mark;
+    final Future<T> next = _own.then((_) async {
+      final String file = await _path();
+      final String id = path.markerFileId(file);
+      final Future<T> turn = (_last[id] ?? Future<void>.value()).then(
+        (_) => operation(file),
+      );
+      final Future<void> done = turn.then<void>((_) {}, onError: (Object _) {});
+      _last[id] = done;
+      unawaited(
+        done.then((_) {
+          if (identical(_last[id], done)) {
+            _last.remove(id);
+          }
+        }),
+      );
+      return turn;
+    });
+    _own = next.then<void>((_) {}, onError: (Object _) {});
+    return next;
   }
 
-  /// Gives the session of [key] the mark [mark]. A failed write is thrown,
-  /// and the mark is unchanged then.
-  Future<void> mark(String key, SessionMark mark) async {
-    if (_marks.containsKey(key) && _marks[key] == mark) {
-      return;
+  Future<String> _path() async {
+    try {
+      return await locate();
+    } on Object {
+      // Not the text of what was thrown: it is a plugin's.
+      throw path.markerFileException(
+        'The path of the marker of the secure store could not be found',
+      );
     }
-    await file.write(key, switch (mark) {
-      SessionMark.secure => 'secure',
-      SessionMark.signOut => 'sign-out',
+  }
+
+  /// The strict read of the whole file. A damaged file is replaced first.
+  Future<_Marks> _load(String file) async {
+    final Uint8List? bytes = await path.readMarkerFile(file);
+    if (bytes == null) {
+      return (entries: <String, SessionMark>{}, all: false);
+    }
+    final _Marks? marks = _parse(bytes);
+    if (marks != null) {
+      return marks;
+    }
+    const _Marks repaired = (entries: <String, SessionMark>{}, all: true);
+    await _replace(file, repaired);
+    return repaired;
+  }
+
+  /// What [bytes] say; null when they are damaged.
+  static _Marks? _parse(Uint8List bytes) {
+    final Object? json;
+    try {
+      json = jsonDecode(utf8.decode(bytes));
+    } on FormatException {
+      return null;
+    }
+    if (json is! Map<String, Object?> || json.isEmpty) {
+      return null;
+    }
+    final Map<String, SessionMark> entries = <String, SessionMark>{};
+    bool all = false;
+    for (final MapEntry<String, Object?> entry in json.entries) {
+      final SessionMark? mark = switch (entry.value) {
+        'secure' => SessionMark.secure,
+        'sign-out' => SessionMark.signOut,
+        _ => null,
+      };
+      if (mark == null) {
+        return null;
+      }
+      if (entry.key != everyKey) {
+        entries[entry.key] = mark;
+      } else if (mark == SessionMark.signOut) {
+        all = true;
+      } else {
+        return null;
+      }
+    }
+    return (entries: entries, all: all);
+  }
+
+  Future<void> _replace(String file, _Marks marks) {
+    final String text = jsonEncode(<String, String>{
+      if (marks.all) everyKey: 'sign-out',
+      for (final MapEntry<String, SessionMark> entry in marks.entries.entries)
+        entry.key: switch (entry.value) {
+          SessionMark.secure => 'secure',
+          SessionMark.signOut => 'sign-out',
+        },
     });
-    _marks[key] = mark;
+    onReplace?.call(text);
+    return path.replaceMarkerFile(file, text);
   }
 }
 
 /// The session file as the storage that `SecureAuthStorage` moves the
 /// sessions from: deleting a session from it (after it moved, or after a
 /// sign-out reached the store) marks it `secure` first, so that from then on
-/// the file is never read for it, even when the store cannot be opened. A
-/// mark that cannot be written is printed, and the session is deleted from
-/// the file all the same: the store holds the copy that was read back, or the
-/// user signed out, and a session left in the file would move back into the
-/// store at the next start.
+/// the file is never read for it, even when the store cannot be opened.
+///
+/// It never replaces a `sign-out` mark: when the mark is `sign-out` (its own
+/// or through `*`), nothing is marked; when the mark cannot be read, it
+/// counts as `sign-out`, nothing is marked and a line is printed. A `secure`
+/// mark that cannot be written is printed too. The session is deleted from
+/// the file in every case: the store holds the copy that was read back, or
+/// the user signed out, and a session left in the file would move back into
+/// the store at the next start.
 class MarkingFileStorage implements AuthStorage {
   /// The session file [file], marked in [marker].
   MarkingFileStorage(this.file, this.marker);
@@ -136,12 +279,14 @@ class MarkingFileStorage implements AuthStorage {
   Future<void> write(String key, String? value) async {
     if (value == null) {
       try {
-        await marker.mark(key, SessionMark.secure);
+        if (await marker.markOf(key) != SessionMark.signOut) {
+          await marker.mark(key, SessionMark.secure);
+        }
       } on Exception catch (e) {
         debugPrint(
           'firebase_auth_dart_platform: the marker of the secure store could '
-          'not be written (${storageErrorReason(e)}); the session is deleted '
-          'from the old session file all the same.',
+          'not be read or written (${storageErrorReason(e)}); the session is '
+          'deleted from the old session file all the same.',
         );
       }
     }
@@ -152,6 +297,12 @@ class MarkingFileStorage implements AuthStorage {
 /// The default storage of the sessions where the platform has a secure store:
 /// the secure store, or memory when that store is unavailable. A session is
 /// never written to a file.
+///
+/// **Used only behind a `FallbackStorage`.** After a session write that fails
+/// or stays in memory this class marks nothing: whether the store then holds
+/// the session of another user, and must lose it, is decided by the
+/// `FallbackStorage` in front of it, which knows the user it last saw there.
+/// Alone, this class does not protect against another user's older session.
 ///
 /// Before the first operation, a probe decides for the whole life of the
 /// object (the default storage is one object per program): it writes a value
@@ -171,38 +322,60 @@ class MarkingFileStorage implements AuthStorage {
 ///   memory until the program ends: the app starts signed out, and neither
 ///   the store nor [legacyFile] is read or written with a session. One line
 ///   per process says so.
-/// * Any other failure of the probe is thrown by the operation that waited
-///   for it; the next operation probes again.
+/// * Any other failure of the probe (an iPhone that is locked for now) is
+///   thrown by the operation that waited for it; the next operation probes
+///   again.
 ///
-/// [legacyFile] is the session file of earlier versions, which kept the
-/// sessions there in plaintext. With the store available, [secure] moves a
-/// session found in it into the store and deletes it from the file; when the
-/// store already holds a session, that one is returned and the file's is
-/// deleted. Nothing else reads it, and nothing writes a session to it.
+/// [legacyFile] is the session file of earlier versions (Linux, macOS,
+/// Windows), which kept the sessions there in plaintext. With the store
+/// available, [secure] moves a session found in it into the store and deletes
+/// it from the file; when the store already holds a session, that one is
+/// returned and the file's is deleted. Nothing else reads it, and nothing
+/// writes a session to it.
 ///
-/// The [marker] (null where there is no session file) keeps, for each
-/// session key, whether its session lives in the secure store:
+/// The [marker] keeps, for each session key, whether its session lives in the
+/// secure store or was signed out. It is a plain file, so it can be written
+/// when the store refuses, and a write of it is on disk when the call
+/// returns. A session is marked `secure` before it is written to the store,
+/// and before it is deleted from [legacyFile] after it moved; a marked
+/// session is never read from [legacyFile]. Six rules:
 ///
-/// * A session is marked `secure` before it is written to the store, and
-///   before it is deleted from [legacyFile] after it moved (a crash between
-///   the move and that delete leaves the mark, the store's copy and the
-///   file's: the next read deletes the file's).
-/// * A marked session is never read from [legacyFile].
-/// * A write that does not reach the store (the store is unavailable, the
-///   probe failed, or the store refused the write) marks the session
-///   `sign-out` and deletes it from [legacyFile], whether it had a mark or
-///   not: what the store or the file holds is older than that write.
-///   A sign-out (a delete) that the store refused, or that the failed probe
-///   kept from it, completes normally when that mark was written, and
-///   rethrows the error when it was not: without a marker (Android and iOS
-///   have no session file) or when the mark failed, nothing would complete
-///   the sign-out at the next start. A session write always rethrows.
-/// * A session marked `sign-out` is deleted from the store, and from the
-///   file, by the first read of the next run that can use the store, before
-///   anything is read; it is then marked `secure`.
+/// 1. **A delete marks first.** A delete (a sign-out) marks the session
+///    `sign-out` before the probe and before the store is asked, without
+///    reading the mark. It completes normally when the store deleted the
+///    session or the mark is written, and rethrows the error of the store or
+///    of the probe otherwise. A mark that failed is tried once more before
+///    that, and when it fails again it is owed: the next write of the key in
+///    the run tries it before anything else.
+/// 2. **A `sign-out` mark stays until the next session is written.** A read
+///    of a session marked `sign-out` deletes it from the store and from
+///    [legacyFile] and returns null, at every read: on Android the store
+///    reports a delete as done before it is on disk.
+/// 3. **A session over a `sign-out` mark deletes first.** The session is
+///    deleted from the store, then marked `secure`, then written. A failed
+///    delete fails the write and leaves the mark. Nothing else turns
+///    `sign-out` into `secure`.
+/// 4. **A session the store refuses after a good probe marks nothing.** The
+///    error is rethrown and the mark is left as it is.
+/// 5. **The helper of the old file never replaces a `sign-out` mark**
+///    ([MarkingFileStorage]).
+/// 6. **While the store has not been used in the run, only a delete marks.**
+///    When the probe threw, a session write rethrows; when the store is
+///    unavailable, it goes to memory. Neither marks, and neither touches
+///    [legacyFile]: no session could be read in such a run, and a sign-in in
+///    it must not destroy the session the user never left
+///    ([storeNotUsedInThisRun]). A delete still marks (rule 1), so the stored
+///    session is deleted at the next start that can use the store.
 ///
-/// So the session the store or the file holds never comes back after the user
-/// signed out or signed in again in a run without the store.
+/// A marker that cannot be read never lets a session in: a read throws (the
+/// app starts signed out, nothing is read or deleted) and a session write
+/// throws (the session stays in memory). It never keeps a delete from the
+/// store.
+///
+/// What is not covered: a session stored by an earlier run comes back at the
+/// next start when a run without the store ended without a delete (also when
+/// another user signed in during it), and when both the delete and the mark
+/// of a sign-out failed.
 ///
 /// The probe entry is deleted in every case where it may have been written.
 /// Operations started while the probe runs wait for it. Without a services
@@ -214,9 +387,10 @@ class SecureDefaultStorage implements AuthStorage {
   ///
   /// [direct] is a storage in the same secure store and namespace as [secure]
   /// that touches nothing else (no `migrateFrom`). [legacyFile] is the old
-  /// session file and [marker] the marker of the secure store next to it;
-  /// [secure] then moves the sessions from a [MarkingFileStorage] of that
-  /// file. Both are null when there is no file.
+  /// session file; [secure] then moves the sessions from a
+  /// [MarkingFileStorage] of that file. It is null where there never was one
+  /// (Android, iOS). [marker] is the marker of the secure store; null only
+  /// where there is no place for its file.
   SecureDefaultStorage({
     required this.secure,
     required this.direct,
@@ -241,11 +415,15 @@ class SecureDefaultStorage implements AuthStorage {
   /// of it. Never write a session to it.
   final AuthStorage? legacyFile;
 
-  /// The marker of the secure store; null when there is no session file.
+  /// The marker of the secure store; null when there is no place for it.
   final SecureStoreMarker? marker;
 
   /// The sessions of a run where the store cannot be used.
   final InMemoryAuthStorage _memory = InMemoryAuthStorage();
+
+  /// The keys whose `sign-out` mark could not be written at a delete: the
+  /// next write of the key tries it again first.
+  final Set<String> _markOwed = <String>{};
 
   _Choice _choice = _Choice.undecided;
   Future<bool>? _deciding;
@@ -255,6 +433,16 @@ class SecureDefaultStorage implements AuthStorage {
   /// Whether the secure store was unavailable at the probe: the sessions are
   /// kept in memory.
   bool get usesMemory => _choice == _Choice.unavailable;
+
+  /// Whether no probe has succeeded in this run so far: the store is
+  /// unavailable, or every probe threw. No session could be read from the
+  /// store then, so what it holds is not known to anybody.
+  ///
+  /// Worked out from the state at the time of the call, never remembered: it
+  /// is false for good from the first probe that succeeds. A
+  /// `FallbackStorage` asks it at the moment a session write failed, where it
+  /// says "the probe threw for this write".
+  bool get storeNotUsedInThisRun => _choice != _Choice.secure;
 
   @override
   Future<String?> read(String key) async {
@@ -273,9 +461,9 @@ class SecureDefaultStorage implements AuthStorage {
         }
         return value;
       case SessionMark.signOut:
+        // The mark stays: only a session written later replaces it.
         await direct.write(key, null);
         await _deleteFromFile(key);
-        await marker!.mark(key, SessionMark.secure);
         return null;
       case SessionMark.secure:
         final String? value = await direct.read(key);
@@ -285,81 +473,99 @@ class SecureDefaultStorage implements AuthStorage {
   }
 
   @override
-  Future<void> write(String key, String? value) async {
-    final bool usable;
+  Future<void> write(String key, String? value) =>
+      value == null ? _delete(key) : _writeSession(key, value);
+
+  /// A sign-out: the mark first, then the store.
+  Future<void> _delete(String key) async {
+    final bool marked = await _markSignOut(key, announce: true);
     try {
-      usable = await _decide();
+      final bool usable;
+      try {
+        usable = await _decide();
+      } on Exception {
+        // Nothing can be asked of the store. The copy in the old session
+        // file goes, whether the mark was written or not.
+        await _deleteFromFile(key);
+        rethrow;
+      }
+      if (!usable) {
+        _announceMemory();
+        _memory.write(key, null);
+        await _deleteFromFile(key);
+      } else {
+        // Deletes the session from the old file too (MarkingFileStorage).
+        await secure.write(key, null);
+      }
     } on Exception {
-      if (await _signOutLater(key) && value == null) {
+      if (marked || await _markSignOut(key, announce: false)) {
+        // The mark completes the sign-out: every later read deletes the
+        // session before anything is read.
         return;
       }
+      _oweMark(key);
       rethrow;
     }
-    if (!usable) {
-      _announceMemory();
-      _memory.write(key, value);
-      await _signOutLater(key);
-      return;
-    }
-    try {
-      await _writeSecure(key, value, await marker?.markOf(key));
-    } on Exception {
-      // A sign-out the mark recorded is done: the next read, in this run or
-      // the next, deletes the session before anything is read. Without the
-      // mark (no marker file on Android and iOS, or the mark failed) the
-      // store still holds the session and nothing remembers it: the caller
-      // is told. A session that could not be written is always reported.
-      if (await _signOutLater(key) && value == null) {
-        return;
-      }
-      rethrow;
+    if (!marked && !await _markSignOut(key, announce: false)) {
+      _oweMark(key);
     }
   }
 
-  Future<void> _writeSecure(
-    String key,
-    String? value,
-    SessionMark? mark,
-  ) async {
+  Future<void> _writeSession(String key, String value) async {
+    if (_markOwed.contains(key)) {
+      await _markSignOut(key, announce: true);
+    }
+    // A probe that throws is rethrown, and nothing is marked.
+    if (!await _decide()) {
+      // Nothing is marked, and the old session file is not touched.
+      _announceMemory();
+      _memory.write(key, value);
+      return;
+    }
     final SecureStoreMarker? marker = this.marker;
-    if (marker == null || value == null) {
-      // A sign-out through [secure] deletes the session from the file too,
-      // marking it first (MarkingFileStorage).
+    if (marker == null) {
       return secure.write(key, value);
     }
+    final SessionMark? mark = await marker.markOf(key);
+    if (mark == SessionMark.signOut) {
+      await direct.write(key, null);
+    }
     await marker.mark(key, SessionMark.secure);
+    // A refused write is rethrown, and the mark is left as it is.
     await direct.write(key, value);
     if (mark != SessionMark.secure) {
       await _deleteFromFile(key);
     }
   }
 
-  /// After a write of [key] that did not reach the secure store: marks the
-  /// session `sign-out` and deletes it from the old session file, so that
-  /// neither the store's copy nor the file's comes back at the next start.
-  /// Never throws: the session is in memory and the sign-in must not fail. A
-  /// failed mark is printed, and the file's copy is deleted all the same.
-  /// Returns whether the mark was written: false without a marker, and when
-  /// the mark failed.
-  Future<bool> _signOutLater(String key) async {
+  /// Marks the session of [key] `sign-out`. Returns whether the file says so
+  /// now: false without a marker, and when the mark failed, which is printed
+  /// when [announce] is true. Never throws an [Exception].
+  Future<bool> _markSignOut(String key, {required bool announce}) async {
     final SecureStoreMarker? marker = this.marker;
     if (marker == null) {
       return false;
     }
-    bool marked = true;
     try {
       await marker.mark(key, SessionMark.signOut);
     } on Exception catch (e) {
-      marked = false;
-      debugPrint(
-        'firebase_auth_dart_platform: a sign-in or sign-out could not be '
-        'recorded in the marker of the secure store '
-        '(${storageErrorReason(e)}); the session the store holds may come '
-        'back at the next start.',
-      );
+      if (announce) {
+        debugPrint(
+          'firebase_auth_dart_platform: a sign-out could not be recorded in '
+          'the marker of the secure store (${storageErrorReason(e)}); the '
+          'session the store holds may come back at the next start.',
+        );
+      }
+      return false;
     }
-    await _deleteFromFile(key);
-    return marked;
+    _markOwed.remove(key);
+    return true;
+  }
+
+  void _oweMark(String key) {
+    if (marker != null) {
+      _markOwed.add(key);
+    }
   }
 
   /// Deletes the session of [key] from the old session file. A failure is
