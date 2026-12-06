@@ -37,11 +37,11 @@ class AuthEmulatorConfig {
   /// `http` or `https`, without the colon.
   final String protocol;
 
-  /// The host as it was given; an IPv6 address keeps its brackets (`[::1]`), like `extractHostAndPort` of the
-  /// JS SDK (`emulator.ts:113-131`).
+  /// The host in lowercase; an IPv6 address is in brackets, as `extractHostAndPort` of the JS SDK gives it
+  /// (`emulator.ts:113-131`), and in its shortest text (`[::1]` also when given as `[0:0:0:0:0:0:0:1]`).
   final String host;
 
-  /// The port, or null when none was given.
+  /// The port, or null when the emulator was given as a URL without one.
   final int? port;
 
   /// The options the emulator was configured with.

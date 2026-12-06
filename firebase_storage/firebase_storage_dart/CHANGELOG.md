@@ -1,3 +1,39 @@
+## Unreleased
+
+### Breaking changes
+
+- Security: `emulatorHost` (and so `FIREBASE_STORAGE_EMULATOR_HOST` when passed on) is read by the one emulator host
+  rule of these packages (`EmulatorHost` of `_firebase_transport_dart`), which Cloud Functions and Data Connect use
+  already. The package's own check is gone. The requests are built from the parsed host, never from the given text:
+  `firebasestorage%2egoogleapis%2ecom:443` was accepted and decoded to the production host. Values that were
+  accepted and now throw an `ArgumentError`, with what to change:
+  - A production host of Google or Firebase, or a subdomain of one (`googleapis.com`, `google.com`,
+    `firebasestorage.app`, `appspot.com`, `run.app`, `web.app`, `firebaseapp.com`, `cloudfunctions.net`,
+    `firebaseio.com`, `firebasedatabase.app`, `googleusercontent.com`, `hosted.app`, `firebase.com`, `goog`,
+    `gstatic.com`, `googleapis.cn`, `recaptcha.net`, `crashlytics.com`, `app-measurement.com`,
+    `google-analytics.com`): none is an emulator. There is no way to opt out.
+  - A name with `_` (`firebase_emulators:9199`, a Docker Compose service name): rename the service with `-`, or add a
+    network alias without `_`.
+  - An IPv6 zone id (`[fe80::1%25en0]:9199`): use an address without a zone, or a name.
+  - A port of `0`, above 65535, or written as `+9199` or `0x23DF`: write the number, 1 to 65535.
+  - `%`, a character outside ASCII, or a space before or after the value: write the plain `host:port`.
+  - An IPv4 address in another spelling than four decimal parts (`127.1`, `0x7f.1`, `2130706433`): write
+    `127.0.0.1`.
+- The `ArgumentError` of a refused `emulatorHost` no longer contains the value (it may hold `user:password@`): its
+  `invalidValue` is null and its message starts with the rule that failed, for example
+  `emulator host: expected host:port`.
+- The `ArgumentError` for a `mockUserToken` without an `emulatorHost` no longer contains the token (its `invalidValue`
+  is null).
+- Tokens follow rule T of `_firebase_transport_dart`: a URL with user info never carries them (also over `https`),
+  and an emulator on an IPv6 address gets them in every spelling of the address.
+- `==` and `hashCode` compare the parsed emulator, so two spellings of one IPv6 address (`[0:0:0:0:0:0:0:1]:9199`,
+  `[::1]:9199`) are equal. `emulatorHost` still returns the text as given.
+
+### Other changes
+
+- New dependency: `_firebase_transport_dart` `^0.1.3`. The lower bound of `http` is therefore 1.6.0.
+- Removed the package's private copy of the loopback rule.
+
 ## 0.2.3
 
 - **A failing chunk of a resumable upload waits at most 60 seconds in all between its attempts** by default: the new

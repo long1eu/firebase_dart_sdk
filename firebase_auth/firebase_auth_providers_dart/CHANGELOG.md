@@ -1,3 +1,42 @@
+## Unreleased
+
+### Breaking changes
+
+- Security: the emulator host (`emulatorHost` of the constructor and of `forApp`, `useEmulator`, `emulatorOrigin`,
+  and so `FIREBASE_AUTH_EMULATOR_HOST` when passed on) is read by the one emulator host rule of these packages
+  (`EmulatorHost` of `_firebase_transport_dart`), which Cloud Functions and Data Connect use already. The package's
+  own parser is gone. The requests are built from the parsed host, never from the given text, so
+  `https://identitytoolkit%2egoogleapis%2ecom` no longer passes the production check. Values that were accepted and
+  now throw an `ArgumentError`, with what to change:
+  - A host under a production domain of Google or Firebase other than `googleapis.com` and `google.com`, which were
+    refused already: `run.app`, `appspot.com`, `web.app`, `firebaseapp.com`, `cloudfunctions.net`, `firebaseio.com`,
+    `firebasedatabase.app`, `firebasestorage.app`, `googleusercontent.com`, `hosted.app`, `firebase.com`, `goog`,
+    `gstatic.com`, `googleapis.cn`, `recaptcha.net`, `crashlytics.com`, `app-measurement.com`,
+    `google-analytics.com`. An emulator hosted on Cloud Run (`https://x.a.run.app`) stops working, and there is no
+    way to opt out: give it a custom domain, a tunnel, or its IP address.
+  - A name with `_` (`firebase_emulators:9099`, a Docker Compose service name): rename the service with `-`, or add a
+    network alias without `_`.
+  - A bare host without a port (`localhost`, `auth-emulator`): add the port (`auth-emulator:80`), or write the URL
+    (`http://auth-emulator`). Only a URL may leave the port out.
+  - An IPv6 zone id (`[fe80::1%25en0]:9099`): use an address without a zone, or a name.
+  - A port written as `+9099` or `0x237B`: write `9099`.
+  - A trailing dot or an empty label (`localhost.:9099`), `%` or a character outside ASCII in the host, brackets
+    around something that is not an IPv6 address: write the plain name.
+  - An IPv4 address in another spelling than four decimal parts (`127.1`, `0x7f.1`, `2130706433`): write
+    `127.0.0.1`.
+- A Cloud Workstations host (`*.cloudworkstations.dev`) given without a scheme is reached over `https` (it was
+  `http`, which such a host does not serve). A scheme in the value still wins.
+- `AuthEmulatorConfig.host`, `emulatorOrigin` and the warning show the host in lowercase and an IPv6 address in its
+  shortest text (`[0:0:0:0:0:0:0:1]` reads `[::1]`). `emulatorHost` still returns the text as given, and
+  `AuthEmulatorConfig.port` is still null for a URL without a port.
+- The `ArgumentError` of a refused emulator host no longer contains the value (it may hold `user:password@`): its
+  `invalidValue` is null and its message is the rule that failed, for example `emulator host: expected host:port`.
+
+### Other changes
+
+- New dependency: `_firebase_transport_dart` `^0.1.3`. The lower bound of `http` is therefore 1.6.0.
+- Removed the package's private copy of the loopback rule.
+
 ## 0.4.6
 
 - New: `AuthPersistence` (`local`, `session`, `none`) and `FirebaseUserAuth.setPersistence`, the `setPersistence` of

@@ -73,7 +73,8 @@ final FirebaseStorage storage = FirebaseStorage(
 );
 ```
 
-`emulatorHost` is `host:port`, reached over plain HTTP; a Cloud Workstations host (ending in
+`emulatorHost` is `host:port` (a name of letters, digits, `.` and `-`, or an IP address; never a production host of
+Google or Firebase, and anything else throws an `ArgumentError`), reached over plain HTTP; a Cloud Workstations host (ending in
 `.cloudworkstations.dev`, as in Firebase Studio) is reached over HTTPS. Resumable uploads to such an emulator are
 untested: the client refuses an upload session URL whose scheme differs from the emulator's, which a proxy in front
 of it may hand out. `emulatorHostFromEnvironment` reads

@@ -5,6 +5,7 @@ final RegExp _hostAndPort = RegExp(
 );
 final RegExp _hostName = RegExp(r'^[A-Za-z0-9.-]+$');
 final RegExp _ipv6Text = RegExp(r'^[0-9A-Fa-f:.]+$');
+final RegExp _numericLabel = RegExp(r'^([0-9]+|0x[0-9a-f]*)$');
 
 const List<String> _productionSuffixes = <String>[
   'googleapis.com',
@@ -17,11 +18,22 @@ const List<String> _productionSuffixes = <String>[
   'web.app',
   'appspot.com',
   'firebasestorage.app',
+  'googleusercontent.com',
+  'hosted.app',
+  'firebase.com',
+  'goog',
+  'gstatic.com',
+  'googleapis.cn',
+  'recaptcha.net',
+  'crashlytics.com',
+  'app-measurement.com',
+  'google-analytics.com',
 ];
 
 const String _expectedHostAndPort = 'emulator host: expected host:port';
 const String _portOutOfRange = 'emulator host: the port must be 1 to 65535';
 const String _notIpv6 = 'emulator host: not an IPv6 address';
+const String _notIpv4 = 'emulator host: not an IPv4 address';
 const String _productionHost =
     'emulator host: a production host is not an emulator';
 
@@ -48,8 +60,14 @@ bool isLoopbackHost(String host) {
 }
 
 bool _isIpv4Loopback(String text) {
+  return _isIpv4(text) && text.startsWith('127.');
+}
+
+/// Whether [text] is an IPv4 address in the one accepted spelling: four parts, each `0` or 1 to
+/// 3 digits starting with 1 to 9, at most 255.
+bool _isIpv4(String text) {
   final List<String> parts = text.split('.');
-  if (parts.length != 4 || parts.first != '127') {
+  if (parts.length != 4) {
     return false;
   }
   for (final String part in parts) {
@@ -58,6 +76,13 @@ bool _isIpv4Loopback(String text) {
     }
   }
   return true;
+}
+
+/// Whether the last label of the lowercase [host] is a number to a resolver or a URL parser: all
+/// digits, or `0x` and hexadecimal digits. Such a host is read as an IPv4 address, never as a
+/// name.
+bool _endsInNumber(String host) {
+  return _numericLabel.hasMatch(host.substring(host.lastIndexOf('.') + 1));
 }
 
 bool _isIpv6Loopback(String text) {
@@ -179,7 +204,7 @@ bool isHostLabel(String value) => _hostLabel.hasMatch(value);
 /// The error of a refused value names the rule that failed and never repeats any part of the
 /// input, which may hold a password. Its message is one of: `emulator host: expected host:port`,
 /// `emulator host: the port must be 1 to 65535`, `emulator host: not an IPv6 address`,
-/// `emulator host: a production host is not an emulator`.
+/// `emulator host: not an IPv4 address`, `emulator host: a production host is not an emulator`.
 final class EmulatorHost {
   /// An emulator at [host], a name or an IP address (an IPv6 address without brackets), and
   /// [port], 1 to 65535.
@@ -197,8 +222,15 @@ final class EmulatorHost {
   ///
   /// Throws an [ArgumentError] when the text is anything else (a scheme, a path, user info, `%`
   /// or whitespace), when the port is not 1 to 65535, when a bracketed host is not an IPv6
-  /// address, when the host starts or ends with a dot or has an empty label, or when the host is
-  /// a production host of Google or Firebase or a subdomain of one.
+  /// address, when the host starts or ends with a dot or has an empty label, when the host is
+  /// a production host of Google or Firebase or a subdomain of one, or when the host is a number
+  /// that is not an IPv4 address of four decimal parts (see below).
+  ///
+  /// A host whose last label is all digits, or `0x` and hexadecimal digits, is what a resolver
+  /// and a browser read as an IPv4 address in any of its old spellings (`2130706433`, `0x7f.1`,
+  /// `0177.0.0.1`, `127.1` are all `127.0.0.1`). Only the dotted form of four decimal parts
+  /// without leading zeros, each at most 255, is accepted, so the host that is checked is the
+  /// host that is connected to.
   factory EmulatorHost.parse(String hostAndPort) {
     final RegExpMatch? match = _hostAndPort.firstMatch(hostAndPort);
     if (match == null) {
@@ -234,6 +266,9 @@ final class EmulatorHost {
     }
     if (_hasEmptyLabel(lowercase)) {
       throw ArgumentError(_expectedHostAndPort);
+    }
+    if (_endsInNumber(lowercase) && !_isIpv4(lowercase)) {
+      throw ArgumentError(_notIpv4);
     }
     return EmulatorHost._(lowercase, port);
   }

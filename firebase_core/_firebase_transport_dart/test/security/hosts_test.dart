@@ -9,6 +9,7 @@ import '../support/fake_http.dart';
 const String _expectedHostAndPort = 'emulator host: expected host:port';
 const String _portOutOfRange = 'emulator host: the port must be 1 to 65535';
 const String _notIpv6 = 'emulator host: not an IPv6 address';
+const String _notIpv4 = 'emulator host: not an IPv4 address';
 const String _productionHost =
     'emulator host: a production host is not an emulator';
 
@@ -23,6 +24,16 @@ const List<String> _refusedSuffixes = <String>[
   'web.app',
   'appspot.com',
   'firebasestorage.app',
+  'googleusercontent.com',
+  'hosted.app',
+  'firebase.com',
+  'goog',
+  'gstatic.com',
+  'googleapis.cn',
+  'recaptcha.net',
+  'crashlytics.com',
+  'app-measurement.com',
+  'google-analytics.com',
 ];
 
 /// Matches the [ArgumentError] of rule E whose message is exactly [message].
@@ -52,6 +63,108 @@ void main() {
   _originTests();
   _hostLabelTests();
   _nonCanonicalIpv4Tests();
+  _oneRuleTests();
+}
+
+/// The rows the emulator host rule gained when Auth, Storage and Realtime Database moved to it
+/// (design note of 2026-12-06 and its review, C3 to C5).
+void _oneRuleTests() {
+  test('a numeric host is an IPv4 address of four decimal parts, or refused', () {
+    // What a resolver and a browser read as an IPv4 address (the first five as 127.0.0.1).
+    for (final String host in <String>[
+      '2130706433',
+      '0x7f.1',
+      '0x7f000001',
+      '017700000001',
+      '127.1',
+      '1.2.3.0x4',
+      '0177.0.0.1',
+      '127.0.0.01',
+      '127.0.0.09',
+      '256.0.0.1',
+      '1.2.3.4.5',
+      '0x',
+      '0X7F.1',
+      'example.0x10',
+      'example.123',
+    ]) {
+      expect(
+        () => EmulatorHost.parse('$host:9099'),
+        _refusedWith(_notIpv4),
+        reason: host,
+      );
+      expect(
+        () => EmulatorHost(host, 9099),
+        _refusedWith(_notIpv4),
+        reason: host,
+      );
+    }
+    // Names stay names: only the last label decides.
+    for (final String host in <String>[
+      '127.0.0.1',
+      '0.0.0.0',
+      '255.255.255.255',
+      '10.0.2.2',
+      '0x7f.example',
+      '123.example',
+      '1.2.3.4.example',
+      'host-0x10',
+      '0xg',
+      'a0x1',
+    ]) {
+      expect(EmulatorHost.parse('$host:9099').host, host, reason: host);
+    }
+  });
+
+  test('odd spellings of a production host and of localhost are refused', () {
+    const List<String> refused = <String>[
+      'firebasestorage%2egoogleapis%2ecom:443',
+      'googleapis\u3002com:443',
+      'googleapis\uff0ecom:443',
+      '\uff47oogleapis.com:443',
+      'exämple.com:9099',
+      '[googleapis.com]:443',
+      '[localhost]:9099',
+      '[not-an-address]:9099',
+      '[]:9099',
+      '[v1.x]:9099',
+      '[fe80::1%25en0]:9099',
+      '[fe80::1%en0]:9099',
+      'local\nhost:9099',
+      'localhost:9099\r',
+      'localhost\u0000:9099',
+      'localhost\\@googleapis.com:443',
+      'localhost:1@googleapis.com:443',
+      'user:secret@localhost:9099',
+      'firebase_emulators:9099',
+      'localhost:\u0661\u0662',
+    ];
+    for (final String input in refused) {
+      expect(
+        () => EmulatorHost.parse(input),
+        throwsArgumentError,
+        reason: input,
+      );
+    }
+    expect(
+      () => EmulatorHost.parse('a.cloudworkstations.dev.:443'),
+      _refusedWith(_expectedHostAndPort),
+    );
+  });
+
+  test('accepted, and pinned: not a production host', () {
+    // Punycode of an ASCII label: sent as it is, and no such domain exists.
+    expect(
+      EmulatorHost.parse('xn--googleapis-.com:443').host,
+      'xn--googleapis-.com',
+    );
+    final EmulatorHost mapped = EmulatorHost.parse('[::ffff:127.0.0.1]:9099');
+    expect(mapped.host, '::ffff:7f00:1');
+    expect(mapped.isLoopback, isFalse);
+    expect(EmulatorHost.parse('localhost:09099').port, 9099);
+    expect(EmulatorHost.parse('hosted.app.example.org:1').host, isNotEmpty);
+    expect(EmulatorHost.parse('-bad-.example:9099').isLoopback, isFalse);
+  });
 }
 
 void _loopbackTests() {
@@ -897,7 +1010,8 @@ void _nonCanonicalIpv4Tests() {
     expect(mayCarryTokens(short), isFalse);
     expect(tokenOrigin(short), isNot(tokenOrigin(canonical)));
     expect(EmulatorHost('127.0.0.1', 8080).owns(short), isFalse);
-    expect(EmulatorHost('127.1', 8080), isNot(EmulatorHost('127.0.0.1', 8080)));
+    // Since 0.1.3 the short spelling is not an emulator host at all (it was another host).
+    expect(() => EmulatorHost('127.1', 8080), _refusedWith(_notIpv4));
 
     Future<CappedResponse> send(Uri responseUrl) => sendCapped(
       _UrlClient(responseUrl),

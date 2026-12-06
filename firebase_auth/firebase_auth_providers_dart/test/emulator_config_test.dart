@@ -72,7 +72,7 @@ void main() {
             'HTTPS://Auth.Internal:8443',
             const AuthEmulatorConfig(
               protocol: 'https',
-              host: 'Auth.Internal',
+              host: 'auth.internal',
               port: 8443,
             ),
           ),
@@ -89,8 +89,16 @@ void main() {
             const AuthEmulatorConfig(protocol: 'https', host: '[::1]'),
           ),
           (
-            'auth-emulator',
+            'http://auth-emulator',
             const AuthEmulatorConfig(protocol: 'http', host: 'auth-emulator'),
+          ),
+          (
+            '[0:0:0:0:0:0:0:1]:9099',
+            const AuthEmulatorConfig(
+              protocol: 'http',
+              host: '[::1]',
+              port: 9099,
+            ),
           ),
         ]) {
       expect(create(given).emulatorConfig, expected, reason: given);

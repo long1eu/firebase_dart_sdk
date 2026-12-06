@@ -51,7 +51,9 @@ upload progress from the browser (see section 7).
 
 **Decision.** The ID token comes from `app.authProvider` and the App Check token from `app.appCheckProvider`;
 the package does not depend on the Auth package. A token is sent only over https, to the configured
-`emulatorHost`, or to a loopback host. The App Check token still goes to the configured emulator, as in the JS
+`emulatorHost`, or to a loopback host, and never to a URL with user info. `emulatorHost` is read by the one
+emulator host rule of these packages (`EmulatorHost` of `_firebase_transport_dart`), which refuses a production
+host of Google or Firebase; the requests are built from the parsed host. The App Check token still goes to the configured emulator, as in the JS
 SDK. Without a signed-in user the request carries no `Authorization` header.
 
 **Why.** Any token provider works, including a service account or a test fake. A token in clear text to an

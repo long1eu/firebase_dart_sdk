@@ -16,6 +16,7 @@ FROM dart:3.12.2@sha256:5ac89dbcae4327278b257920e2786df0f22c87adc630017266b67cfc
 WORKDIR /src
 COPY cloud_firestore/cloud_firestore_dart/ cloud_firestore/cloud_firestore_dart/
 COPY firebase_core/firebase_app_dart/ firebase_core/firebase_app_dart/
+COPY firebase_core/_firebase_transport_dart/ firebase_core/_firebase_transport_dart/
 COPY firebase_auth/firebase_auth_providers_dart/ firebase_auth/firebase_auth_providers_dart/
 COPY secure_flow/secure_flow/ secure_flow/secure_flow/
 COPY examples/cloud_run_job/ examples/cloud_run_job/

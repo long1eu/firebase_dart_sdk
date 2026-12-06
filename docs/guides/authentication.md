@@ -395,10 +395,14 @@ argument the real service is used, so a `FIREBASE_AUTH_EMULATOR_HOST` left set o
 machine changes nothing unless the code passes it on. On the web there is no environment, so
 `emulatorHostFromEnvironment` is null there.
 
-The host is checked like the host of the Firestore settings: `host:port`, `[ipv6]:port`, or a URL
-with `http://` or `https://` as `connectAuthEmulator` of the JS SDK takes it (`https://` uses
-TLS); user info, a path, a query or a bad port throw an `ArgumentError`, and so does a Google
-host (`*.googleapis.com`, `*.google.com`), which is never an emulator. An emulator that is not on
+The host follows the one emulator host rule of these packages: `host:port` or `[ipv6]:port`, with
+a name of letters, digits, `.` and `-` or an IP address, and a port from 1 to 65535. A URL with
+`http://` or `https://` is accepted too, as `connectAuthEmulator` of the JS SDK takes it
+(`https://` uses TLS, and its port may be left out). Anything else throws an `ArgumentError` whose
+message never repeats the value: user info, a path, a query, `_` or `%` in the name, a bare host
+without a port, and a production host of Google or Firebase (`*.googleapis.com`, `*.google.com`,
+`*.run.app`, `*.web.app` and the like), which is never an emulator. An emulator on a Cloud
+Workstations host (`*.cloudworkstations.dev`) is reached over `https`. An emulator that is not on
 the loopback interface (`localhost`, `127.x.x.x`, `[::1]`) is allowed (a container, another
 machine on a test network) but logs a warning, like the JS SDK does for every emulator.
 
