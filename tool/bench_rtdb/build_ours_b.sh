@@ -29,6 +29,8 @@ dependencies:
 dependency_overrides:
   firebase_app_dart:
     path: $TREE/firebase_core/firebase_app_dart
+  _firebase_transport_dart:
+    path: $TREE/firebase_core/_firebase_transport_dart
 EOF
 (cd "$SRC" && dart pub get >/dev/null && dart compile exe bin/driver.dart -o "$B/build/driver_ours_b" >/dev/null)
 echo "$B/build/driver_ours_b"
