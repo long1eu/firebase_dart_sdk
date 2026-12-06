@@ -905,11 +905,13 @@ void main() {
 
   group('corrupt store', () {
     const String stateKey = 'APP/$_measurementId/state';
-    const String queueKey = 'APP/$_measurementId/queue';
+    const String queueKey = 'APP/$_measurementId/queue2';
 
     String key(String template, FirebaseApp app) =>
         template.replaceFirst('APP', app.name);
 
+    // A stored event is read only when it names the client id of the stored state.
+    const String storedClientId = '1000000001.1700000000';
     Map<String, Object?> queued(String name, Map<String, Object?> params) =>
         <String, Object?>{
           'n': name,
@@ -920,6 +922,7 @@ void main() {
           },
           't': _start.microsecondsSinceEpoch,
           'x': <String, Object?>{},
+          'ci': storedClientId,
         };
 
     fakeTest(
@@ -1029,6 +1032,12 @@ void main() {
 
     fakeTest('bad queued events are dropped and the rest are sent', (_Env env) {
       final AnalyticsStore store = AnalyticsStore.memory();
+      env.wait(
+        store.write(
+          key(stateKey, env.app),
+          '{"v":1,"clientId":"$storedClientId","consent":{}}',
+        ),
+      );
       env.wait(
         store.write(
           key(queueKey, env.app),

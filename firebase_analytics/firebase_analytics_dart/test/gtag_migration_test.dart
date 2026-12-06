@@ -5,6 +5,10 @@
 // without `x.a` (its ad_storage consent), and with a bool parameter as 1 or 0. Its state had no
 // `sessionCount` and no `engagement`. The Measurement Protocol bodies expected below are what that version
 // sent for the same store, byte for byte.
+//
+// The queue of an earlier version (the key `queue`) is not sent: its events do not say under which client
+// id they were logged. The same fields can still be missing or malformed in an event of this version's
+// queue, which names its client id (`ci`); those are read as before.
 import 'dart:convert';
 import 'dart:math';
 
@@ -39,6 +43,10 @@ String _oldEvent({String extra = '', String context = ''}) =>
     '"x":{"u":"user-1","p":{"plan":"pro"},"c":{"ad_user_data":"DENIED"}$context}'
     '$extra}';
 
+/// [_oldEvent] as this version stores it: with the client id it was logged under.
+String _ownEvent({String extra = '', String context = ''}) =>
+    _oldEvent(extra: ',"ci":"$_clientId"$extra', context: context);
+
 /// What the earlier version sent for [_oldEvent] over a Measurement Protocol transport.
 final String _oldBody =
     '{"client_id":"$_clientId","user_id":"user-1",'
@@ -68,14 +76,23 @@ class _Env {
   int status = 204;
 
   String get stateKey => '${app.name}/$_measurementId/state';
+
+  /// The queue as earlier versions stored it.
   String get queueKey => '${app.name}/$_measurementId/queue';
 
-  void put({String? state, String? queue}) {
+  /// The queue as this version stores it.
+  String get currentQueueKey => '${app.name}/$_measurementId/queue2';
+
+  /// Stores [state], [queue] under the key of earlier versions and [current] under the key of this one.
+  void put({String? state, String? queue, String? current}) {
     if (state != null) {
       wait(store.write(stateKey, state));
     }
     if (queue != null) {
       wait(store.write(queueKey, queue));
+    }
+    if (current != null) {
+      wait(store.write(currentQueueKey, current));
     }
   }
 
@@ -195,9 +212,47 @@ String _downgradeState(String text) {
 }
 
 void main() {
-  group('an event queued by an earlier version', () {
+  group('the queue of an earlier version', () {
+    for (final (String name, AnalyticsTransport transport)
+        in <(String, AnalyticsTransport)>[
+          ('gtag', AnalyticsTransport.gtag(measurementId: _measurementId)),
+          ('direct', AnalyticsTransport.direct(apiSecret: 's')),
+          (
+            'relay',
+            AnalyticsTransport.relay(
+              Uri.parse('https://relay.example/collect'),
+            ),
+          ),
+        ]) {
+      _fakeTest('over $name: dropped, removed and reported; the next event '
+          'goes under the stored client id', (_Env env) {
+        env.put(state: _oldState(), queue: '[${_oldEvent()},${_oldEvent()}]');
+        final FirebaseAnalytics analytics = env.create(transport: transport);
+        expect(env.wait(analytics.queuedEventCount), 0);
+        env.fa.elapse(const Duration(seconds: 2));
+        expect(env.wait(env.store.read(env.queueKey)), isNull);
+        expect(env.wait(env.store.read(env.currentQueueKey)), isNull);
+        expect(env.sent, isEmpty);
+        expect(
+          env.warnings
+              .whereType<StoredEventsDropped>()
+              .map((StoredEventsDropped w) => w.count)
+              .toList(),
+          <int>[2],
+        );
+        env.wait(analytics.logEvent(name: 'next'));
+        env.drain(analytics);
+        final http.Request request = env.sent.single;
+        final String all = '${request.url}\n${request.body}';
+        expect(all, isNot(contains('level_up')));
+        expect(all, allOf(contains('next'), contains(_clientId)));
+      });
+    }
+  });
+
+  group('an event of this queue without the fields of this version', () {
     _fakeTest('goes over gtag under the stored ad_storage denial', (_Env env) {
-      env.put(state: _oldState(), queue: '[${_oldEvent()}]');
+      env.put(state: _oldState(), current: '[${_ownEvent()}]');
       final FirebaseAnalytics analytics = env.create();
       env.drain(analytics);
       final Map<String, String> event = env.events.single;
@@ -223,12 +278,13 @@ void main() {
       expect(event['uid'], 'user-1');
       expect(event['up.plan'], 'pro');
       expect(event['cid'], _clientId);
+      expect(env.warnings, isEmpty);
     });
 
     _fakeTest('takes a grant made since, not the denial of its time', (
       _Env env,
     ) {
-      env.put(state: _oldState(), queue: '[${_oldEvent()}]');
+      env.put(state: _oldState(), current: '[${_ownEvent()}]');
       final FirebaseAnalytics analytics = env.create();
       env.wait(analytics.setConsent(adStorage: ConsentStatus.granted));
       env.drain(analytics);
@@ -251,8 +307,9 @@ void main() {
             'https://relay.example/collect?measurement_id=$_measurementId',
           ),
         ]) {
-      _fakeTest('goes over $name as the earlier version sent it', (_Env env) {
-        env.put(state: _oldState(), queue: '[${_oldEvent()}]');
+      _fakeTest('goes over $name as the earlier version sent it, without '
+          'its client id label', (_Env env) {
+        env.put(state: _oldState(), current: '[${_ownEvent()}]');
         final FirebaseAnalytics analytics = env.create(transport: transport);
         env.drain(analytics);
         final http.Request request = env.sent.single;
@@ -264,10 +321,10 @@ void main() {
     _fakeTest('with a malformed s goes with its session unknown', (_Env env) {
       env.put(
         state: _oldState(),
-        queue:
-            '[${_oldEvent(extra: ',"s":"x"')},'
-            '${_oldEvent(extra: ',"s":{"n":-1,"s":true}')},'
-            '${_oldEvent(extra: ',"s":{"n":2,"e":"yes"}')}]',
+        current:
+            '[${_ownEvent(extra: ',"s":"x"')},'
+            '${_ownEvent(extra: ',"s":{"n":-1,"s":true}')},'
+            '${_ownEvent(extra: ',"s":{"n":2,"e":"yes"}')}]',
       );
       final FirebaseAnalytics analytics = env.create();
       env.drain(analytics);
@@ -286,9 +343,9 @@ void main() {
     ) {
       env.put(
         state: _oldState(),
-        queue:
-            '[${_oldEvent(context: ',"a":"no"')},'
-            '${_oldEvent(context: ',"a":1')}]',
+        current:
+            '[${_ownEvent(context: ',"a":"no"')},'
+            '${_ownEvent(context: ',"a":1')}]',
       );
       final FirebaseAnalytics analytics = env.create();
       env.drain(analytics);
@@ -304,7 +361,7 @@ void main() {
     ) {
       env.put(
         state: _oldState(),
-        queue: '[${_oldEvent(context: ',"a":null')}]',
+        current: '[${_ownEvent(context: ',"a":null')}]',
       );
       final FirebaseAnalytics analytics = env.create();
       env.drain(analytics);
@@ -399,11 +456,11 @@ void main() {
     }
   });
 
-  test('a downgrade then an upgrade: the earlier version drops what it does '
-      'not know, and this one reads the rest', () {
+  test('a downgrade then an upgrade: what the earlier version queued is '
+      'dropped, and the events of this one that name the client id are '
+      'sent', () {
     fakeAsync((FakeAsync fa) {
-      // This version queues an event (with a bool, a session and an ad_storage) and keeps its state; the
-      // endpoint is down, so the event stays queued.
+      // This version queues an event and keeps its state; the endpoint is down, so the event stays queued.
       final _Env first = _Env(fa)..status = 503;
       final FirebaseAnalytics writer = first.create();
       first.wait(writer.setConsent(adStorage: ConsentStatus.denied));
@@ -411,20 +468,26 @@ void main() {
         writer.logEvent(name: 'e', parameters: <String, Object>{'flag': true}),
       );
       first.drain(writer);
-      final String queue = first.wait(first.store.read(first.queueKey))!;
+      final String queue = first.wait(first.store.read(first.currentQueueKey))!;
       final String state = first.wait(first.store.read(first.stateKey))!;
-      expect(queue, contains('"s":'));
-      expect(queue, contains('"a":false'));
-      expect(queue, contains('"flag":true'));
+      final String clientId =
+          (jsonDecode(state) as Map<String, Object?>)['clientId']! as String;
+      expect(queue, contains('"ci":"$clientId"'));
       expect(state, contains('"sessionCount":1'));
       expect(state, contains('"engagement":'));
       first.wait(first.app.delete());
 
-      // The earlier version reads both and writes them back without the new fields; then this version runs
-      // again, a minute later.
+      // The earlier version runs: it writes the state back without the new fields, does not know the key of
+      // this version's queue, and queues an event of its own under its key. Then this version runs again, a
+      // minute later.
       fa.elapse(const Duration(minutes: 1));
       final _Env second = _Env(fa);
-      second.put(state: _downgradeState(state), queue: _downgradeQueue(queue));
+      final String old =
+          '[${_downgradeQueue(queue).replaceAll('"n":"e"', '"n":"of_old"')
+          // The earlier version knew no label.
+          .replaceAll(',"ci":"$clientId"', '').substring(1)}';
+      expect(old, allOf(contains('of_old'), isNot(contains('"ci"'))));
+      second.put(state: _downgradeState(state), queue: old, current: queue);
       final FirebaseAnalytics reader = second.create();
       second.wait(reader.logEvent(name: 'next'));
       second.drain(reader);
@@ -433,19 +496,23 @@ void main() {
         'e',
         'next',
       ]);
-      // The queued event: its session unknown, its ad_storage the denial in force now, its bool a number.
-      expect(events[0].containsKey('sct'), isFalse);
-      expect(events[0]['seg'], '1');
+      expect(events[0]['cid'], clientId);
       expect(events[0]['gcs'], 'G101');
-      expect(events[0]['epn.flag'], '1');
       // The next event, in the same session: the same client, not a first visit, engaged as before.
-      expect(events[1]['cid'], events[0]['cid']);
+      expect(events[1]['cid'], clientId);
       expect(events[1]['sid'], events[0]['sid']);
-      expect(events[1]['sct'], '1');
       expect(events[1]['seg'], '1');
       expect(events[1]['gcs'], 'G101');
       expect(events[1].containsKey('_fv'), isFalse);
-      expect(second.warnings, isEmpty);
+      expect(
+        second.warnings
+            .whereType<StoredEventsDropped>()
+            .map((StoredEventsDropped w) => w.count)
+            .toList(),
+        <int>[1],
+      );
+      expect(second.warnings, hasLength(1));
+      expect(second.wait(second.store.read(second.queueKey)), isNull);
       second.wait(second.app.delete());
     });
   });

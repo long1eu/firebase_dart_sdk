@@ -51,6 +51,8 @@ export 'package:firebase_analytics_dart/firebase_analytics_dart.dart'
         EndpointUnavailable,
         EventNotEncoded,
         EventsExpired,
+        EventsHeldForUser,
+        IdTokenOfAnotherUser,
         IdTokenUnavailable,
         QueueOverflow,
         RequestFailed,
@@ -63,7 +65,8 @@ export 'package:firebase_analytics_dart/firebase_analytics_dart.dart'
         StoredEventsDropped,
         StoredItem,
         StoredStateField,
-        StoredStateRepaired;
+        StoredStateRepaired,
+        UserUnreadable;
 export 'src/app.dart' show AppCheckProviderFactory, TokenProviderFactory;
 
 /// Selects `firebase_analytics_dart` as the implementation of the official
@@ -112,7 +115,13 @@ abstract final class FirebaseAnalyticsDart {
   /// * [tokenProviderFor] returns, per FlutterFire app, the provider of the
   ///   ID token a relay request carries, so that the relay can check it, for
   ///   example `(app) => FirebaseAuthDart.userAuthFor(app)`. It is this
-  ///   package's own: called when the client of the app is created, never
+  ///   package's own: called once for each incarnation of the app (an app
+  ///   deleted and created again is asked again), before its first call
+  ///   reads the user, and not again when the client is made again (after
+  ///   `setSessionTimeoutDuration`). The one provider it returns answers
+  ///   both whose an event is and whose token goes with it, by its uid
+  ///   string: those must be unique within the store (with Identity
+  ///   Platform tenants they are not). It is never
   ///   put on the `firebase_app_dart` app, and it must not return null (a
   ///   [StateError]). Without it a relay request carries no ID token, also
   ///   when the other platform packages of this repository send the

@@ -175,7 +175,7 @@ of the letter `gcd` uses for a type never set (section 5).
   throws an `ArgumentError` when it is given a different one. `region` picks the host as for `direct`:
   `www.google-analytics.com`, or `region1.google-analytics.com` for `AnalyticsRegion.eu`.
 - The queue, the batching delay, the retries and the stores are those of the other transports. The client still
-  chooses a batch as before (the oldest events that share a user context, at most 25 and 130,000 bytes of
+  chooses a batch as before (the oldest events that share a user context, at most 25 and 128,000 bytes of
   Measurement Protocol JSON) and hands it to the sender.
 - One class, `GtagEncoder` (`lib/src/gtag_encoder.dart`), owns the wire format, as `ClientIdentity` owns the
   identifier. It turns a batch into one or more requests. When a batch needs several, each request's events leave
@@ -207,7 +207,7 @@ of the letter `gcd` uses for a type never set (section 5).
   `\r\n`, each line `key=value&…` percent-encoded as UTF-8 (a space as `%20`), with the content type
   `text/plain;charset=UTF-8`. Events go in one request only when their whole query is the same, so an event with
   a `currency`, the first event of a session or an event of another session goes in a request of its own. A
-  request keeps the caps of the Measurement Protocol, 25 events and a body under 130,000 bytes, as conservative
+  request keeps the caps of the Measurement Protocol, 25 events and a body under 128,000 bytes, as conservative
   limits: those of `/g/collect` are not known. The byte cap is on the body as sent, after percent-encoding, which
   makes non-ASCII text up to three times its UTF-8 size, so a batch the client chose by its JSON size can take
   more requests. An event whose own line reaches the cap fits no request: it is dropped with a

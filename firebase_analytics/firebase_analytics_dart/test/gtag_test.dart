@@ -432,7 +432,7 @@ void main() {
       ]);
     });
 
-    test('a body stays below 130,000 bytes', () {
+    test('a body stays below 128,000 bytes', () {
       // Each value is 100 characters of 日, 900 once percent-encoded: about 20 kB a line.
       final Map<String, Object> big = <String, Object>{
         for (int i = 0; i < 23; i++) 'p$i': '日' * 100,
@@ -445,12 +445,12 @@ void main() {
       );
       expect(requests.length, greaterThan(1));
       for (final OutgoingRequest r in requests) {
-        expect(r.body.length, lessThan(130000));
+        expect(r.body.length, lessThan(128000));
       }
       expect(requests.expand((OutgoingRequest r) => r.events).length, 10);
     });
 
-    test('an event whose line alone reaches 130,000 bytes once encoded goes in '
+    test('an event whose line alone reaches 128,000 bytes once encoded goes in '
         'no request and is reported', () {
       // 50 items of 500 characters of €: about 75 kB of UTF-8, about 225 kB percent-encoded.
       final QueuedEvent huge = _event(
@@ -1293,7 +1293,7 @@ void main() {
       env.wait(analytics.close());
       expect(env.delivered.length, greaterThan(4));
       for (final _Sent sent in env.delivered) {
-        expect(sent.request.bodyBytes.length, lessThan(130000));
+        expect(sent.request.bodyBytes.length, lessThan(128000));
       }
       expect(env.delivered.expand((_Sent s) => s.names), <String>[
         for (int i = 0; i < 20; i++) 'e$i',
