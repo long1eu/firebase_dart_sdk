@@ -642,13 +642,14 @@ void main() {
       );
     }
 
-    test('a Dart client that the program made on the same store and app does '
-        'not drop the queue that this package uses', () async {
+    test('a Dart client of the program in use on the same store and app: the '
+        'calls of this package say so, and work once it is closed', () async {
       const String name = 'own-client';
       final FirebaseApp app = await create(name);
       await of(app).getSessionId();
       final dart_app.FirebaseApp dartApp = dart_app.Firebase.app(name);
       await DartFirebaseAnalytics.debugReset();
+      failing = true;
       final fa.FirebaseAnalytics own = fa.FirebaseAnalytics(
         dartApp,
         transport: AnalyticsTransport.relay(relayUri),
@@ -656,17 +657,70 @@ void main() {
         onWarning: warnings.add,
         httpClient: MockClient((_) async => http.Response('', 503)),
       );
-      await own.sessionId;
+      await own.logEvent(name: 'of_own');
       configure();
-      failing = true;
+      await expectLater(
+        of(app).logEvent(name: 'refused'),
+        throwsA(
+          isA<FirebaseException>()
+              .having(
+                (FirebaseException e) => e.plugin,
+                'plugin',
+                'firebase_analytics',
+              )
+              .having((FirebaseException e) => e.code, 'code', 'client-in-use')
+              .having(
+                (FirebaseException e) => e.message,
+                'message',
+                contains('close the other one'),
+              ),
+        ),
+      );
+      await own.close();
+      expect(store.queues, contains('of_own'));
+      expect(store.queues, isNot(contains('refused')));
       await of(app).logEvent(name: 'kept');
       await (await FirebaseAnalyticsDart.clientFor(app)).flush();
-      expect(store.queues, contains('kept'));
-      await expectLater(
-        own.close(flush: false),
-        throwsA(isA<fa.FirebaseAnalyticsException>()),
+      expect(store.queues, allOf(contains('kept'), contains('of_own')));
+    });
+
+    test('the client of this package first, a Dart client of the program '
+        'second: that one is refused, and drops nothing', () async {
+      const String name = 'own-client-second';
+      final FirebaseApp app = await create(name);
+      failing = true;
+      await of(app).logEvent(name: 'kept');
+      final dart_app.FirebaseApp dartApp = dart_app.Firebase.app(name);
+      final fa.FirebaseAnalytics own = fa.FirebaseAnalytics(
+        dartApp,
+        transport: AnalyticsTransport.relay(relayUri),
+        store: store,
+        onWarning: warnings.add,
+        httpClient: MockClient((_) async => http.Response('', 503)),
       );
+      Matcher code(String code) => throwsA(
+        isA<fa.FirebaseAnalyticsException>().having(
+          (fa.FirebaseAnalyticsException e) => e.code,
+          'code',
+          code,
+        ),
+      );
+      await expectLater(own.logEvent(name: 'of_own'), code('client-in-use'));
+      await expectLater(
+        own.setAnalyticsCollectionEnabled(false),
+        code('client-in-use'),
+      );
+      await expectLater(own.close(flush: false), code('queue-not-dropped'));
+      await (await FirebaseAnalyticsDart.clientFor(app)).flush();
       expect(store.queues, contains('kept'));
+      expect(store.queues, isNot(contains('of_own')));
+      expect(store.states, isNot(contains('"collectionEnabled":false')));
+      await app.delete();
+      expect(
+        store.queues,
+        isEmpty,
+        reason: 'the drop of this package at the delete reaches the store',
+      );
     });
 
     test('a client still held does not drop or write over the queue of the '

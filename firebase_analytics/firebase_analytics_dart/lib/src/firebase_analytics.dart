@@ -295,6 +295,9 @@ class FirebaseAnalytics {
   /// This client's right to the stored queue.
   late final _StoreClaim _claim;
 
+  /// Whether the last load found another client in use on the stored queue, and read nothing.
+  bool _refused = false;
+
   /// Whether it was reported that another client has the stored queue.
   bool _warnedNotOwner = false;
 
@@ -485,15 +488,18 @@ class FirebaseAnalytics {
     final Map<String, Object> checked = normalizeParameters(
       parameters ?? const <String, Object?>{},
     );
+    // Read now, like [checked]: the caller may change its map before this call comes to its turn.
+    final bool clear = parameters == null;
+    final List<String> removed = <String>[
+      for (final MapEntry<String, Object?> entry
+          in (parameters ?? const <String, Object?>{}).entries)
+        if (entry.value == null) entry.key,
+    ];
     return _locked(() async {
-      final Map<String, Object> next = parameters == null
+      final Map<String, Object> next = clear
           ? <String, Object>{}
           : <String, Object>{..._state.defaultParameters};
-      parameters?.forEach((String key, Object? value) {
-        if (value == null) {
-          next.remove(key);
-        }
-      });
+      removed.forEach(next.remove);
       next.addAll(checked);
       checkParameterCount(next.length);
       _state.defaultParameters = next;
@@ -795,7 +801,7 @@ class FirebaseAnalytics {
     await _locked(
       () async {
         // What an earlier call dropped stays dropped when another client took over since.
-        _closeDropOwned = _ownForDrop() || _closeDropOwned;
+        _closeDropOwned = await _ownForDrop() || _closeDropOwned;
         _dropQueue();
         await _saveQueueNow();
         _queueSaveTimer?.cancel();
@@ -824,15 +830,43 @@ class FirebaseAnalytics {
     }
   }
 
-  /// Whether this client, closing, may take the stored queue from [owner].
+  /// Whether this client may take the stored queue from [owner]: never from a client that is in use, and a
+  /// client that is closing only from one created before it.
   bool _mayTake(_StoreClaim? owner) =>
-      owner == null || (owner.dead && owner.epoch < _claim.epoch);
+      owner == null ||
+      identical(owner, _claim) ||
+      (owner.dead && (!isClosed || owner.epoch < _claim.epoch));
+
+  /// Makes this client the owner of the stored queue when it may be ([_mayTake]), and says whether it is.
+  ///
+  /// From a client that is over, only once the calls made on it before its close have run: their writes
+  /// (an opt-out, a reset) are then in [_StoredQueue.settled], which the taker waits for before it reads,
+  /// and are not skipped as those of a client that another took over from.
+  Future<bool> _take() async {
+    _StoreClaim? waited;
+    while (true) {
+      final _StoreClaim? owner = _stored.owner;
+      if (!_mayTake(owner)) {
+        return false;
+      }
+      if (owner == null ||
+          identical(owner, _claim) ||
+          identical(owner, waited)) {
+        break;
+      }
+      await owner.released;
+      // Asked again: another client may have taken it meanwhile, or this one was closed.
+      waited = owner;
+    }
+    _stored.owner = _claim;
+    return true;
+  }
 
   /// Whether this client may drop the stored queue: it read it last, or it read nothing and no client that
   /// is in use or was created later did.
-  bool _ownForDrop() {
-    if (_loading == null && _mayTake(_stored.owner)) {
-      _stored.owner = _claim;
+  Future<bool> _ownForDrop() async {
+    if (_loading == null) {
+      await _take();
     }
     return _ownsStored;
   }
@@ -843,7 +877,11 @@ class FirebaseAnalytics {
   Future<void> _close({required bool flush, required bool keepUnsent}) async {
     // Not awaited: cancelling a broadcast subscription takes effect at once.
     unawaited(_appDeleted.cancel());
-    _claim.dead = true;
+    // The calls made before this one are not over yet. The next client waits for them before it takes the
+    // queue ([_take]), so that what they write (an opt-out, a reset) is stored and is what it reads.
+    _claim
+      ..released = _tail
+      ..dead = true;
     if (flush) {
       // A client that read nothing yet reads the queue to send it, but [_load] does not take it from a client
       // that is in use or was created later.
@@ -854,7 +892,7 @@ class FirebaseAnalytics {
         _closed = true;
         if (!flush || !keepUnsent) {
           // A request between its tokens and the wire asks stillWanted, which sees the new generation.
-          _closeDropOwned = _ownForDrop();
+          _closeDropOwned = await _ownForDrop();
           _dropQueue();
         }
         _batchTimer?.cancel();
@@ -924,9 +962,20 @@ class FirebaseAnalytics {
     final Future<T> result = _tail.then((_) async {
       if (load) {
         await (_loading ??= _load());
+        if (_refused) {
+          // The next call asks again: the other client may be closed by then.
+          _loading = null;
+        }
       }
       if ((_closed || _superseded) && !allowClosed) {
         throw StateError('This FirebaseAnalytics was closed.');
+      }
+      if (load && _refused && !allowClosed) {
+        throw analyticsException(
+          AnalyticsErrorCode.clientInUse,
+          'Another FirebaseAnalytics client is in use for this app, measurement id and store. Only one at a '
+          'time reads and writes the stored queue: close the other one first, or give this one another store.',
+        );
       }
       return action();
     });
@@ -935,15 +984,18 @@ class FirebaseAnalytics {
   }
 
   Future<void> _load() async {
-    if (isClosed && !_mayTake(_stored.owner)) {
-      // A call made before the close comes to its turn when a later client has the store.
+    if (!await _take()) {
+      // Another client is in use on this queue; or a call made before the close comes to its turn when a
+      // later client has the store. Nothing is read, and nothing is written: not the state either.
       _stateUnreadable = true;
       _state = AnalyticsState();
+      _refused = !isClosed;
       return;
     }
+    _refused = false;
+    _stateUnreadable = false;
     // Before the first read: from here on the client before writes nothing more, and what it is writing lands
     // before this one reads.
-    _stored.owner = _claim;
     await _stored.settled;
     final DateTime now = _clock();
     AnalyticsState? state;
@@ -1570,6 +1622,9 @@ class _StoreClaim {
 
   /// Whether the client is closed or closing.
   bool dead = false;
+
+  /// Completes when the calls made on the client before its close have run. Never fails.
+  Future<void> released = Future<void>.value();
 }
 
 /// A user whose requests fail for a reason of their own.

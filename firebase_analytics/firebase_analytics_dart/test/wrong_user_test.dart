@@ -254,6 +254,15 @@ String _line(String? uid, {String event = 'e'}) =>
 
 Future<void> _settle() => Future<void>.delayed(const Duration(milliseconds: 5));
 
+/// What a call throws on a client that found another one in use on its stored queue.
+final Matcher _inUse = throwsA(
+  isA<FirebaseAnalyticsException>().having(
+    (FirebaseAnalyticsException e) => e.errorCode,
+    'errorCode',
+    AnalyticsErrorCode.clientInUse,
+  ),
+);
+
 void main() {
   // The user changes: the user at the call, and those signed in after it.
   const List<(String?, List<String?>)> switches = <(String?, List<String?>)>[
@@ -826,15 +835,32 @@ void main() {
       }
     }
 
-    test('a save that waits for the timer', () async {
+    /// A second client on the app of X, which is in use: refused, with nothing of its own stored.
+    Future<_Run> refused(_Run x) async {
+      final _Run y = _Run(
+        x.name,
+        x.store,
+        _Auth('bob'),
+        status: 503,
+        on: x.app,
+      );
+      await expectLater(y.analytics.logEvent(name: 'b1'), _inUse);
+      await y.analytics.flush();
+      expect(x.stored, isNot(contains('b1')));
+      return y;
+    }
+
+    test('a save that waits for the timer, while a second client is '
+        'refused', () async {
       final _Run x = await first();
       x.status = 503;
       await x.analytics.logEvent(name: 'a2');
-      final _Run y = await second(x, sameApp: true);
+      final _Run y = await refused(x);
       await Future<void>.delayed(const Duration(milliseconds: 1100));
-      expect(y.stored, isNot(contains('a2')));
-      expect(x.warnings.whereType<StoreWriteFailed>(), hasLength(1));
-      await expectIntact(x, y);
+      expect(x.stored, allOf(contains('a2'), isNot(contains('b1'))));
+      expect(x.warnings.whereType<StoreWriteFailed>(), isEmpty);
+      expect(y.warnings.whereType<StoreWriteFailed>(), isEmpty);
+      expect(y.sent, isEmpty);
     });
 
     for (final (String what, Future<void> Function(FirebaseAnalytics) act)
@@ -853,22 +879,41 @@ void main() {
             (FirebaseAnalytics a) => a.resetAnalyticsData(),
           ),
         ]) {
-      test('$what of a client that another took over from', () async {
+      test('$what of a client in use while another is refused', () async {
         final _Run x = await first();
-        final _Run y = await second(x, sameApp: true);
+        final String key = '${x.name}/$_id/state';
+        final String? id = await x.analytics.appInstanceId;
+        final String before = x.store.values[key]!;
+        final _Run y = await refused(x);
+        // The same call on the refused client throws, and writes nothing.
+        await expectLater(act(y.analytics), _inUse);
+        expect(x.store.values[key], before);
+        expect(x.stored, contains('a1'));
         await act(x.analytics);
-        expect(y.stored, contains('b1'));
+        expect(x.stored, isEmpty, reason: 'the queue is dropped in the store');
         if (what == 'resetAnalyticsData') {
-          await expectIntact(x, y);
+          final String? next = await x.analytics.appInstanceId;
+          expect(next, isNot(id));
+          expect(
+            x.store.values[key],
+            allOf(contains(next!), isNot(contains(id!))),
+          );
+          // The next run sends nothing from before the reset, and under the new id only.
+          await y.analytics.close();
+          await x.analytics.close();
+          final _Run z = _Run(x.name, x.store, _Auth('alice'), on: x.app);
+          await z.analytics.logEvent(name: 'after');
+          await z.analytics.flush();
+          expect(z.sent, <String>[_line('alice', event: 'after')]);
+          expect(await z.analytics.appInstanceId, next);
         } else {
           expect(
-            x.store.values['${x.name}/$_id/state'],
+            x.store.values[key],
             contains(
               what == 'setConsent'
                   ? '"analyticsStorage":false'
                   : '"collectionEnabled":false',
             ),
-            reason: 'the choice of a client in use is saved all the same',
           );
         }
       });
@@ -949,26 +994,33 @@ void main() {
       });
     }
 
-    test('a call made before the close, whose turn comes after the takeover: '
-        'it fails, and reads and writes nothing', () async {
+    test('a call made before the close is done before the next client reads: '
+        'it is stored, and is what the next one starts from', () async {
       final _Run x = _Run(_name(), _Store(), _Auth('alice'));
-      // The first call of x: its load waits behind nothing, so y loads first when x is created and y is used
-      // in between.
       x.store.holdRead = '/state';
       final Future<Object?> set = x.analytics
           .setUserId('alice')
-          .then<Object?>((_) => null, onError: (Object e) => e);
+          .then<Object?>((_) => 'done', onError: (Object e) => e);
       await x.store.held.future;
       unawaited(x.app.delete());
       final _Run y = _Run(x.name, x.store, _Auth('bob'), status: 503);
+      final String key = '${x.name}/$_id/state';
+      Object? seen = 'not read';
+      final Future<void> read = y.analytics.getConsent().then((_) {
+        seen = x.store.values[key];
+      });
+      await _settle();
+      expect(seen, 'not read', reason: 'y waits for the call made on x');
+      x.store.gate.complete();
+      expect(await set, 'done');
+      await read;
+      expect(seen, contains('alice'));
       await y.analytics.setUserId('bob');
       await y.analytics.logEvent(name: 'b1');
       await y.analytics.flush();
-      x.store.gate.complete();
-      expect(await set, isA<StateError>());
       await x.analytics.close();
       expect(
-        x.store.values['${x.name}/$_id/state'],
+        x.store.values[key],
         allOf(contains('bob'), isNot(contains('alice'))),
       );
       await expectIntact(x, y);
@@ -1038,7 +1090,8 @@ void main() {
       expect(y.store.reads, reads);
     });
 
-    test('a call that is under way at the takeover writes no state', () async {
+    test('a call that is under way at the close finishes before the next '
+        'client reads, and no call after it writes', () async {
       final _Run x = _Run(_name(), _Store(), _Auth('alice'), status: 503);
       await x.analytics.setUserId('alice');
       final String key = '${x.name}/$_id/state';
@@ -1049,15 +1102,17 @@ void main() {
       await x.store.held.future;
       unawaited(x.app.delete());
       final _Run y = _Run(x.name, x.store, _Auth('bob'), status: 503);
-      final Future<Object?> id = y.analytics.appInstanceId;
+      final Future<String?> id = y.analytics.appInstanceId;
       await _settle();
       x.store.gate.complete();
       await logged;
-      await id;
-      expect(
-        x.store.values[key],
-        allOf(contains('clientId'), isNot(contains('sessionId'))),
-      );
+      final String stored = x.store.values[key]!;
+      expect(stored, allOf(contains('clientId'), contains('sessionId')));
+      // y read what x wrote: one client id, not a second one over it.
+      expect(stored, contains((await id)!));
+      await y.analytics.setUserId('bob');
+      await x.analytics.close();
+      expect(x.store.values[key], contains('"userId":"bob"'));
     });
 
     test('the state that a client saves while it ends', () async {
@@ -1065,23 +1120,33 @@ void main() {
       x.store.holdWrites('/state');
       final Future<void> a = x.analytics.setUserId('alice');
       await x.store.held.future;
+      // Made before the delete: done and stored before y reads. Made after it: refused.
       final Future<Object?> b = x.analytics
-          .setUserProperty(name: 'who', value: 'alice')
+          .setUserProperty(name: 'who', value: 'before')
           .then<Object?>((_) => null, onError: (Object e) => e);
       unawaited(x.app.delete());
+      final Future<Object?> c = x.analytics
+          .setUserProperty(name: 'late', value: 'after')
+          .then<Object?>((_) => null, onError: (Object e) => e);
       final _Run y = _Run(x.name, x.store, _Auth('bob'), status: 503);
       final Future<void> set = y.analytics.setUserId('bob');
       await _settle();
       x.store.gate.complete();
       await set;
       await a;
-      expect(await b, isA<StateError>());
+      expect(await b, isNull);
+      expect(await c, isA<StateError>());
       await y.analytics.logEvent(name: 'b1');
       await y.analytics.flush();
       await x.analytics.close();
       expect(
         x.store.values['${x.name}/$_id/state'],
-        allOf(contains('bob'), isNot(contains('alice'))),
+        allOf(
+          contains('"userId":"bob"'),
+          contains('"who":"before"'),
+          isNot(contains('alice')),
+          isNot(contains('after')),
+        ),
       );
       await expectIntact(x, y);
     });

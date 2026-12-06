@@ -35,6 +35,10 @@ enum AnalyticsErrorCode {
   /// `close` was asked to drop the queue and could not remove it from the store.
   queueNotDropped('queue-not-dropped'),
 
+  /// Another client is in use for the same app, measurement id and store; this one reads and writes nothing
+  /// until that one is closed.
+  clientInUse('client-in-use'),
+
   /// A code that this version does not know; only [fromCode] returns it.
   unknown('unknown');
 
