@@ -1,0 +1,45 @@
+name: flutterfire_analytics_on_linux
+description: >-
+  A Flutter Linux desktop app written against the official FlutterFire API
+  (firebase_core, firebase_analytics), sending its events to a GA4 web data
+  stream through firebase_analytics_dart_platform.
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.0
+  flutter: '>=3.44.0'
+
+dependencies:
+  # The official FlutterFire packages (firebase_analytics and firebase_core):
+  # the app's Analytics calls go through these.
+  firebase_analytics: ^13.1.0
+  # Implements firebase_analytics (and, on Linux, firebase_core) on top of
+  # firebase_analytics_dart. Flutter registers it before main() through its
+  # dartPluginClass; the app imports it only for configure(). Not on pub.dev
+  # yet, so it comes from the source tree.
+  firebase_analytics_dart_platform:
+    path: ../../firebase_analytics/firebase_analytics_dart_platform
+  firebase_core: ^5.1.0
+  flutter:
+    sdk: flutter
+  # The client the app sends with: it wraps the real one to show each request.
+  # The tests pass a MockClient, so nothing leaves the process.
+  http: ^1.6.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+# The adapter takes the client and the app core from pub.dev, where they are
+# not (all) published yet: the overrides take them from the source tree, so the
+# example runs the code at main.
+dependency_overrides:
+  firebase_analytics_dart:
+    path: ../../firebase_analytics/firebase_analytics_dart
+  firebase_app_dart:
+    path: ../../firebase_core/firebase_app_dart
+
+flutter:
+  uses-material-design: true

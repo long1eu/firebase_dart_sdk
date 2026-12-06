@@ -802,7 +802,8 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     firebase_analytics_dart_platform cloud_functions_dart_platform firebase_auth_secure_storage_flutter secure_flow_flutter
     secure_flow_flutter_facebook examples/flutter_notes examples/flutter_web_two_users`
     and the desktop examples (`flutterfire_on_linux`, `flutterfire_on_windows`, `flutterfire_storage_on_linux`,
-    `flutterfire_database_on_linux`, `flutterfire_database_on_windows`, analyzed only) with `TEST_ALL_REQUIRE_FLUTTER=1`
+    `flutterfire_database_on_linux`, `flutterfire_database_on_windows`, analyzed only; `flutterfire_analytics_on_linux`,
+    analyzed and its widget tests against a `MockClient`) with `TEST_ALL_REQUIRE_FLUTTER=1`
     against a private emulator on 8090, the Auth emulator and a Database emulator on 9100; `test_all.sh` also builds a
     Flutter example that has a `web/index.html` with `flutter build web` and `flutter build web --wasm`. The secure
     storage jobs (`secure-storage-linux`, `secure-storage-windows`, `secure-storage-macos`) wait only for the path
@@ -856,6 +857,11 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     allow). No secrets and no notarization credentials: match does not encrypt that bucket and does not call App Store
     Connect in readonly mode. It uploads nothing: nothing signed leaves the runner. The package README ("Signed
     integration tests") has the details and the local run.
+  - `workflows/analytics_linux_real.yml`, by hand only (`workflow_dispatch`, from main): builds
+    `examples/flutterfire_analytics_on_linux` for Linux (release) and runs it headless under Xvfb once per new
+    installation against a real GA4 web data stream (input `measurement_id`, the public `G-…` id; `installs`, 1 to 10),
+    over the experimental gtag transport. No secrets. Each run's `report<i>.json` must say every request was accepted;
+    the step summary lists the run ids to look for in GA4 Realtime and DebugView (the example's README, "Verification").
   - `dependabot.yml`: weekly updates, one grouped pull request for the pub dependencies of the three packages and one
     for the GitHub Actions (the workflows and the two composite actions).
 - Chaos tests: `test/integration/firebase/firestore/chaos/` in `cloud_firestore/cloud_firestore_dart` puts a test-only
