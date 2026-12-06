@@ -2,7 +2,7 @@ name: firebase_remote_config_dart_platform
 description: >-
   FlutterFire Remote Config on the pure-Dart client: realtime updates and
   persistence on Linux, Windows and macOS.
-version: 0.2.1
+version: 0.2.2
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_remote_config/firebase_remote_config_dart_platform
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues

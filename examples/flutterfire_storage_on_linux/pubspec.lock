@@ -117,14 +117,14 @@ packages:
       path: "../../firebase_storage/firebase_storage_dart"
       relative: true
     source: path
-    version: "0.2.3"
+    version: "0.3.0"
   firebase_storage_dart_platform:
     dependency: "direct main"
     description:
       path: "../../firebase_storage/firebase_storage_dart_platform"
       relative: true
     source: path
-    version: "0.3.1"
+    version: "0.3.2"
   firebase_storage_platform_interface:
     dependency: transitive
     description:

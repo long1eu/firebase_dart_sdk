@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.2
 
 - The wrapper that `readAppIdentityAtInitializeApp` installs on Android is a `MethodChannelFirebase`, so it still
   counts as `firebase_core`'s default implementation: an adapter's `use(useDartCore: true)` replaces it, as it replaces

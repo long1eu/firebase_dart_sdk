@@ -2,7 +2,7 @@ name: firebase_storage_dart
 description: >-
   Unofficial pure-Dart client of Cloud Storage for Firebase: references,
   metadata, listing, downloads and uploads over the Firebase Storage REST API.
-version: 0.2.3
+version: 0.3.0
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_storage/firebase_storage_dart
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -41,6 +41,6 @@ dev_dependencies:
   # The production verification kit (test/production) signs a test user in and hashes uploads.
   crypto: ^3.0.3
   # Resolved from ../../firebase_auth/firebase_auth_providers_dart through pubspec_overrides.yaml.
-  firebase_auth_providers_dart: ^0.4.2
+  firebase_auth_providers_dart: ^0.5.0
   lints: ^6.1.0
   test: ^1.25.0

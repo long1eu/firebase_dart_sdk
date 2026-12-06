@@ -77,14 +77,14 @@ packages:
       path: "../../../firebase_core/firebase_app_identity"
       relative: true
     source: path
-    version: "0.1.1"
+    version: "0.1.2"
   firebase_auth_providers_dart:
     dependency: "direct main"
     description:
       path: "../../../firebase_auth/firebase_auth_providers_dart"
       relative: true
     source: path
-    version: "0.4.6"
+    version: "0.5.0"
   firebase_core_platform_interface:
     dependency: transitive
     description:

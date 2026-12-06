@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.3
 
 - Security: a host the server names in its hello or a reset is refused when it holds a character outside ASCII,
   before it is lowercased: a letter such as U+212A KELVIN SIGN lowercases to an ASCII one and could pass as a

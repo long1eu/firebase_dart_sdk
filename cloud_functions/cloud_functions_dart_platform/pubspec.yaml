@@ -3,7 +3,7 @@ description: >-
   Unofficial pure-Dart implementation of the FlutterFire Cloud Functions
   platform interface: the official cloud_functions API on Linux, Windows and
   macOS, or on any platform you choose.
-version: 0.1.0
+version: 0.1.1
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/cloud_functions/cloud_functions_dart_platform
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -66,7 +66,7 @@ dev_dependencies:
   # test/default_user_replaced_auth_test.dart registers another
   # FirebaseAuthPlatform.
   firebase_auth_platform_interface: ^9.1.2
-  firebase_auth_providers_dart: ^0.4.5
+  firebase_auth_providers_dart: ^0.5.0
   flutter_test:
     sdk: flutter
   lints: ^6.1.0

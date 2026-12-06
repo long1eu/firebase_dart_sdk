@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.2
 
 - The rule for `useDartCore` is unchanged here (only the method-channel `firebase_core` is replaced, also with
   `true`); every other FlutterFire adapter of this repository now follows it, so with Database and another adapter

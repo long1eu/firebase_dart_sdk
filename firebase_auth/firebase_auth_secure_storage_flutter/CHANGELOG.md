@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.5
 
 - A failed `delete` (a sign-out) is never `isUnavailable`, and its `remedy` never suggests another storage, as in
   `firebase_auth_secure_storage_dart`: it says the session may still be in the secure store, how to retry, and to

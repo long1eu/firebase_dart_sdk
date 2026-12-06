@@ -3,7 +3,7 @@ description: >-
   Unofficial pure-Dart implementation of the FlutterFire Cloud Firestore
   platform interface: the official cloud_firestore API on Linux, or on any
   platform you choose.
-version: 0.2.1
+version: 0.3.0
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/cloud_firestore/cloud_firestore_dart_platform
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -41,7 +41,7 @@ flutter:
 dependencies:
   # Local development resolves cloud_firestore_dart and firebase_app_dart from
   # the sibling packages through pubspec_overrides.yaml (not published).
-  cloud_firestore_dart: '>=0.2.0 <0.4.0'
+  cloud_firestore_dart: '>=0.4.0 <0.5.0'
   # The default disk cache, and sqliteMemoryOpener for its fallback (the
   # release after 0.1.4). Resolved from the sibling directory through
   # pubspec_overrides.yaml.
@@ -73,7 +73,7 @@ dev_dependencies:
   # pubspec_overrides.yaml.
   firebase_auth: ^7.0.1
   firebase_auth_dart_platform: ^0.3.1
-  firebase_auth_providers_dart: ^0.4.3
+  firebase_auth_providers_dart: ^0.5.0
   flutter_test:
     sdk: flutter
   lints: ^6.1.0

@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.3
 
 - Security: rule E (`EmulatorHost`) refuses more production hosts: `googleusercontent.com`, `hosted.app`,
   `firebase.com`, `goog`, `gstatic.com`, `googleapis.cn`, `recaptcha.net`, `crashlytics.com`, `app-measurement.com`,

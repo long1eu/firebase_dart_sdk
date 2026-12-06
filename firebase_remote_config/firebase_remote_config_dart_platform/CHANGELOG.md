@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.2
 
 - `useDartCore: true` no longer replaces a `firebase_core` implementation that is already in place: like the
   default, it installs the pure-Dart core only over the method-channel one. Before, it replaced any core but this

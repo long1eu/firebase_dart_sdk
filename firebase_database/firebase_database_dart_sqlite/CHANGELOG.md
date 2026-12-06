@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.3
 
 - NOTICE: attribution of the ported Firebase SDK code.
 

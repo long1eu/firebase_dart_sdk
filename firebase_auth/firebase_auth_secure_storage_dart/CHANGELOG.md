@@ -1,3 +1,7 @@
+## 0.1.5
+
+- Requires firebase_auth_providers_dart ^0.5.0.
+
 ## 0.1.4
 
 - README: the status line no longer names a version; the CHANGELOG lists what each version changed.
