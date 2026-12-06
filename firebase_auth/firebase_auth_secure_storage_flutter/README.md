@@ -113,7 +113,8 @@ This package does not fall back on its own, so an app never believes it has secu
 session without a Secret Service or with a locked keyring, `errSecMissingEntitlement`, `errSecNotAvailable` or
 `errSecNoDefaultKeychain` on iOS and macOS, `CryptProtectData` or `CryptUnprotectData` refused with `E_ACCESSDENIED` on Windows) from a failure that may concern a stored value (one that cannot be parsed
 or decrypted, an iOS device locked for now). A caller that uses another storage when the store is unavailable must
-do it only for the first kind: for the second, the stored session would look signed out.
+do it only for the first kind: for the second, the stored session would look signed out. A failed `delete` (a
+sign-out) is never `isUnavailable`, and its remedy names no other storage: the session may still be in the store.
 
 ### As a default
 
