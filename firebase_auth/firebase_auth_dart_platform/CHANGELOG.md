@@ -1,5 +1,10 @@
 ## Unreleased
 
+- `useDartCore: true` no longer replaces a `firebase_core` implementation that is already in place: like the
+  default, it installs the pure-Dart core only over the method-channel one. Before, it replaced any core but this
+  package's own, so with two adapters of this repository in one app (Firestore and Storage, say) the second
+  `use(useDartCore: true)` dropped the first one's core and the apps made on it. Every FlutterFire adapter of this
+  repository now follows the same rule: the first to install a core keeps it, and all of them see the same apps.
 - Security: a sign-out that the storage refuses is no longer reported as done. Until now the storage wrapper of
   this package (`FallbackStorage`) treated the delete of a sign-out like a failed write of a session: it kept the
   "signed out" in memory, `signOut()` returned normally, and the session stayed in the storage, so the next start

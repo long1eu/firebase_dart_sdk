@@ -45,6 +45,11 @@ void readAppIdentityAtInitializeApp() {
   }
 }
 
+/// The wrapper [readAppIdentityAtInitializeApp] installs, for tests: it runs only on Android.
+@visibleForTesting
+FirebasePlatform wrapWithAppIdentityRead(MethodChannelFirebase core) =>
+    _AppIdentityCore(core);
+
 Future<void>? _read;
 
 Future<void> _readOnce() =>
@@ -57,7 +62,11 @@ Future<void> _readOnce() =>
     });
 
 /// [core] with [initializeApp] awaiting the read of the app's identity first.
-class _AppIdentityCore extends FirebasePlatform {
+///
+/// A [MethodChannelFirebase] itself, so that it still counts as `firebase_core`'s
+/// default implementation: an adapter's `use(useDartCore: true)` replaces it as it
+/// replaces the unwrapped one.
+class _AppIdentityCore extends MethodChannelFirebase {
   _AppIdentityCore(this.core);
 
   /// The implementation of `firebase_core` that does the work.

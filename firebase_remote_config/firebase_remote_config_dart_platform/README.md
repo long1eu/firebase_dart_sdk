@@ -74,7 +74,7 @@ Future<void> main() async {
 | `store` | one store per isolate (below) | Keeps the installation and the Remote Config records of every app. |
 | `httpClient` | each client creates its own | The `http.Client` of the requests of both Installations and Remote Config (tests, proxies). |
 | `languageCode` | the platform's locale | The language the template's conditions see. |
-| `useDartCore` | Linux only, when `firebase_core` has no other implementation | Installs a small pure-Dart `firebase_core`. Pass `true` to force it (tests), `false` to never do it. |
+| `useDartCore` | Linux only | Installs a small pure-Dart `firebase_core` in place of its method-channel implementation; a core another package installed is kept, also with `true`. Pass `true` for any platform (tests), `false` to never do it. |
 
 `use()` throws a `StateError` once an instance has created its clients, because the configuration is read then:
 `setDefaults` and `setConfigSettings` create them too.

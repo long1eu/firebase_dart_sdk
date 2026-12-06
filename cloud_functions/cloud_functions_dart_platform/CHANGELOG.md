@@ -1,3 +1,11 @@
+## Unreleased
+
+- `useDartCore: true` no longer replaces a `firebase_core` implementation that is already in place: like the
+  default, it installs the pure-Dart core only over the method-channel one. Before, it replaced any core but this
+  package's own, so with two adapters of this repository in one app (Firestore and Storage, say) the second
+  `use(useDartCore: true)` dropped the first one's core and the apps made on it. Every FlutterFire adapter of this
+  repository now follows the same rule: the first to install a core keeps it, and all of them see the same apps.
+
 ## 0.1.0
 
 - First version: an implementation of
