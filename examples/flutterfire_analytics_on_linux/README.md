@@ -149,8 +149,13 @@ Record what showed (and what did not) under "What was observed".
 
 ## What was observed
 
-Nothing yet: the workflow has not run. The widget tests pass against the `MockClient`, and `flutter analyze` is
-clean; the app has not been built for Linux yet, so the workflow's run is also its first Linux build.
+Run 47664285842 (2026-12-06, about 15:02 UTC, `analytics_linux_real.yml` on a GitHub ubuntu runner): three fresh
+installs, each sending one request that was answered with HTTP 204. Each request carried five events: `page_view`,
+`linux_example_start`, `login`, `linux_example_debug` and `linux_example_done`. The run ids of the installs are
+`gh47664285842-1-i1`, `gh47664285842-1-i2` and `gh47664285842-1-i3`.
+
+Not confirmed yet: that the events show in GA4 Realtime and in the reports. The owner checks that; this section
+is updated with the answer. A 204 only says the endpoint took the request.
 
 ### Limits
 

@@ -2,10 +2,8 @@
 
 `firebase_analytics_dart` is an unofficial pure-Dart client of Google Analytics for Firebase, over the GA4
 Measurement Protocol or, from an app in users' hands, the protocol of gtag.js. It is for programs the official SDKs do not cover: Windows and Linux desktop apps,
-command-line tools and Dart servers. It is **in development and not released** (`publish_to: none`, version
-`0.1.0-dev.1`): depend on it from this repository. Whether events from a `client_id`
-that gtag.js never used reach the standard reports is still being checked (see [Open questions](#open-questions)); the package will not be
-released unless it does. The wire facts with their sources are in [analytics_protocol.md](../analytics_protocol.md),
+command-line tools and Dart servers. It is on pub.dev as `firebase_analytics_dart` (first release, 0.1.0). Whether events from a `client_id`
+that gtag.js never used reach the standard reports is not confirmed yet (see [Open questions](#open-questions)). The wire facts with their sources are in [analytics_protocol.md](../analytics_protocol.md),
 the plan in [analytics_spec.md](../analytics_spec.md) and the comparison with the official SDKs in
 [analytics_parity.md](../analytics_parity.md).
 
@@ -50,16 +48,17 @@ It was tried on 2026-12-01 with client ids the client made: the events of three 
 
 ## Set up
 
-Add the package from this repository, and `firebase_app_dart`:
+Add the package from pub.dev, and `firebase_app_dart`:
 
-```yaml
-dependencies:
-  firebase_app_dart: ^0.2.4
-  firebase_analytics_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_analytics/firebase_analytics_dart
+```sh
+dart pub add firebase_app_dart firebase_analytics_dart
+```
+
+In a Flutter app that wants the official `firebase_analytics` API on Windows and Linux, install the adapter
+instead:
+
+```sh
+flutter pub add firebase_core firebase_analytics firebase_analytics_dart_platform
 ```
 
 Create the client from a `FirebaseApp`. The measurement id (`G-...`) is the one of a **web** data stream; it

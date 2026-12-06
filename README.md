@@ -31,7 +31,7 @@ yet released. Test depth is stated per row because it differs: a "fake" suite ru
 | Realtime Database | [`firebase_database_dart_platform`](firebase_database/firebase_database_dart_platform/) [![pub](https://img.shields.io/pub/v/firebase_database_dart_platform?label=)](https://pub.dev/packages/firebase_database_dart_platform) | [`firebase_database_dart`](firebase_database/firebase_database_dart/) [![pub](https://img.shields.io/pub/v/firebase_database_dart?label=)](https://pub.dev/packages/firebase_database_dart), [`_sqlite`](firebase_database/firebase_database_dart_sqlite/) [![pub](https://img.shields.io/pub/v/firebase_database_dart_sqlite?label=)](https://pub.dev/packages/firebase_database_dart_sqlite) | released ([parity](docs/database_parity.md)) | unit, emulator, FlutterFire's own `firebase_database` suite through the adapter, a 42-check production kit run once |
 | Cloud Storage | [`firebase_storage_dart_platform`](firebase_storage/firebase_storage_dart_platform/) [![pub](https://img.shields.io/pub/v/firebase_storage_dart_platform?label=)](https://pub.dev/packages/firebase_storage_dart_platform) | [`firebase_storage_dart`](firebase_storage/firebase_storage_dart/) [![pub](https://img.shields.io/pub/v/firebase_storage_dart?label=)](https://pub.dev/packages/firebase_storage_dart) | upload with pause and resume, download, list, metadata ([parity](docs/storage_parity.md)) | unit, Storage emulator; the adapter has not run in a Linux desktop build |
 | Remote Config | [`firebase_remote_config_dart_platform`](firebase_remote_config/firebase_remote_config_dart_platform/) [![pub](https://img.shields.io/pub/v/firebase_remote_config_dart_platform?label=)](https://pub.dev/packages/firebase_remote_config_dart_platform) | [`firebase_remote_config_dart`](firebase_remote_config/firebase_remote_config_dart/) [![pub](https://img.shields.io/pub/v/firebase_remote_config_dart?label=)](https://pub.dev/packages/firebase_remote_config_dart) and [`firebase_installations_dart`](firebase_installations/firebase_installations_dart/) [![pub](https://img.shields.io/pub/v/firebase_installations_dart?label=)](https://pub.dev/packages/firebase_installations_dart) | fetch, activate, custom signals, realtime updates ([parity](docs/remote_config_parity.md)) | unit against a fake server (Remote Config has no emulator); wire format measured against one test project; [example app](examples/flutterfire_remote_config_on_linux/) built and run on Linux arm64 (Debian 13 container) against a real project: fetch, typed values, a percentile split and a realtime update |
-| Analytics | `firebase_analytics_dart_platform`, not published | [`firebase_analytics_dart`](firebase_analytics/firebase_analytics_dart/), not published | events to a GA4 web stream: apps with gtag (experimental: no secret, an undocumented endpoint; the size limits in the [protocol notes](docs/analytics_protocol.md) were measured on the Measurement Protocol's validation server, not on gtag), servers over the Measurement Protocol ([parity](docs/analytics_parity.md)) | unit; one probe, see "What Linux cannot get" |
+| Analytics | `firebase_analytics_dart_platform` (0.1.0) | [`firebase_analytics_dart`](firebase_analytics/firebase_analytics_dart/) (0.1.0) | events to a GA4 web stream: apps with gtag (experimental: no secret, an undocumented endpoint; the size limits in the [protocol notes](docs/analytics_protocol.md) were measured on the Measurement Protocol's validation server, not on gtag), servers over the Measurement Protocol ([parity](docs/analytics_parity.md)) | unit; one probe, see "What Linux cannot get" |
 | Cloud Functions | [`cloud_functions_dart_platform`](cloud_functions/cloud_functions_dart_platform/), on pub.dev | [`cloud_functions_dart`](cloud_functions/cloud_functions_dart/), on pub.dev | callable functions by name or URL, streaming, the emulator ([parity](docs/functions_parity.md)) | unit against a fake server, Functions emulator; the adapter has not run in a Linux desktop build |
 | Error reporting (not Crashlytics) | none needed | [`firebase_error_reporting_dart`](firebase_error_reporting/firebase_error_reporting_dart/) [![pub](https://img.shields.io/pub/v/firebase_error_reporting_dart?label=)](https://pub.dev/packages/firebase_error_reporting_dart) | Dart errors to Google Cloud Error Reporting ([guide](docs/guides/crash_reporting.md)) | unit, Chrome, example app built and run on Debian 13 (x86_64, arm64) |
 | A/B Testing | none | through Remote Config (below) | experiments handed to the analytics client on activate | unit |
@@ -72,7 +72,7 @@ SDK): [`flutterfire_on_linux`](examples/flutterfire_on_linux/) (Firestore, with 
 [`flutterfire_database_on_linux`](examples/flutterfire_database_on_linux/),
 [`flutterfire_storage_on_linux`](examples/flutterfire_storage_on_linux/),
 [`flutterfire_remote_config_on_linux`](examples/flutterfire_remote_config_on_linux/) (Remote Config, run against a real project),
-[`flutterfire_analytics_on_linux`](examples/flutterfire_analytics_on_linux/) (Analytics over the gtag transport; it also calls the adapter's `configure()`; not released yet),
+[`flutterfire_analytics_on_linux`](examples/flutterfire_analytics_on_linux/) (Analytics over the gtag transport; it also calls the adapter's `configure()`),
 [`flutterfire_ab_testing_on_linux`](examples/flutterfire_ab_testing_on_linux/) (a Remote Config A/B Testing experiment, both adapters; run against the live experiment, reached GA4 Realtime; A/B results pending) and
 [`error_reporting_on_linux`](examples/error_reporting_on_linux/) (also builds on Windows). The [guide](docs/guides/flutterfire_platform.md)
 has the details.
@@ -108,8 +108,7 @@ has the details.
   SDKs produce. Google's documentation says a web event is valid only with a `client_id` that gtag.js has used. A probe
   on 2026-11-28 showed events with a client-made id in DebugView and Realtime, and on 2026-12-01 gtag events, with
   `first_visit` and `session_start`, were seen in Realtime; whether they reach the standard reports
-  after 24 to 48 hours is not checked, which is why the package is not released
-  ([protocol notes](docs/analytics_protocol.md)).
+  after 24 to 48 hours is not confirmed ([protocol notes](docs/analytics_protocol.md)).
 - **Whatever Google's service accepts only from the platforms it lists**, as with Crashlytics and Analytics app
   streams; and the products this repository does not port, such as Messaging.
 - **Remote Config personalization events**, which only the Android and iOS SDKs send.
@@ -193,8 +192,7 @@ Versions below 1.0 follow semver as pub applies it; breaking changes are listed 
   run in a Linux desktop build.
 - **Windows** ran on one VM, not in CI. **Android and iOS** were never run (use FlutterFire there). **Browsers:**
   Chrome only.
-- **Unreleased:** Analytics with its adapter,
-  App Check, Functions, AI Logic and Data Connect. The fixes marked "on main" wait for the next release round.
+- **Unreleased:** App Check, Functions, AI Logic and Data Connect. The fixes marked "on main" wait for the next release round.
 - **Next**, from the open work: the Analytics reports check (24 to 48 hours), the first Windows and macOS runs of the Remote Config adapter, running each Linux adapter in a desktop build, and the
   Realtime Database large-snapshot benchmark report. Gaps are listed per product in the parity documents and in
   [docs/guides/features.md](docs/guides/features.md).

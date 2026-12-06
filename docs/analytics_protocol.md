@@ -109,11 +109,11 @@ production.
 - Queued events older than 72 hours are dropped instead of being sent and silently re-dated.
 - The client sends no `validation_behavior` in production. The kit sends `ENFORCE_RECOMMENDATIONS` to the
   validation server.
-- A batch is cut at 25 events or at 130,000 bytes of UTF-8 JSON, whichever comes first. 130,000 is the
-  smaller reading of "130kB". Strict validation refused bodies of exactly 130,000 and 133,120 bytes
+- A batch is cut at 25 events or at 128,000 bytes of UTF-8 JSON, whichever comes first. 128,000 is below
+  the 128,084 bytes the validation server accepted (the docs say "130kB"). Strict validation refused bodies of exactly 130,000 and 133,120 bytes
   (2026-11-29, run 6txypr) and of 129,999 (2026-11-30, run um4u3n). The largest the
   validation server accepted was 128,084 bytes, with one ASCII body shape (section 10, question 5). The
-  client's cap is above that.
+  client's cap is just below that.
 - `user_data`, `ip_override` and `non_personalized_ads` are not sent.
 
 ## 4. Names and limits
@@ -123,7 +123,7 @@ From [SEND] "Limitations" and [REF], unless marked otherwise.
 | Limit | Value | Constant |
 |---|---|---|
 | Events per request | 25 | `maxEventsPerRequest` |
-| Body size | under 130 kB | `maxBodyBytes = 130000` |
+| Body size | under 130 kB | `maxBodyBytes = 128000` |
 | Parameters per event | 25 | `ProtocolLimits.maxParametersPerRequestEvent`; `AnalyticsLimits.maxParametersPerEvent` is 23, the two the client adds taken off |
 | User properties per request | 25 ([SEND] says "per event", [REF] "per request"; the body carries them per request) | `maxUserProperties` |
 | Event name | 40 characters; letters, digits and underscores; starts with a letter | `maxEventNameLength` |
@@ -350,15 +350,14 @@ Steps 1k to 1r were added after run 6txypr, for what it left open.
    values that the validation server accepts: at most 16 × `ă`, where the server takes at least 50.
 5. Is a body of 130,000 bytes accepted, and one of 133,120? (Section 3.) **Neither** (2026-11-29, run
    6txypr): both were refused with `VALUE_OUT_OF_BOUNDS`, "The request size is larger than the maximum size
-   supported by Google Analytics." The client cuts a batch strictly below 130,000 bytes (its checks are
-   `>=`), so the refusal at 130,000 fits it. But a 129,999-byte batch was not tried, and the real limit may
-   be lower.
+   supported by Google Analytics." The client now cuts a batch strictly below 128,000 bytes (its checks are
+   `>=`); before this run it cut below 130,000.
 
    Run um4u3n (2026-11-30): 129,999 bytes were refused too, with the same message. The search (step 1r, 9
    requests) **accepted 128,084 bytes and refused 128,358**; the limit is between them. A size is the
    `Content-Length` of the uncompressed JSON. The bodies held only ASCII `view_item_list` events, padded with
-   items; other shapes and `/mp/collect` itself were not measured. So the client, which cuts strictly below
-   130,000 bytes, can build a body that the validation server refuses.
+   items; other shapes and `/mp/collect` itself were not measured. The client's cap of 128,000 bytes is
+   below the largest accepted size.
 6. Which `device` fields does strict mode require, and does it accept a block with all nine? (Section 7;
    step 1b of the probe.) **All nine are accepted** (2026-11-29, run 6txypr): no validation messages. With
    run 22tjj8, strict mode requires at least `model` and `browser`. Whether it requires the others is not

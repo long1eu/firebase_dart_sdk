@@ -3,9 +3,9 @@
 This document compares the public API of the official Analytics SDKs with the planned Dart packages:
 
 - **The Dart client**: `firebase_analytics/firebase_analytics_dart`, specified in
-  [analytics_spec.md](analytics_spec.md) and in development (not released). Each row says what the first
+  [analytics_spec.md](analytics_spec.md) and released as 0.1.0. Each row says what the first
   release does.
-- **The FlutterFire adapter**: `firebase_analytics/firebase_analytics_dart_platform`, in development too.
+- **The FlutterFire adapter**: `firebase_analytics/firebase_analytics_dart_platform`, released as 0.1.0 too.
   The last section maps every method of FlutterFire's `FirebaseAnalytics`.
 
 Unlike the other parity documents, this one cannot compare behaviour. The Android and iOS SDKs are closed

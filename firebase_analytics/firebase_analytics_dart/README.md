@@ -5,9 +5,9 @@ in users' hands, the protocol of gtag.js. It is
 meant for programs the official SDKs do not cover: Windows and Linux desktop apps, command-line tools and Dart
 servers.
 
-**Status: in development, not published.** Google's documentation says a web event is valid only with a
+**Status: first release (0.1.0).** Google's documentation says a web event is valid only with a
 `client_id` that gtag.js has already used, and this client makes its own. Such events were seen in Realtime;
-whether they reach the standard reports is not checked yet, and the package will not be released unless they do. The plan is in [docs/analytics_spec.md](../../docs/analytics_spec.md), the wire facts with their sources
+whether they reach the standard reports is not confirmed yet. The plan is in [docs/analytics_spec.md](../../docs/analytics_spec.md), the wire facts with their sources
 in [docs/analytics_protocol.md](../../docs/analytics_protocol.md), and the comparison with the official SDKs in
 [docs/analytics_parity.md](../../docs/analytics_parity.md).
 
