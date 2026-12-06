@@ -1,0 +1,15 @@
+firebase_database_dart_sqlite
+Copyright 2026 Razvan Lung (long1eu) and contributors.
+
+This package is the SQLite storage engine of firebase_database_dart. It
+contains code ported from the Firebase Android SDK
+(https://github.com/firebase/firebase-android-sdk, firebase-database,
+SQLitePersistenceStorageEngine), Copyright Google LLC, licensed under the
+Apache License, Version 2.0. Behaviour, structure and documentation comments
+are derived from that project. Modifications are by the authors of this
+package.
+
+This package is not affiliated with, endorsed by or supported by Google LLC or
+Firebase. "Firebase" and "Realtime Database" are trademarks of Google LLC.
+
+Licensed under the Apache License, Version 2.0; see the LICENSE file.
