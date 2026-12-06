@@ -76,7 +76,9 @@ Future<void> main() async {
 - **An upgrade drops the events an earlier version left queued.** A stored event is sent only under the client id
   it names, and those name none.
 - **At least once.** A request that times out may still have arrived, and its events are sent again: the
-  Measurement Protocol cannot recognise a repeated request.
+  Measurement Protocol cannot recognise a repeated request. A next client that starts while a `close()` or the
+  delete of the app still has a request in the air sends the events of that request a second time: await the close
+  first.
 
 ## Experimental: the gtag transport
 

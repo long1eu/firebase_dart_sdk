@@ -265,7 +265,10 @@ only) or a provider that is not this project's Firebase Auth, two accounts can s
 events of one then go with the token of the other. Give each tenant a store of its own.
 
 Delivery is **at least once**. A request that times out may still have arrived, and its events are sent again; the
-Measurement Protocol cannot recognise a repeated request. `onWarning` receives what the client cannot throw (a
+Measurement Protocol cannot recognise a repeated request. The same happens when the next client on a store starts
+while a `close()`, or the delete of the app, still has a request in the air: the events of that request are still
+in the store, the next client reads them and sends them a second time (under the same client id, with their own
+user's token). Await the close before the next client is used. `onWarning` receives what the client cannot throw (a
 store that fails, a refused request) as an `AnalyticsWarning`, a sealed type to switch on
 (`RequestRejected`, `StoreWriteFailed`, `QueueOverflow` and others); by default it goes to `dart:developer`'s
 `log`.

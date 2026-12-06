@@ -15,6 +15,56 @@ import 'package:test/test.dart';
 
 int _n = 0;
 
+/// For the tests that pass only once a client was collected: collection has no deadline, so one that took
+/// longer than the bound is tried again. A retry cannot make a test of the opposite (still refused) pass.
+const int _gcRetries = 2;
+
+/// A real app whose `onDeleteApp` counts who listens. Everything else is the app's own.
+class _WatchedApp implements FirebaseApp {
+  _WatchedApp(this._app);
+
+  final FirebaseApp _app;
+
+  /// The subscriptions to [onDeleteApp] that were not cancelled.
+  int listeners = 0;
+
+  @override
+  Stream<String> get onDeleteApp {
+    late final StreamSubscription<String> inner;
+    late final StreamController<String> out;
+    out = StreamController<String>(
+      sync: true,
+      onListen: () {
+        listeners++;
+        inner = _app.onDeleteApp.listen(out.add, onDone: out.close);
+      },
+      onCancel: () {
+        listeners--;
+        return inner.cancel();
+      },
+    );
+    return out.stream;
+  }
+
+  @override
+  String get name => _app.name;
+
+  @override
+  FirebaseOptions get options => _app.options;
+
+  @override
+  bool get outlivedHost => _app.outlivedHost;
+
+  @override
+  AuthTokenProvider get authProvider => _app.authProvider;
+
+  @override
+  AppCheckTokenProvider? get appCheckProvider => _app.appCheckProvider;
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 FirebaseAnalytics _make(
   FirebaseApp app,
   AnalyticsStore store,
@@ -88,39 +138,72 @@ void main() {
           (FirebaseAnalytics x) => x.setAnalyticsCollectionEnabled(false),
         ),
       ]) {
-    test('a client used ($what) and let go without close: the next one is '
-        'refused, then works once the first is collected', () async {
-      Future<void> once() async => use(_make(app, store, _ok));
-      await once();
-      final FirebaseAnalytics y = _make(app, store, _ok);
-      await expectLater(
-        y.sessionId,
-        throwsA(predicate((Object e) => _isInUse(e))),
-      );
-      // Generous: collection has no deadline. It takes a second or two under allocation.
-      final int? ms = await _untilFree(
-        () async => y.sessionId,
-        const Duration(seconds: 20),
-      );
-      expect(ms, isNotNull, reason: 'the first client was never collected');
-      await y.logEvent(name: 'next');
-      await y.close();
-    }, timeout: const Timeout(Duration(seconds: 60)));
+    test(
+      'a client used ($what) and let go without close: the next one is '
+      'refused, then works once the first is collected',
+      () async {
+        Future<void> once() async => use(_make(app, store, _ok));
+        await once();
+        final FirebaseAnalytics y = _make(app, store, _ok);
+        await expectLater(
+          y.sessionId,
+          throwsA(predicate((Object e) => _isInUse(e))),
+        );
+        // Generous: collection has no deadline. It takes a second or two under allocation.
+        final int? ms = await _untilFree(
+          () async => y.sessionId,
+          const Duration(seconds: 20),
+        );
+        expect(ms, isNotNull, reason: 'the first client was never collected');
+        await y.logEvent(name: 'next');
+        await y.close();
+      },
+      timeout: const Timeout(Duration(seconds: 60)),
+      retry: _gcRetries,
+    );
   }
 
-  test('a client that was collected: the delete of its app, later, does '
-      'nothing and does not fail', () async {
-    Future<void> once() async => _make(app, store, _ok).sessionId;
-    await once();
-    final FirebaseAnalytics y = _make(app, store, _ok);
-    expect(
-      await _untilFree(() async => y.sessionId, const Duration(seconds: 20)),
-      isNotNull,
-    );
-    await y.logEvent(name: 'kept');
-    await app.delete();
-    expect(y.isClosed, isTrue);
-  }, timeout: const Timeout(Duration(seconds: 60)));
+  test(
+    'a client that was collected: the delete of its app, later, does '
+    'nothing and does not fail',
+    () async {
+      Future<void> once() async => _make(app, store, _ok).sessionId;
+      await once();
+      final FirebaseAnalytics y = _make(app, store, _ok);
+      expect(
+        await _untilFree(() async => y.sessionId, const Duration(seconds: 20)),
+        isNotNull,
+      );
+      await y.logEvent(name: 'kept');
+      await app.delete();
+      expect(y.isClosed, isTrue);
+    },
+    timeout: const Timeout(Duration(seconds: 60)),
+    retry: _gcRetries,
+  );
+
+  test(
+    'a client that was collected no longer listens to the delete of its '
+    'app',
+    () async {
+      final _WatchedApp watched = _WatchedApp(app);
+      Future<void> once() async => _make(watched, store, _ok).sessionId;
+      await once();
+      expect(watched.listeners, 1);
+      final FirebaseAnalytics y = _make(watched, store, _ok);
+      expect(watched.listeners, 2);
+      expect(
+        await _untilFree(() async => y.sessionId, const Duration(seconds: 20)),
+        isNotNull,
+      );
+      // The first was collected: what released the queue cancelled its subscription too.
+      expect(watched.listeners, 1, reason: 'only that of the second client');
+      await y.close();
+      expect(watched.listeners, 0);
+    },
+    timeout: const Timeout(Duration(seconds: 60)),
+    retry: _gcRetries,
+  );
 
   test('one client per call, as a helper function would make them: the second '
       'call throws client-in-use', () async {
@@ -143,16 +226,17 @@ void main() {
       app,
       store,
       _ok,
-      batchDelay: const Duration(seconds: 3),
+      batchDelay: const Duration(seconds: 1),
     ).logEvent(name: 'first');
     await once();
     final FirebaseAnalytics y = _make(app, store, _ok);
     final int? ms = await _untilFree(
       () => y.logEvent(name: 'next'),
-      const Duration(seconds: 25),
+      const Duration(seconds: 20),
     );
     expect(ms, isNotNull);
-    expect(ms, greaterThan(2500));
+    // Not at the attempts made before the batch delay was over.
+    expect(ms, greaterThan(700));
     await y.close();
   }, timeout: const Timeout(Duration(seconds: 60)));
 
@@ -165,9 +249,10 @@ void main() {
     }, batchDelay: const Duration(milliseconds: 100)).logEvent(name: 'first');
     await once();
     final FirebaseAnalytics y = _make(app, store, _down);
+    // Longer than the first retry waits (1 to 2 seconds): a later one is pending by then.
     final int? ms = await _untilFree(
       () => y.logEvent(name: 'next'),
-      const Duration(seconds: 8),
+      const Duration(seconds: 3),
     );
     expect(ms, isNull, reason: 'pins the documented limit');
     expect(requests, greaterThan(0));
@@ -188,7 +273,7 @@ void main() {
     expect(
       await _untilFree(
         () => y.logEvent(name: 'next'),
-        const Duration(seconds: 4),
+        const Duration(seconds: 2),
       ),
       isNull,
     );

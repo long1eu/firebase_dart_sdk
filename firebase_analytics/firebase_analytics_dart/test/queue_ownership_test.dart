@@ -177,6 +177,59 @@ void main() {
       await x.close();
     });
 
+    // A client that does not own the stored queue writes no state. The calls are refused before they come to
+    // the write, so this passes also without the two checks of `_saveState` (kept as defence in depth).
+    for (final (String how, Future<void> Function(FirebaseAnalytics) close)
+        in <(String, Future<void> Function(FirebaseAnalytics))>[
+          ('close()', (FirebaseAnalytics y) => y.close()),
+          (
+            'close(flush: false)',
+            (FirebaseAnalytics y) => y.close(flush: false),
+          ),
+          (
+            'close(keepUnsent: false)',
+            (FirebaseAnalytics y) => y.close(keepUnsent: false),
+          ),
+        ]) {
+      for (final int gap in <int>[0, 1, 3, 8]) {
+        test('state calls that are not awaited, then $how, gap $gap: the '
+            'state of the first stays as it was', () async {
+          final FirebaseAnalytics x = _make(app, store, _down);
+          await x.setUserId('owner');
+          await x.logEvent(name: 'first');
+          // Saves the queue: the endpoint is down.
+          await x.flush();
+          expect(queue(), contains('first'));
+          final String before = all();
+          final FirebaseAnalytics y = _make(app, store, _down);
+          final List<Future<Object?>> calls = <Future<Object?>>[
+            y.setUserId('intruder'),
+            y.resetAnalyticsData(),
+            y.setAnalyticsCollectionEnabled(false),
+            y.setConsent(analyticsStorage: ConsentStatus.denied),
+            y.logEvent(name: 'refused'),
+            y.appInstanceId,
+          ];
+          final List<Future<Object?>> outcomes = <Future<Object?>>[
+            for (final Future<Object?> call in calls)
+              call.then<Object?>((_) => 'done', onError: (Object e) => e),
+          ];
+          for (int i = 0; i < gap; i++) {
+            await null;
+          }
+          await close(y).then<void>((_) {}, onError: (Object _) {});
+          for (final Object? outcome in await Future.wait(outcomes)) {
+            expect(outcome, isNot('done'));
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          expect(all(), before);
+          expect(await x.appInstanceId, isNotNull);
+          await x.close();
+          expect(state(), contains('"owner"'));
+        });
+      }
+    }
+
     test('closed with a drop: queue-not-dropped, the store is left alone and '
         'the first goes on', () async {
       final FirebaseAnalytics x = _make(app, store, _down);

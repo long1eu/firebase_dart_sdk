@@ -1,5 +1,16 @@
 ## Unreleased
 
+- **Security: `close(flush: false)` no longer reports a drop that did not happen.** With a call still pending on
+  the client (a `logEvent`, `sessionId` or `setUserId` that was not awaited), a `close(flush: false)` that was not
+  awaited and a next client on the same store used right away, the close completed normally while the next client
+  read the stored queue and sent the events that were to be dropped (under their own client id and with their own
+  user's token). The close now answers who owns the queue and drops it in one step, so the next client reads
+  nothing of it. `close(keepUnsent: false)` is as before: when the next client takes the queue while the close
+  still sends, the close fails with `queue-not-dropped`.
+- Docs: `resetAnalyticsData` states its limit (another isolate, process or store object on the same storage can
+  bring the earlier client id back); `close`, the README and the guide say that a next client that starts while a
+  close or an app delete has a request in the air sends the events of that request a second time;
+  `client-in-use` is in the table of `FirebaseAnalyticsException`.
 - **gtag transport: the parameters the Firebase JavaScript SDK adds.** Every event now carries `ep.origin=firebase`
   (an event with an `origin` parameter of its own keeps that one), and `AnalyticsTransport.gtag` takes an optional
   `firebaseInstallationId` provider whose FID goes as `_fid` with each request, as the JavaScript SDK sends its

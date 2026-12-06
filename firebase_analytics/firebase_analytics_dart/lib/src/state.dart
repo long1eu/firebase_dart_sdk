@@ -337,9 +337,10 @@ class QueuedEvent {
   /// Where the event stands in its session, as the client counted when it was logged.
   final SessionFacts session;
 
-  /// The Firebase user signed in when the event was logged: the uid of `app.authProvider`, an empty string
-  /// for nobody, or null when not known (an event stored by an earlier version, or a uid that could not be
-  /// read). Only an event with a uid is sent with an ID token, and only that user's.
+  /// The Firebase user signed in when the event was logged: the uid that the client's own provider answered
+  /// (the `authProvider` it was created with, or else that of its app), an empty string for nobody, or null
+  /// when not known (an event stored by an earlier version, or a uid that could not be read). Only an event
+  /// with a uid is sent with an ID token, and only that user's.
   final String? user;
 
   /// The client id the event was logged under; null when not known (an event stored by an earlier version).

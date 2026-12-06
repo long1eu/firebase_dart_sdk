@@ -134,7 +134,10 @@ void main() {
       .where((String l) => l.split(': ').last.split(',').contains(event))
       .toList();
 
-  void configure({dart_app.AuthTokenProvider Function()? provider}) {
+  void configure({
+    dart_app.AuthTokenProvider Function()? provider,
+    dart_app.AppCheckTokenProvider Function()? appCheck,
+  }) {
     FirebaseAnalyticsDart.configure(
       transport: AnalyticsTransport.relay(relayUri),
       store: store,
@@ -148,6 +151,9 @@ void main() {
       options: const fa.AnalyticsOptions(batchDelay: Duration(hours: 1)),
       tokenProviderFor: (FirebaseApp app) =>
           provider == null ? auth : provider(),
+      appCheckProviderFor: appCheck == null
+          ? null
+          : (FirebaseApp app) => appCheck(),
       onWarning: warnings.add,
     );
     FirebasePlatform.instance = core;
@@ -649,6 +655,41 @@ void main() {
       );
     }
 
+    test('a found app with appCheckProviderFor: the App Check provider this '
+        'package installed is taken back before the delete sends, so nothing '
+        'is sent and the queue is dropped', () async {
+      const String name = 'found-app-check';
+      final dart_app.FirebaseApp found = dart_app.FirebaseApp.withOptions(
+        dartOptionsOf(options),
+        name: name,
+      );
+      final dart_app.AuthTokenProvider own = found.authProvider;
+      final _AppCheck installed = _AppCheck();
+      configure(appCheck: () => installed);
+      final FirebaseApp app = await create(name);
+      // One event of alice and one of nobody: neither request leaves.
+      await of(app).logEvent(name: 'lost_event');
+      auth.user = null;
+      await of(app).logEvent(name: 'lost_event');
+      auth.user = 'alice';
+      expect(found.appCheckProvider, same(installed));
+      expect(found.authProvider, same(own));
+      // Longer than the delay after which the client saves its queue.
+      await Future<void>.delayed(const Duration(milliseconds: 1300));
+      expect(store.queues, contains('lost_event'));
+      expect(sent, isEmpty);
+      warnings.clear();
+
+      await app.delete();
+
+      expect(sent, isEmpty, reason: 'nothing leaves without the provider');
+      expect(found.appCheckProvider, isNull);
+      expect(found.authProvider, same(own));
+      expect(store.queues, isNot(contains('lost_event')));
+      expect(warnings.whereType<fa.RequestFailed>(), isNotEmpty);
+      await expectNextClean(name);
+    });
+
     test('a Dart client of the program in use on the same store and app: the '
         'calls of this package say so, and work once it is closed', () async {
       const String name = 'own-client';
@@ -767,4 +808,15 @@ class _ServiceAccount extends dart_app.AuthTokenProvider {
   @override
   Stream<dart_app.AuthTokenChange> get onTokenChanged =>
       const Stream<dart_app.AuthTokenChange>.empty();
+}
+
+class _AppCheck extends dart_app.AppCheckTokenProvider {
+  @override
+  Future<dart_app.AppCheckTokenResult> getToken({
+    required bool forceRefresh,
+  }) async => const dart_app.AppCheckTokenResult('app-check-token');
+
+  @override
+  Stream<dart_app.AppCheckTokenResult> get onTokenChanged =>
+      const Stream<dart_app.AppCheckTokenResult>.empty();
 }
