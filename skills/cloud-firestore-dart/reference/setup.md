@@ -239,3 +239,8 @@ CLI, Java). Rules as a user without the Auth emulator:
 `withEmulator('127.0.0.1', 8080, mockUserToken: {'sub': 'alice'})`. Reset the data with
 `DELETE http://127.0.0.1:8080/emulator/v1/projects/<project>/databases/(default)/documents`. The
 emulator does not enforce composite indexes, quotas or App Check.
+
+An emulator host is `localhost`, an IP address, or a name of letters, digits, `-` and `.`. Without TLS
+(`withEmulator`, `useFirestoreEmulator`, `sslEnabled: false`) a production host (`*.googleapis.com`,
+`*.run.app`, ...), a name with `_` and an IPv6 zone id throw an `ArgumentError`. A Cloud Workstations
+host (`*.cloudworkstations.dev`) needs `useFirestoreEmulator(host, 443, sslEnabled: true)`.

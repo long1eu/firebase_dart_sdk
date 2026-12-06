@@ -231,6 +231,12 @@ What `cloud_firestore` can ask of a platform implementation, and what this one d
   pass `openDatabase` to `use()`.
 - **Settings after start.** Changing `settings` (or calling `useFirestoreEmulator`) after the first operation throws
   a `failed-precondition` `FirebaseException` at once. After `terminate()` they may change again.
+- **Emulator host.** Without TLS (`useFirestoreEmulator`, or `Settings(sslEnabled: false)`) the host must be an
+  emulator host: `localhost`, an IP address, or a name of letters, digits, `-` and `.`. A production host of Google
+  or Firebase, a name with `_`, an IPv6 zone id and a Cloud Workstations host (`*.cloudworkstations.dev`) throw an
+  `ArgumentError` at the call. For a Cloud Workstations host pass `sslEnabled: true` to `useFirestoreEmulator`; on
+  the web `cloud_firestore` does not pass that argument on, so set
+  `settings = Settings(host: 'host:443', sslEnabled: true)` there.
 - **Transaction timeout.** When `timeout` passes, the future fails with `deadline-exceeded` and no new attempt
   starts, but an attempt that is committing is not cancelled and may still take effect.
 - **Error messages.** The `code` strings are the official ones; the `message` texts are those of

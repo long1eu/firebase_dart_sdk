@@ -116,7 +116,7 @@ export 'src/firebase/firestore/firestore.dart' hide FirestoreInternal;
 export 'src/firebase/firestore/firestore_data_converter.dart';
 export 'src/firebase/firestore/firestore_error.dart'
     hide FirestoreErrorCodeInternal;
-export 'src/firebase/firestore/firestore_settings.dart';
+export 'src/firebase/firestore/firestore_settings.dart' show Settings;
 export 'src/firebase/firestore/geo_point.dart';
 export 'src/firebase/firestore/get_options.dart';
 export 'src/firebase/firestore/int32_value.dart';

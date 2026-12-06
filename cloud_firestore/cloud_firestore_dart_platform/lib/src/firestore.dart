@@ -172,6 +172,11 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
   /// sets it (`'$host:$port'`); see [hostAndPortOf]. The disk cache is used
   /// unless `persistenceEnabled` is false, except on the web and under
   /// `flutter test` without an `openDatabase` function. The web-only settings are ignored.
+  ///
+  /// With `sslEnabled: false` the host and the port must pass the emulator host rule of `cloud_firestore_dart`
+  /// (`Settings.sslEnabled` there): this is the one place the adapter builds its settings, so the [settings]
+  /// setter, [useEmulator] and the start of the client all get the rule from here. `sslEnabled` is true when the
+  /// FlutterFire settings leave it null.
   @visibleForTesting
   static fs.Settings dartSettingsOf(Settings settings) {
     String host = fs.Settings.defaultHost;
@@ -203,6 +208,8 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
   /// (`::1:8080`). An IPv6 address may carry a zone id (`fe80::1%en0`,
   /// `[fe80::1%en0]:8080`), which the gRPC transport passes to the socket; on
   /// the web ([web]) it is refused, since browsers cannot use one in a URL.
+  /// Settings with `sslEnabled: false` refuse a zone id too, later, in
+  /// [dartSettingsOf]: the emulator host rule has none.
   /// A zone written as in a URL (`fe80::1%25en0`: `25` then a non-digit) is
   /// refused; a zone of digits (`fe80::1%25`, `fe80::1%251`) is kept.
   ///
@@ -403,7 +410,15 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
   /// `127.0.0.1` to `10.0.2.2` on Android. [host] is a name, an IPv4 address
   /// or an IPv6 address with or without brackets (`::1`, `[::1]`). Throws an
   /// [ArgumentError] as [hostAndPortOf] does, for example for a port inside
-  /// [host], or a zone id on the web.
+  /// [host], and as the [settings] setter does for a host that is not an
+  /// emulator host (a production host of Google or Firebase, a name with `_`,
+  /// a zone id).
+  ///
+  /// The settings have no TLS: `cloud_firestore` does not pass its
+  /// `sslEnabled` argument here. A Cloud Workstations host
+  /// (`*.cloudworkstations.dev`) is therefore refused on the web through
+  /// `useFirestoreEmulator`; set
+  /// `settings = Settings(host: 'host:443', sslEnabled: true)` for it.
   @override
   void useEmulator(String host, int port) {
     final String bare = host.startsWith('[') && host.endsWith(']')
@@ -500,20 +515,23 @@ class DartFirebaseFirestore extends FirebaseFirestorePlatform {
   /// Sets the settings of the `cloud_firestore_dart` instance. Throws a
   /// `failed-precondition` [FirebaseException] when it has started already
   /// (after the first operation) and [settings] differ, and an
-  /// [ArgumentError] for a host that [hostAndPortOf] refuses.
+  /// [ArgumentError] for settings `cloud_firestore_dart` refuses: a host that
+  /// [hostAndPortOf] refuses, and, with `sslEnabled: false`, a host and port
+  /// that are not those of an emulator (a production host of Google or
+  /// Firebase, a Cloud Workstations host, a name with `_`, an IPv6 zone id).
+  /// The error does not repeat the host, and the settings stay as they were.
   @override
   set settings(Settings settings) {
     if (settings == _settings) {
       return;
     }
-    final String? host = settings.host;
-    if (host != null && host.isNotEmpty) {
-      // Refuses a bad host here, not at the first operation.
-      hostAndPortOf(host);
-    }
+    // Refuses a bad host here, not at the first operation. The same mapping
+    // as the start of the client, so the two cannot differ (the default of
+    // `sslEnabled` included).
+    final fs.Settings checked = dartSettingsOf(settings);
     final fs.FirebaseFirestore? running = _live;
     if (running != null) {
-      guardSync(() => running.settings = dartSettingsOf(settings));
+      guardSync(() => running.settings = checked);
     }
     _settings = settings;
   }

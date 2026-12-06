@@ -159,17 +159,21 @@ class FirebaseFirestore {
 
   /// Points this instance at the Firestore emulator on [host] and [port] until its first request, like the
   /// [settings] setter: the same as `settings.withEmulator(host, port)`, with [sslEnabled] off by default.
+  ///
+  /// Pass `sslEnabled: true` for an emulator behind TLS. A Cloud Workstations host (`*.cloudworkstations.dev`,
+  /// Firebase Studio) needs it: without TLS the tokens would cross the internet in clear text, so such a host is
+  /// refused. Unlike the JS SDK, TLS is not chosen from the host.
+  ///
+  /// Throws an [ArgumentError], which does not repeat the host, when [host] and [port] do not pass the emulator
+  /// host rule described on [Settings.sslEnabled], with or without [sslEnabled]; the settings are then unchanged.
   void useFirestoreEmulator(String host, int port, {bool sslEnabled = false}) {
     _checkNotStarted('useFirestoreEmulator');
-    final Settings emulated = _settings.withEmulator(host, port);
-    _settings = sslEnabled
-        ? Settings(
-            host: emulated.host,
-            port: emulated.port,
-            sslEnabled: true,
-            grpcFlowControlWindow: emulated.grpcFlowControlWindow,
-          )
-        : emulated;
+    _settings = liteEmulatorSettingsOf(
+      _settings,
+      host,
+      port,
+      sslEnabled: sslEnabled,
+    );
   }
 
   void _checkNotStarted(String what) {

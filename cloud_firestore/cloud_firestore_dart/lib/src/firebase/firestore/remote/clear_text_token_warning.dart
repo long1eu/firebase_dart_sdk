@@ -1,4 +1,5 @@
-import 'package:cloud_firestore_dart/src/firebase/firestore/util/loopback.dart';
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show isLoopbackHost;
 import 'package:firebase_app_dart/internal.dart';
 
 /// Warns, once for a Firestore instance, when its requests carry a token (the ID token or the App Check token) over a

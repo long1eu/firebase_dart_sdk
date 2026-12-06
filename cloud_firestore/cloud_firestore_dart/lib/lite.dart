@@ -47,7 +47,7 @@ export 'src/firebase/firestore/lite/document_reference.dart'
     hide LiteDocumentReferenceInternal;
 export 'src/firebase/firestore/lite/firestore.dart' hide liteTransportOverride;
 export 'src/firebase/firestore/lite/query.dart';
-export 'src/firebase/firestore/lite/settings.dart';
+export 'src/firebase/firestore/lite/settings.dart' show Settings;
 export 'src/firebase/firestore/lite/snapshot.dart';
 export 'src/firebase/firestore/lite/transaction.dart';
 export 'src/firebase/firestore/lite/write_batch.dart';

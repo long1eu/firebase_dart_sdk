@@ -17,10 +17,15 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/firestore_settings.d
 
 /// The settings of a Firestore Lite instance: where the backend is.
 ///
-/// There is nothing about a cache: Firestore Lite has none.
-class Settings {
+/// There is nothing about a cache: Firestore Lite has none. The class is final: it cannot be extended or
+/// implemented, so the [host] and [sslEnabled] an instance reads are always the checked ones.
+final class Settings {
   /// Settings for the backend at [host]:[port]. The defaults are those of
   /// the production service.
+  ///
+  /// Throws an [ArgumentError] as the `Settings` of the main library do: for a [host] that is not a plain host
+  /// name or IP address, and, with [sslEnabled] false, for a [host] and [port] that are not those of an emulator
+  /// (see [sslEnabled]).
   Settings({
     String host = defaultHost,
     int port = defaultPort,
@@ -52,13 +57,21 @@ class Settings {
   // mock user token: the rules are the same.
   final full.Settings _checked;
 
-  /// The host of the Firestore backend.
+  /// The host of the Firestore backend. With [sslEnabled] false it is the host the emulator rule read: in
+  /// lowercase, an IPv6 address in its canonical text without brackets.
   String get host => _checked.host;
 
   /// The port of the Firestore backend.
   int get port => _checked.port;
 
   /// Whether the connection uses TLS.
+  ///
+  /// The requests carry the ID token and the App Check token, so it can be false only for an emulator: the [host]
+  /// and the [port] must then pass the emulator host rule that Auth, Storage and Realtime Database use. A
+  /// production host of Google or Firebase (`googleapis.com`, `run.app`, ... and their subdomains), a Cloud
+  /// Workstations host (`*.cloudworkstations.dev`, public and reached over TLS), a name with `_` or `%`, an IPv6
+  /// zone id and a port outside 1 to 65535 are refused with an [ArgumentError]. With TLS the host is not checked
+  /// against that rule.
   bool get sslEnabled => _checked.sslEnabled;
 
   /// The HTTP/2 flow-control window of the gRPC transport, in bytes. An
@@ -78,6 +91,10 @@ class Settings {
   /// instead of the user of Firebase Auth, so that security rules can be
   /// exercised: either a token string, or the claims of a Firebase ID token as
   /// a map with at least a `sub` (or `user_id`) entry.
+  ///
+  /// Throws an [ArgumentError], which does not repeat the host, when [host] and [port] do not pass the emulator
+  /// host rule described on [sslEnabled]. A Cloud Workstations host is refused here, because these settings have
+  /// no TLS: use `useFirestoreEmulator(host, port, sslEnabled: true)` or `Settings(host:, port:)` for it.
   Settings withEmulator(String host, int port, {Object? mockUserToken}) {
     return Settings._(
       _checked.withEmulator(host, port, mockUserToken: mockUserToken),
@@ -95,4 +112,18 @@ class Settings {
   String toString() =>
       'Settings{host: $host, port: $port, sslEnabled: $sslEnabled, '
       'grpcFlowControlWindow: $grpcFlowControlWindow}';
+}
+
+/// The settings of `useFirestoreEmulator` of the Lite library: [base] pointed at the emulator on [host] and [port],
+/// over TLS when [sslEnabled] (see `emulatorSettingsOf` of the main settings). The other settings of [base] are
+/// kept. Not exported by the public library.
+Settings liteEmulatorSettingsOf(
+  Settings base,
+  String host,
+  int port, {
+  required bool sslEnabled,
+}) {
+  return Settings._(
+    full.emulatorSettingsOf(base._checked, host, port, sslEnabled: sslEnabled),
+  );
 }

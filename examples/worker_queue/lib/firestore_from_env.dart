@@ -54,6 +54,11 @@ FirebaseFirestore firestoreFromEnvironment({
     );
   }
 
+  // Before the app is created: a refused emulator host leaves no app behind.
+  final Settings settings = emulator == null
+      ? Settings()
+      : _emulatorSettings(emulator);
+
   final FirebaseApp app = FirebaseApp.withOptions(
     FirebaseOptions(
       apiKey: env['FIREBASE_API_KEY'] ?? '',
@@ -63,20 +68,7 @@ FirebaseFirestore firestoreFromEnvironment({
     ),
     name: appName,
   );
-
-  Settings settings = Settings();
-  if (emulator != null) {
-    final int colon = emulator.lastIndexOf(':');
-    final int? port = colon < 0
-        ? null
-        : int.tryParse(emulator.substring(colon + 1));
-    if (port == null) {
-      throw ConfigurationError(
-        'FIRESTORE_EMULATOR_HOST must be host:port, not "$emulator".',
-      );
-    }
-    settings = settings.withEmulator(emulator.substring(0, colon), port);
-  } else {
+  if (emulator == null) {
     // Before the instance is created: it reads the provider of the app once.
     app.authProvider = applicationDefaultCredentials();
   }
@@ -86,6 +78,27 @@ FirebaseFirestore firestoreFromEnvironment({
     databaseId: _nonEmpty(env['FIRESTORE_DATABASE']) ?? '(default)',
     settings: settings,
   );
+}
+
+/// The settings for the emulator at [hostAndPort]. `withEmulator` refuses what is not an emulator host (a
+/// production host of Google or Firebase, a name with `_`, a port outside 1 to 65535). The error does not repeat
+/// the value: it may be a mistyped secret, and it ends up in the logs.
+Settings _emulatorSettings(String hostAndPort) {
+  final int colon = hostAndPort.lastIndexOf(':');
+  final int? port = colon < 0
+      ? null
+      : int.tryParse(hostAndPort.substring(colon + 1));
+  try {
+    if (port == null) {
+      throw ArgumentError('no port');
+    }
+    return Settings().withEmulator(hostAndPort.substring(0, colon), port);
+  } on ArgumentError {
+    throw ConfigurationError(
+      'FIRESTORE_EMULATOR_HOST must be host:port of a Firestore emulator, for '
+      'example 127.0.0.1:8080 or [::1]:8080.',
+    );
+  }
 }
 
 String? _nonEmpty(String? value) =>

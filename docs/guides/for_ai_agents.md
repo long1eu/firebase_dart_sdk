@@ -413,6 +413,10 @@ void main() {
   flight when its instance is terminated fails later and breaks another test.
 - Security rules as a user without the Auth emulator:
   `Settings().withEmulator('127.0.0.1', 8080, mockUserToken: {'sub': 'alice'})`.
+- An emulator host is `localhost`, an IP address, or a name of letters, digits, `-` and `.`. Without TLS
+  a production host (`*.googleapis.com`, `*.run.app`, ...), a name with `_` and an IPv6 zone id throw
+  an `ArgumentError`. A Cloud Workstations host needs
+  `useFirestoreEmulator(host, 443, sslEnabled: true)`.
 - Offline behaviour: `disableNetwork()` and `enableNetwork()`.
 - Reset the emulator's data: `DELETE http://127.0.0.1:8080/emulator/v1/projects/<project>/databases/(default)/documents`.
 - `FirebaseFirestore.setLogLevel(LogLevel.debug)` prints what the client does.

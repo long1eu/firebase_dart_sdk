@@ -1,5 +1,24 @@
 ## Unreleased
 
+### Breaking changes
+
+- Security: settings without TLS (`useFirestoreEmulator`, or `Settings(host: ..., sslEnabled: false)`) must name an
+  emulator: the host and the port are read by the emulator host rule of `cloud_firestore_dart` (see its CHANGELOG).
+  Before, `useFirestoreEmulator('nam5-firestore.googleapis.com', 443)` sent the ID token and the App Check token in
+  clear text. What was accepted and now throws an `ArgumentError`, which does not repeat the host:
+  - A production host of Google or Firebase, or a subdomain of one: use TLS, which is the default of `Settings`.
+  - A Cloud Workstations host (`*.cloudworkstations.dev`): pass `sslEnabled: true` to `useFirestoreEmulator`. On the
+    web `cloud_firestore` does not pass that argument to the platform implementation, so set
+    `settings = Settings(host: 'host:443', sslEnabled: true)` there.
+  - A name with `_` (`firestore_emulator`, a Docker Compose service name): rename the service with `-`.
+  - An IPv6 zone id (`fe80::1%en0`): it is kept only with TLS. Use an address without a zone, or a name.
+  - A numeric spelling of an IPv4 address (`127.1`), a trailing dot (`localhost.`).
+- The refusal comes at the call (`useFirestoreEmulator`, the `settings` setter), also when the client is already
+  running, and leaves the settings as they were. Android's mapping of `localhost` to `10.0.2.2` is accepted.
+- Requires the release of `cloud_firestore_dart` with this rule.
+
+### Other changes
+
 - `useDartCore: true` no longer replaces a `firebase_core` implementation that is already in place: like the
   default, it installs the pure-Dart core only over the method-channel one. Before, it replaced any core but this
   package's own, so with two adapters of this repository in one app (Firestore and Storage, say) the second
