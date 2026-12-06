@@ -1,6 +1,6 @@
-## 0.1.0-dev.1
+## 0.1.0
 
-- First version, not on pub.dev (it waits for `cloud_functions_dart`): an implementation of
+- First version: an implementation of
   `FirebaseFunctionsPlatform` and `HttpsCallablePlatform` (the platform interface of the official `cloud_functions`
   plugin) on top of `cloud_functions_dart`, so that an app keeps the official API: `instanceFor(app:, region:)` (a
   `region` that is a URL is a custom domain), `httpsCallable`, `httpsCallableFromUrl`, `httpsCallableFromUri`,

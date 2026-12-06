@@ -1,5 +1,5 @@
 # Local development only: use the sibling checkout instead of the hosted
-# package. Excluded from the published archive by .pubignore.
+# package. pub leaves this file out of the published archive.
 dependency_overrides:
   firebase_app_dart:
     path: ../firebase_app_dart

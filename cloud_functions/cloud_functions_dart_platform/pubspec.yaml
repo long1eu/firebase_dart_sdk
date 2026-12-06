@@ -3,9 +3,7 @@ description: >-
   Unofficial pure-Dart implementation of the FlutterFire Cloud Functions
   platform interface: the official cloud_functions API on Linux, Windows and
   macOS, or on any platform you choose.
-version: 0.1.0-dev.1
-# Not on pub.dev until cloud_functions_dart is published.
-publish_to: none
+version: 0.1.0
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/cloud_functions/cloud_functions_dart_platform
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -43,8 +41,7 @@ flutter:
 
 dependencies:
   # Local development resolves cloud_functions_dart and firebase_app_dart from
-  # the sibling packages through pubspec_overrides.yaml. cloud_functions_dart
-  # is not on pub.dev yet, so this package is not published either.
+  # the sibling packages through pubspec_overrides.yaml.
   cloud_functions_dart: ^0.1.0
   cloud_functions_platform_interface: ^6.1.1
   firebase_app_dart: ^0.2.5

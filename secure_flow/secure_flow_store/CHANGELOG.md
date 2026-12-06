@@ -1,3 +1,7 @@
+## 0.1.2
+
+- README: the status line no longer names a version; the CHANGELOG lists what each version changed.
+
 ## 0.1.1
 
 - README: the package is on pub.dev. No code change.

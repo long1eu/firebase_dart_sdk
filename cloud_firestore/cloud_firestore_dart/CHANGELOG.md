@@ -1,4 +1,4 @@
-## Unreleased
+## 0.3.6
 
 - App Check: the provider of the app (`app.appCheckProvider`) is read at each request, from the `FirebaseApp`
   object the instance was made with, instead of once when the instance was created. App Check set up after

@@ -1,3 +1,7 @@
+## 0.2.1
+
+- README: the status line no longer names a version; the CHANGELOG lists what each version changed.
+
 ## 0.2.0
 
 - **Breaking:** registers itself on Windows and macOS too (a `dartPluginClass` for both). Listed as a direct

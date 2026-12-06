@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.1
 
 - Docs: Firestore reads the app's App Check provider at each request (from `cloud_firestore_dart`'s next release),
   so it no longer has to be created after `FirebaseAppCheck`; Auth and the Realtime Database still do. No code

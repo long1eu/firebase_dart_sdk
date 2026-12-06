@@ -1,3 +1,7 @@
+## 0.2.2
+
+- README: the status line no longer names a version; the CHANGELOG lists what each version changed.
+
 ## 0.2.1
 
 - README: the status line and the install constraint name the current versions. No code change.

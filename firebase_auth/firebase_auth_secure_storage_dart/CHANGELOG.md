@@ -1,3 +1,7 @@
+## 0.1.4
+
+- README: the status line no longer names a version; the CHANGELOG lists what each version changed.
+
 ## 0.1.3
 
 - `SecureAuthStorageMigrationIssue.toString()` and `SecureAuthStorageMigrationException.toString()` no longer

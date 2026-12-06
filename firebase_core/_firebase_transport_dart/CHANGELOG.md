@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.2
 
 - New: `EmulatorHost.isCloudWorkstation` and `EmulatorHost.httpScheme`. An emulator on a Cloud Workstations host (a
   name ending in `.cloudworkstations.dev`, as in Firebase Studio) is reached over `https`, as `isCloudWorkstation` of
