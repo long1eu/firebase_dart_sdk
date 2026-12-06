@@ -36,7 +36,7 @@ dependencies:
   # 1.6.0: AbortableRequest, and BrowserClient streams response bodies.
   http: ^1.6.0
   meta: ^1.11.0
-  web: ^1.1.0
+  web: ^1.1.2
 
 dev_dependencies:
   args: ^2.5.0

@@ -38,7 +38,7 @@ dependencies:
   # and has IndexedDbFileSystem.open(vfsName:). 3.x loads the native library
   # with a build hook (Dart 3.10 or later); pub picks 2.x on older SDKs.
   sqlite3: '>=2.7.3 <4.0.0'
-  web: ^1.1.0
+  web: ^1.1.2
 
 dev_dependencies:
   lints: ^6.1.0

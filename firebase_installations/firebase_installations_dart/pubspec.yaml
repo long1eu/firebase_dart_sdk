@@ -34,7 +34,7 @@ dependencies:
   http: ^1.6.0
   meta: ^1.11.0
   # IndexedDbKeyValueStore (lib/web.dart).
-  web: ^1.1.0
+  web: ^1.1.2
 
 dev_dependencies:
   # The examples parse their command line.
