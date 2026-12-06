@@ -8,9 +8,9 @@ by [`firebase_analytics_dart_platform`](../../firebase_analytics/firebase_analyt
 transport. To Firebase the app is a **web app** of the project: it runs with that web app's options, and its events go
 to that web app's GA4 stream.
 
-> **Not released, not proven yet.** The packages come from the source tree. The gtag transport is
-> **experimental** ([docs/analytics_gtag.md](../../docs/analytics_gtag.md)). Whether the A/B Testing results page
-> counts these users is what the first run against the live experiment is for (see "What was observed").
+> **Not released.** The packages come from the source tree. The gtag transport is **experimental**
+> ([docs/analytics_gtag.md](../../docs/analytics_gtag.md)). The first run against the live experiment reached GA4
+> Realtime; whether the A/B Testing results page counts these users is still pending (see "What was observed").
 
 ## What it does
 
@@ -39,8 +39,8 @@ What goes to GA4, per installation, each with `run_id` and `ep.origin=firebase`,
 Project `flutter-sdk` (number `233259864964`), web app `firebase_core_dart`
 (`1:233259864964:web:95ef638de4a4693dd583d1`, stream `G-QN4VC4V9SG`):
 
-- Experiment `abt_1`, "Linux A/B demo": the user property is `firebase_exp_1` (a GA4 user-scoped custom dimension
-  exists for it, and "Linux run" for `linux_run`).
+- Experiment `abt_1`, "Linux A/B demo": Remote Config names it `_exp_abt_1`, so the user property is
+  `firebase_exp_abt_1` (a GA4 user-scoped custom dimension exists for it, and "Linux run" for `linux_run`).
 - Targeting: that web app, and the custom signal `abt_linux_demo` exactly matching `"1"`. Exposure 100%, equal
   weights.
 - `abt_linux_variant` (string): baseline `baseline`, Variant A `variant_a`, default `none`.
@@ -72,12 +72,12 @@ Linux machine on an ordinary network. You need Flutter with the Linux desktop to
 `dbus-run-session` and `python3`. From the root of the repository:
 
 ```sh
-API_KEY=<apiKey of the web app> tool/run_ab_on_linux.sh 10 mbp1207
+API_KEY=<apiKey of the web app> tool/run_ab_on_linux.sh 10 mbp1206
 ```
 
-It builds the release binary once, runs it 10 times as 10 new installations (`--run-id=mbp1207-i1` to `-i10`, each
+It builds the release binary once, runs it 10 times as 10 new installations (`--run-id=mbp1206-i1` to `-i10`, each
 with its own `XDG_DATA_HOME`, so a new installation id and a new GA client id), and writes `report<i>.json`,
-`installs.log`, `environment.txt` and `summary.md` to `./abt-run-mbp1207` (or `$OUT`). The summary has one row per
+`installs.log`, `environment.txt` and `summary.md` to `./abt-run-mbp1206` (or `$OUT`). The summary has one row per
 installation (variant, source, experiments received and sent, `_fid`, goal, statuses) and the count per variant; the
 script exits 1 unless every installation succeeded. `APP_ID`, `PROJECT_ID`, `SENDER_ID` and `MEASUREMENT_ID` default
 to the experiment's web app above.
@@ -117,7 +117,7 @@ done
 ```
 
 Both should print `abt_linux_variant = baseline` or `variant_a` (the same for both, one installation) and an
-experiment `_exp_1` with its `variantId`. If only `12.8.0` does, the server gates experiments on `sdk_version`: stop
+experiment `_exp_abt_1` with its `variantId`. If only `12.8.0` does, the server gates experiments on `sdk_version`: stop
 and decide with the owner (send a JavaScript-shaped version, or ask Google). If neither does, check the targeting (the
 app, the signal) and that the experiment is running. The check registers one installation in the project and sends
 nothing to Analytics.
@@ -140,12 +140,22 @@ flutter test
 
 | Where | What | When |
 | --- | --- | --- |
-| `summary.md` | every installation succeeded, `variantSource` `valueRemote`, `firebase_exp_1` received and sent, `_fid` yes, about half per variant | end of the run |
+| `summary.md` | every installation succeeded, `variantSource` `valueRemote`, `firebase_exp_abt_1` received and sent, `_fid` yes, about half per variant | end of the run |
 | GA4 Realtime | one user per installation; `set_firebase_experiment_state`, `linux_abt_variant`, `linux_abt_goal` | 1 to 5 minutes |
-| GA4 DebugView | with `--debug-mode`, the device and its user properties, `firebase_exp_1` among them | seconds |
-| GA4 Explore | users by the custom dimension of `firebase_exp_1`, values `0` and `1` | 24 to 48 hours |
+| GA4 DebugView | with `--debug-mode`, the device and its user properties, `firebase_exp_abt_1` among them | seconds |
+| GA4 Explore | users by the custom dimension of `firebase_exp_abt_1`, values `0` and `1` | 24 to 48 hours |
 | A/B Testing results | users per variant above 0, `linux_abt_goal` per variant | the next day; allow 48 hours |
 
 ## What was observed
 
-Nothing yet: the app has not run against the live experiment. The widget tests pass against the `MockClient`.
+On 2026-12-06, from 18:28 UTC, on a Linux container (Debian 13, x86_64) on a home network:
+
+- **The `sdk_version` check.** `0.1.2` and `12.8.0` both got the experiment, as `_exp_abt_1` (not `_exp_1`), with
+  the same variant for the one installation. The server does not gate experiments on `sdk_version`.
+- **`tool/run_ab_on_linux.sh 10 mbp1206`.** 10 of 10 installations succeeded, every one with `variantSource`
+  `valueRemote`: baseline 4, `variant_a` 6. Each sent `up.firebase_exp_abt_1` and `_fid` on every `/g/collect`
+  request; the statuses of each were 200, 200, 204 and 204. The goal was logged by 4 installations, all
+  `variant_a`.
+- **GA4 Realtime**, a few minutes later: `set_firebase_experiment_state` and the `linux_abt_*` events, and the user
+  property `firebase_exp_abt_1` on the active users.
+- **A/B Testing results page:** pending; it takes 24 to 48 hours.

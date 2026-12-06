@@ -51,6 +51,8 @@ cloud_firestore_dart|WindowSpec.toProto|internal-annotation
 cloud_firestore_dart|WriteBatch|internal-annotation
 firebase_ai_dart|FirebaseAIException.withResponse|internal-annotation
 firebase_analytics_dart|AnalyticsDevice.toRequest|internal-annotation
+firebase_analytics_dart|AnalyticsEventUser.errorType|internal-annotation
+firebase_analytics_dart|AnalyticsEventUser.uid|internal-annotation
 firebase_analytics_dart|AnalyticsUserLocation.toRequest|internal-annotation
 firebase_analytics_dart|FirebaseAnalytics.queuedEventCount|visible-for-testing
 firebase_app_dart|FirebaseApp.clearInstancesForTest|visible-for-testing

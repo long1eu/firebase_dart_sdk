@@ -849,6 +849,29 @@ void main() {
       expect(env.sent.last.events.single['ep.origin'], 'firebase');
     });
 
+    fakeTest('a provider that never answers holds a request 10 seconds at '
+        'most; it goes without _fid and the provider is asked again', (
+      _Env env,
+    ) {
+      const String fid = 'fAAAAAAAAAAAAAAAAAAAAA';
+      int asked = 0;
+      final FirebaseAnalytics analytics = env.create(
+        firebaseInstallationId: () =>
+            asked++ == 0 ? Completer<String?>().future : Future.value(fid),
+      );
+      env.wait(analytics.logEvent(name: 'a'));
+      final Future<void> flushed = analytics.flush();
+      env.fa.elapse(const Duration(seconds: 9));
+      expect(env.sent, isEmpty);
+      env.fa.elapse(const Duration(seconds: 1));
+      env.wait(flushed);
+      expect(env.sent.single.query.containsKey('_fid'), isFalse);
+      env.wait(analytics.logEvent(name: 'b'));
+      env.wait(analytics.flush());
+      expect(env.sent.last.query['_fid'], fid);
+      expect(asked, 2);
+    });
+
     fakeTest('posts to /g/collect with no secret and no token', (_Env env) {
       final FirebaseAnalytics analytics = env.create();
       env.wait(analytics.logEvent(name: 'level_up'));

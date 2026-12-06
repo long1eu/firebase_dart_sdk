@@ -204,9 +204,9 @@ void main() {
       decodeGtagEvents(<String, String>{
         'en': 'a',
         'ep.x': '1',
-        'up.firebase_exp_1': '0',
+        'up.firebase_exp_abt_1': '0',
       }, '').single.userProperties,
-      <String, String>{'firebase_exp_1': '0'},
+      <String, String>{'firebase_exp_abt_1': '0'},
     );
     expect(
       decodeGtagEvents(
