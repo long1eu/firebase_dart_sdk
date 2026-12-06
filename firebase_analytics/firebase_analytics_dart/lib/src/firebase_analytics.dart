@@ -697,6 +697,12 @@ class FirebaseAnalytics {
 
   /// Starts over as a new installation: a new client id, no user id, no user properties, no session and no
   /// queued events. Default parameters, consent and the collection switch stay.
+  ///
+  /// Limit: the reset holds only while this client is the one user of its store. The queue is dropped and
+  /// the new id written to the store, where another isolate or another process on the same directory, or
+  /// another store object on the same storage, can undo it: when that one writes its own state afterwards,
+  /// the earlier client id comes back at the next run. An event is still sent only under the client id it
+  /// was logged under. See [AnalyticsStore].
   Future<void> resetAnalyticsData() {
     return _locked(() async {
       _state
@@ -802,6 +808,11 @@ class FirebaseAnalytics {
   ///
   /// The events of another user than the one signed in are not sent; they are kept or dropped with the rest.
   ///
+  /// Await it before the next client on the same store is used. While a request of this close is in the air,
+  /// its events are still in the store: a next client that starts then reads them and sends them too, so
+  /// they are delivered twice (under the same client id, each with its own user's token). The same holds
+  /// when the app is deleted with a request in the air and the next client starts at once.
+  ///
   /// A call that drops the queue fails with a [FirebaseAnalyticsException] of
   /// [AnalyticsErrorCode.queueNotDropped] when the store refused it, or when another client has read the
   /// queue already; the client is closed nevertheless. Such a call again retries. Until the store has taken
@@ -841,8 +852,13 @@ class FirebaseAnalytics {
     // Now, not after [running]: a request that has not left yet must not.
     await _locked(
       () async {
-        // What an earlier call dropped stays dropped when another client took over since.
-        _closeDropOwned = await _ownForDrop() || _closeDropOwned;
+        // A client that read nothing takes the queue when no client in use or created later has it.
+        if (_loading == null) {
+          await _take();
+        }
+        // What an earlier call dropped stays dropped when another client took over since. No await between
+        // the answer and the drop: a client that waits for this one takes the queue then.
+        _closeDropOwned = _ownsStored || _closeDropOwned;
         _dropQueue();
         await _saveQueueNow();
         _queueSaveTimer?.cancel();
@@ -903,15 +919,6 @@ class FirebaseAnalytics {
     return true;
   }
 
-  /// Whether this client may drop the stored queue: it read it last, or it read nothing and no client that
-  /// is in use or was created later did.
-  Future<bool> _ownForDrop() async {
-    if (_loading == null) {
-      await _take();
-    }
-    return _ownsStored;
-  }
-
   /// Whether this client is closed or closing, and another has the stored queue: it writes nothing more.
   bool get _superseded => isClosed && !_ownsStored;
 
@@ -933,8 +940,15 @@ class FirebaseAnalytics {
       () async {
         _closed = true;
         if (!flush || !keepUnsent) {
-          // A request between its tokens and the wire asks stillWanted, which sees the new generation.
-          _closeDropOwned = await _ownForDrop();
+          // A client that read nothing takes the queue when no client in use or created later has it.
+          if (_loading == null) {
+            await _take();
+          }
+          // Whether this client may drop the stored queue: it read it last. No await between the answer and
+          // the drop: a client that waits for this one takes the queue then, and the drop would leave no
+          // mark and write nothing while the close reports it done. A request between its tokens and the
+          // wire asks stillWanted, which sees the new generation.
+          _closeDropOwned = _ownsStored;
           _dropQueue();
         }
         _batchTimer?.cancel();
@@ -1028,7 +1042,8 @@ class FirebaseAnalytics {
   Future<void> _load() async {
     if (!await _take()) {
       // Another client is in use on this queue; or a call made before the close comes to its turn when a
-      // later client has the store. Nothing is read, and nothing is written: not the state either.
+      // later client has the store. Nothing is read, and nothing is written: not the state either
+      // (unreadable: [_saveState] then writes nothing, and nothing is collected; see there).
       _stateUnreadable = true;
       _state = AnalyticsState();
       _refused = !isClosed;
@@ -1328,6 +1343,11 @@ class FirebaseAnalytics {
   }
 
   Future<void> _saveState() async {
+    // A client that does not own the stored queue writes no state: it would write over the owner's (an
+    // opt-out, a reset). Defence in depth, twice: [_locked] already refuses the calls of such a client
+    // before they come here, and a load that was refused marks the state unreadable. No path that reaches
+    // this line with either set for that reason is known, so no test fails without them
+    // (test/queue_ownership_test.dart pins the outcome: the owner's state stays as it was).
     if (_stateUnreadable || _superseded) {
       return;
     }

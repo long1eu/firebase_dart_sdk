@@ -78,6 +78,7 @@ enum AnalyticsErrorCode {
 /// | `invalid-user-id` | the user id is empty or too long |
 /// | `event-too-large` | the event alone would not fit in one request body |
 /// | `queue-not-dropped` | not a rule: `close` was asked to drop the queue and could not remove it from the store |
+/// | `client-in-use` | not a rule: another client is in use for the same app, measurement id and store; this one reads and writes nothing until that one is closed |
 ///
 /// Delivery problems (no network, an answer of 5xx) are not thrown: events stay queued and are sent later.
 class FirebaseAnalyticsException extends FirebaseException {
