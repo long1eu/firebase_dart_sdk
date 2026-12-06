@@ -15,7 +15,9 @@
   - The default storage on Linux, macOS and Windows records the sign-out in its marker file and completes it at
     the next read or the next start, so there `signOut()` still returns normally. It throws only when the mark
     could not be written either. On Android and iOS there is no marker: this is the case above, and the gap in bold
-    is open there until a durable mark exists for them.
+    is open there until a durable mark exists for them. Also there, and older than this change: when the secure store cannot be opened at
+    the start of a run, a sign-in and sign-out in that run live in memory only, `signOut()` returns normally, and the
+    session the store holds (perhaps another account's) returns at the next run that can open it.
   - A sign-in or token refresh whose write fails is still kept in memory and still succeeds. The storage may then
     hold an older session; unless it is known to hold one of the same user, that older session is deleted, so that
     the next start does not restore another account (it starts signed out instead). When this delete fails too,
@@ -23,8 +25,8 @@
     each later write of the session in this run. An older session of the same user is left alone, so a failed
     token-refresh write in one browser tab does not sign out the others.
   - A sign-out the backend forces (`user-token-expired`, `user-disabled`) keeps throwing that error when the
-    storage refuses the delete; the delete is retried as above. Needs the `firebase_auth_providers_dart` release
-    with the same entry.
+    storage refuses the delete; the delete is retried as above. Needs `firebase_auth_providers_dart` 0.5, which the
+    constraint now requires.
 - Security: `useAuthEmulator(host, port)` passes the host to `firebase_auth_providers_dart` 0.5, whose one emulator
   host rule refuses production hosts of Google or Firebase, names with `_`, IPv6 zone ids and IPv4 addresses not
   written as four decimal parts (see its CHANGELOG). Such a host now throws an `ArgumentError` whose message does not
