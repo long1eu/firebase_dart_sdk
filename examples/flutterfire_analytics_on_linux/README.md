@@ -163,6 +163,13 @@ Realtime, DebugView or the reports: GA4 discards gtag requests from cloud data c
 property `linux_run` visible. So the user agent is not the cause. The standard reports of these runs were not
 looked at.
 
+**This example, built for Linux and run on a Linux machine on a home connection (2026-12-06, 18:07 UTC).** Release
+build on Debian 13 x86_64 (a container on a home server), three fresh installs under `xvfb`, run ids
+`mbp1206-1807-i1` to `-i3`, each one request answered with HTTP 204. Realtime: the three users in Cluj-Napoca, with
+`page_view`, `linux_example_start`, `login`, `linux_example_debug`, `linux_example_done`, `first_visit` and
+`session_start` once each, and the three run ids under `linux_example_start` > `run_id`. DebugView: one device per
+installation, each with `linux_example_debug` once and the user property `linux_run` set just before it.
+
 **The real check** needs a machine that is not in a data centre: build and run the example by hand on a Linux
 desktop or VM, with the flags of the workflow.
 
