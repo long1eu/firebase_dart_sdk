@@ -11,6 +11,12 @@
   bring the earlier client id back); `close`, the README and the guide say that a next client that starts while a
   close or an app delete has a request in the air sends the events of that request a second time;
   `client-in-use` is in the table of `FirebaseAnalyticsException`.
+- **gtag transport: the parameters the Firebase JavaScript SDK adds.** Every event now carries `ep.origin=firebase`
+  (an event with an `origin` parameter of its own keeps that one), and `AnalyticsTransport.gtag` takes an optional
+  `firebaseInstallationId` provider whose FID goes as `_fid` with each request, as the JavaScript SDK sends its
+  `firebase_id`. A capture of the JavaScript SDK 12.8.0 and 13.4.0 for a user in a Remote Config experiment shows
+  both (docs/analytics_gtag.md, section 3, and `test/fixtures/gtag_firebase_capture.json`); they are what the
+  client lacked next to it for A/B Testing. Pass the FID Remote Config fetches with.
 - **Breaking: one client at a time for an app, a measurement id and a store.** The first client that is used
   owns the stored queue and state, and is never dispossessed while it is in use. A second client for the same app,
   measurement id and store object reads and writes nothing: its calls throw a `FirebaseAnalyticsException` with

@@ -72,7 +72,8 @@ SDK): [`flutterfire_on_linux`](examples/flutterfire_on_linux/) (Firestore, with 
 [`flutterfire_database_on_linux`](examples/flutterfire_database_on_linux/),
 [`flutterfire_storage_on_linux`](examples/flutterfire_storage_on_linux/),
 [`flutterfire_remote_config_on_linux`](examples/flutterfire_remote_config_on_linux/) (Remote Config, run against a real project),
-[`flutterfire_analytics_on_linux`](examples/flutterfire_analytics_on_linux/) (Analytics over the gtag transport; it also calls the adapter's `configure()`; not released yet) and
+[`flutterfire_analytics_on_linux`](examples/flutterfire_analytics_on_linux/) (Analytics over the gtag transport; it also calls the adapter's `configure()`; not released yet),
+[`flutterfire_ab_testing_on_linux`](examples/flutterfire_ab_testing_on_linux/) (a Remote Config A/B Testing experiment, both adapters; run against the live experiment, reached GA4 Realtime; A/B results pending) and
 [`error_reporting_on_linux`](examples/error_reporting_on_linux/) (also builds on Windows). The [guide](docs/guides/flutterfire_platform.md)
 has the details.
 

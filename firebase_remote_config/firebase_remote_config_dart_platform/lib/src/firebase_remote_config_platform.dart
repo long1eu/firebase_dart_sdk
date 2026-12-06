@@ -364,6 +364,15 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
     );
   });
 
+  /// The Firebase installation id (FID) the fetches of this instance send as
+  /// `app_instance_id`, created on first use. A/B Testing assigns the variant
+  /// to it; Analytics sends it as `_fid` (see
+  /// `FirebaseRemoteConfigDart.installationIdFor`).
+  Future<String> installationId() => guard(() {
+    client;
+    return _installations!.getId();
+  });
+
   /// Fetches with the timeout and minimum fetch interval of [settings], then
   /// activates.
   @override

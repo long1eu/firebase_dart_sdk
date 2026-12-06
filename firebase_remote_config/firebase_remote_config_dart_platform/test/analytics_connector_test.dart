@@ -132,4 +132,15 @@ void main() {
     expect(connectors, isEmpty);
     await app.delete();
   });
+
+  test('installationIdFor answers the FID the fetches send as '
+      'app_instance_id', () async {
+    final FirebaseApp app = await newApp();
+    final String fid = await FirebaseRemoteConfigDart.installationIdFor(app);
+    expect(fid, matches(RegExp(r'^[A-Za-z0-9_-]{22}$')));
+    await FirebaseRemoteConfig.instanceFor(app: app).fetchAndActivate();
+    expect(backend.fetches.single.json['app_instance_id'], fid);
+    expect(await FirebaseRemoteConfigDart.installationIdFor(app), fid);
+    await app.delete();
+  });
 }
