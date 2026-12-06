@@ -12,6 +12,9 @@
   to opt out. `databaseUrl` is not affected: with an emulator it only names the namespace, so
   `FirebaseDatabase.emulator(app, host: 'localhost', port: 9000, databaseUrl:
   'https://my-proj-default-rtdb.firebaseio.com')` works as before.
+- A host whose labels read as a number in another base (`0x10:9000`, `example.0x10:9000`), which passed the package's
+  own check, is refused: the rule takes only IPv4 addresses written as four decimal parts. Write the address
+  (`127.0.0.1:9000`) or a name.
 - A name in brackets (`[localhost]:9000`) is refused as an emulator host: brackets are for an IPv6 address. Write
   `localhost:9000`.
 - The `ArgumentError` for a refused `host` of `FirebaseDatabase.emulator` no longer contains the host (its

@@ -22,6 +22,8 @@
 - The `ArgumentError` of a refused `emulatorHost` no longer contains the value (it may hold `user:password@`): its
   `invalidValue` is null and its message starts with the rule that failed, for example
   `emulator host: expected host:port`.
+- The `ArgumentError` for a `mockUserToken` without an `emulatorHost` no longer contains the token (its `invalidValue`
+  is null).
 - Tokens follow rule T of `_firebase_transport_dart`: a URL with user info never carries them (also over `https`),
   and an emulator on an IPv6 address gets them in every spelling of the address.
 - `==` and `hashCode` compare the parsed emulator, so two spellings of one IPv6 address (`[0:0:0:0:0:0:0:1]:9199`,

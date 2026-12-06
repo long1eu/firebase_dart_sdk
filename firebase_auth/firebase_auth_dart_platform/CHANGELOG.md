@@ -1,3 +1,10 @@
+## Unreleased
+
+- Security: `useAuthEmulator(host, port)` passes the host to `firebase_auth_providers_dart` 0.5, whose one emulator
+  host rule refuses production hosts of Google or Firebase, names with `_`, IPv6 zone ids and IPv4 addresses not
+  written as four decimal parts (see its CHANGELOG). Such a host now throws an `ArgumentError` whose message does not
+  repeat it.
+
 ## 0.3.1
 
 - `setPersistence` calls the new `setPersistence` of the client (`AuthPersistence` of `firebase_auth_providers_dart`)
