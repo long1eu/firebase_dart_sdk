@@ -2139,7 +2139,8 @@ jobs:
   # desktop examples (flutterfire_on_linux, flutterfire_on_windows, flutterfire_storage_on_linux,
   # flutterfire_database_on_linux, flutterfire_database_on_windows; analyze only, no build), flutter
   # analyze and the widget tests of examples/error_reporting_on_linux and
-  # examples/flutterfire_analytics_on_linux (a MockClient each), and
+  # examples/flutterfire_analytics_on_linux and examples/flutterfire_ab_testing_on_linux (a
+  # MockClient each), and
   # flutter analyze and the web builds
   # (`flutter build web` and `flutter build web --wasm`) of examples/flutter_web_two_users. Through tool/test_all.sh, with
   # TEST_ALL_REQUIRE_FLUTTER=1 so that a missing Flutter fails the job instead of skipping. The
@@ -2203,6 +2204,7 @@ jobs:
             examples/flutterfire_database_on_linux \
             examples/flutterfire_database_on_windows \
             examples/flutterfire_analytics_on_linux \
+            examples/flutterfire_ab_testing_on_linux \
             examples/error_reporting_on_linux 2>&1 \
             | tee "$RUNNER_TEMP/flutter_summary.txt"
           if ! grep -Eq '^cloud_firestore_dart_platform: .*test PASS \([1-9][0-9]* passed, 0 skipped' \
