@@ -121,7 +121,9 @@ final class StoredStateRepaired extends AnalyticsWarning {
   };
 }
 
-/// Stored events could not be read and were dropped.
+/// Stored events were dropped: they could not be read, or they do not name the client id of the stored
+/// state. The second is the case of every event that an earlier version of this package had queued, on the
+/// first run after the upgrade, and of events that another writer on the same store left there.
 final class StoredEventsDropped extends AnalyticsWarning {
   /// [count] stored events were dropped.
   const StoredEventsDropped(this.count);
@@ -131,7 +133,8 @@ final class StoredEventsDropped extends AnalyticsWarning {
 
   @override
   String get message =>
-      '$count stored events could not be read and were dropped.';
+      '$count stored events could not be read, or were not stored under '
+      'the current client id, and were dropped.';
 }
 
 /// A stored event was too large for one request and was dropped.

@@ -572,19 +572,25 @@ void main() {
     }
   });
 
-  test('a queue of an earlier version that names a user goes without a token '
-      'at once, whoever is signed in', () async {
-    final _Run run = _Run(_name(), _Store(), _Auth('alice'), status: 503);
-    await run.analytics.logEvent(name: 'e');
-    await run.analytics.close();
-    await run.app.delete();
-    final String queue = run.store.values.remove(run.queueKey)!;
-    expect(queue, contains('"au":"alice"'));
-    run.store.values[run.legacyKey] = queue;
-    final _Run next = _Run(run.name, run.store, _Auth('bob'));
-    await next.analytics.logEvent(name: 'own');
-    await next.analytics.flush();
-    expect(next.sent, <String>['no token: e', _line('bob', event: 'own')]);
+  test('a queue of an earlier version that names a user is dropped: it goes '
+      'with no token and with nobody\'s, whoever is signed in', () async {
+    for (final String who in <String>['alice', 'bob']) {
+      final _Run run = _Run(_name(), _Store(), _Auth('alice'), status: 503);
+      await run.analytics.logEvent(name: 'e');
+      await run.analytics.close();
+      await run.app.delete();
+      final String queue = run.store.values.remove(run.queueKey)!;
+      expect(queue, contains('"au":"alice"'));
+      run.store.values[run.legacyKey] = queue;
+      final _Run next = _Run(run.name, run.store, _Auth(who));
+      await next.analytics.logEvent(name: 'own');
+      await next.analytics.flush();
+      expect(next.sent, <String>[_line(who, event: 'own')]);
+      expect(next.warnings.whereType<StoredEventsDropped>(), hasLength(1));
+      await next.analytics.close();
+      expect(run.store.values.containsKey(run.legacyKey), isFalse);
+      expect(run.store.values.toString(), isNot(contains('"n":"e"')));
+    }
   });
 
   test('a provider without users authenticates no event: the token of a '
@@ -943,7 +949,9 @@ void main() {
       x.status = 503;
       await x.analytics.close();
       await x.app.delete();
-      x.store.values[x.legacyKey] = x.store.values.remove(x.queueKey)!;
+      // Both keys, as after a downgrade and an upgrade: the events of this version name their client id and
+      // are read; those under the key of the earlier version are read to be dropped, and that key is to go.
+      x.store.values[x.legacyKey] = x.store.values[x.queueKey]!;
       x.store.failWrite = '/queue2';
       final _Run w = _Run(x.name, x.store, _Auth('alice'), status: 503);
       w.slow = Completer<void>();

@@ -269,16 +269,23 @@ void main() {
       return (store, name);
     }
 
-    test('goes without a token while a user is signed in, and moves to the '
-        'new key', () async {
+    test('is dropped and removed, whoever is signed in: nothing is sent and '
+        'nothing moves to the new key', () async {
       final (AnalyticsStore store, String name) = await oldFormat();
       final _Run second = _Run(name, store, _Auth('alice'), status: 503);
       await second.analytics.flush();
-      expect(second.sent, <String>['no token: level_up']);
+      expect(second.sent, isEmpty);
+      expect(await second.analytics.queuedEventCount, 0);
+      expect(
+        second.warnings
+            .whereType<StoredEventsDropped>()
+            .map((StoredEventsDropped w) => w.count)
+            .toList(),
+        <int>[1],
+      );
       await second.end();
       expect(await store.read(second.legacyQueueKey), isNull);
-      expect(await store.read(second.queueKey), contains('level_up'));
-      expect(await store.read(second.queueKey), isNot(contains('"au"')));
+      expect(await store.read(second.queueKey), isNull);
     });
 
     test('a stored user that is not a string is not known: no token', () async {

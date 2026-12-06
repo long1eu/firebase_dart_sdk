@@ -455,8 +455,8 @@ void main() {
       });
     }
 
-    test('a queue of an earlier version goes without a token, also when it '
-        'names the user signed in', () async {
+    test('a queue of an earlier version is dropped, also when it names the '
+        'user signed in: nothing of it is sent', () async {
       final FirebaseAnalytics analytics = await official();
       await analytics.logEvent(name: 'e');
       failing = true;
@@ -467,12 +467,19 @@ void main() {
       );
       final String queue = store.values.remove(key)!;
       expect(queue, contains('"au":"alice"'));
-      store.values['$defaultFirebaseAppName/$measurementId/queue'] = queue;
+      final String legacy = '$defaultFirebaseAppName/$measurementId/queue';
+      store.values[legacy] = queue;
       failing = false;
       sent.clear();
       configure();
       await flush();
-      expect(lines(), <String>[line(null, 'e')]);
+      expect(lines(), isEmpty);
+      await analytics.logEvent(name: 'next');
+      await flush();
+      expect(lines(), <String>[line('alice', 'next')]);
+      await (await client()).close();
+      expect(store.values.containsKey(legacy), isFalse);
+      expect(store.values.toString(), isNot(contains('"n":"e"')));
     });
 
     test('a provider without users: no token', () async {

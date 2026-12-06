@@ -411,8 +411,10 @@ class FirebaseAnalytics {
               min(_engagementSinceResume(now, last), engagementMs),
             )
           : _state.engagement?.after(name, engagementMs);
+      final String clientId = await _clientId();
       final QueuedEvent event = QueuedEvent(
         name: name,
+        client: clientId,
         parameters: <String, Object>{
           ...merged,
           'session_id': sessionId,
@@ -428,7 +430,6 @@ class FirebaseAnalytics {
           engaged: engagement?.engaged,
         ),
       );
-      final String clientId = await _clientId();
       if (encodedSize(_requestBody(clientId, <QueuedEvent>[event])) >=
           ProtocolLimits.maxBodyBytes) {
         throw analyticsException(
@@ -1030,16 +1031,19 @@ class FirebaseAnalytics {
       now,
       readUser: true,
     );
-    // Both keys hold events after a downgrade and an upgrade: merged, oldest first.
-    int l = 0;
-    int c = 0;
-    while (l < legacy.length || c < current.length) {
-      final bool takeLegacy =
-          c == current.length ||
-          (l < legacy.length &&
-              legacy[l].timestampMicros <= current[c].timestampMicros);
-      _queue.add(takeLegacy ? legacy[l++] : current[c++]);
+    // An event is sent only under the client id it was logged under. One that names another id (a reset
+    // whose drop another writer undid, another isolate on the same store), or none (the queue of an earlier
+    // version, which is all of the legacy key; a state that is gone), is dropped: nobody can say whose it was.
+    final int stored = legacy.length + current.length;
+    final String? clientId = _state.clientId;
+    current.removeWhere(
+      (QueuedEvent e) => e.client == null || e.client != clientId,
+    );
+    if (stored != current.length) {
+      _warn(StoredEventsDropped(stored - current.length));
+      _markQueueDirty();
     }
+    _queue.addAll(current);
     while (_queue.length > options.maxQueuedEvents) {
       _queue.removeAt(0);
     }

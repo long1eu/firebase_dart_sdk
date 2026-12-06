@@ -322,6 +322,7 @@ class QueuedEvent {
     required this.context,
     this.session = const SessionFacts(),
     this.user,
+    this.client,
   });
 
   final String name;
@@ -341,6 +342,10 @@ class QueuedEvent {
   /// read). Only an event with a uid is sent with an ID token, and only that user's.
   final String? user;
 
+  /// The client id the event was logged under; null when not known (an event stored by an earlier version).
+  /// An event is sent only under this id, and one without is not sent. Stored, never part of a request.
+  final String? client;
+
   /// The event as it appears in the `events` array of a Measurement Protocol request.
   Map<String, Object> toRequest() => <String, Object>{
     'name': name,
@@ -358,11 +363,12 @@ class QueuedEvent {
     'x': context.toJson(),
     if (!session.isUnknown) 's': session.toJson(),
     'au': ?user,
+    'ci': ?client,
   };
 
   /// Reads a stored event, or returns null when it does not pass the checks of `logEvent`, or when its
-  /// time is later than [now] (with a day of slack for clocks). Its [user] is read only with [readUser];
-  /// one that is not a string is not known.
+  /// time is later than [now] (with a day of slack for clocks). Its [user] and [client] are read only with
+  /// [readUser]; one that is not a string is not known.
   static QueuedEvent? fromJson(
     Object? json,
     DateTime now, {
@@ -415,6 +421,10 @@ class QueuedEvent {
         session: facts,
         user: switch (json['au']) {
           final String user when readUser => user,
+          _ => null,
+        },
+        client: switch (json['ci']) {
+          final String client when readUser && client.isNotEmpty => client,
           _ => null,
         },
       );
