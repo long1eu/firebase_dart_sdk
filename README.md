@@ -107,8 +107,8 @@ has the details.
   device data, because the Measurement Protocol cannot carry them; app data streams need an app instance id that only the native
   SDKs produce. Google's documentation says a web event is valid only with a `client_id` that gtag.js has used. A probe
   on 2026-11-28 showed events with a client-made id in DebugView and Realtime, and on 2026-12-01 gtag events, with
-  `first_visit` and `session_start`, were seen in Realtime; whether they reach the standard reports
-  after 24 to 48 hours is not confirmed ([protocol notes](docs/analytics_protocol.md)).
+  `first_visit` and `session_start`, were seen in Realtime; the Measurement Protocol events also reached the standard reports
+  on 2026-12-06 ([protocol notes](docs/analytics_protocol.md)).
 - **Whatever Google's service accepts only from the platforms it lists**, as with Crashlytics and Analytics app
   streams; and the products this repository does not port, such as Messaging.
 - **Remote Config personalization events**, which only the Android and iOS SDKs send.
@@ -193,7 +193,7 @@ Versions below 1.0 follow semver as pub applies it; breaking changes are listed 
 - **Windows** ran on one VM, not in CI. **Android and iOS** were never run (use FlutterFire there). **Browsers:**
   Chrome only.
 - **Unreleased:** App Check, Functions, AI Logic and Data Connect. The fixes marked "on main" wait for the next release round.
-- **Next**, from the open work: the Analytics reports check (24 to 48 hours), the first Windows and macOS runs of the Remote Config adapter, running each Linux adapter in a desktop build, and the
+- **Next**, from the open work: the first Windows and macOS runs of the Remote Config adapter, running each Linux adapter in a desktop build, and the
   Realtime Database large-snapshot benchmark report. Gaps are listed per product in the parity documents and in
   [docs/guides/features.md](docs/guides/features.md).
 

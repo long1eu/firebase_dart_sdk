@@ -144,6 +144,11 @@ this page; the names are what matters.
   only `non_personalized_ads`. Whether `up.*` reach the reports once they are registered as custom
   dimensions is open.
 
+Events sent from a cloud data centre (a CI runner, a server) are accepted with HTTP 204 and then dropped by GA4:
+nothing shows in Realtime, DebugView or the reports, while the same requests from a home connection show (2026-12-06,
+[analytics_protocol.md](analytics_protocol.md), section 5). Use the gtag transport in apps on users' machines;
+from servers or CI use the Measurement Protocol (`direct` or `relay`).
+
 ### Still open
 
 - Whether user properties sent as `up.*`/`upn.*` reach the reports.

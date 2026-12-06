@@ -6,6 +6,10 @@ name: Analytics on Linux (real GA4 stream)
 # the experimental gtag transport: the public measurement id and no API secret. There are no secrets in
 # this workflow and none may be added.
 #
+# GitHub-hosted runs reach Google (HTTP 204) but GA4 drops their events as data-centre traffic (2026-12-06): this
+# workflow proves the build and the requests, not the reports. The real check runs the same build by hand on a
+# machine that is not in a data centre (see the example's README).
+#
 # By hand only (workflow_dispatch), and dispatchable only once the file is on the default branch. Each run
 # adds events to the property of the stream; the example's README ("Verification") says what to look for in
 # GA4 Realtime and DebugView, and the step summary lists the run ids.

@@ -226,8 +226,17 @@ filters not checked):
   `probe_report` and two `select_content` events are one from each arm, generated and control.
 
 So events from a `client_id` that gtag.js never used are processed in DebugView and Realtime, despite the
-sentence in [VERIFY]. Whether they reach the standard reports after 24 to 48 hours is not checked yet. Run
+sentence in [VERIFY]. They also reach the standard reports (section 10, question 1). Run
 6txypr of 2026-11-29 showed the same in DebugView and Realtime without a control (section 10, question 1).
+
+**GA4 drops gtag requests from data centres (2026-12-06).** GitHub-hosted runs 47664285842 and 47677826087 (Azure,
+US) got HTTP 204 for every request, but nothing appeared in Realtime, DebugView or the reports. The same
+requests from a home connection (run ids `mac1206-1758-dart` with the Dart client and its `dart:io` user agent,
+`mac1206-1758-curl-dartua` and `mac1206-1758-curl-chrome`, sent 17:57 to 17:58 UTC) showed in Realtime (3 users,
+Cluj-Napoca, all 7 events including `first_visit` and `session_start`) and in DebugView (3 devices, each with
+`linux_example_debug`, the user property `linux_run` visible). So the user agent is not the cause: GA4 accepts the
+request and discards it as data-centre traffic. A 204 proves nothing about delivery. The gtag transport is for
+apps on users' machines; from servers or CI use the Measurement Protocol (`direct` or `relay`).
 
 ## 6. Sessions, engagement and consent
 
@@ -326,10 +335,13 @@ Steps 1k to 1r were added after run 6txypr, for what it left open.
    `session_start` in Realtime; it also had the control `client_id` from gtag.js, which may be where that came
    from (not checked). So a client that only uses the Measurement Protocol should not expect either event.
 
-   Still open: the standard reports, 24 to 48 hours after each run.
+   **The standard reports: yes** (checked 2026-12-06): the Measurement Protocol events of runs 22tjj8 and
+   6txypr (`probe_start`, `level_up`, `select_content`, `probe_report`, `page_view`) appear in Reports >
+   Engagement > Events for Nov 28 to Dec 6.
 2. Is geography reported for such a client without `user_location`? (Section 7.) **Not in Realtime**
    (2026-11-29, run 6txypr): the Realtime map showed no country for the user, and "Active users by User
-   property" showed no data. The reports are pending: Reports > User > Demographics, a country or "(not set)".
+   property" showed no data. **In the reports** (checked 2026-12-06): a client that uses only the Measurement Protocol shows
+   Country "(not set)" in Demographics (1 user), while users that came through gtag show Romania.
 3. Does the validation server, in strict mode, accept a `page_location` longer than 100 characters?
    (Section 4.) **Yes, up to some maximum below 1,000** (2026-11-29, run 6txypr): 100 characters accepted,
    101 accepted, 1,000 refused with `VALUE_TOO_LONG`. The probe cut the message to 300 characters, so the

@@ -7,7 +7,7 @@ servers.
 
 **Status: first release (0.1.0).** Google's documentation says a web event is valid only with a
 `client_id` that gtag.js has already used, and this client makes its own. Such events were seen in Realtime;
-whether they reach the standard reports is not confirmed yet. The plan is in [docs/analytics_spec.md](../../docs/analytics_spec.md), the wire facts with their sources
+they also reach the standard reports (Engagement > Events; a client that never used gtag shows Country "(not set)"). The plan is in [docs/analytics_spec.md](../../docs/analytics_spec.md), the wire facts with their sources
 in [docs/analytics_protocol.md](../../docs/analytics_protocol.md), and the comparison with the official SDKs in
 [docs/analytics_parity.md](../../docs/analytics_parity.md).
 
@@ -84,7 +84,12 @@ Future<void> main() async {
 
 `AnalyticsTransport.gtag` sends events the way gtag.js does from a web page: to `/g/collect`, with the public
 measurement id and no API secret, so an app needs neither a relay nor a secret. Tried on 2026-12-01 with client ids the client made: the events of three
-users, with `first_visit` and `session_start`, were seen in Realtime. The standard reports were not checked yet.
+users, with `first_visit` and `session_start`, were seen in Realtime.
+
+Events sent from a cloud data centre (a CI runner, a server) are accepted with HTTP 204 and then dropped by GA4:
+nothing shows in Realtime, DebugView or the reports, while the same requests from a home connection show (2026-12-06,
+[analytics_protocol.md](analytics_protocol.md), section 5). Use the gtag transport in apps on users' machines;
+from servers or CI use the Measurement Protocol (`direct` or `relay`).
 
 ```dart
 final FirebaseAnalytics gtag = FirebaseAnalytics(

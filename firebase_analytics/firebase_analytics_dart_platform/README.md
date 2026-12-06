@@ -11,9 +11,10 @@ and device data that the Measurement Protocol cannot produce. It is not affiliat
 Firebase.
 
 > **Status: first release (0.1.0).** Google's documentation says a web event is valid only with a `client_id` that
-> gtag.js has already used, and the client makes its own. Such events were seen in Realtime; whether they reach
-> the standard reports is not confirmed yet (see [docs/analytics_spec.md](../../docs/analytics_spec.md), section
-> 10).
+> gtag.js has already used, and the client makes its own. Such events were seen in Realtime; they also reach
+> the standard reports (see [docs/analytics_protocol.md](../../docs/analytics_protocol.md), section 10). The gtag
+> transport is for apps on users' machines: GA4 drops gtag events from data centres, so from servers or CI use
+> `direct` or `relay`.
 
 The [Analytics guide](../../docs/guides/analytics.md) covers the client and this adapter.
 
