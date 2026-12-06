@@ -709,6 +709,8 @@ makes the tokens (`localhost` for the page of `RecaptchaFlow` on desktop).
 - `signOut()` forgets the session locally; it does not revoke the refresh token on the backend. When the storage
   refuses the delete, it throws the storage's error with the user signed out in memory, and tries the delete again
   at the next `signOut`, `setStorage` or `restore`; if the program ends first, the next start restores the session.
+  A sign-in issued right after a `signOut()` that waits for a move under way (`setStorage`, `setPersistence`) is
+  cancelled (`cancelled`).
 - The token providers are read once, when the Firestore instance is created: set them first.
 - Service account and Application Default Credentials tokens bypass security rules: use them on
   trusted machines only.

@@ -2514,6 +2514,205 @@ void main() {
     });
   });
 
+  group('a refresh in flight', () {
+    test(
+      'a third caller joins the refresh of the current session in flight, after the refresh of the earlier '
+      'session has ended: one request, not a second',
+      () async {
+        final FirebaseUserAuth one = create(store);
+        await signInB(one);
+        final Map<String, Completer<void>> gates = <String, Completer<void>>{};
+        backend.on('token', (Map<String, Object?> body) async {
+          final String uid = (body['refresh_token']! as String).split(':')[1];
+          final Completer<void> gate = gates[uid] = Completer<void>();
+          await gate.future;
+          return jsonResponse(<String, Object?>{
+            'id_token': idToken(
+              uid,
+              expires: backend.clock.now.add(const Duration(hours: 1)),
+              tag: 'joined$uid',
+            ),
+            'refresh_token': 'refresh:$uid',
+            'expires_in': '3600',
+            'user_id': uid,
+          });
+        });
+        int requests() =>
+            backend.methods.where((String m) => m == 'token').length;
+        final Future<GetTokenResult> ofB = quiet(
+          one.getAccessToken(forceRefresh: true),
+        );
+        await until(() => requests() == 1);
+        await one.signOut();
+        await signInC(one);
+        final Future<GetTokenResult> ofC = quiet(
+          one.getAccessToken(forceRefresh: true),
+        );
+        await until(() => requests() == 2);
+        gates[uidB]!.complete();
+        await ofB;
+        await turns();
+        final Future<GetTokenResult> third = quiet(
+          one.getAccessToken(forceRefresh: true),
+        );
+        await turns();
+        expect(
+          requests(),
+          2,
+          reason: 'the third caller joins the refresh of C that is in flight',
+        );
+        gates[uidC]!.complete();
+        expect((await third).token, (await ofC).token);
+        expect(requests(), 2);
+      },
+    );
+  });
+
+  // Each of the lines that clear the entry of a failed write ([_failedWrites]) together with `_unsaved`, other than the
+  // one after a successful write, on its own. A stale entry is harmless until a read of the storage ends while a
+  // write of this instance is waiting: then the lane forgets what the read found, instead of learning it. The
+  // probe: a token refresh of another instance, whose user is not the stored one, is dropped by the lane only when
+  // the lane learned the stored user.
+  // The clear after a successful write of `_setSession` has no test of its own: `_write` has removed the entry of the
+  // same item a step before, and a move cannot switch the storage in between (its writes wait in the same lane).
+  group('the entry of a failed write is cleared with _unsaved, line by line', () {
+    setUp(rotateRefreshTokens);
+
+    /// [one] on [held], signed in as A, whose refreshed session could not be stored: [held] still holds the
+    /// older one ([landThenFail]: the new one).
+    Future<FirebaseUserAuth> unsavedA(
+      HeldStore held, {
+      bool landThenFail = false,
+    }) async {
+      final FirebaseUserAuth one = create(held);
+      await one.signInAnonymously();
+      held.failSessionWrites = !landThenFail;
+      held.landThenFail = landThenFail;
+      await one
+          .getAccessToken(forceRefresh: true)
+          .then<void>((_) {}, onError: (Object _) {});
+      held.failSessionWrites = false;
+      held.landThenFail = false;
+      return one;
+    }
+
+    /// B, signed in on [held] without being stored: a later token refresh of it is an update that the lane drops
+    /// when it knows the item holds another user.
+    Future<FirebaseUserAuth> unsavedBOn(HeldStore held) async {
+      final FirebaseUserAuth other = create(held);
+      held.failWrites = true;
+      await expectLater(signInB(other), throwsStateError);
+      held.failWrites = false;
+      return other;
+    }
+
+    /// A read of [one] ends while a write of [one] waits, and an update of [other] (B) waits behind the read: with
+    /// nothing unsaved the lane learned what the read found, and drops the update of B.
+    Future<void> expectBNotWritten(
+      HeldStore held,
+      FirebaseUserAuth one,
+      FirebaseUserAuth other,
+    ) async {
+      final int before = held.calls.length;
+      final Completer<void> read = held.holdNext();
+      final int n = held.lastHeld;
+      final Future<void> restored = quiet(one.restore());
+      await held.entered(n);
+      final Future<GetTokenResult> refreshed = quiet(
+        other.getAccessToken(forceRefresh: true),
+      );
+      await turns();
+      final Future<UserCredential> signedIn = quiet(one.signInAnonymously());
+      await turns();
+      read.complete();
+      await settle(<Future<Object?>>[restored, refreshed, signedIn]);
+      await turns();
+      expect(held.calls.sublist(before).first, 'read');
+      expect(
+        held.calls.sublist(before),
+        isNot(contains('write $uidB')),
+        reason:
+            'the lane learned the stored user, so the update of B is dropped',
+      );
+    }
+
+    test(
+      'setStorage whose delete the lane drops: the entry of the new storage goes with the switch',
+      () async {
+        final HeldStore other = HeldStore();
+        final FirebaseUserAuth one = create(store);
+        await one.signInAnonymously();
+        other.failSessionWrites = true;
+        await expectLater(one.setStorage(other), throwsStateError);
+        other.failSessionWrites = false;
+        await one.signOut();
+        await signInC(create(other));
+        await one.setStorage(other);
+        expect(
+          other.storedUid,
+          uidC,
+          reason: 'control: the delete was dropped',
+        );
+        final FirebaseUserAuth b = await unsavedBOn(other);
+        await expectBNotWritten(other, one, b);
+      },
+    );
+
+    for (final bool restoreFailed in <bool>[false, true]) {
+      test(
+        restoreFailed
+            ? 'signOut() after a failed restore, its delete dropped by the lane'
+            : 'signOut() that retries an owed delete the lane drops',
+        () async {
+          final FirebaseUserAuth one = await unsavedA(store);
+          if (restoreFailed) {
+            store.failReads = true;
+            await expectLater(one.restore(), throwsStateError);
+            store.failReads = false;
+          }
+          store.failDeletes = true;
+          await expectLater(one.signOut(), throwsStateError);
+          store.failDeletes = false;
+          await signInC(create(store));
+          await one.signOut();
+          expect(
+            store.storedUid,
+            uidC,
+            reason: 'control: the delete was dropped',
+          );
+          final FirebaseUserAuth b = await unsavedBOn(store);
+          await expectBNotWritten(store, one, b);
+        },
+      );
+    }
+
+    test(
+      'a stored session that is the own session of this instance (a write that landed and then failed)',
+      () async {
+        final TabStore tab = TabStore();
+        final FirebaseUserAuth one = await unsavedA(tab, landThenFail: true);
+        tab.notify();
+        await turns();
+        final FirebaseUserAuth b = await unsavedBOn(tab);
+        await expectBNotWritten(tab, one, b);
+      },
+    );
+
+    test(
+      'a session of another user that another tab stored and this instance takes over',
+      () async {
+        final TabStore tab = TabStore();
+        final FirebaseUserAuth one = await unsavedA(tab);
+        await signInC(create(tab));
+        tab.notify();
+        await until(() => one.uid == uidC);
+        await turns();
+        final FirebaseUserAuth b = await unsavedBOn(tab);
+        await expectBNotWritten(tab, one, b);
+      },
+    );
+  });
+
   group('FileAuthStorage', () {
     late Directory directory;
 
