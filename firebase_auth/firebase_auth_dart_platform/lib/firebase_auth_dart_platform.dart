@@ -30,6 +30,7 @@
 library;
 
 import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
+import 'package:firebase_app_identity/flutterfire.dart';
 import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     show
@@ -43,7 +44,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:http/http.dart' as http;
 
 import 'src/convert.dart' show guard, passwordValidationStatusOf;
-import 'src/app_identity.dart';
 import 'src/core.dart';
 import 'src/firebase_auth.dart';
 import 'package:firebase_auth_dart_platform/src/phone.dart';

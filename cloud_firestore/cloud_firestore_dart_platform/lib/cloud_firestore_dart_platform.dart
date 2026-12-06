@@ -28,11 +28,11 @@ library;
 
 import 'package:cloud_firestore_dart/cloud_firestore_dart.dart' as fs;
 import 'package:cloud_firestore_platform_interface/cloud_firestore_platform_interface.dart';
+import 'package:firebase_app_identity/flutterfire.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:flutter/foundation.dart';
 
 import 'src/app.dart';
-import 'src/app_identity.dart';
 import 'src/core.dart';
 import 'src/field_value_factory.dart';
 import 'src/firestore.dart';

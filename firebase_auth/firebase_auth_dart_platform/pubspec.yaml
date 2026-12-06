@@ -45,9 +45,9 @@ dependencies:
   # phone sign-in and BestWebAuthStorage.
   firebase_app_dart: ^0.2.5
   # Reads the app's package name and signing SHA-1 on Android for an API key
-  # limited to the app (src/app_identity.dart). Resolved from the sibling
-  # directory through pubspec_overrides.yaml.
-  firebase_app_identity: ^0.1.0
+  # limited to the app (readAppIdentityAtInitializeApp, flutterfire.dart).
+  # Resolved from the sibling directory through pubspec_overrides.yaml.
+  firebase_app_identity: ^0.1.2
   firebase_auth_platform_interface: ^9.1.2
   firebase_auth_providers_dart: ^0.4.5
   # The default storage of the sessions (not on the web). Resolved from the

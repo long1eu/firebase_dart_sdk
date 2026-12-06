@@ -58,8 +58,11 @@ class SecureAuthStorageException implements Exception {
     return cause is PlatformException ? cause.code : null;
   }
 
-  /// What to do about it, for the platform and the error code.
-  String get remedy => _remedyFor(platform, cause);
+  /// What to do about it, for the platform, the error code and the operation. The remedy of a
+  /// failed `delete` never suggests another storage.
+  String get remedy => operation == 'delete'
+      ? _deleteRemedy(platform, cause)
+      : _remedyFor(platform, cause);
 
   /// Whether the store as a whole cannot be used in this run, rather than one value or one
   /// call failing.
@@ -77,7 +80,11 @@ class SecureAuthStorageException implements Exception {
   /// `errSecInteractionNotAllowed`, a device that is locked for now. A caller that uses another
   /// storage when the store is unavailable must not do it for those: the stored session would
   /// look signed out.
-  bool get isUnavailable => _isUnavailable(platform, cause);
+  ///
+  /// Always false for a failed `delete` (a sign-out), whatever the cause: the session must be
+  /// taken to be in the store still, and keeping the next one elsewhere would not remove it.
+  bool get isUnavailable =>
+      operation != 'delete' && _isUnavailable(platform, cause);
 
   @override
   String toString() =>
@@ -191,6 +198,32 @@ String _describe(Exception cause) {
     return '${cause.code}: ${cause.message ?? 'no message'}$detail';
   }
   return '$cause';
+}
+
+String _deleteRemedy(String platform, Exception cause) {
+  final Object? details = cause is PlatformException ? cause.details : null;
+  final String? code = cause is PlatformException ? cause.code : null;
+  final String why = switch ((platform, code, details)) {
+    _ when cause is MissingPluginException =>
+      'The flutter_secure_storage plugin is not registered: run inside a Flutter app built for '
+          'this platform, then sign out again.',
+    ('linux', 'KeyringLocked', _) =>
+      'The keyring is locked: unlock it and sign out again.',
+    ('linux', _, _) =>
+      'Make the Secret Service (GNOME Keyring or KDE Wallet) answer on the D-Bus session bus, '
+          'then sign out again.',
+    ('macOS' || 'iOS', _, _errSecInteractionNotAllowed) =>
+      'The keychain item cannot be used while the device is locked: sign out again once it is '
+          'unlocked.',
+    ('windows', _, _) when _isDpapiAccessDenied(cause) =>
+      'DPAPI refused access (E_ACCESSDENIED): run the app in the user\'s desktop session, then '
+          'sign out again.',
+    _ => 'Sign out again once the secure store answers.',
+  };
+  return 'The session may still be in the secure store: do not take the user as signed out. '
+      '$why If it keeps failing, delete the item by hand (Keychain Access, Seahorse, the '
+      'flutter_secure_storage.dat file on Windows, or the app\'s data on Android) and revoke the '
+      'user\'s refresh tokens on the server.';
 }
 
 String _remedyFor(String platform, Exception cause) {

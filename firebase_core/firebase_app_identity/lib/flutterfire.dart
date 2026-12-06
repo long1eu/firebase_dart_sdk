@@ -1,3 +1,9 @@
+/// For an app on FlutterFire's `firebase_core`: [readAppIdentityAtInitializeApp] has
+/// `Firebase.initializeApp` read the running app's identity first. The FlutterFire adapters of
+/// this repository (`cloud_firestore_dart_platform`, `firebase_auth_dart_platform`,
+/// `firebase_remote_config_dart_platform`) call it from their `use()`.
+library;
+
 import 'dart:io' show Platform;
 
 import 'package:firebase_app_identity/firebase_app_identity.dart';
@@ -6,8 +12,7 @@ import 'package:flutter/foundation.dart';
 
 /// On Android, has every `Firebase.initializeApp` first pass the running
 /// app's package name and signing SHA-1 to `FirebaseOptions.setAndroidApp` of
-/// `firebase_app_dart` (through `AppIdentity.setAndroidApp` of
-/// `firebase_app_identity`), so that an API key limited to the app accepts
+/// `firebase_app_dart` (through [AppIdentity.setAndroidApp]), so that an API key limited to the app accepts
 /// the requests of the clients made after it. FlutterFire's options have no
 /// Android values of their own.
 ///
@@ -20,14 +25,14 @@ import 'package:flutter/foundation.dart';
 /// Only the native implementation (`MethodChannelFirebase`) is wrapped, so
 /// the adapters that each call this (Firestore, Auth, Remote Config) wrap it
 /// once per process between them, and a pure-Dart core that an adapter
-/// installed is left as it is (call `AppIdentity.setAndroidApp()` yourself
+/// installed is left as it is (call [AppIdentity.setAndroidApp] yourself
 /// then).
 ///
 /// Nothing on the other platforms (iOS and macOS take the bundle ID from the
 /// options), under `flutter test` (`FLUTTER_TEST` is set; there is no plugin
 /// behind the channel), or when `firebase_core` was used already (it keeps
-/// the implementation it read first): call `use` before
-/// `Firebase.initializeApp`.
+/// the implementation it read first): call this (or an adapter's `use`)
+/// before `Firebase.initializeApp`.
 void readAppIdentityAtInitializeApp() {
   if (kIsWeb ||
       defaultTargetPlatform != TargetPlatform.android ||

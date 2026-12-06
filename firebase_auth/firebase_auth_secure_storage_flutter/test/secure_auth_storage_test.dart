@@ -342,6 +342,67 @@ void main() {
       expect((error as SecureAuthStorageException).operation, 'delete');
     });
 
+    test(
+      'a failed delete is never unavailable and names no other storage',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        store.failures['delete'] = PlatformException(code: 'KeyringLocked');
+        final Object error = await _errorOf(storage().write(_key, null));
+        final SecureAuthStorageException e =
+            error as SecureAuthStorageException;
+        expect(e.operation, 'delete');
+        expect(e.isUnavailable, isFalse);
+        expect(e.remedy, contains('may still be in the secure store'));
+        expect(e.remedy, contains('unlock it and sign out again'));
+        expect(e.remedy, contains('revoke'));
+        expect(e.remedy, isNot(contains('FileAuthStorage')));
+
+        // The causes that make a read or a write unavailable.
+        final List<(String, Exception)> causes = <(String, Exception)>[
+          ('android', MissingPluginException('delete')),
+          ('linux', PlatformException(code: 'KeyringLocked')),
+          (
+            'linux',
+            PlatformException(
+              code: 'Libsecret error',
+              message: 'secret_service_get_sync: Cannot autolaunch D-Bus',
+            ),
+          ),
+          (
+            'macOS',
+            PlatformException(
+              code: 'Unexpected security result code',
+              details: -34018,
+            ),
+          ),
+          (
+            'windows',
+            const WindowsException(
+              _accessDenied,
+              message: 'Failure on CryptProtectData()',
+            ),
+          ),
+        ];
+        for (final (String platform, Exception cause) in causes) {
+          final SecureAuthStorageException read = SecureAuthStorageException(
+            platform: platform,
+            operation: 'read',
+            cause: cause,
+          );
+          final SecureAuthStorageException delete = SecureAuthStorageException(
+            platform: platform,
+            operation: 'delete',
+            cause: cause,
+          );
+          expect(read.isUnavailable, isTrue, reason: '$read');
+          expect(delete.isUnavailable, isFalse, reason: '$delete');
+          expect(delete.remedy, contains('may still be in the secure store'));
+          expect(delete.remedy, isNot(contains('FileAuthStorage')));
+          expect(delete.remedy, isNot(contains('InMemoryAuthStorage')));
+        }
+      },
+    );
+
     test('macOS without the entitlement', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       store.failures['write'] = PlatformException(

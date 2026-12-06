@@ -1,3 +1,8 @@
+## Unreleased
+
+- The read of the app's identity at `Firebase.initializeApp` (Android) is `readAppIdentityAtInitializeApp` of
+  `firebase_app_identity` (`^0.1.2`), not a copy in this package; the behaviour is unchanged.
+
 ## 0.2.1
 
 - README: the status line no longer names a version; the CHANGELOG lists what each version changed.
