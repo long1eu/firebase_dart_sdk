@@ -9,6 +9,13 @@
 /// directory. Implement this interface to keep the state anywhere else (a database, the browser's
 /// `localStorage`, a Flutter preferences plugin).
 ///
+/// **Use one store object for one storage.** Clients know of each other through the store object they were
+/// given: two on the same object take turns (`client-in-use`), while two objects on the same
+/// storage (two instances of your own store on one database, two isolates or two processes on one directory)
+/// write over each other's queue and state, lose events, and can undo each other's `resetAnalyticsData`. An
+/// event is still sent only under the client id it was logged under and with its own user's token.
+/// `FileAnalyticsStore` answers the same object for the same directory within an isolate.
+///
 /// A store that fails does not throw into the client's methods, and it fails closed. When the state cannot
 /// be read (the store throws, or the text is not valid), it may hold an opt-out, so the client collects
 /// nothing and leaves the store as it is until `setAnalyticsCollectionEnabled`, `setConsent` or

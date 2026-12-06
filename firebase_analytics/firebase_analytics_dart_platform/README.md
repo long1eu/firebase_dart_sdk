@@ -73,7 +73,7 @@ On another platform, the same `configure()` call also replaces FlutterFire's imp
 | `measurementId` | `FirebaseOptions.measurementId` | The GA4 web data stream. |
 | `store` | one store per isolate (below) | Keeps the client id, the user id, user properties, default parameters, consent, the collection switch and unsent events. |
 | `httpClient` | each client creates its own | The `http.Client` of the requests (tests, proxies). |
-| `tokenProviderFor` | none | Per FlutterFire app, the provider of the ID token a relay request carries, so the relay can check it (for example `(app) => FirebaseAuthDart.userAuthFor(app)`). Without it no ID token is sent, also when the Firestore, Storage and Realtime Database platform packages send the signed-in user by default. It must not return null. |
+| `tokenProviderFor` | none | Per FlutterFire app, the provider of the ID token a relay request carries, so the relay can check it (for example `(app) => FirebaseAuthDart.userAuthFor(app)`). Without it no ID token is sent, also when the Firestore, Storage and Realtime Database platform packages send the signed-in user by default. It must not return null, and it is called once for each app. Each event goes with the ID token of the user signed in when it was logged, or without one; a provider whose `uid` is null (`OAuthTokenProvider`, a service account) authenticates nothing. The provider of FlutterFire Auth answers the user before until the event of the sign-in arrives: await its `waitForCurrentUser()` before you log for the new user. A user is the `uid` string alone, which must be unique within the store: with Identity Platform tenants it is not. |
 | `appCheckProviderFor` | none | Per FlutterFire app, the provider of the App Check token a relay request carries. An existing `firebase_app_dart` app of the same name (created by another platform package of this repository) gets it only when it has none. |
 | `options` | `AnalyticsOptions()` | The sessions, batching and queue: `sessionTimeout` (30 minutes: a new session starts after this long without events), `collectionEnabledByDefault` (`true`: whether events are collected before `setAnalyticsCollectionEnabled` is first called), `batchDelay` (5 s: how long a batch waits for more events) and `maxQueuedEvents` (1,000: the most events kept unsent). The EU endpoint of a direct transport is `AnalyticsTransport.direct(apiSecret:, region: AnalyticsRegion.eu)`. |
 | `device`, `userLocation` | none | Sent with every request when set. |
@@ -93,6 +93,12 @@ keys of its own.
   `onWarning`, and the next call tries again.
 - **Web:** memory. The package does not register itself on the web; pass a store if you select it there.
 - **Tests:** pass `AnalyticsStore.memory()`.
+
+One process and one isolate use a store directory at a time. Two that share it (a second engine, a background
+isolate that also logs) are not kept apart: they lose each other's events and can undo each other's
+`resetAnalyticsData`, though no event goes with another user's token or under another client id. A
+`firebase_analytics_dart` client of your own on the same app and store as this package's is refused, or refuses
+this package's calls, with `client-in-use` for as long as the other is in use.
 
 ### `firebase_core` on Linux
 
@@ -141,6 +147,8 @@ These throw, or behave differently, where the native plugins do not:
   client's code (`invalid-event-name`, `reserved-name`, `invalid-parameter`, `too-many-parameters`,
   `invalid-user-property`, `too-many-user-properties`, `invalid-user-id`, `event-too-large`). The native SDKs drop
   them and log a line; the Measurement Protocol accepts invalid data without an error and never reports it.
+- **`client-in-use`** is thrown the same way while a `firebase_analytics_dart` client of your own, on the same app
+  and store, is in use: close it, or give it another store.
 - **`logAdImpression` throws `reserved-name`**: `ad_impression` is for app streams only. So does `logInAppPurchase`
   where it reaches the package (`in_app_purchase`); on Windows and Linux `FirebaseAnalytics` itself throws
   `UnimplementedError` for it before that, as it does for `logTransaction` and the on-device conversion methods.

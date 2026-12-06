@@ -54,7 +54,11 @@ sealed class AnalyticsTransport {
   /// The request is a `POST` of the Measurement Protocol JSON body to [endpoint] with the query parameter
   /// `measurement_id` added. It carries the header `X-Firebase-GMPID` (the app id), the App Check token of
   /// `app.appCheckProvider` in `X-Firebase-AppCheck` when the app has one, and the ID token of the signed-in
-  /// user of `app.authProvider` (or of the `authProvider` given to the client) as `Authorization: Bearer <token>` when someone is signed in. The relay
+  /// user of `app.authProvider` (or of the `authProvider` given to the client) as `Authorization: Bearer <token>` when someone is signed in. An event goes
+  /// with the token of the user whose uid string it was logged under, so the uid strings of the provider must
+  /// be unique within the client's store: with Identity Platform tenants, or a provider that is not this
+  /// project's Firebase Auth, they may not be, and a relay then sees one account's events under another's
+  /// token. The relay
   /// checks the tokens, adds `api_secret` and forwards the body unchanged to
   /// `https://www.google-analytics.com/mp/collect`. A 2xx answer means delivered; 401, 403, 408, 429 and
   /// 5xx keep the events queued for a later attempt; any other answer drops the request.

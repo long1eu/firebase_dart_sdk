@@ -1,11 +1,54 @@
 ## Unreleased
 
+- **Breaking: one client at a time for an app, a measurement id and a store.** The first client that is used
+  owns the stored queue and state, and is never dispossessed while it is in use. A second client for the same app,
+  measurement id and store object reads and writes nothing: its calls throw a `FirebaseAnalyticsException` with
+  the new code `AnalyticsErrorCode.clientInUse` (`client-in-use`), `flush` and `setAppActive` do nothing, and
+  `close(flush: false)` and `close(keepUnsent: false)` fail with `queueNotDropped`. Each call asks again, so it
+  works once the first is closed (or its app deleted). Which of two wins is decided by the first call, not by the
+  constructor. **Code that makes a client per call, or whose construction runs again (a hot reload, a rebuilt
+  widget), now gets `client-in-use` on the second client**: keep one client, or `close()` it before the next one is
+  used. Before, the second client took the queue from the first, which then lost what it logged, and a
+  `resetAnalyticsData`, an opt-out or a denial of consent on one could be written over by the other.
+- A client that is let go without `close()` gives the queue back when it is collected. That is a way out of a
+  lock-out, not a replacement for `close()`: collection has no deadline, and a client is not collected while
+  something of its own is pending. With an event waiting for the default batch delay and a working endpoint, the
+  next client was let in after about 6.6 seconds; while a request is in the air, not before its answer; **with an
+  endpoint that fails (503, no network) never, as the retries go on**. A client that was collected is not closed
+  when its app is deleted, so the drop of the stored queue at delete does not happen for it; the events still go
+  only for their own user and client id. The app no longer keeps its clients alive: hold the client you use.
+- **Stored events of an earlier version are dropped at the first run after the upgrade.** Each stored event now
+  names the client id it was logged under, and is sent only when that is the client id of the stored state. Every
+  other stored event is dropped, removed from the store and reported (`StoredEventsDropped`): an event without the
+  label, which is every event that an earlier version had queued and not yet sent (a batch delay's worth on a
+  device that is online; up to the queue limit after a long time offline), the whole queue under the earlier key
+  `queue`, an event of another client id, and every event when the state is gone. The same happens after a
+  downgrade and an upgrade. Nobody can say under which client id those events were logged; before, events from
+  before a `resetAnalyticsData` could go out under the new id when another writer put them back.
+- **`FileAnalyticsStore(directory)` answers the same object for the same directory**, whatever the spelling of the
+  path (a trailing separator, `.` and `..`, a link), so that two clients on one directory in an isolate know of each
+  other. A relative path is taken from the current directory when the store is made, and `directory` is absolute.
+  Use a directory from one process and one isolate at a time: two that share it are not kept apart, lose events
+  and can undo each other's reset (never under another user's token or another client id). Two spellings that
+  differ only in case, before the directory exists on a volume that ignores case, and a link pointed elsewhere
+  later, still give two objects.
+- **What a client was asked before `close()` is stored before the next client reads.** A
+  `setAnalyticsCollectionEnabled(false)`, `setConsent` or `resetAnalyticsData()` that was not awaited before
+  `close()` (or before the delete of the app) completed, but the next client could read the state from before it
+  and collect, or keep the old client id. The next client now waits for those calls.
+- `setDefaultEventParameters` reads the keys to remove when it is called, like the values: a map changed before the
+  call came to its turn no longer changes what is removed.
+- The label of an event's user is the `uid` string and nothing else, so **uid strings must be unique within one
+  store, app name and measurement id**. They are for the users of one Firebase project. With Identity Platform
+  tenants (uids are unique per tenant only), or a provider that is not this project's Firebase Auth, two accounts
+  can have the same uid string, and then the stored events of one go with the token of the other.
 - `FirebaseAnalytics(app, authProvider: ...)`: whose ID token a relay request carries, instead of `app.authProvider`
-  (still the default). For host bindings that share the app with other products.
+  (still the default). For host bindings that share the app with other products. The user of an event is read
+  from the same provider as the token of its request.
 - Docs and example: an app in users' hands uses `AnalyticsTransport.gtag` (still experimental: an undocumented endpoint), a server `direct`, and
   `relay` is for who wants App Check or sign-in in front.
 - **Security: the events of one user never go with another user's ID token (#349).** Each queued event records the
-  Firebase user signed in when it was logged (`app.authProvider.uid`, or nobody), in the store too. Over a relay
+  Firebase user signed in when it was logged (the `uid` of the client's provider, or nobody), in the store too. Over a relay
   that carries ID tokens, a request holds the events of one user. Those of nobody go without an `Authorization`
   header, also while a user is signed in (App Check still goes); those of another user than the one signed in wait,
   across restarts, until that user signs in again or they are 72 hours old. A request whose token turns out to be
@@ -25,20 +68,20 @@
   each with their own backoff. A refused request of one user next to a delivered one of another stopped the retries
   (`SendingStopped(ArgumentError)`); it no longer does.
 - **A client that is over does not touch the queue and the state of the client after it.** The stored queue belongs
-  to the client that read it last, and only that one writes or drops it; a client that takes over waits for a write
-  on its way. A client in use whose queue another read warns once (`StoreWriteFailed`) and keeps its events in memory
-  only. A client that read nothing does not read the store when it is closed while another is in use or was created
-  later. A call that comes to its turn after a close and a takeover fails with a `StateError`.
+  to the client that read it last, and only that one writes or drops it; a client that takes over (from one that is
+  closed or closing, never from one in use) waits for the calls made on that one before its close, and for a write
+  on its way. A client that read nothing does not read the store when it is closed while another is in use or was
+  created later.
 - A request body stays below 128,000 bytes of UTF-8 JSON instead of 130,000: Google's validation server accepted
   128,084 bytes and refused 128,358. An event larger than that is refused by `logEvent`, and one already queued is
   dropped with `StoredEventTooLarge`; the others go on. The gtag transport has the same cap, not measured there.
 - Added `AnalyticsEventUser` and `user:` of `logEvent` and `logScreenView`, for integrations that wait between their
-  caller's call and the client's.
+  caller's call and the client's. `AnalyticsEventUser.of(provider)` reads the label from the provider the client
+  was given (in place of the `signedIn(app)` of the first draft of this change, which read the app's).
 - Limit: a drop that the store refused is known to the clients on that store object in that process only. Another
   store object on the same directory, or a restart, reads the events again; they still go for their own user alone.
 - The queue is stored under `queue2` instead of `queue`, so that an earlier version does not send these events with
-  whichever user is signed in. A queue of an earlier version, which does not say for whom, is read once, sent
-  without an ID token, and removed.
+  whichever user is signed in. A queue of an earlier version is not sent: it is dropped and its key removed (above).
 - Added the warnings `EventsHeldForUser`, `IdTokenOfAnotherUser` (the ID token is not of the user the provider names) and `UserUnreadable` (the provider's `uid` throws: events go without an ID
   token). A `switch` over the sealed `AnalyticsWarning` needs a case for each.
 - A relay's 401 or 403 no longer holds back the events of the other users (nobody among them) in the same pass.

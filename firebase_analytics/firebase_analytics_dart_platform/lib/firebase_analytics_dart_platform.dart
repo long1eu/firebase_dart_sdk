@@ -119,7 +119,9 @@ abstract final class FirebaseAnalyticsDart {
   ///   deleted and created again is asked again), before its first call
   ///   reads the user, and not again when the client is made again (after
   ///   `setSessionTimeoutDuration`). The one provider it returns answers
-  ///   both whose an event is and whose token goes with it. It is never
+  ///   both whose an event is and whose token goes with it, by its uid
+  ///   string: those must be unique within the store (with Identity
+  ///   Platform tenants they are not). It is never
   ///   put on the `firebase_app_dart` app, and it must not return null (a
   ///   [StateError]). Without it a relay request carries no ID token, also
   ///   when the other platform packages of this repository send the
