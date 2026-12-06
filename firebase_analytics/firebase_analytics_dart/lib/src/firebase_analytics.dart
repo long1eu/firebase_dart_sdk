@@ -59,9 +59,32 @@ import 'warning.dart';
 /// (`REQUIRE_USER=true` of the example relay, or Cloud Run that allows authenticated callers only) answers 401
 /// or 403 to all of them, and the events are dropped when they are 72 hours old.
 ///
-/// Use one client at a time for an app, a stream and a store: the stored queue belongs to the client that read
-/// it last, and only that one writes it. Await [close] before creating the next one; what an earlier one
-/// had not saved or sent by then is lost when its request fails.
+/// **A user is the uid string alone**, so uid strings must be unique within one store, app name and
+/// measurement id. They are for the users of one Firebase project. With Identity Platform tenants (a uid is
+/// unique in its tenant only), or a provider that is not this project's Firebase Auth, two accounts can have
+/// the same uid string, and the stored events of one then go with the token of the other: give each tenant a
+/// store of its own.
+///
+/// **One client at a time for an app, a stream and a store.** The stored queue and state belong to the first
+/// client that is used, until it is closed (or its app deleted): it is never dispossessed while in use. The
+/// calls of a second client on the same store object throw a [FirebaseAnalyticsException] of
+/// [AnalyticsErrorCode.clientInUse] and read and write nothing ([flush] and [setAppActive] do nothing); each
+/// call asks again, so they work once the first is closed. The first call decides who is first, not the
+/// constructor. Make one client and keep it: a client per call, or a construction that runs again (a hot
+/// reload), fails on the second. The next client waits for the calls made on the one before it, awaited or
+/// not, before it reads. Two store objects on one storage, two isolates or two processes are not kept apart
+/// (see [AnalyticsStore]).
+///
+/// A client let go without [close] gives the queue back once it is collected, which is a way out and not a
+/// promise: collection has no deadline, and the client is not collected while something of its own is
+/// pending. With an event waiting for the default batch delay the next client was let in after about 6.6
+/// seconds; with a request in the air, not before its answer; with an endpoint that fails, never, as the
+/// retries go on. A client that was collected is not closed when its app is deleted, so the queue is not
+/// dropped then; its stored events still go for their own user only.
+///
+/// Each stored event names the client id it was logged under and is sent only under that one. A stored
+/// event that names none (written by an earlier version) or another, and every stored event when the state
+/// is gone, is dropped when the client reads the store ([StoredEventsDropped]).
 ///
 /// The configuration, an [AnalyticsOptions] among it, is fixed at construction. The collection switch, consent, the user id, user properties
 /// and default parameters are state, kept in the store across runs.
@@ -84,7 +107,8 @@ class FirebaseAnalytics {
   ///   closed by [close].
   /// - [authProvider]: whose ID token a relay request carries; `app.authProvider` by default. A host binding
   ///   that shares [app] with other products passes its own, so that a provider another product put on the app
-  ///   does not send its user's token to the relay.
+  ///   does not send its user's token to the relay. The user of an event is read from the same provider. Its
+  ///   uid strings must be unique within the store (see the class): a `FirebaseApp` given here is nobody.
   ///
   /// The collection endpoint of a direct transport is a setting of [AnalyticsTransport.direct].
   ///
@@ -178,8 +202,17 @@ class FirebaseAnalytics {
     _resumedAt = _activeSince!;
     // A deleted app's name throws, so a deleted app is refused here: its onDeleteApp would never fire.
     _appName = app.name;
-    _claim = _StoreClaim(_stored.nextEpoch++);
-    _appDeleted = app.onDeleteApp.listen((String _) => _closeQuietly());
+    final _StoreClaim claim = _claim = _StoreClaim(_stored.nextEpoch++);
+    // Weakly: the app must not keep alive a client that the program let go.
+    final WeakReference<FirebaseAnalytics> self =
+        WeakReference<FirebaseAnalytics>(this);
+    final StreamSubscription<String> deleted = _appDeleted = app.onDeleteApp
+        .listen((String _) => self.target?._closeQuietly());
+    // The callback holds the claim and the subscription, never the client.
+    _letGo.attach(this, () {
+      claim.dead = true;
+      unawaited(deleted.cancel());
+    }, detach: this);
   }
 
   static String _resolveMeasurementId(
@@ -291,6 +324,12 @@ class FirebaseAnalytics {
 
   /// Whether no later client read the stored queue.
   bool get _ownsStored => identical(_stored.owner, _claim);
+
+  /// Gives the stored queue back for a client that was let go without [close], once it is collected: the
+  /// next client would be refused for ever otherwise.
+  static final Finalizer<void Function()> _letGo = Finalizer<void Function()>(
+    (void Function() release) => release(),
+  );
 
   /// This client's right to the stored queue.
   late final _StoreClaim _claim;
@@ -775,8 +814,9 @@ class FirebaseAnalytics {
   /// leave. A request already on its way is not called back. The rest of the state is saved. For a caller
   /// that knows the events no longer belong to the user the app's providers now answer for.
   ///
-  /// A client whose queue a later client has read neither writes nor removes it, and one that read nothing
-  /// yet does not read it when another client is in use or was created later.
+  /// A client that another, in use, keeps out ([AnalyticsErrorCode.clientInUse]) neither reads, writes nor
+  /// removes the queue: its close completes, and one that was to drop the queue fails as above. The client
+  /// after this one reads the store only when the calls made before this close have written.
   ///
   /// With [keepUnsent] false the queue is sent as with [flush], and what the sending did not deliver (a
   /// request that failed) is dropped the same way instead of being kept for the next instance on the store.
@@ -878,6 +918,7 @@ class FirebaseAnalytics {
   Future<void> _close({required bool flush, required bool keepUnsent}) async {
     // Not awaited: cancelling a broadcast subscription takes effect at once.
     unawaited(_appDeleted.cancel());
+    _letGo.detach(this);
     // The calls made before this one are not over yet. The next client waits for them before it takes the
     // queue ([_take]), so that what they write (an opt-out, a reset) is stored and is what it reads.
     _claim
