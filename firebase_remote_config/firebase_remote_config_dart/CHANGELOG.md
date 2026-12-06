@@ -1,3 +1,7 @@
+## 0.1.2
+
+- README: the status line no longer names a version; the CHANGELOG lists what each version changed.
+
 ## 0.1.1
 
 - The app's `FirebaseOptions.apiKeyHeaders` (an API key limited to an Android or Apple app) are sent with the API key

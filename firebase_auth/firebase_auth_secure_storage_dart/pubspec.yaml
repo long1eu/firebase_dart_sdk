@@ -3,7 +3,7 @@ description: >-
   Unofficial secure storage for the Firebase Auth session of
   firebase_auth_providers_dart in command line tools and servers: Keychain,
   libsecret and DPAPI through dart:ffi.
-version: 0.1.3
+version: 0.1.4
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_auth/firebase_auth_secure_storage_dart
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues

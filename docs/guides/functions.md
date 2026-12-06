@@ -3,8 +3,7 @@
 `cloud_functions_dart` calls Firebase callable functions (`onCall` in Node, `on_call` in Python) from pure Dart,
 with the signed-in user's ID token and an App Check token attached: unary calls and streaming calls, on the Dart VM
 (macOS, Windows, Linux, servers, command-line tools) and the web (dart2js and dart2wasm). It speaks the HTTPS and
-JSON callable protocol of the Firebase JS SDK; there is no gRPC service for callables. It is at 0.1.0, not
-released. How it compares with the official SDKs is in [functions_parity.md](../functions_parity.md); why it
+JSON callable protocol of the Firebase JS SDK; there is no gRPC service for callables. It is at 0.1.0, on pub.dev. How it compares with the official SDKs is in [functions_parity.md](../functions_parity.md); why it
 differs is in [functions_decisions.md](../functions_decisions.md).
 
 It was verified against the Functions emulator (the fixture in `tool/functions_emulator`). The checks against a
@@ -18,33 +17,13 @@ tokens is not measured. Treat those parts as unverified.
 dependencies:
   firebase_app_dart: ^0.2.3
   cloud_functions_dart: ^0.1.0
-# Temporary: remove these entries once the three packages are on pub.dev.
-dependency_overrides:
-  cloud_functions_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: cloud_functions/cloud_functions_dart
-  firebase_app_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_core/firebase_app_dart
-  _firebase_transport_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_core/_firebase_transport_dart
 ```
 
-`cloud_functions_dart`, `firebase_app_dart` 0.2.3 and `_firebase_transport_dart` (the repository's internal request
-helpers) are not on pub.dev yet, so the overrides take all three from this repository; they must be in your own
-pubspec. They go away when the three are published, and `dart pub add cloud_functions_dart` does the rest. For a signed-in user add `firebase_auth_providers_dart` ([Authentication](authentication.md)). No Flutter
+`dart pub add cloud_functions_dart` adds the package; `firebase_app_dart` 0.2.3 or later is the app layer it needs. For a signed-in user add `firebase_auth_providers_dart` ([Authentication](authentication.md)). No Flutter
 dependency; Dart 3.8 or later.
 
 On Flutter, Windows and Linux have no FlutterFire `cloud_functions` implementation; use this package directly on
-those platforms. The adapter that lets `cloud_functions`' own API run on it, `cloud_functions_dart_platform`, is
-planned and not part of 0.1.0.
+those platforms. The adapter that lets `cloud_functions`' own API run on it is `cloud_functions_dart_platform`, also on pub.dev.
 
 ## Set up
 

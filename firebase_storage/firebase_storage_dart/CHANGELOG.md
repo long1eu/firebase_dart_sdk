@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.3
 
 - **A failing chunk of a resumable upload waits at most 60 seconds in all between its attempts** by default: the new
   `StorageRetryPolicy.uploadChunk`, as `maxChunkUploadRetry` of the Android SDK. Only the waits count (1, 2, 4, ...

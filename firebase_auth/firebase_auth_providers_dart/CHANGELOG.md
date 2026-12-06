@@ -1,4 +1,4 @@
-## Unreleased
+## 0.4.6
 
 - New: `AuthPersistence` (`local`, `session`, `none`) and `FirebaseUserAuth.setPersistence`, the `setPersistence` of
   the JS SDK and of FlutterFire. `local` is the `storage` of the constructor or of `forApp`, `session` their new

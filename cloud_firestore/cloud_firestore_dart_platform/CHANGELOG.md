@@ -1,3 +1,7 @@
+## 0.2.1
+
+- README: the status line no longer names a version; the CHANGELOG lists what each version changed.
+
 ## 0.2.0
 
 - **Breaking: the signed-in user by default.** Without `tokenProviderFor` the requests go as the signed-in user of

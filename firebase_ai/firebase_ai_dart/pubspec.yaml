@@ -2,7 +2,7 @@ name: firebase_ai_dart
 description: >-
   Firebase AI Logic for pure Dart: Gemini models through Firebase, with App Check
   and Auth, on the VM and the web.
-version: 0.1.0
+version: 0.1.1
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_ai/firebase_ai_dart
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues

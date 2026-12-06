@@ -26,7 +26,7 @@ resolution: workspace
 dependencies:
   # Internal request helpers; resolved from ../../firebase_core/_firebase_transport_dart
   # through pubspec_overrides.yaml (not published yet).
-  _firebase_transport_dart: ^0.1.0
+  _firebase_transport_dart: ^0.1.2
   # Resolved from ../../firebase_core/firebase_app_dart through
   # pubspec_overrides.yaml while it is not published yet.
   firebase_app_dart: ^0.2.4

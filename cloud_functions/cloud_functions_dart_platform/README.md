@@ -12,34 +12,22 @@ of FlutterFire's native plugin. On Android and iOS it is an opt-in through `Fire
 not supported. It
 is not affiliated with or endorsed by Google or Firebase.
 
-> **Status:** Not on pub.dev: it waits for `cloud_functions_dart`, which is not published yet. Use it from a git
-> dependency or a path. Unit-tested with `flutter test` through the classes of `cloud_functions` 7.1.0
+> **Status:** On pub.dev. Unit-tested with `flutter test` through the classes of `cloud_functions` 7.1.0
 > (`cloud_functions_platform_interface` 6.2.0) against a fake server, and against the Functions emulator with the
 > fixture functions of this repository. It has not yet run in a desktop build or against a production project.
 
 ## How to enable it
 
-Add it next to the official package. Until it is on pub.dev, as a git dependency:
+Add it next to the official package:
 
 ```yaml
 dependencies:
   firebase_core: ^5.1.0
   cloud_functions: ^7.1.0
-  cloud_functions_dart_platform:   # registers itself on Linux, Windows and macOS
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      path: cloud_functions/cloud_functions_dart_platform
+  cloud_functions_dart_platform: ^0.1.0   # registers itself on Linux, Windows and macOS
 ```
 
-`cloud_functions_dart` is not on pub.dev either, so it comes from the same repository:
-
-```yaml
-dependency_overrides:
-  cloud_functions_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      path: cloud_functions/cloud_functions_dart
-```
+`cloud_functions_dart` comes with it from pub.dev.
 
 **On Linux and Windows** nothing else is needed: Flutter calls `FirebaseFunctionsDart.registerWith()` before
 `main()`. On Linux pass the options to `Firebase.initializeApp` (there is no native configuration file to read them

@@ -35,19 +35,15 @@ dependencies:
   firebase_remote_config_dart_platform: ^0.2.0
 
   cloud_functions: ^7.1.0
-  cloud_functions_dart_platform:   # not on pub.dev yet
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      path: cloud_functions/cloud_functions_dart_platform
+  cloud_functions_dart_platform: ^0.1.0
 ```
 
 Keep only the products you use. Both lines must be in your own `pubspec.yaml`. An adapter that only another package
 pulls in is not chosen over FlutterFire's own plugin on Windows and macOS.
 
 The Database and Remote Config adapters need Flutter 3.44 or later, and so does `cloud_functions` 7.1.0. The others
-need 3.38 (Auth, Firestore) or 3.32 (Storage). The versions are those of this repository; for a version that is not on
-pub.dev yet, use a `git:` dependency with the `path:` of the package. The Functions adapter is not on pub.dev until
-`cloud_functions_dart` is; its README shows the `dependency_overrides` entry the `git:` dependency needs.
+need 3.38 (Auth, Firestore) or 3.32 (Storage). The versions are those of this repository. A version that is not on
+pub.dev yet can come from a `git:` dependency with the `path:` of the package.
 
 ## 2. Platforms
 

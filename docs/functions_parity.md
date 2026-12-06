@@ -17,7 +17,7 @@ official SDKs and of FlutterFire's `cloud_functions` with `cloud_functions_dart`
 - **Dart**: `cloud_functions_dart` 0.1.0 and the `FirebaseFunctions` it describes. The Dart column
   states the behaviour of the package as built, and every cell was checked against the code and
   cites it as `DL:path:line`; the package has not been run against a deployed project (see the Gaps
-  list). The FlutterFire adapter `cloud_functions_dart_platform` 0.1.0-dev.1 (not on pub.dev) maps
+  list). The FlutterFire adapter `cloud_functions_dart_platform` 0.1.0 (on pub.dev) maps
   the FlutterFire column onto it; the rows that name the adapter cite its code as
   `cloud_functions/cloud_functions_dart_platform/lib/src`.
 
@@ -238,7 +238,7 @@ What the other SDKs have that this package does not, in 0.1.0:
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Windows and Linux | no |  |  | desktop REST, no streaming, no custom domain, no timeout | no implementation (`MissingPluginException`) | the Dart VM | different | not in decisions doc | no test (a platform fact) | - | The reason this package exists. |
 | Servers and command-line tools | Node (the Admin SDK has no callable client) |  |  |  |  | the Dart VM | same | - | no test | - |  |
-| FlutterFire adapter |  |  |  |  | `cloud_functions_platform_interface` | `cloud_functions_dart_platform` 0.1.0-dev.1 (not on pub.dev until `cloud_functions_dart` is): `DartFirebaseFunctions` and `DartHttpsCallable` on `cloud_functions_dart` | same | decision 28 | `cloud_functions_dart_platform/test/unit_test.dart`, `lifecycle_test.dart`, `default_user_test.dart`, `registration_test.dart`, `emulator_test.dart` | - | Built. Decision 28: it registers itself on Linux and Windows, and on macOS as a direct dependency, as the other platform packages do. The signed-in user by default (`HostAuth`), App Check through `appCheckProviderFor`. |
+| FlutterFire adapter |  |  |  |  | `cloud_functions_platform_interface` | `cloud_functions_dart_platform` 0.1.0 (on pub.dev): `DartFirebaseFunctions` and `DartHttpsCallable` on `cloud_functions_dart` | same | decision 28 | `cloud_functions_dart_platform/test/unit_test.dart`, `lifecycle_test.dart`, `default_user_test.dart`, `registration_test.dart`, `emulator_test.dart` | - | Built. Decision 28: it registers itself on Linux and Windows, and on macOS as a direct dependency, as the other platform packages do. The signed-in user by default (`HostAuth`), App Check through `appCheckProviderFor`. |
 
 The emulator fixture (`tool/functions_emulator`) and the production kit
 (`tool/verify_production_functions`, whose code is

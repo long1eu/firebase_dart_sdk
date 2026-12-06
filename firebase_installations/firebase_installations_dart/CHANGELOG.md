@@ -1,3 +1,7 @@
+## 0.1.3
+
+- README: the status line no longer names a version; the CHANGELOG lists what each version changed.
+
 ## 0.1.2
 
 - README: the status line names the current version. No code change.

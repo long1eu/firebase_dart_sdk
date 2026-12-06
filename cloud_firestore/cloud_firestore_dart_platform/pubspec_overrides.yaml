@@ -1,5 +1,5 @@
 # Local development only: use the sibling checkouts instead of the hosted
-# packages. Excluded from the published archive by .pubignore.
+# packages. pub leaves this file out of the published archive.
 dependency_overrides:
   cloud_firestore_dart:
     path: ../cloud_firestore_dart

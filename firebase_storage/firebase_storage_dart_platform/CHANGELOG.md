@@ -1,4 +1,4 @@
-## Unreleased
+## 0.3.1
 
 - Keeps its clients in an identity set: a `FirebaseStorage` of `firebase_storage_dart` now equals another of the same
   app, bucket and server, and the client a setter replaced must not be taken for the new one.

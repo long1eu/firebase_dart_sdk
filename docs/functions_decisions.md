@@ -4,7 +4,7 @@ The decisions behind `cloud_functions_dart` (`cloud_functions/cloud_functions_da
 
 The first part lists the departures from upstream, D1 to D26, then D27 and D28, departures from the project's design document for this package (kept outside the repository) in the fixture source and the kit. The second part lists what is kept on purpose. The third part lists the design decisions, 1 to 32. The fourth part lists the alternatives rejected. A departure needs a written failure that it fixes.
 
-The FlutterFire adapter named below ("the adapter") is `cloud_functions/cloud_functions_dart_platform` (0.1.0-dev.1, not on pub.dev until `cloud_functions_dart` is); decisions 28, 29 and 31 say how it was built. Section numbers such as "§5.2" in code comments and test names refer to the same design document; the rule each one names is stated where it is used.
+The FlutterFire adapter named below ("the adapter") is `cloud_functions/cloud_functions_dart_platform` (0.1.0, on pub.dev); decisions 28, 29 and 31 say how it was built. Section numbers such as "§5.2" in code comments and test names refer to the same design document; the rule each one names is stated where it is used.
 
 Which SDK each area follows:
 

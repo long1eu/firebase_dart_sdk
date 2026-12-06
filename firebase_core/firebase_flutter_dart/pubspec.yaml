@@ -3,7 +3,7 @@ description: >-
   Unofficial. Sets up the pure-Dart Firebase clients in a Flutter app in one
   call: app identity, Auth with the platform's secure store, SQLite caches for
   Firestore and the Realtime Database, and the app lifecycle.
-version: 0.1.0
+version: 0.1.1
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_core/firebase_flutter_dart
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues

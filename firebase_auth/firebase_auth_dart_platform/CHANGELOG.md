@@ -1,4 +1,4 @@
-## Unreleased
+## 0.3.1
 
 - `setPersistence` calls the new `setPersistence` of the client (`AuthPersistence` of `firebase_auth_providers_dart`)
   instead of choosing the storage itself; the storages behind each `Persistence` are the same as before. The client is

@@ -6,44 +6,21 @@ Linux, servers, command-line tools) and the web (dart2js and dart2wasm). It foll
 Firebase JavaScript SDK and needs no Flutter and no native code. FlutterFire's `cloud_functions` has no
 implementation for Windows and Linux; this client does.
 
-Status: first release, not published yet. The emulator fixture is in
+Status: first release, on pub.dev. The emulator fixture is in
 `tool/functions_emulator` and the production kit (emulator and production modes) in
 `tool/verify_production_functions`. The tests run on the VM, in Chrome (dart2js and dart2wasm) and against the
 emulator; the kit has passed against the emulator and has not been run against a real project yet.
 
 ## Install
 
-This package, `firebase_app_dart` 0.2.3 (0.2.2 is the latest on pub.dev) and the internal helper
-`_firebase_transport_dart` are not on pub.dev yet. Depend on them by version and override all three with git entries
-of this repository; the overrides must be in your own pubspec:
+Add it from pub.dev (`dart pub add cloud_functions_dart`):
 
 ```yaml
 dependencies:
-  firebase_app_dart: ^0.2.3
   cloud_functions_dart: ^0.1.0
-# Temporary: remove these entries once the three packages are on pub.dev.
-dependency_overrides:
-  cloud_functions_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: cloud_functions/cloud_functions_dart
-  firebase_app_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_core/firebase_app_dart
-  _firebase_transport_dart:
-    git:
-      url: https://github.com/long1eu/firebase_dart_sdk
-      ref: main
-      path: firebase_core/_firebase_transport_dart
 ```
 
-The `ref: main` lines assume the packages have landed on `main`.
-
-Once the three are published, the overrides go away and `dart pub add cloud_functions_dart firebase_app_dart` does
-the same. Dart 3.8 or later.
+Dart 3.8 or later.
 
 ## Create an instance
 

@@ -1,6 +1,6 @@
 # Local development only: use the sibling cloud_firestore_dart, firebase_app_dart
-# and Auth checkouts instead of the hosted packages. Excluded from the
-# published archive by .pubignore.
+# and Auth checkouts instead of the hosted packages. pub leaves this
+# file out of the published archive.
 dependency_overrides:
   cloud_firestore_dart:
     path: ../cloud_firestore_dart

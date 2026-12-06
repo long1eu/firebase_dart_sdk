@@ -1,3 +1,7 @@
+## 0.1.7
+
+- README: the status line no longer names a version; the CHANGELOG lists what each version changed.
+
 ## 0.1.6
 
 - `FlutterFireBridge.useAuthForAdapters()`: one call at the start of `main` makes the user of the official
