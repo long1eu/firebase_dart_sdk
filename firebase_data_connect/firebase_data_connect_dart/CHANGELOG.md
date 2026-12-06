@@ -9,7 +9,8 @@ First version. A pure-Dart client of Firebase Data Connect; it has not run again
   secure: false)` is the emulator, and
   `DataConnect.emulatorFromEnvironment(app, connector: ...)` returns the instance for the `host:port` of
   `FIREBASE_DATA_CONNECT_EMULATOR_HOST`, or null. The emulator address goes through rule E of
-  `_firebase_transport_dart` (`EmulatorHost`, in it since 0.1.0), which refuses production hosts. `DataConnect.test(...)`
+  `_firebase_transport_dart` (`EmulatorHost`; this package requires 0.1.3, whose list of refused production hosts
+  is the full one), which refuses production hosts. `DataConnect.test(...)`
   takes the test seams (`elapsed`, `now`, `transportFactory`).
 - There is no cache: `QueryRef.execute()` takes no fetch policy and `QueryResult` has no data source.
   `QueryFetchPolicy` and `DataSource` exist only in `flutterfire.dart`, which mirrors FlutterFire.
