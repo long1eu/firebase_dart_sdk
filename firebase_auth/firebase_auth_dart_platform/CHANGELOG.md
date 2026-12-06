@@ -1,5 +1,14 @@
 ## Unreleased
 
+- Security: no change in this package; the fixes are in `firebase_auth_providers_dart` (see its CHANGELOG:
+  a refused write of `setPersistence`, a sign-out after a refused write, what is known of each storage,
+  `User.delete()` in flight at `FirebaseApp.delete()`). Their cases are tested here behind `FallbackStorage`.
+  Known, and left as it is: when the store refused the session (it is kept in memory) and the Firebase app is
+  deleted while `User.delete()` is in flight, the delete that follows goes to the store and also removes a
+  session that another instance or tab has stored there since.
+
+## 0.3.3
+
 - Security: the marker of the default storage now exists on Android and iOS, and a sign-out is recorded in it
   before the secure store is asked, on every platform but the web.
   - Android and iOS: the marker file is `<application support directory>/firebase_auth_dart_platform/`

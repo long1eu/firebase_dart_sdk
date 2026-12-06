@@ -76,8 +76,40 @@ Future<void> main() async {
 | `languageCode` | the platform's locale | The language the template's conditions see. |
 | `useDartCore` | Linux only | Installs a small pure-Dart `firebase_core` in place of its method-channel implementation; a core another package installed is kept, also with `true`. Pass `true` for any platform (tests), `false` to never do it. |
 
+| `analyticsFor` | none | The A/B testing connector of each app ([below](#ab-testing)). |
+
 `use()` throws a `StateError` once an instance has created its clients, because the configuration is read then:
 `setDefaults` and `setConfigSettings` create them too.
+
+### A/B Testing
+
+A Remote Config experiment counts a user only when Analytics knows the user's variant. After an activate that
+changes the template, Remote Config hands the experiments of the active template to a connector: one user property
+per experiment (`firebase` followed by the experiment id, valued with the variant id), then the event
+`set_firebase_experiment_state`. Without a connector (the default) nothing is handed over. This package depends on no
+Analytics package; with `firebase_analytics_dart_platform` the app writes the connector:
+
+```dart
+final class AbtConnector implements RemoteConfigAnalytics {
+  AbtConnector(this.app);
+  final FirebaseApp app;
+  @override
+  Future<void> setUserProperties(Map<String, String?> properties) async =>
+      (await FirebaseAnalyticsDart.clientFor(app)).setExperimentProperties(properties);
+  @override
+  Future<void> logEvent(String name) async =>
+      (await FirebaseAnalyticsDart.clientFor(app)).logEvent(name: name);
+}
+
+FirebaseRemoteConfigDart.use(analyticsFor: (FirebaseApp app) => AbtConnector(app));
+```
+
+Over the gtag transport, also pass the app's installation id, which the Firebase JavaScript SDK sends to Analytics
+as `_fid`: `AnalyticsTransport.gtag(measurementId: ..., firebaseInstallationId: () =>
+FirebaseRemoteConfigDart.installationIdFor(Firebase.app()))`.
+
+`analyticsFor` is called once per app, when its clients are created. Tested against a fake backend only; no
+experiment has been run end to end with a real Analytics stream yet.
 
 ### An API key limited to the app
 

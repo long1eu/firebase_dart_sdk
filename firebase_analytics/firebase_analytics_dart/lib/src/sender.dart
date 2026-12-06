@@ -10,11 +10,13 @@ enum SendOutcome {
   /// redirect); the documentation says not to retry it.
   rejected,
 
-  /// A network error, a timeout, 401, 403, 408, 429 or 5xx: worth trying again later.
-  ///
-  /// 401 and 403 come from a relay that refused the caller, for example an expired App Check or ID token;
-  /// the events wait until a later attempt carries a valid one.
+  /// A network error, a timeout, 408, 429 or 5xx: worth trying again later.
   retry,
+
+  /// 401 or 403, from a relay that refused the caller, for example an expired App Check or ID token, or none:
+  /// worth trying again later, when an attempt carries a valid one. Says nothing about a request that goes
+  /// with another token.
+  refused,
 
   /// Not sent: the batch was no longer wanted when the request was about to leave.
   skipped,
@@ -28,6 +30,7 @@ class OutgoingBatch {
     required this.events,
     required this.json,
     this.consent = const ConsentState(),
+    this.withIdToken = true,
   });
 
   /// The client id the events go under.
@@ -42,6 +45,10 @@ class OutgoingBatch {
   /// The consent in force when the batch was built. The gtag encoding uses it for what an event did not
   /// record: `analytics_storage`, and `ad_storage` for an event queued by an earlier version.
   final ConsentState consent;
+
+  /// Whether a relay request of the batch carries the ID token of the user signed in. False for the events
+  /// of nobody, or of a user not known: those go without an `Authorization` header.
+  final bool withIdToken;
 }
 
 /// One HTTP request of a batch, encoded for the transport.
@@ -52,6 +59,7 @@ class OutgoingRequest {
     required this.body,
     this.contentType,
     this.query = const <String, String>{},
+    this.withIdToken = true,
   });
 
   /// The events the request carries: they leave the queue once it is delivered.
@@ -65,6 +73,22 @@ class OutgoingRequest {
 
   /// The query parameters the encoding puts in the URL, besides those of the transport.
   final Map<String, String> query;
+
+  /// See [OutgoingBatch.withIdToken].
+  final bool withIdToken;
+}
+
+/// What [AnalyticsSender.send] tells `stillWanted` about the ID token of the request: [none] when the
+/// request carries none; otherwise the uid that the provider answered both just before the token was asked
+/// for and at once after it came, or [untrusted] when it could not be read, is empty, changed in between, or
+/// is not the `sub` of a Firebase ID token.
+@internal
+abstract final class TokenUser {
+  /// The request carries no ID token.
+  static const String none = '';
+
+  /// The request carries an ID token whose user is not known.
+  static const String? untrusted = null;
 }
 
 /// A queued event that no request carries, with the warning its caller reports when it drops the event.
@@ -99,7 +123,8 @@ class AnalyticsSender {
     Random? random,
     this.timeout = const Duration(seconds: 30),
     this.tokenTimeout = const Duration(seconds: 10),
-  }) : _client = httpClient ?? http.Client(),
+  }) : appId = app.options.appId,
+       _client = httpClient ?? http.Client(),
        _ownsClient = httpClient == null,
        _gtag = transport is GtagTransport
            ? GtagEncoder(
@@ -114,6 +139,13 @@ class AnalyticsSender {
 
   /// Whose ID token a relay request carries; the provider of [app] when null.
   final AuthTokenProvider? authProvider;
+
+  /// The provider of this client: the one place that says whose user and whose token.
+  AuthTokenProvider get provider => authProvider ?? app.authProvider;
+
+  /// The app id, read once: reading the options throws once the app was deleted, when the close that follows
+  /// still sends the queue.
+  final String appId;
   final String measurementId;
   final AnalyticsWarningHandler warn;
   final Duration timeout;
@@ -144,6 +176,7 @@ class AnalyticsSender {
           events: batch.events,
           body: batch.json,
           contentType: 'application/json',
+          withIdToken: batch.withIdToken,
         ),
       ]);
     }
@@ -178,18 +211,26 @@ class AnalyticsSender {
     return EncodedBatch(requests, dropped);
   }
 
+  /// Whether a request can carry an ID token: over a relay, by https or to a loopback host. Only then do
+  /// the queued events of each user go with that user's token alone.
+  bool get carriesIdToken => switch (transport) {
+    final RelayTransport relay => _mayCarryTokens(relay.endpoint),
+    _ => false,
+  };
+
   /// Sends one request, once.
   ///
   /// The whole attempt (reading the tokens, sending, reading the answer) is bounded by [timeout]; a request
   /// still running then is aborted. [stillWanted] is asked once the tokens are read, just before the request
-  /// leaves: when it answers false (collection was turned off, consent denied, the queue dropped or the client
-  /// closed meanwhile), nothing is sent and the result is [SendOutcome.skipped].
+  /// leaves, with the user of the ID token the request carries (see [TokenUser]): when it answers false
+  /// (collection was turned off, consent denied, the queue dropped, the client closed, or the token is not
+  /// that of the events' user), nothing is sent and the result is [SendOutcome.skipped].
   ///
   /// A request that times out may still have reached the endpoint, and its events are sent again later: the
   /// Measurement Protocol has no way to recognise a repeated request, so delivery is at least once.
   Future<SendOutcome> send(
     OutgoingRequest request, {
-    required Future<bool> Function() stillWanted,
+    required Future<bool> Function(String? tokenUser) stillWanted,
   }) async {
     final Completer<void> abort = Completer<void>();
     try {
@@ -212,12 +253,13 @@ class AnalyticsSender {
 
   Future<SendOutcome> _attempt(
     OutgoingRequest outgoing,
-    Future<bool> Function() stillWanted,
+    Future<bool> Function(String? tokenUser) stillWanted,
     Future<void> abortTrigger,
   ) async {
     final List<int> body = outgoing.body;
     final Uri url;
     Map<String, String> headers = const <String, String>{};
+    String? tokenUser = TokenUser.none;
     switch (transport) {
       case final RelayTransport relay:
         url = relay.endpoint.replace(
@@ -226,7 +268,10 @@ class AnalyticsSender {
             ...ClientIdentity.streamQuery(measurementId),
           },
         );
-        headers = await _relayHeaders(url);
+        (headers, tokenUser) = await _relayHeaders(
+          url,
+          withIdToken: outgoing.withIdToken,
+        );
       case final DirectTransport direct:
         url = Uri.https(direct.region.host, '/mp/collect', <String, String>{
           ...ClientIdentity.streamQuery(measurementId),
@@ -234,9 +279,13 @@ class AnalyticsSender {
         });
       case final GtagTransport gtag:
         // No headers: a gtag request carries no token and no app id, as from a web page.
-        url = _gtag!.url(gtag.region.host, outgoing);
+        url = _gtag!.url(
+          gtag.region.host,
+          outgoing,
+          firebaseInstallationId: await _firebaseInstallationId(gtag),
+        );
     }
-    if (!await stillWanted()) {
+    if (!await stillWanted(tokenUser)) {
       return SendOutcome.skipped;
     }
     final http.AbortableRequest
@@ -259,7 +308,7 @@ class AnalyticsSender {
     }
     if (status == 401 || status == 403) {
       warn(EndpointRefused(status));
-      return SendOutcome.retry;
+      return SendOutcome.refused;
     }
     if (status == 408 || status == 429 || status >= 500) {
       warn(EndpointUnavailable(status));
@@ -269,24 +318,56 @@ class AnalyticsSender {
     return SendOutcome.rejected;
   }
 
-  Future<Map<String, String>> _relayHeaders(Uri url) async {
+  /// The headers of a relay request, and the user of the ID token among them (see [TokenUser]).
+  Future<(Map<String, String>, String?)> _relayHeaders(
+    Uri url, {
+    required bool withIdToken,
+  }) async {
     final Map<String, String> headers = <String, String>{};
-    final String appId = app.options.appId;
     if (_isHeaderSafe(appId)) {
       headers['X-Firebase-GMPID'] = appId;
     }
     if (!_mayCarryTokens(url)) {
-      return headers;
+      return (headers, TokenUser.none);
     }
     final String? appCheck = await _appCheckToken();
     if (appCheck != null && _isHeaderSafe(appCheck)) {
       headers['X-Firebase-AppCheck'] = appCheck;
     }
-    final String? idToken = await _idToken();
-    if (idToken != null && _isHeaderSafe(idToken)) {
-      headers['Authorization'] = 'Bearer $idToken';
+    if (!withIdToken) {
+      return (headers, TokenUser.none);
     }
-    return headers;
+    final (String, String?)? idToken = await _idToken();
+    if (idToken != null && _isHeaderSafe(idToken.$1)) {
+      headers['Authorization'] = 'Bearer ${idToken.$1}';
+      return (headers, idToken.$2);
+    }
+    return (headers, TokenUser.none);
+  }
+
+  /// The uid of [provider], null when it cannot be read or is empty.
+  static String? _uidOf(AuthTokenProvider provider) {
+    try {
+      final String? uid = provider.uid;
+      return uid == null || uid.isEmpty ? null : uid;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// The uid of [provider], which gave [token], read now: [TokenUser.untrusted] when it cannot be read or
+  /// is empty, or when [token] is a Firebase ID token of another user (its `sub` claim).
+  static String? _tokenUser(AuthTokenProvider provider, GetTokenResult token) {
+    final String? uid = _uidOf(provider);
+    if (uid == null) {
+      return TokenUser.untrusted;
+    }
+    final Map<String, dynamic> claims = token.claims;
+    final Object? sub = claims['sub'];
+    if (claims['firebase'] != null && sub is String && sub != uid) {
+      return TokenUser.untrusted;
+    }
+    return uid;
   }
 
   /// Tokens go only over https or to a loopback host (design rule 5 of contributing_a_product.md).
@@ -297,17 +378,30 @@ class AnalyticsSender {
   static bool _isHeaderSafe(String value) =>
       value.isNotEmpty && !value.contains(RegExp(r'[\x00-\x1f\x7f]'));
 
-  Future<String?> _idToken() async {
-    final AuthTokenProvider provider = authProvider ?? app.authProvider;
-    if (identical(provider, app)) {
+  /// The ID token of the user signed in, with its user (see [_tokenUser]); null for none.
+  Future<(String, String?)?> _idToken() async {
+    final AuthTokenProvider provider = this.provider;
+    if (provider is FirebaseApp) {
       // The app is its own provider when none was set: nobody can be signed in.
       return null;
     }
     try {
-      final GetTokenResult result = await provider
+      // Before the token is asked for too: the provider may choose it now, and the user come back by the time
+      // it answers.
+      final String? before = _uidOf(provider);
+      final (String, String?) idToken = await provider
           .getAccessToken(forceRefresh: false)
+          // At once after the token, before any other code runs: the user it was read for. A user who comes
+          // and goes inside getAccessToken shows only in the token, hence its `sub`.
+          .then((GetTokenResult result) {
+            final String? after = _tokenUser(provider, result);
+            return (
+              result.token,
+              after == before ? after : TokenUser.untrusted,
+            );
+          })
           .timeout(tokenTimeout);
-      return result.token.isEmpty ? null : result.token;
+      return idToken.$1.isEmpty ? null : idToken;
     } on FirebaseNoSignedInUserException {
       return null;
     } on FirebaseApiNotAvailableException {
@@ -318,6 +412,34 @@ class AnalyticsSender {
       return null;
     }
   }
+
+  /// The FID of a gtag transport, asked of its provider until it answers one; null while it answers none,
+  /// throws, takes longer than [tokenTimeout] or answers something that is not a FID.
+  Future<String?> _firebaseInstallationId(GtagTransport gtag) async {
+    final String? known = _fid;
+    if (known != null) {
+      return known;
+    }
+    final Future<String?> Function()? provider = gtag.firebaseInstallationId;
+    if (provider == null) {
+      return null;
+    }
+    try {
+      final String? id = await provider().timeout(tokenTimeout);
+      if (id != null && _fidPattern.hasMatch(id)) {
+        return _fid = id;
+      }
+    } on Object {
+      // Sent without `_fid`; asked again before the next request.
+    }
+    return null;
+  }
+
+  /// The FID once the provider of a gtag transport answered one.
+  String? _fid;
+
+  /// A FID: 22 characters of URL-safe base64.
+  static final RegExp _fidPattern = RegExp(r'^[A-Za-z0-9_-]{22}$');
 
   Future<String?> _appCheckToken() async {
     final AppCheckTokenProvider? provider = app.appCheckProvider;

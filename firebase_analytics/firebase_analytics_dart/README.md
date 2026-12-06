@@ -64,6 +64,17 @@ Future<void> main() async {
   unsent events) lives in an `AnalyticsStore`: memory by default, or `FileAnalyticsStore` from
   `package:firebase_analytics_dart/io.dart`. A state that cannot be read may hold an opt-out, so the client
   then collects nothing until the collection switch, consent or a reset is set again.
+- **One client at a time** for an app, a measurement id and a store. A second one throws `client-in-use`
+  until the first is closed: keep one client and `close()` it, do not make one per call. **One process and one
+  isolate per store directory**: two that share one (two runs of a command-line tool at once) are not kept
+  apart, lose each other's events and can undo each other's `resetAnalyticsData`.
+- **Only Firebase users are authenticated.** Over a relay each event goes with the ID token of the user signed in
+  when it was logged, or without one. A service account (`OAuthTokenProvider`, whose `uid` is null) is nobody: its
+  token is never sent, so a relay with `REQUIRE_USER=true`, or on Cloud Run for authenticated callers only, refuses
+  its events. A user is its `uid` string, which must be unique within one store: not so across Identity Platform
+  tenants.
+- **An upgrade drops the events an earlier version left queued.** A stored event is sent only under the client id
+  it names, and those name none.
 - **At least once.** A request that times out may still have arrived, and its events are sent again: the
   Measurement Protocol cannot recognise a repeated request.
 

@@ -50,6 +50,9 @@ class FakeBackend {
   /// The entries of the template the fetch answers with.
   Map<String, String> entries = <String, String>{};
 
+  /// The `experimentDescriptions` of that template; none when empty.
+  List<Map<String, Object?>> experiments = <Map<String, Object?>>[];
+
   /// The version of that template.
   int templateVersion = 1;
 
@@ -85,6 +88,7 @@ class FakeBackend {
   void reset() {
     requests.clear();
     entries = <String, String>{};
+    experiments = <Map<String, Object?>>[];
     templateVersion = 1;
     fetchStatus = null;
     fetchUnreachable = false;
@@ -175,6 +179,7 @@ class FakeBackend {
     return _json(
       <String, Object?>{
         'entries': entries,
+        if (experiments.isNotEmpty) 'experimentDescriptions': experiments,
         'state': 'UPDATE',
         'templateVersion': '$templateVersion',
       },

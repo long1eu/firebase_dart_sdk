@@ -283,134 +283,156 @@ void main() {
   }
 
   group('path A: the storage refuses the delete of a sign-out', () {
-    test('signOut throws the error of the storage with the user signed out in memory; a second signOut '
-        'deletes', () async {
-      final _Store store = _Store();
-      final FirebaseAuth auth = await _start(store);
-      final String key = _keyOf(auth.app.name);
-      await auth.signInAnonymously();
-      expect(store.uidOf(key), _uidAnon);
-      final List<String?> states = <String?>[];
-      final StreamSubscription<User?> s = auth
-          .authStateChanges()
-          .skip(1)
-          .listen((User? user) => states.add(user?.uid));
+    test(
+      'signOut throws the error of the storage with the user signed out in memory; a second signOut '
+      'deletes',
+      () async {
+        final _Store store = _Store();
+        final FirebaseAuth auth = await _start(store);
+        final String key = _keyOf(auth.app.name);
+        await auth.signInAnonymously();
+        expect(store.uidOf(key), _uidAnon);
+        final List<String?> states = <String?>[];
+        final StreamSubscription<User?> s = auth
+            .authStateChanges()
+            .skip(1)
+            .listen((User? user) => states.add(user?.uid));
 
-      store.failDeletes = true;
-      await expectLater(auth.signOut(), _throwsRefusedDelete);
-      await _settle();
-      expect(auth.currentUser, isNull);
-      expect(states, <String?>[null]);
-      expect(store.uidOf(key), _uidAnon, reason: 'the store kept it');
-      expect(printed, isEmpty, reason: 'not the line of a kept-in-memory write');
+        store.failDeletes = true;
+        await expectLater(auth.signOut(), _throwsRefusedDelete);
+        await _settle();
+        expect(auth.currentUser, isNull);
+        expect(states, <String?>[null]);
+        expect(store.uidOf(key), _uidAnon, reason: 'the store kept it');
+        expect(
+          printed,
+          isEmpty,
+          reason: 'not the line of a kept-in-memory write',
+        );
 
-      // Still refused: it throws again, with nobody signed in.
-      await expectLater(auth.signOut(), _throwsRefusedDelete);
+        // Still refused: it throws again, with nobody signed in.
+        await expectLater(auth.signOut(), _throwsRefusedDelete);
 
-      store.failDeletes = false;
-      await auth.signOut();
-      expect(store.uidOf(key), isNull);
-      final int calls = store.calls.length;
-      await auth.signOut();
-      expect(store.calls, hasLength(calls), reason: 'settled');
+        store.failDeletes = false;
+        await auth.signOut();
+        expect(store.uidOf(key), isNull);
+        final int calls = store.calls.length;
+        await auth.signOut();
+        expect(store.calls, hasLength(calls), reason: 'settled');
 
-      expect((await _restart(auth)).currentUser, isNull);
-      await s.cancel();
-    });
+        expect((await _restart(auth)).currentUser, isNull);
+        await s.cancel();
+      },
+    );
 
-    test('two signOut calls at once: both throw, and neither reports the sign-out as done', () async {
-      final _Store store = _Store();
-      final FirebaseAuth auth = await _start(store);
-      final String key = _keyOf(auth.app.name);
-      await auth.signInAnonymously();
+    test(
+      'two signOut calls at once: both throw, and neither reports the sign-out as done',
+      () async {
+        final _Store store = _Store();
+        final FirebaseAuth auth = await _start(store);
+        final String key = _keyOf(auth.app.name);
+        await auth.signInAnonymously();
 
-      store.failDeletes = true;
-      final Future<void> first = auth.signOut();
-      final Future<void> second = auth.signOut();
-      await Future.wait(<Future<void>>[
-        expectLater(first, _throwsRefusedDelete),
-        expectLater(second, _throwsRefusedDelete),
-      ]);
-      expect(auth.currentUser, isNull);
-      expect(store.uidOf(key), _uidAnon, reason: 'the store kept it');
+        store.failDeletes = true;
+        final Future<void> first = auth.signOut();
+        final Future<void> second = auth.signOut();
+        await Future.wait(<Future<void>>[
+          expectLater(first, _throwsRefusedDelete),
+          expectLater(second, _throwsRefusedDelete),
+        ]);
+        expect(auth.currentUser, isNull);
+        expect(store.uidOf(key), _uidAnon, reason: 'the store kept it');
 
-      store.failDeletes = false;
-      await auth.signOut();
-      expect(store.uidOf(key), isNull);
-    });
+        store.failDeletes = false;
+        await auth.signOut();
+        expect(store.uidOf(key), isNull);
+      },
+    );
 
-    test('a signOut issued while the delete of another is held in the store throws with it', () async {
-      final _Store store = _Store();
-      final FirebaseAuth auth = await _start(store);
-      final String key = _keyOf(auth.app.name);
-      await auth.signInAnonymously();
+    test(
+      'a signOut issued while the delete of another is held in the store throws with it',
+      () async {
+        final _Store store = _Store();
+        final FirebaseAuth auth = await _start(store);
+        final String key = _keyOf(auth.app.name);
+        await auth.signInAnonymously();
 
-      store.failDeletes = true;
-      final Completer<void> release = store.holdNext();
-      final Future<void> first = auth.signOut();
-      await store.entered;
-      final Future<void> second = auth.signOut();
-      await _settle();
-      release.complete();
-      await Future.wait(<Future<void>>[
-        expectLater(first, _throwsRefusedDelete),
-        expectLater(second, _throwsRefusedDelete),
-      ]);
-      expect(store.uidOf(key), _uidAnon);
+        store.failDeletes = true;
+        final Completer<void> release = store.holdNext();
+        final Future<void> first = auth.signOut();
+        await store.entered;
+        final Future<void> second = auth.signOut();
+        await _settle();
+        release.complete();
+        await Future.wait(<Future<void>>[
+          expectLater(first, _throwsRefusedDelete),
+          expectLater(second, _throwsRefusedDelete),
+        ]);
+        expect(store.uidOf(key), _uidAnon);
 
-      store.failDeletes = false;
-      await auth.signOut();
-      expect(store.uidOf(key), isNull);
-    });
+        store.failDeletes = false;
+        await auth.signOut();
+        expect(store.uidOf(key), isNull);
+      },
+    );
 
-    test('restore on the same client deletes instead of loading (while it fails: throws and loads '
-        'nothing)', () async {
-      final _Store store = _Store();
-      final FirebaseAuth auth = await _start(store);
-      final String key = _keyOf(auth.app.name);
-      await auth.signInAnonymously();
-      store.failDeletes = true;
-      await expectLater(auth.signOut(), _throwsRefusedDelete);
+    test(
+      'restore on the same client deletes instead of loading (while it fails: throws and loads '
+      'nothing)',
+      () async {
+        final _Store store = _Store();
+        final FirebaseAuth auth = await _start(store);
+        final String key = _keyOf(auth.app.name);
+        await auth.signInAnonymously();
+        store.failDeletes = true;
+        await expectLater(auth.signOut(), _throwsRefusedDelete);
 
-      final FirebaseUserAuth client = FirebaseAuthDart.userAuthFor(auth.app);
-      await expectLater(client.restore(), _throwsRefusedDelete);
-      expect(auth.currentUser, isNull);
+        final FirebaseUserAuth client = FirebaseAuthDart.userAuthFor(auth.app);
+        await expectLater(client.restore(), _throwsRefusedDelete);
+        expect(auth.currentUser, isNull);
 
-      store.failDeletes = false;
-      await client.restore();
-      expect(auth.currentUser, isNull);
-      expect(store.uidOf(key), isNull);
-    });
+        store.failDeletes = false;
+        await client.restore();
+        expect(auth.currentUser, isNull);
+        expect(store.uidOf(key), isNull);
+      },
+    );
 
-    test('the store recovers while the delete is held in it: the sign-out is done', () async {
-      final _Store store = _Store();
-      final FirebaseAuth auth = await _start(store);
-      final String key = _keyOf(auth.app.name);
-      await auth.signInAnonymously();
-      store.failDeletes = true;
-      final Completer<void> release = store.holdNext();
-      // The delete is in the store, held, when the storage recovers: it still fails or not by what the store
-      // says when it lands, and the outcome is told as it is.
-      final Future<void> signOut = auth.signOut();
-      await store.entered;
-      store.failDeletes = false;
-      release.complete();
-      await signOut;
-      expect(auth.currentUser, isNull);
-      expect(store.uidOf(key), isNull);
-    });
+    test(
+      'the store recovers while the delete is held in it: the sign-out is done',
+      () async {
+        final _Store store = _Store();
+        final FirebaseAuth auth = await _start(store);
+        final String key = _keyOf(auth.app.name);
+        await auth.signInAnonymously();
+        store.failDeletes = true;
+        final Completer<void> release = store.holdNext();
+        // The delete is in the store, held, when the storage recovers: it still fails or not by what the store
+        // says when it lands, and the outcome is told as it is.
+        final Future<void> signOut = auth.signOut();
+        await store.entered;
+        store.failDeletes = false;
+        release.complete();
+        await signOut;
+        expect(auth.currentUser, isNull);
+        expect(store.uidOf(key), isNull);
+      },
+    );
 
-    test('KNOWN GAP: the app ends before a retry succeeds, and the next start restores the session', () async {
-      // Nothing outside the store remembers the sign-out (no marker here; the default storage on Linux, macOS
-      // and Windows has one). A durable mark for the other storages would turn this into "signed out".
-      final _Store store = _Store();
-      final FirebaseAuth auth = await _start(store);
-      await auth.signInAnonymously();
-      store.failDeletes = true;
-      await expectLater(auth.signOut(), _throwsRefusedDelete);
-      store.failDeletes = false;
-      expect((await _restart(auth)).currentUser?.uid, _uidAnon);
-    });
+    test(
+      'KNOWN GAP: the app ends before a retry succeeds, and the next start restores the session',
+      () async {
+        // Nothing outside the store remembers the sign-out (no marker here; the default storage on Linux, macOS
+        // and Windows has one). A durable mark for the other storages would turn this into "signed out".
+        final _Store store = _Store();
+        final FirebaseAuth auth = await _start(store);
+        await auth.signInAnonymously();
+        store.failDeletes = true;
+        await expectLater(auth.signOut(), _throwsRefusedDelete);
+        store.failDeletes = false;
+        expect((await _restart(auth)).currentUser?.uid, _uidAnon);
+      },
+    );
 
     test(
       'a real FileAuthStorage in a directory made read-only: internal-error, then a restart signed out',
@@ -418,8 +440,10 @@ void main() {
         final Directory dir = Directory.systemTemp.createTempSync(
           'fallback_signout',
         );
-        void chmod(String mode) =>
-            expect(Process.runSync('chmod', <String>[mode, dir.path]).exitCode, 0);
+        void chmod(String mode) => expect(
+          Process.runSync('chmod', <String>[mode, dir.path]).exitCode,
+          0,
+        );
         addTearDown(() {
           chmod('700');
           dir.deleteSync(recursive: true);
@@ -446,197 +470,226 @@ void main() {
   });
 
   group('path B: after a write that stayed in memory', () {
-    test('a failed token-refresh write of the same user deletes nothing; the sign-out then reaches the '
-        'store', () async {
-      final _Store store = _Store();
-      final FirebaseAuth auth = await _start(store);
-      final String key = _keyOf(auth.app.name);
-      await auth.signInAnonymously();
-      final String stored = store.values[key]!;
+    test(
+      'a failed token-refresh write of the same user deletes nothing; the sign-out then reaches the '
+      'store',
+      () async {
+        final _Store store = _Store();
+        final FirebaseAuth auth = await _start(store);
+        final String key = _keyOf(auth.app.name);
+        await auth.signInAnonymously();
+        final String stored = store.values[key]!;
 
-      _rotateRefreshTokens();
-      store.failWrites = true;
-      await auth.currentUser!.getIdToken(true);
-      expect(printed, hasLength(1));
-      expect(printed.single, contains('kept in memory'));
-      expect(printed.single, isNot(contains('earlier session')));
-      expect(store.count('delete'), 0, reason: 'the store holds the same user');
-      expect(store.values[key], stored);
+        _rotateRefreshTokens();
+        store.failWrites = true;
+        await auth.currentUser!.getIdToken(true);
+        expect(printed, hasLength(1));
+        expect(printed.single, contains('kept in memory'));
+        expect(printed.single, isNot(contains('earlier session')));
+        expect(
+          store.count('delete'),
+          0,
+          reason: 'the store holds the same user',
+        );
+        expect(store.values[key], stored);
 
-      store.failWrites = false;
-      await auth.signOut();
-      expect(store.count('delete'), 1);
-      expect(store.uidOf(key), isNull);
-      expect((await _restart(auth)).currentUser, isNull);
-      expectNoSecretPrinted();
-    });
+        store.failWrites = false;
+        await auth.signOut();
+        expect(store.count('delete'), 1);
+        expect(store.uidOf(key), isNull);
+        expect((await _restart(auth)).currentUser, isNull);
+        expectNoSecretPrinted();
+      },
+    );
 
-    test('in memory mode the store refuses the delete too: signOut throws, and a second one deletes', () async {
-      final _Store store = _Store();
-      final FirebaseAuth auth = await _start(store);
-      final String key = _keyOf(auth.app.name);
-      await auth.signInAnonymously();
-      _rotateRefreshTokens();
-      store.failWrites = true;
-      await auth.currentUser!.getIdToken(true);
+    test(
+      'in memory mode the store refuses the delete too: signOut throws, and a second one deletes',
+      () async {
+        final _Store store = _Store();
+        final FirebaseAuth auth = await _start(store);
+        final String key = _keyOf(auth.app.name);
+        await auth.signInAnonymously();
+        _rotateRefreshTokens();
+        store.failWrites = true;
+        await auth.currentUser!.getIdToken(true);
 
-      store.failDeletes = true;
-      await expectLater(auth.signOut(), _throwsRefusedDelete);
-      expect(auth.currentUser, isNull);
-      expect(store.uidOf(key), _uidAnon);
+        store.failDeletes = true;
+        await expectLater(auth.signOut(), _throwsRefusedDelete);
+        expect(auth.currentUser, isNull);
+        expect(store.uidOf(key), _uidAnon);
 
-      store.failDeletes = false;
-      await auth.signOut();
-      expect(store.uidOf(key), isNull);
-      expect((await _restart(auth)).currentUser, isNull);
-    });
+        store.failDeletes = false;
+        await auth.signOut();
+        expect(store.uidOf(key), isNull);
+        expect((await _restart(auth)).currentUser, isNull);
+      },
+    );
 
-    test('another account signs in and its write fails: the stored account is deleted, and does not come '
-        'back', () async {
-      final _Store store = _Store();
-      final FirebaseAuth auth = await _start(store);
-      final String key = _keyOf(auth.app.name);
-      await auth.signInWithEmailAndPassword(
-        email: 'a@example.com',
-        password: 'pw',
-      );
-      expect(store.uidOf(key), _uidA);
+    test(
+      'another account signs in and its write fails: the stored account is deleted, and does not come '
+      'back',
+      () async {
+        final _Store store = _Store();
+        final FirebaseAuth auth = await _start(store);
+        final String key = _keyOf(auth.app.name);
+        await auth.signInWithEmailAndPassword(
+          email: 'a@example.com',
+          password: 'pw',
+        );
+        expect(store.uidOf(key), _uidA);
 
-      store.failWrites = true;
-      await auth.signInWithEmailAndPassword(
-        email: 'b@example.com',
-        password: 'pw',
-      );
-      expect(auth.currentUser?.uid, _uidB);
-      expect(store.uidOf(key), isNull, reason: 'A was deleted');
-      expect(printed, hasLength(1));
-      expect(printed.single, isNot(contains('earlier session')));
+        store.failWrites = true;
+        await auth.signInWithEmailAndPassword(
+          email: 'b@example.com',
+          password: 'pw',
+        );
+        expect(auth.currentUser?.uid, _uidB);
+        expect(store.uidOf(key), isNull, reason: 'A was deleted');
+        expect(printed, hasLength(1));
+        expect(printed.single, isNot(contains('earlier session')));
 
-      // Nothing is left to delete: the later writes of B do not call the store.
-      final int calls = store.calls.length;
-      _rotateRefreshTokens();
-      await auth.currentUser!.getIdToken(true);
-      expect(store.calls, hasLength(calls));
+        // Nothing is left to delete: the later writes of B do not call the store.
+        final int calls = store.calls.length;
+        _rotateRefreshTokens();
+        await auth.currentUser!.getIdToken(true);
+        expect(store.calls, hasLength(calls));
 
-      store.failWrites = false;
-      expect((await _restart(auth)).currentUser, isNull, reason: 'not A');
-      expectNoSecretPrinted();
-    });
+        store.failWrites = false;
+        expect((await _restart(auth)).currentUser, isNull, reason: 'not A');
+        expectNoSecretPrinted();
+      },
+    );
 
-    test('the delete of the stored account fails too: one line says so, and each later write tries '
-        'again', () async {
-      final _Store store = _Store();
-      final FirebaseAuth auth = await _start(store);
-      final String key = _keyOf(auth.app.name);
-      await auth.signInWithEmailAndPassword(
-        email: 'a@example.com',
-        password: 'pw',
-      );
+    test(
+      'the delete of the stored account fails too: one line says so, and each later write tries '
+      'again',
+      () async {
+        final _Store store = _Store();
+        final FirebaseAuth auth = await _start(store);
+        final String key = _keyOf(auth.app.name);
+        await auth.signInWithEmailAndPassword(
+          email: 'a@example.com',
+          password: 'pw',
+        );
 
-      store
-        ..failWrites = true
-        ..failDeletes = true;
-      await auth.signInWithEmailAndPassword(
-        email: 'b@example.com',
-        password: 'pw',
-      );
-      expect(auth.currentUser?.uid, _uidB, reason: 'the sign-in succeeds');
-      expect(store.uidOf(key), _uidA);
-      expect(printed, hasLength(1));
-      expect(printed.single, contains('kept in memory'));
-      expect(printed.single, contains('next start may restore it'));
-      expect(store.count('delete'), 1);
+        store
+          ..failWrites = true
+          ..failDeletes = true;
+        await auth.signInWithEmailAndPassword(
+          email: 'b@example.com',
+          password: 'pw',
+        );
+        expect(auth.currentUser?.uid, _uidB, reason: 'the sign-in succeeds');
+        expect(store.uidOf(key), _uidA);
+        expect(printed, hasLength(1));
+        expect(printed.single, contains('kept in memory'));
+        expect(printed.single, contains('next start may restore it'));
+        expect(store.count('delete'), 1);
 
-      // One try per write, no timer, and no second line.
-      _rotateRefreshTokens();
-      await auth.currentUser!.getIdToken(true);
-      expect(store.count('delete'), 2);
-      expect(store.uidOf(key), _uidA);
-      await _settle();
-      expect(store.count('delete'), 2);
+        // One try per write, no timer, and no second line.
+        _rotateRefreshTokens();
+        await auth.currentUser!.getIdToken(true);
+        expect(store.count('delete'), 2);
+        expect(store.uidOf(key), _uidA);
+        await _settle();
+        expect(store.count('delete'), 2);
 
-      // The store deletes again (it still refuses a session): the next write of B removes A.
-      store.failDeletes = false;
-      await auth.currentUser!.getIdToken(true);
-      expect(store.count('delete'), 3);
-      expect(store.uidOf(key), isNull);
-      await auth.currentUser!.getIdToken(true);
-      expect(store.count('delete'), 3, reason: 'settled');
-      expect(printed, hasLength(1));
+        // The store deletes again (it still refuses a session): the next write of B removes A.
+        store.failDeletes = false;
+        await auth.currentUser!.getIdToken(true);
+        expect(store.count('delete'), 3);
+        expect(store.uidOf(key), isNull);
+        await auth.currentUser!.getIdToken(true);
+        expect(store.count('delete'), 3, reason: 'settled');
+        expect(printed, hasLength(1));
 
-      store.failWrites = false;
-      expect((await _restart(auth)).currentUser, isNull, reason: 'not A');
-      expectNoSecretPrinted();
-    });
+        store.failWrites = false;
+        expect((await _restart(auth)).currentUser, isNull, reason: 'not A');
+        expectNoSecretPrinted();
+      },
+    );
 
-    test('a refused sign-out of A, then B signs in while the store refuses everything: the write the '
-        'wrapper swallowed does not settle the delete of A', () async {
-      final _Store store = _Store();
-      final FirebaseAuth auth = await _start(store);
-      final String key = _keyOf(auth.app.name);
-      await auth.signInWithEmailAndPassword(
-        email: 'a@example.com',
-        password: 'pw',
-      );
-      store.failDeletes = true;
-      await expectLater(auth.signOut(), _throwsRefusedDelete);
+    test(
+      'a refused sign-out of A, then B signs in while the store refuses everything: the write the '
+      'wrapper swallowed does not settle the delete of A',
+      () async {
+        final _Store store = _Store();
+        final FirebaseAuth auth = await _start(store);
+        final String key = _keyOf(auth.app.name);
+        await auth.signInWithEmailAndPassword(
+          email: 'a@example.com',
+          password: 'pw',
+        );
+        store.failDeletes = true;
+        await expectLater(auth.signOut(), _throwsRefusedDelete);
 
-      store.failWrites = true;
-      await auth.signInWithEmailAndPassword(
-        email: 'b@example.com',
-        password: 'pw',
-      );
-      expect(auth.currentUser?.uid, _uidB);
-      expect(store.uidOf(key), _uidA);
-      expect(printed.single, contains('next start may restore it'));
+        store.failWrites = true;
+        await auth.signInWithEmailAndPassword(
+          email: 'b@example.com',
+          password: 'pw',
+        );
+        expect(auth.currentUser?.uid, _uidB);
+        expect(store.uidOf(key), _uidA);
+        expect(printed.single, contains('next start may restore it'));
 
-      store.failDeletes = false;
-      _rotateRefreshTokens();
-      await auth.currentUser!.getIdToken(true);
-      expect(store.uidOf(key), isNull, reason: 'retried at the next write of B');
+        store.failDeletes = false;
+        _rotateRefreshTokens();
+        await auth.currentUser!.getIdToken(true);
+        expect(
+          store.uidOf(key),
+          isNull,
+          reason: 'retried at the next write of B',
+        );
 
-      store.failWrites = false;
-      expect((await _restart(auth)).currentUser, isNull, reason: 'not A');
-    });
+        store.failWrites = false;
+        expect((await _restart(auth)).currentUser, isNull, reason: 'not A');
+      },
+    );
 
-    test('the same user signs in again after a refused sign-out and the write fails: the older session '
-        'is deleted (what the store holds after a failed delete counts as not known)', () async {
-      final _Store store = _Store();
-      final FirebaseAuth auth = await _start(store);
-      final String key = _keyOf(auth.app.name);
-      await auth.signInAnonymously();
-      store.failDeletes = true;
-      await expectLater(auth.signOut(), _throwsRefusedDelete);
-      store
-        ..failDeletes = false
-        ..failWrites = true;
-      await auth.signInAnonymously();
-      expect(auth.currentUser?.uid, _uidAnon);
-      expect(store.uidOf(key), isNull);
-    });
+    test(
+      'the same user signs in again after a refused sign-out and the write fails: the older session '
+      'is deleted (what the store holds after a failed delete counts as not known)',
+      () async {
+        final _Store store = _Store();
+        final FirebaseAuth auth = await _start(store);
+        final String key = _keyOf(auth.app.name);
+        await auth.signInAnonymously();
+        store.failDeletes = true;
+        await expectLater(auth.signOut(), _throwsRefusedDelete);
+        store
+          ..failDeletes = false
+          ..failWrites = true;
+        await auth.signInAnonymously();
+        expect(auth.currentUser?.uid, _uidAnon);
+        expect(store.uidOf(key), isNull);
+      },
+    );
   });
 
   group('setPersistence', () {
-    test('LOCAL to NONE with a store that refuses the delete throws; a second call deletes', () async {
-      final _Store store = _Store();
-      final FirebaseAuth auth = await _start(store);
-      final String key = _keyOf(auth.app.name);
-      await auth.signInAnonymously();
+    test(
+      'LOCAL to NONE with a store that refuses the delete throws; a second call deletes',
+      () async {
+        final _Store store = _Store();
+        final FirebaseAuth auth = await _start(store);
+        final String key = _keyOf(auth.app.name);
+        await auth.signInAnonymously();
 
-      store.failDeletes = true;
-      await expectLater(
-        auth.setPersistence(Persistence.NONE),
-        _throwsRefusedDelete,
-      );
-      expect(auth.currentUser?.uid, _uidAnon, reason: 'still signed in');
-      expect(store.uidOf(key), _uidAnon);
+        store.failDeletes = true;
+        await expectLater(
+          auth.setPersistence(Persistence.NONE),
+          _throwsRefusedDelete,
+        );
+        expect(auth.currentUser?.uid, _uidAnon, reason: 'still signed in');
+        expect(store.uidOf(key), _uidAnon);
 
-      store.failDeletes = false;
-      await auth.setPersistence(Persistence.NONE);
-      expect(store.uidOf(key), isNull);
-      expect(auth.currentUser?.uid, _uidAnon);
-      expect((await _restart(auth)).currentUser, isNull);
-    });
+        store.failDeletes = false;
+        await auth.setPersistence(Persistence.NONE);
+        expect(store.uidOf(key), isNull);
+        expect(auth.currentUser?.uid, _uidAnon);
+        expect((await _restart(auth)).currentUser, isNull);
+      },
+    );
   });
 
   group('a sign-out the backend forced keeps its own error', () {
@@ -655,36 +708,42 @@ void main() {
       expect(store.uidOf(key), isNull);
     }
 
-    test('a refresh of a revoked user: user-token-expired, not the error of the storage', () async {
-      final _Store store = _Store();
-      final FirebaseAuth auth = await _start(store);
-      await auth.signInAnonymously();
-      final User user = auth.currentUser!;
-      _backend.override = (http.Request request) =>
-          request.url.host == 'securetoken.googleapis.com'
-          ? errorResponse('TOKEN_EXPIRED')
-          : null;
-      store.failDeletes = true;
-      await expectLater(
-        user.getIdToken(true),
-        _throwsAuthCode('user-token-expired'),
-      );
-      await owedThenRetried(auth, store);
-    });
+    test(
+      'a refresh of a revoked user: user-token-expired, not the error of the storage',
+      () async {
+        final _Store store = _Store();
+        final FirebaseAuth auth = await _start(store);
+        await auth.signInAnonymously();
+        final User user = auth.currentUser!;
+        _backend.override = (http.Request request) =>
+            request.url.host == 'securetoken.googleapis.com'
+            ? errorResponse('TOKEN_EXPIRED')
+            : null;
+        store.failDeletes = true;
+        await expectLater(
+          user.getIdToken(true),
+          _throwsAuthCode('user-token-expired'),
+        );
+        await owedThenRetried(auth, store);
+      },
+    );
 
-    test('reload of a disabled user: user-disabled, not the error of the storage', () async {
-      final _Store store = _Store();
-      final FirebaseAuth auth = await _start(store);
-      await auth.signInAnonymously();
-      final User user = auth.currentUser!;
-      _backend.override = (http.Request request) =>
-          request.url.path.endsWith('accounts:lookup')
-          ? errorResponse('USER_DISABLED')
-          : null;
-      store.failDeletes = true;
-      await expectLater(user.reload(), _throwsAuthCode('user-disabled'));
-      await owedThenRetried(auth, store);
-    });
+    test(
+      'reload of a disabled user: user-disabled, not the error of the storage',
+      () async {
+        final _Store store = _Store();
+        final FirebaseAuth auth = await _start(store);
+        await auth.signInAnonymously();
+        final User user = auth.currentUser!;
+        _backend.override = (http.Request request) =>
+            request.url.path.endsWith('accounts:lookup')
+            ? errorResponse('USER_DISABLED')
+            : null;
+        store.failDeletes = true;
+        await expectLater(user.reload(), _throwsAuthCode('user-disabled'));
+        await owedThenRetried(auth, store);
+      },
+    );
   });
 
   group('a sign-out during a refresh write that fails', () {
@@ -702,56 +761,62 @@ void main() {
       return (auth, store, refresh, release);
     }
 
-    test('the delete runs after the write, clears memory and reaches the store', () async {
-      final (
-        FirebaseAuth auth,
-        _Store store,
-        Future<String?> refresh,
-        Completer<void> release,
-      ) = await refreshWriteHeld();
-      final String key = _keyOf(auth.app.name);
-      final Future<void> signOut = auth.signOut();
-      await _settle();
-      expect(store.calls.last, 'write', reason: 'the delete waits its turn');
-      release.complete();
-      await signOut;
-      await refresh.then((_) {}, onError: (Object _) {});
+    test(
+      'the delete runs after the write, clears memory and reaches the store',
+      () async {
+        final (
+          FirebaseAuth auth,
+          _Store store,
+          Future<String?> refresh,
+          Completer<void> release,
+        ) = await refreshWriteHeld();
+        final String key = _keyOf(auth.app.name);
+        final Future<void> signOut = auth.signOut();
+        await _settle();
+        expect(store.calls.last, 'write', reason: 'the delete waits its turn');
+        release.complete();
+        await signOut;
+        await refresh.then((_) {}, onError: (Object _) {});
 
-      expect(store.calls.sublist(store.calls.length - 2), <String>[
-        'write',
-        'delete',
-      ]);
-      expect(auth.currentUser, isNull);
-      expect(store.uidOf(key), isNull);
-      // Memory holds nothing either: a restore on the same client finds nobody.
-      await FirebaseAuthDart.userAuthFor(auth.app).restore();
-      expect(auth.currentUser, isNull);
-      store.failWrites = false;
-      expect((await _restart(auth)).currentUser, isNull);
-    });
+        expect(store.calls.sublist(store.calls.length - 2), <String>[
+          'write',
+          'delete',
+        ]);
+        expect(auth.currentUser, isNull);
+        expect(store.uidOf(key), isNull);
+        // Memory holds nothing either: a restore on the same client finds nobody.
+        await FirebaseAuthDart.userAuthFor(auth.app).restore();
+        expect(auth.currentUser, isNull);
+        store.failWrites = false;
+        expect((await _restart(auth)).currentUser, isNull);
+      },
+    );
 
-    test('and the delete is refused as well: signOut throws, and the retry deletes', () async {
-      final (
-        FirebaseAuth auth,
-        _Store store,
-        Future<String?> refresh,
-        Completer<void> release,
-      ) = await refreshWriteHeld();
-      final String key = _keyOf(auth.app.name);
-      store.failDeletes = true;
-      final Future<void> signOut = auth.signOut();
-      final Future<void> thrown = expectLater(signOut, _throwsRefusedDelete);
-      await _settle();
-      release.complete();
-      await thrown;
-      await refresh.then((_) {}, onError: (Object _) {});
-      expect(auth.currentUser, isNull);
-      expect(store.uidOf(key), _uidAnon);
+    test(
+      'and the delete is refused as well: signOut throws, and the retry deletes',
+      () async {
+        final (
+          FirebaseAuth auth,
+          _Store store,
+          Future<String?> refresh,
+          Completer<void> release,
+        ) = await refreshWriteHeld();
+        final String key = _keyOf(auth.app.name);
+        store.failDeletes = true;
+        final Future<void> signOut = auth.signOut();
+        final Future<void> thrown = expectLater(signOut, _throwsRefusedDelete);
+        await _settle();
+        release.complete();
+        await thrown;
+        await refresh.then((_) {}, onError: (Object _) {});
+        expect(auth.currentUser, isNull);
+        expect(store.uidOf(key), _uidAnon);
 
-      store.failDeletes = false;
-      await auth.signOut();
-      expect(store.uidOf(key), isNull);
-    });
+        store.failDeletes = false;
+        await auth.signOut();
+        expect(store.uidOf(key), isNull);
+      },
+    );
   });
 
   group('the tabs of a browser', () {
@@ -784,158 +849,508 @@ void main() {
     String sessionOf(String uid, String refreshToken) =>
         '{"version":2,"uid":"$uid","refreshToken":"$refreshToken"}';
 
-    test('after a refused sign-out the changes of other tabs still arrive, and the session is not taken '
-        'back', () async {
+    test(
+      'after a refused sign-out the changes of other tabs still arrive, and the session is not taken '
+      'back',
+      () async {
+        final _BrowserStore store = _BrowserStore();
+        final (FirebaseUserAuth client, _Tab tab) = await openTab(store);
+        await client.signInAnonymously();
+        store.failDeletes = true;
+        await expectLater(client.signOut(), _throwsRefusedDelete);
+        expect(client.currentUser, isNull);
+        final List<AuthUser?> states = <AuthUser?>[];
+        final StreamSubscription<AuthUser?> s = client
+            .authStateChanges()
+            .skip(1)
+            .listen(states.add);
+        final int deletes = store.count('delete');
+
+        // Another tab stores its token refresh of the same user.
+        store.changed(key, sessionOf(_uidAnon, 'refresh:$_uidAnon:other-tab'));
+        await _settle();
+        expect(
+          tab.events,
+          1,
+          reason: 'a failed delete does not stop the changes',
+        );
+        expect(client.currentUser, isNull);
+        expect(states, isEmpty);
+        expect(store.count('delete'), deletes + 1, reason: 'tried again, once');
+
+        store.failDeletes = false;
+        store.changed(
+          key,
+          sessionOf(_uidAnon, 'refresh:$_uidAnon:other-tab-2'),
+        );
+        await _settle();
+        expect(client.currentUser, isNull);
+        expect(store.values[key], isNull, reason: 'the owed delete was made');
+        expect(states, isEmpty);
+        await s.cancel();
+      },
+    );
+
+    test(
+      'after a refused sign-out of A, another tab signs in B and then A afresh: this tab follows '
+      'both',
+      () async {
+        final _BrowserStore store = _BrowserStore();
+        final (FirebaseUserAuth one, _) = await openTab(store);
+        await one.signInWithEmailAndPassword(
+          email: 'a@example.com',
+          password: 'pw',
+        );
+        final (FirebaseUserAuth two, _) = await openTab(store);
+        expect(two.uid, _uidA);
+
+        store.failDeletes = true;
+        await expectLater(one.signOut(), _throwsRefusedDelete);
+        expect(one.currentUser, isNull);
+        expect(store.uidOf(key), _uidA);
+        // Owed: the session left in the storage is not taken back.
+        store.changed(key, sessionOf(_uidA, 'refresh:$_uidA:other-tab'));
+        await _settle();
+        expect(one.currentUser, isNull);
+
+        // B signs in in the other tab: the storage holds B, nothing of A is left to delete.
+        await two.signInWithEmailAndPassword(
+          email: 'b@example.com',
+          password: 'pw',
+        );
+        await _settle();
+        expect(store.uidOf(key), _uidB);
+        expect(one.uid, _uidB);
+
+        // A fresh sign-in of A in the other tab is followed.
+        await two.signInWithEmailAndPassword(
+          email: 'a@example.com',
+          password: 'pw',
+        );
+        await _settle();
+        expect(store.uidOf(key), _uidA);
+        expect(one.uid, _uidA);
+      },
+    );
+
+    test('a change let through just before memory is in use, then a refused sign-out: the read of the empty '
+        'memory does not settle the owed delete', () async {
       final _BrowserStore store = _BrowserStore();
       final (FirebaseUserAuth client, _Tab tab) = await openTab(store);
-      await client.signInAnonymously();
-      store.failDeletes = true;
-      await expectLater(client.signOut(), _throwsRefusedDelete);
-      expect(client.currentUser, isNull);
-      final List<AuthUser?> states = <AuthUser?>[];
-      final StreamSubscription<AuthUser?> s = client
-          .authStateChanges()
-          .skip(1)
-          .listen(states.add);
-      final int deletes = store.count('delete');
-
-      // Another tab stores its token refresh of the same user.
-      store.changed(key, sessionOf(_uidAnon, 'refresh:$_uidAnon:other-tab'));
-      await _settle();
-      expect(tab.events, 1, reason: 'a failed delete does not stop the changes');
-      expect(client.currentUser, isNull);
-      expect(states, isEmpty);
-      expect(store.count('delete'), deletes + 1, reason: 'tried again, once');
-
-      store.failDeletes = false;
-      store.changed(key, sessionOf(_uidAnon, 'refresh:$_uidAnon:other-tab-2'));
-      await _settle();
-      expect(client.currentUser, isNull);
-      expect(store.values[key], isNull, reason: 'the owed delete was made');
-      expect(states, isEmpty);
-      await s.cancel();
-    });
-
-    test('after a refused sign-out of A, another tab signs in B and then A afresh: this tab follows '
-        'both', () async {
-      final _BrowserStore store = _BrowserStore();
-      final (FirebaseUserAuth one, _) = await openTab(store);
-      await one.signInWithEmailAndPassword(
+      await client.signInWithEmailAndPassword(
         email: 'a@example.com',
         password: 'pw',
       );
-      final (FirebaseUserAuth two, _) = await openTab(store);
-      expect(two.uid, _uidA);
-
-      store.failDeletes = true;
-      await expectLater(one.signOut(), _throwsRefusedDelete);
-      expect(one.currentUser, isNull);
       expect(store.uidOf(key), _uidA);
-      // Owed: the session left in the storage is not taken back.
-      store.changed(key, sessionOf(_uidA, 'refresh:$_uidA:other-tab'));
-      await _settle();
-      expect(one.currentUser, isNull);
 
-      // B signs in in the other tab: the storage holds B, nothing of A is left to delete.
-      await two.signInWithEmailAndPassword(
-        email: 'b@example.com',
-        password: 'pw',
-      );
-      await _settle();
-      expect(store.uidOf(key), _uidB);
-      expect(one.uid, _uidB);
-
-      // A fresh sign-in of A in the other tab is followed.
-      await two.signInWithEmailAndPassword(
-        email: 'a@example.com',
-        password: 'pw',
-      );
-      await _settle();
-      expect(store.uidOf(key), _uidA);
-      expect(one.uid, _uidA);
-    });
-
-    test('a token-refresh write that fails in one tab does not sign out the others', () async {
-      final _BrowserStore store = _BrowserStore();
-      final (FirebaseUserAuth one, _) = await openTab(store);
-      await one.signInAnonymously();
-      final (FirebaseUserAuth two, _Tab tabTwo) = await openTab(store);
-      expect(two.uid, _uidAnon);
-      final String stored = store.values[key]!;
-
-      // The quota of the storage: it refuses a new value and still deletes.
+      // A token-refresh write is held in the store, which will refuse it.
       _rotateRefreshTokens();
       store.failWrites = true;
-      await one.getAccessToken(forceRefresh: true);
-      await _settle();
+      final Completer<void> release = store.holdNext();
+      final Future<void> refresh = client
+          .getAccessToken(forceRefresh: true)
+          .then<void>((_) {}, onError: (Object _) {});
+      await store.entered;
 
-      expect(printed.single, contains('kept in memory'));
-      expect(store.count('delete'), 0);
-      expect(store.values[key], stored);
-      expect(tabTwo.events, 0);
-      expect(two.uid, _uidAnon, reason: 'the other tab is untouched');
-      expect(one.uid, _uidAnon);
+      // Another tab reports a change: memory is not in use yet, so it passes. The client waits for its write
+      // before it reads.
+      store.changed(key, sessionOf(_uidA, 'refresh:$_uidA:other-tab'));
+      expect(tab.events, 1);
 
-      // The sign-out of the tab in memory mode still reaches the storage, and so the other tab.
-      await one.signOut();
+      // The sign-out queues behind the write. The write fails (memory from now on), then the delete is refused.
+      store.failDeletes = true;
+      final Future<void> thrown = expectLater(
+        client.signOut(),
+        _throwsRefusedDelete,
+      );
       await _settle();
-      expect(store.values[key], isNull);
-      expect(two.currentUser, isNull);
+      final int reads = store.count('read');
+      release.complete();
+      await thrown;
+      await refresh;
+      await _settle();
+      expect(client.currentUser, isNull);
+      expect(
+        store.uidOf(key),
+        _uidA,
+        reason: 'the store still holds the session',
+      );
+      expect(
+        store.count('read'),
+        reads,
+        reason:
+            'the read after the change was answered from memory, which is empty',
+      );
+
+      // Still owed: the next signOut reaches the store and deletes.
+      store.failDeletes = false;
+      final int deletes = store.count('delete');
+      await client.signOut();
+      expect(store.count('delete'), deletes + 1);
+      expect(store.uidOf(key), isNull);
     });
 
-    test('another account whose write fails in one tab: the stored account is deleted, here and in the '
-        'other tab', () async {
+    test('memory is in use, the sign-out is refused, then another tab reports a change: it is not passed on, '
+        'and the next signOut still sends the delete', () async {
       final _BrowserStore store = _BrowserStore();
-      final (FirebaseUserAuth one, _) = await openTab(store);
-      await one.signInWithEmailAndPassword(
+      final (FirebaseUserAuth client, _) = await openTab(store);
+      await client.signInWithEmailAndPassword(
         email: 'a@example.com',
         password: 'pw',
       );
-      final (FirebaseUserAuth two, _) = await openTab(store);
-      expect(two.uid, _uidA);
 
+      // A token-refresh write is refused: memory from now on. The delete of the sign-out is refused too.
+      _rotateRefreshTokens();
       store.failWrites = true;
-      await one.signInWithEmailAndPassword(
-        email: 'b@example.com',
-        password: 'pw',
-      );
+      await client.getAccessToken(forceRefresh: true);
+      expect(printed.single, contains('kept in memory'));
+      store.failDeletes = true;
+      await expectLater(client.signOut(), _throwsRefusedDelete);
+      expect(store.uidOf(key), _uidA);
+
+      // A change of another tab. Passed on, its read would be answered from memory, which is empty, and the
+      // client would take that for a sign-out elsewhere and drop the delete it owes.
+      store.changed(key, sessionOf(_uidA, 'refresh:$_uidA:other-tab'));
       await _settle();
-      expect(one.uid, _uidB);
-      expect(store.values[key], isNull);
-      expect(two.currentUser, isNull);
+      expect(client.currentUser, isNull);
+      expect(store.uidOf(key), _uidA);
+
+      store.failDeletes = false;
+      final int deletes = store.count('delete');
+      await client.signOut();
+      expect(
+        store.count('delete'),
+        deletes + 1,
+        reason: 'the delete is still owed',
+      );
+      expect(store.uidOf(key), isNull);
     });
 
-    test('Persistence.SESSION: the sessionStorage of the tab behind its own FallbackStorage refuses the '
-        'delete', () async {
-      final _Store tab = _Store();
-      final _Store local = _Store();
-      final FallbackStorage session = sessionStorageFor(
-        web: true,
-        customStorage: false,
-        sessionStorage: () => tab,
-      )!;
+    test(
+      'a token-refresh write that fails in one tab does not sign out the others',
+      () async {
+        final _BrowserStore store = _BrowserStore();
+        final (FirebaseUserAuth one, _) = await openTab(store);
+        await one.signInAnonymously();
+        final (FirebaseUserAuth two, _Tab tabTwo) = await openTab(store);
+        expect(two.uid, _uidAnon);
+        final String stored = store.values[key]!;
+
+        // The quota of the storage: it refuses a new value and still deletes.
+        _rotateRefreshTokens();
+        store.failWrites = true;
+        await one.getAccessToken(forceRefresh: true);
+        await _settle();
+
+        expect(printed.single, contains('kept in memory'));
+        expect(store.count('delete'), 0);
+        expect(store.values[key], stored);
+        expect(tabTwo.events, 0);
+        expect(two.uid, _uidAnon, reason: 'the other tab is untouched');
+        expect(one.uid, _uidAnon);
+
+        // The sign-out of the tab in memory mode still reaches the storage, and so the other tab.
+        await one.signOut();
+        await _settle();
+        expect(store.values[key], isNull);
+        expect(two.currentUser, isNull);
+      },
+    );
+
+    test(
+      'another account whose write fails in one tab: the stored account is deleted, here and in the '
+      'other tab',
+      () async {
+        final _BrowserStore store = _BrowserStore();
+        final (FirebaseUserAuth one, _) = await openTab(store);
+        await one.signInWithEmailAndPassword(
+          email: 'a@example.com',
+          password: 'pw',
+        );
+        final (FirebaseUserAuth two, _) = await openTab(store);
+        expect(two.uid, _uidA);
+
+        store.failWrites = true;
+        await one.signInWithEmailAndPassword(
+          email: 'b@example.com',
+          password: 'pw',
+        );
+        await _settle();
+        expect(one.uid, _uidB);
+        expect(store.values[key], isNull);
+        expect(two.currentUser, isNull);
+      },
+    );
+
+    test(
+      'Persistence.SESSION: the sessionStorage of the tab behind its own FallbackStorage refuses the '
+      'delete',
+      () async {
+        final _Store tab = _Store();
+        final _Store local = _Store();
+        final FallbackStorage session = sessionStorageFor(
+          web: true,
+          customStorage: false,
+          sessionStorage: () => tab,
+        )!;
+        final FirebaseUserAuth client = FirebaseUserAuth(
+          apiKey: _apiKey,
+          storage: FallbackStorage(local),
+          sessionStorage: session,
+          persistence: AuthPersistence.session,
+          storageKey: key,
+          httpClient: _backend.client,
+        );
+        clients.add(client);
+        await client.restore();
+        await client.signInAnonymously();
+        expect(tab.uidOf(key), _uidAnon);
+        expect(local.values, isEmpty);
+
+        tab.failDeletes = true;
+        await expectLater(client.signOut(), _throwsRefusedDelete);
+        expect(client.currentUser, isNull);
+        expect(tab.uidOf(key), _uidAnon);
+
+        tab.failDeletes = false;
+        await client.signOut();
+        expect(tab.uidOf(key), isNull);
+      },
+    );
+  });
+
+  // design_auth_own_write_signout_2026-12-06.md, behind the FallbackStorage that `forApp` builds: a sign-out, or a
+  // move of the session, that overtakes a write of the same client deletes what the store holds, or throws.
+  group('a sign-out that overtakes a write of this client', () {
+    const String key = 'firebase_auth_providers_dart:$_apiKey:overtaken';
+    final List<FirebaseUserAuth> clients = <FirebaseUserAuth>[];
+
+    tearDown(() async {
+      for (final FirebaseUserAuth client in clients) {
+        await client.dispose();
+      }
+      clients.clear();
+    });
+
+    FirebaseUserAuth open(AuthStorage storage, {AuthStorage? session}) {
       final FirebaseUserAuth client = FirebaseUserAuth(
         apiKey: _apiKey,
-        storage: FallbackStorage(local),
+        storage: FallbackStorage(storage),
         sessionStorage: session,
-        persistence: AuthPersistence.session,
         storageKey: key,
         httpClient: _backend.client,
       );
       clients.add(client);
+      return client;
+    }
+
+    Future<void> signIn(FirebaseUserAuth client, String who) => client
+        .signInWithEmailAndPassword(email: '$who@example.com', password: 'pw');
+
+    Future<void> until(bool Function() test) async {
+      for (int i = 0; i < 80 && !test(); i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(test(), isTrue);
+    }
+
+    /// B signed in and stored, a token-refresh write of B held inside [store], and A signed in: the write of A
+    /// waits its turn behind the held one. Returns the release.
+    Future<Completer<void>> writeOfAWaits(
+      FirebaseUserAuth client,
+      _Store store,
+    ) async {
       await client.restore();
-      await client.signInAnonymously();
-      expect(tab.uidOf(key), _uidAnon);
-      expect(local.values, isEmpty);
+      await signIn(client, 'b');
+      _rotateRefreshTokens();
+      final Completer<void> release = store.holdNext();
+      client.getAccessToken(forceRefresh: true).ignore();
+      await store.entered;
+      signIn(client, 'a').ignore();
+      await until(() => client.uid == _uidA);
+      expect(store.uidOf(key), _uidB, reason: 'control: A is not stored yet');
+      return release;
+    }
 
-      tab.failDeletes = true;
-      await expectLater(client.signOut(), _throwsRefusedDelete);
-      expect(client.currentUser, isNull);
-      expect(tab.uidOf(key), _uidAnon);
+    test(
+      'P1: signOut before the write of the sign-in has its turn deletes the earlier session',
+      () async {
+        final _Store store = _Store();
+        final FirebaseUserAuth client = open(store);
+        final Completer<void> release = await writeOfAWaits(client, store);
+        final Future<void> signOut = client.signOut();
+        await _settle();
+        release.complete();
+        await signOut;
+        await _settle();
+        expect(client.uid, isNull);
+        expect(store.uidOf(key), isNull);
+        expect(store.calls.last, 'delete');
+        // The next start: a new client and a new FallbackStorage over the same store.
+        final FirebaseUserAuth next = open(store);
+        await next.restore();
+        expect(next.uid, isNull);
+      },
+    );
 
-      tab.failDeletes = false;
+    test(
+      'P1, then dispose() after signOut has issued its delete: the delete still goes ahead',
+      () async {
+        final _Store store = _Store();
+        final FirebaseUserAuth client = open(store);
+        final Completer<void> release = await writeOfAWaits(client, store);
+        final Future<void> signOut = client.signOut();
+        await _settle();
+        await client.dispose();
+        release.complete();
+        await signOut;
+        await _settle();
+        expect(store.uidOf(key), isNull);
+        expect(store.calls.last, 'delete');
+      },
+    );
+
+    test(
+      'P1 with the delete refused: signOut throws, and a second signOut deletes',
+      () async {
+        final _Store store = _Store();
+        final FirebaseUserAuth client = open(store);
+        final Completer<void> release = await writeOfAWaits(client, store);
+        store.failDeletes = true;
+        final Future<void> thrown = expectLater(
+          client.signOut(),
+          _throwsRefusedDelete,
+        );
+        await _settle();
+        release.complete();
+        await thrown;
+        expect(client.uid, isNull);
+        expect(store.uidOf(key), _uidB, reason: 'control: the store kept it');
+
+        store.failDeletes = false;
+        await client.signOut();
+        expect(store.uidOf(key), isNull);
+      },
+    );
+
+    test('P1 with the delete refused, then another tab reports a change while the earlier session is '
+        'still stored: the next signOut deletes it', () async {
+      final _BrowserStore store = _BrowserStore();
+      final FirebaseUserAuth client = open(store.tab());
+      final Completer<void> release = await writeOfAWaits(client, store);
+      store.failDeletes = true;
+      final Future<void> thrown = expectLater(
+        client.signOut(),
+        _throwsRefusedDelete,
+      );
+      await _settle();
+      release.complete();
+      await thrown;
+      // Another tab refreshed the tokens of B. This tab takes the stored session over meanwhile, as before
+      // this change (the delete is owed for A, the user who signed out).
+      store.changed(
+        key,
+        '{"version":2,"uid":"$_uidB","refreshToken":"refresh:$_uidB:elsewhere"}',
+      );
+      await _settle();
+
+      store.failDeletes = false;
       await client.signOut();
-      expect(tab.uidOf(key), isNull);
+      await _settle();
+      expect(client.uid, isNull);
+      expect(store.uidOf(key), isNull);
+    });
+
+    test(
+      'P1 through the delete of the account (a sign-out the client makes itself)',
+      () async {
+        final _Store store = _Store();
+        final FirebaseUserAuth client = open(store);
+        final Completer<void> release = await writeOfAWaits(client, store);
+        final http.Response? Function(http.Request)? rotate = _backend.override;
+        _backend.override = (http.Request request) =>
+            request.url.path.endsWith('accounts:delete')
+            ? jsonResponse(<String, Object?>{})
+            : rotate!(request);
+        final Future<void> deleted = client.deleteCurrentUser();
+        await _settle();
+        release.complete();
+        await deleted;
+        await _settle();
+        expect(client.uid, isNull);
+        expect(store.uidOf(key), isNull);
+        expect(store.calls.last, 'delete');
+      },
+    );
+
+    group('setPersistence(session) while another tab signs out', () {
+      /// B signed in on the local storage of the browser, and the move to the sessionStorage of the tab held
+      /// at its write there. Then another tab signs out, and this client follows.
+      Future<(FirebaseUserAuth, _Store, Future<void>, Completer<void>)>
+      movedWhileSignedOutElsewhere() async {
+        final _BrowserStore local = _BrowserStore();
+        final _Store tab = _Store();
+        final FirebaseUserAuth client = open(
+          local.tab(),
+          session: sessionStorageFor(
+            web: true,
+            customStorage: false,
+            sessionStorage: () => tab,
+          ),
+        );
+        await client.restore();
+        await signIn(client, 'b');
+        final Completer<void> release = tab.holdNext();
+        final Future<void> moved = client.setPersistence(
+          AuthPersistence.session,
+        )..ignore();
+        await tab.entered;
+        local.changed(key, null);
+        await _settle();
+        expect(client.uid, isNull, reason: 'control: this tab followed');
+        return (client, tab, moved, release);
+      }
+
+      test(
+        'P2: the sessionStorage is empty when setPersistence returns',
+        () async {
+          final (
+            FirebaseUserAuth client,
+            _Store tab,
+            Future<void> moved,
+            Completer<void> release,
+          ) = await movedWhileSignedOutElsewhere();
+          release.complete();
+          await moved;
+          expect(tab.calls.where((String c) => c != 'read'), <String>[
+            'write',
+            'delete',
+          ]);
+          expect(tab.uidOf(key), isNull);
+          await client.signOut();
+          expect(tab.uidOf(key), isNull);
+        },
+      );
+
+      test(
+        'P2 with the delete refused: setPersistence throws, and the next signOut deletes',
+        () async {
+          final (
+            FirebaseUserAuth client,
+            _Store tab,
+            Future<void> moved,
+            Completer<void> release,
+          ) = await movedWhileSignedOutElsewhere();
+          tab.failDeletes = true;
+          release.complete();
+          await expectLater(moved, _throwsRefusedDelete);
+          expect(tab.uidOf(key), _uidB, reason: 'control: the store kept it');
+
+          tab.failDeletes = false;
+          await client.signOut();
+          expect(tab.uidOf(key), isNull);
+        },
+      );
     });
   });
 
@@ -944,49 +1359,61 @@ void main() {
     String sessionOf(String uid) =>
         '{"version":2,"uid":"$uid","refreshToken":"r"}';
 
-    test('a store it never read counts as holding another user: a failed first write deletes', () async {
-      final _Store store = _Store()..values[key] = sessionOf(_uidA);
-      final FallbackStorage storage = FallbackStorage(store);
-      store.failWrites = true;
-      await storage.write(key, sessionOf(_uidA));
-      expect(store.values[key], isNull);
-      expect(await storage.read(key), sessionOf(_uidA), reason: 'in memory');
-    });
+    test(
+      'a store it never read counts as holding another user: a failed first write deletes',
+      () async {
+        final _Store store = _Store()..values[key] = sessionOf(_uidA);
+        final FallbackStorage storage = FallbackStorage(store);
+        store.failWrites = true;
+        await storage.write(key, sessionOf(_uidA));
+        expect(store.values[key], isNull);
+        expect(await storage.read(key), sessionOf(_uidA), reason: 'in memory');
+      },
+    );
 
-    test('a stored value that is not a session of the client counts as another user', () async {
-      final _Store store = _Store()..values[key] = 'not a session';
-      final FallbackStorage storage = FallbackStorage(store);
-      expect(await storage.read(key), 'not a session');
-      store.failWrites = true;
-      await storage.write(key, sessionOf(_uidA));
-      expect(store.values[key], isNull);
-    });
+    test(
+      'a stored value that is not a session of the client counts as another user',
+      () async {
+        final _Store store = _Store()..values[key] = 'not a session';
+        final FallbackStorage storage = FallbackStorage(store);
+        expect(await storage.read(key), 'not a session');
+        store.failWrites = true;
+        await storage.write(key, sessionOf(_uidA));
+        expect(store.values[key], isNull);
+      },
+    );
 
-    test('a read that a write overtook does not say what the store holds', () async {
-      final _Store store = _Store()..values[key] = sessionOf(_uidA);
-      final FallbackStorage storage = FallbackStorage(store);
-      // The read took A; before it answers, B is written. What the store holds is B.
-      final Future<String?> read = Future<String?>.value(storage.read(key));
-      await storage.write(key, sessionOf(_uidB));
-      expect(await read, sessionOf(_uidA));
-      store.failWrites = true;
-      await storage.write(key, sessionOf(_uidB));
-      expect(store.count('delete'), 0, reason: 'the same user as the store');
-      expect(store.values[key], sessionOf(_uidB));
-    });
+    test(
+      'a read that a write overtook does not say what the store holds',
+      () async {
+        final _Store store = _Store()..values[key] = sessionOf(_uidA);
+        final FallbackStorage storage = FallbackStorage(store);
+        // The read took A; before it answers, B is written. What the store holds is B.
+        final Future<String?> read = Future<String?>.value(storage.read(key));
+        await storage.write(key, sessionOf(_uidB));
+        expect(await read, sessionOf(_uidA));
+        store.failWrites = true;
+        await storage.write(key, sessionOf(_uidB));
+        expect(store.count('delete'), 0, reason: 'the same user as the store');
+        expect(store.values[key], sessionOf(_uidB));
+      },
+    );
 
-    test('an Error of the store on a delete passes through, and memory is cleared', () async {
-      final _ErrorOnDelete store = _ErrorOnDelete();
-      final FallbackStorage storage = FallbackStorage(store);
-      expect(await storage.read(key), isNull);
-      store.failWrites = true;
-      await storage.write(key, sessionOf(_uidA));
-      await expectLater(
-        Future<void>.sync(() => storage.write(key, null)),
-        throwsStateError,
-      );
-      expect(await storage.read(key), isNull);
-    });
+    test(
+      'an Error of the store on a delete passes through, and memory is cleared',
+      () async {
+        final _ErrorOnDelete store = _ErrorOnDelete();
+        final FallbackStorage storage = FallbackStorage(store);
+        expect(await storage.read(key), isNull);
+        store.failWrites = true;
+        await storage.write(key, sessionOf(_uidA));
+        await expectLater(
+          Future<void>.sync(() => storage.write(key, null)),
+          throwsStateError,
+        );
+        expect(await storage.read(key), isNull);
+      },
+    );
 
     test('after a delete in memory mode it stays on memory', () async {
       final _Store store = _Store();

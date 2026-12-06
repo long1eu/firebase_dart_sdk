@@ -54,7 +54,11 @@ sealed class AnalyticsTransport {
   /// The request is a `POST` of the Measurement Protocol JSON body to [endpoint] with the query parameter
   /// `measurement_id` added. It carries the header `X-Firebase-GMPID` (the app id), the App Check token of
   /// `app.appCheckProvider` in `X-Firebase-AppCheck` when the app has one, and the ID token of the signed-in
-  /// user of `app.authProvider` (or of the `authProvider` given to the client) as `Authorization: Bearer <token>` when someone is signed in. The relay
+  /// user of `app.authProvider` (or of the `authProvider` given to the client) as `Authorization: Bearer <token>` when someone is signed in. An event goes
+  /// with the token of the user whose uid string it was logged under, so the uid strings of the provider must
+  /// be unique within the client's store: with Identity Platform tenants, or a provider that is not this
+  /// project's Firebase Auth, they may not be, and a relay then sees one account's events under another's
+  /// token. The relay
   /// checks the tokens, adds `api_secret` and forwards the body unchanged to
   /// `https://www.google-analytics.com/mp/collect`. A 2xx answer means delivered; 401, 403, 408, 429 and
   /// 5xx keep the events queued for a later attempt; any other answer drops the request.
@@ -100,11 +104,23 @@ sealed class AnalyticsTransport {
   /// [measurementId] must be the `G-…` id the client sends to; `FirebaseAnalytics` throws an
   /// [ArgumentError] when its own `measurementId` is a different one. This throws an [ArgumentError] when
   /// [measurementId] is not a `G-` id.
+  ///
+  /// Each event carries `ep.origin=firebase`, as from the Firebase JavaScript SDK, which configures gtag.js
+  /// with `origin: 'firebase'`. [firebaseInstallationId], when given, answers the Firebase installation id
+  /// (FID) of the app, sent as `_fid` with each request, where the JavaScript SDK sends the FID of its
+  /// `firebase_id`; pass the FID that Remote Config fetches with, so that A/B Testing can join the two. It is
+  /// asked before each request until it answers an id; a request goes without `_fid` while it answers null,
+  /// throws, takes longer than 10 seconds or answers something that is not a FID.
   @experimental
   factory AnalyticsTransport.gtag({
     required String measurementId,
     AnalyticsRegion region = AnalyticsRegion.global,
-  }) => GtagTransport._(measurementId: measurementId, region: region);
+    Future<String?> Function()? firebaseInstallationId,
+  }) => GtagTransport._(
+    measurementId: measurementId,
+    region: region,
+    firebaseInstallationId: firebaseInstallationId,
+  );
 }
 
 /// The transport of [AnalyticsTransport.relay].
@@ -163,8 +179,11 @@ final class DirectTransport extends AnalyticsTransport {
 /// The transport of [AnalyticsTransport.gtag]. **Experimental**; see there.
 @experimental
 final class GtagTransport extends AnalyticsTransport {
-  GtagTransport._({required this.measurementId, required this.region})
-    : super._() {
+  GtagTransport._({
+    required this.measurementId,
+    required this.region,
+    this.firebaseInstallationId,
+  }) : super._() {
     if (!measurementIdPattern.hasMatch(measurementId)) {
       throw ArgumentError.value(
         measurementId,
@@ -179,6 +198,9 @@ final class GtagTransport extends AnalyticsTransport {
 
   /// The collection endpoint the requests go to.
   final AnalyticsRegion region;
+
+  /// Answers the Firebase installation id sent as `_fid`; none is sent when null.
+  final Future<String?> Function()? firebaseInstallationId;
 
   @override
   String toString() =>

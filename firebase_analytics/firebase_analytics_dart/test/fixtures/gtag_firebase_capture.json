@@ -1,0 +1,163 @@
+{
+  "description": "What the Firebase JavaScript SDK (firebase/analytics + firebase/remote-config, from www.gstatic.com/firebasejs/<version>) sent for a user in a Remote Config experiment, 2026-12-06: headless Chrome 158, a local page, every Firebase endpoint answered by the capture script and every /g/collect request blocked, so nothing reached Google. The fetch was answered with experimentDescriptions [{experimentId: _exp_42, variantId: 1}]. The page then logged linux_abt_variant and linux_abt_goal. The FID and client id are placeholders; the browser client hints (ua*), gtm and tag_exp are left out.",
+  "captures": {
+    "12.8.0": {
+      "remoteConfigFetchBody": {
+        "sdk_version": "12.8.0",
+        "app_instance_id": "fFIDFIDFIDFIDFIDFIDFID",
+        "app_instance_id_token": "<token>",
+        "app_id": "1:111111111111:web:0123456789abcdef",
+        "language_code": "en-GB",
+        "custom_signals": {
+          "abt_linux_demo": "1"
+        }
+      },
+      "requests": [
+        {
+          "query": {
+            "v": "2",
+            "tid": "G-QN4VC4V9SG",
+            "_p": "1796580811383",
+            "gcd": "13l3l3l2l1l1",
+            "npa": "1",
+            "dma_cps": "a",
+            "dma": "1",
+            "_fid": "fFIDFIDFIDFIDFIDFIDFID",
+            "cid": "1000000001.1700000000",
+            "frm": "0",
+            "ngs": "1",
+            "pscdl": "noapi",
+            "rcb": "15",
+            "sr": "1280x720",
+            "ul": "en-gb",
+            "_s": "1",
+            "sid": "1796580811",
+            "sct": "1",
+            "seg": "0",
+            "dl": "http://localhost/?v=12.8.0",
+            "dt": "abt capture",
+            "en": "page_view",
+            "_fv": "1",
+            "_nsi": "1",
+            "_ss": "1",
+            "_ee": "1",
+            "ep.origin": "firebase",
+            "tfd": "843"
+          },
+          "body": []
+        },
+        {
+          "query": {
+            "v": "2",
+            "tid": "G-QN4VC4V9SG",
+            "_p": "1796580811383",
+            "gcd": "13l3l3l2l1l1",
+            "npa": "1",
+            "dma_cps": "a",
+            "dma": "1",
+            "_eu": "AAAAAAQ",
+            "_fid": "fFIDFIDFIDFIDFIDFIDFID",
+            "cid": "1000000001.1700000000",
+            "frm": "0",
+            "ngs": "1",
+            "pscdl": "noapi",
+            "rcb": "15",
+            "sr": "1280x720",
+            "ul": "en-gb",
+            "sid": "1796580811",
+            "sct": "1",
+            "seg": "0",
+            "dl": "http://localhost/?v=12.8.0",
+            "dt": "abt capture",
+            "_s": "2",
+            "tfd": "5846"
+          },
+          "body": [
+            "en=set_firebase_experiment_state&_ee=1&ep.origin=firebase&_et=1&up.firebase_exp_42=1",
+            "en=linux_abt_variant&_ee=1&ep.origin=firebase&ep.variant=variant_a&ep.run_id=cap1",
+            "en=linux_abt_goal&_ee=1&ep.origin=firebase&ep.run_id=cap1"
+          ]
+        }
+      ]
+    },
+    "13.4.0": {
+      "remoteConfigFetchBody": {
+        "sdk_version": "13.4.0",
+        "app_instance_id": "fFIDFIDFIDFIDFIDFIDFID",
+        "app_instance_id_token": "<token>",
+        "app_id": "1:111111111111:web:0123456789abcdef",
+        "language_code": "en-GB",
+        "custom_signals": {
+          "abt_linux_demo": "1"
+        }
+      },
+      "requests": [
+        {
+          "query": {
+            "v": "2",
+            "tid": "G-QN4VC4V9SG",
+            "_p": "1796580829754",
+            "gcd": "13l3l3l2l1l1",
+            "npa": "1",
+            "dma_cps": "a",
+            "dma": "1",
+            "_fid": "fFIDFIDFIDFIDFIDFIDFID",
+            "cid": "1000000001.1700000000",
+            "frm": "0",
+            "ngs": "1",
+            "pscdl": "noapi",
+            "rcb": "1",
+            "sr": "1280x720",
+            "ul": "en-gb",
+            "_s": "1",
+            "sid": "1796580830",
+            "sct": "1",
+            "seg": "0",
+            "dl": "http://localhost/?v=13.4.0",
+            "dt": "abt capture",
+            "en": "page_view",
+            "_fv": "1",
+            "_nsi": "1",
+            "_ss": "1",
+            "_ee": "1",
+            "ep.origin": "firebase",
+            "tfd": "763"
+          },
+          "body": []
+        },
+        {
+          "query": {
+            "v": "2",
+            "tid": "G-QN4VC4V9SG",
+            "_p": "1796580829754",
+            "gcd": "13l3l3l2l1l1",
+            "npa": "1",
+            "dma_cps": "a",
+            "dma": "1",
+            "_eu": "AAAAAAQ",
+            "_fid": "fFIDFIDFIDFIDFIDFIDFID",
+            "cid": "1000000001.1700000000",
+            "frm": "0",
+            "ngs": "1",
+            "pscdl": "noapi",
+            "rcb": "1",
+            "sr": "1280x720",
+            "ul": "en-gb",
+            "sid": "1796580830",
+            "sct": "1",
+            "seg": "0",
+            "dl": "http://localhost/?v=13.4.0",
+            "dt": "abt capture",
+            "_s": "2",
+            "tfd": "5766"
+          },
+          "body": [
+            "en=set_firebase_experiment_state&_ee=1&ep.origin=firebase&_et=2&up.firebase_exp_42=1",
+            "en=linux_abt_variant&_ee=1&ep.origin=firebase&ep.variant=variant_a&ep.run_id=cap1&_et=1",
+            "en=linux_abt_goal&_ee=1&ep.origin=firebase&ep.run_id=cap1"
+          ]
+        }
+      ]
+    }
+  }
+}

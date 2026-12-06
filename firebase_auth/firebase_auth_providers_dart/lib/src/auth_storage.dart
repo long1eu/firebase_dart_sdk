@@ -33,6 +33,11 @@ import 'firebase_user_auth.dart';
 /// operation. The value is a JSON object with a `version` (2 since 0.3; 0.2 wrote no version);
 /// treat it as opaque.
 ///
+/// To [FirebaseUserAuth] the instance is the storage (for a `FileAuthStorage`, the file): what it knows about
+/// one storage object (whose session it holds, a delete it still owes there) it does not apply to another
+/// object, also not to one that is `==` to it. Two instances over one store are not known to be the same; give
+/// the clients that share a store the same object where you can.
+///
 /// ```dart
 /// // Dart VM: a command line tool keeps its session in the user's configuration directory.
 /// final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(

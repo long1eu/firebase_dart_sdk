@@ -431,6 +431,12 @@ class FallbackStorage implements AuthStorage {
 /// A [FallbackStorage] in front of an [ObservableAuthStorage]: passes on its
 /// changes until memory is in use. A failed delete does not stop them; the
 /// client does not take back a session whose delete it owes.
+///
+/// The client depends on the changes being dropped once memory is in use:
+/// it lets an empty read settle a delete it owes only after a change that was
+/// reported since the delete failed, and a read here is answered from memory
+/// then, which is empty after a refused delete while the storage still holds
+/// the session.
 class _ObservableFallbackStorage extends FallbackStorage
     implements ObservableAuthStorage {
   _ObservableFallbackStorage(ObservableAuthStorage super.persistent)

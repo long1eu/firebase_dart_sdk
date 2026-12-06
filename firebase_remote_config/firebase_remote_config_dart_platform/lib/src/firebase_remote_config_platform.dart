@@ -23,6 +23,7 @@ class DartRemoteConfigConfig {
     this.store,
     this.httpClient,
     this.languageCode,
+    this.analyticsFor,
   });
 
   /// The store of Installations and Remote Config; the default store
@@ -35,6 +36,10 @@ class DartRemoteConfigConfig {
 
   /// The `language_code` of the fetches; the platform's locale when null.
   final String? languageCode;
+
+  /// Gives the A/B testing connector of each FlutterFire app (the `analytics`
+  /// argument of its `FirebaseRemoteConfig`); none when null.
+  final rc.RemoteConfigAnalytics Function(FirebaseApp app)? analyticsFor;
 }
 
 /// The implementation of [FirebaseRemoteConfigPlatform] on top of
@@ -209,6 +214,7 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
         installations: installations,
         httpClient: config.httpClient,
         languageCode: config.languageCode,
+        analytics: config.analyticsFor?.call(current),
       );
     } catch (_) {
       unawaited(installations?.close());
@@ -356,6 +362,15 @@ class DartFirebaseRemoteConfig extends FirebaseRemoteConfigPlatform {
       minimumFetchInterval: _settings.minimumFetchInterval,
       fetchTimeout: _settings.fetchTimeout,
     );
+  });
+
+  /// The Firebase installation id (FID) the fetches of this instance send as
+  /// `app_instance_id`, created on first use. A/B Testing assigns the variant
+  /// to it; Analytics sends it as `_fid` (see
+  /// `FirebaseRemoteConfigDart.installationIdFor`).
+  Future<String> installationId() => guard(() {
+    client;
+    return _installations!.getId();
   });
 
   /// Fetches with the timeout and minimum fetch interval of [settings], then

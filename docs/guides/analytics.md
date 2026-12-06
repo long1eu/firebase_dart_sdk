@@ -30,7 +30,7 @@ anyone can extract it and send fake events into your property.
 | Transport | Use it for | The secret |
 |---|---|---|
 | `AnalyticsTransport.gtag(measurementId: ...)` | Apps in users' hands. Experimental: an undocumented endpoint, and size limits not measured on it (below). | None. Anyone with the public measurement id can send events, as to any web site. |
-| `AnalyticsTransport.relay(Uri)` | Apps that want App Check or sign-in in front. | Only on your server. The client sends the App Check token and, when someone is signed in, the ID token; the relay checks them, adds the secret and forwards the body. |
+| `AnalyticsTransport.relay(Uri)` | Apps that want App Check or sign-in in front. | Only on your server. The client sends the App Check token and, for an event of a signed-in user, that user's ID token; the relay checks them, adds the secret and forwards the body. |
 | `AnalyticsTransport.direct(apiSecret: ...)` | Servers. | In the program. |
 
 A relay is a small server of yours. Its URL must be `https`, or `http` to a loopback host for local development.
@@ -112,6 +112,22 @@ lives. `io.dart` needs `dart:io`; **on the web** there is no file store, so the 
 `AnalyticsStore` of your own, which is an interface of `read` and `write`). A state that cannot be read may hold
 an opt-out, so the client then collects nothing until the collection switch, consent or a reset is set again.
 
+**One process and one isolate per store directory.** `FileAnalyticsStore` answers the same object for the same
+directory, so two clients on it in one isolate know of each other (below). Two isolates or two processes on one
+directory, such as two runs of a command-line tool at once, are not kept apart: each writes over the other's queue
+and state, events are lost, and a `resetAnalyticsData` in one can be undone by the other, whose stored client id
+comes back. What still holds: an event is sent only under the client id it was logged under and only with its own
+user's token. Give each process a directory of its own, or let one of them log.
+
+**One client at a time.** The first client that is used owns the stored queue for its app, measurement id and
+store. A second one throws `client-in-use` on every call until the first is closed, and writes nothing. Make the
+client once and keep it; a function that makes one per call, or a construction that runs again on a hot reload,
+fails on the second. A client that you let go without `close()` frees the queue only when it is collected, which
+has no deadline and does not happen while it still has something to send: with an endpoint that fails, never.
+
+**After an upgrade** from a version that did not label stored events with their client id, the events it had
+queued and not yet sent are dropped at the first run (`StoredEventsDropped`).
+
 ## Log events
 
 ```dart
@@ -190,6 +206,7 @@ Future<void> finish(FirebaseAnalytics analytics) async {
 Always `close()` a short-lived program, or its last events wait for the next run (with a file store) or are lost
 (with memory). After `close()` is called, even while it is still sending, calls throw a `StateError`; `isClosed` tells
 whether it was called, and a second `close()` returns the future of the first. Deleting the app closes it too.
+What you asked the client before `close()`, awaited or not, is stored before the next client on that store reads.
 
 ## Errors
 
@@ -208,6 +225,8 @@ any minor release, so a `switch` needs a default branch); `code` is the same val
 | `invalid-user-property`, `too-many-user-properties` | The name or value breaks a rule, or setting it would pass 25 properties. |
 | `invalid-user-id` | Empty or over 256 characters. |
 | `event-too-large` | The event alone would not fit in one request body. |
+| `client-in-use` | Not a rule: another client, in use, owns the stored queue of this app, measurement id and store. Nothing was read or written; the call works once that client is closed. |
+| `queue-not-dropped` | Not a rule: `close` was asked to drop the queue and could not remove it from the store, or the queue is another client's. |
 
 ```dart
 Future<void> safeLog(FirebaseAnalytics analytics, String name) async {
@@ -224,7 +243,7 @@ Delivery problems never throw; they are handled as below. A missing or bad `meas
 
 ## Delivery
 
-Events are queued in the store and sent in batches of at most 25 events and 130,000 bytes: `AnalyticsOptions.batchDelay` (5 s)
+Events are queued in the store and sent in batches of at most 25 events and 128,000 bytes: `AnalyticsOptions.batchDelay` (5 s)
 after the first event of a batch, when a batch is full, on `flush` and on `close`. The queue keeps at most
 `AnalyticsOptions.maxQueuedEvents` (1,000); past that the oldest go first, and events older than about 72 hours are dropped,
 which is as long as the protocol takes a timestamp. By status:
@@ -234,6 +253,16 @@ which is as long as the protocol takes a timestamp. By status:
 | 2xx | Delivered. |
 | 401, 403, 408, 429, 5xx, no network, a timeout | The events stay queued and are retried with backoff (2 s doubling to 5 minutes). 401 and 403 are kept because a wrong relay setting or an expired token is fixed on your side, and the events should survive until it is. |
 | any other 4xx | The request can never succeed: its events are dropped, with a warning to `onWarning`. |
+
+Over a relay, an event goes with the ID token of the user who was signed in when it was logged, and with no other.
+The events of nobody go without a token; those of a user who signed out wait, up to 72 hours, until that user is
+back. Only Firebase users count: the token of a service account (`OAuthTokenProvider`, whose `uid` is null) is never
+sent, so a relay that requires a user answers 401 or 403 to its events. With FlutterFire Auth, await
+`waitForCurrentUser()` of the token provider after a sign-in, before you log.
+A user is known by the `uid` string alone, so uid strings must be unique within one store, app name and measurement
+id. They are for the users of one Firebase project; with Identity Platform tenants (a uid is unique in its tenant
+only) or a provider that is not this project's Firebase Auth, two accounts can share a uid string, and the stored
+events of one then go with the token of the other. Give each tenant a store of its own.
 
 Delivery is **at least once**. A request that times out may still have arrived, and its events are sent again; the
 Measurement Protocol cannot recognise a repeated request. `onWarning` receives what the client cannot throw (a
@@ -278,7 +307,7 @@ not apps: Remote Config's A/B testing hand-off calls it. These names break two r
 At most 23 parameters per event, 25 user properties, event and parameter names of 40
 characters, parameter values of 100, user property values of 36 and user ids of 256, counted as the protocol
 counts them; the constants are in `AnalyticsLimits`. The client also keeps the limits of a request (25 events,
-130,000 bytes) itself. The reserved names and the sources of every number are in
+128,000 bytes) itself. The reserved names and the sources of every number are in
 [analytics_protocol.md](../analytics_protocol.md), section 4. By default no `device` block is sent, because strict
 validation refused one without `model` and `browser`, and no location is guessed: pass `device:` and
 `userLocation:` to the constructor to send them.

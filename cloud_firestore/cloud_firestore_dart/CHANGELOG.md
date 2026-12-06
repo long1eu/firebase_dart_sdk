@@ -1,4 +1,4 @@
-## Unreleased
+## 0.4.1
 
 - 0.4.0 left one case out of its list: an emulator behind TLS under a refused suffix (on Cloud Run, `*.run.app`)
   worked with `useFirestoreEmulator(host, port, sslEnabled: true)` and now throws. Pass `Settings(host:, port:)`

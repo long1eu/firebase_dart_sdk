@@ -12,6 +12,7 @@ import 'src/transport.dart';
 export 'src/consent.dart' show ConsentState, ConsentStatus;
 export 'src/device.dart'
     show AnalyticsDevice, AnalyticsUserLocation, DeviceCategory;
+export 'src/event_user.dart' show AnalyticsEventUser;
 export 'src/exception.dart' show AnalyticsErrorCode, FirebaseAnalyticsException;
 export 'src/firebase_analytics.dart' show FirebaseAnalytics;
 export 'src/limits.dart' show AnalyticsLimits;
@@ -32,6 +33,8 @@ export 'src/warning.dart'
         EndpointUnavailable,
         EventNotEncoded,
         EventsExpired,
+        EventsHeldForUser,
+        IdTokenOfAnotherUser,
         IdTokenUnavailable,
         QueueOverflow,
         RequestFailed,
@@ -44,4 +47,5 @@ export 'src/warning.dart'
         StoredEventsDropped,
         StoredItem,
         StoredStateField,
-        StoredStateRepaired;
+        StoredStateRepaired,
+        UserUnreadable;

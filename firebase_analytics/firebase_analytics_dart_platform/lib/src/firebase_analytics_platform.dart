@@ -9,6 +9,8 @@ import 'package:firebase_analytics_dart_platform/src/slot_guard.dart';
 import 'package:firebase_analytics_platform_interface/firebase_analytics_platform_interface.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart'
+    show noAppExists;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
@@ -121,7 +123,10 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
       final fa.FirebaseAnalytics? client = instance._client;
       instance
         .._client = null
+        .._last = null
         .._incarnation = null
+        .._provider = null
+        .._providerIncarnation = null
         .._started = false
         .._eventLogged = false
         .._sessionTimeout = null
@@ -135,6 +140,13 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
   }
 
   fa.FirebaseAnalytics? _client;
+
+  /// The client created last, also once it was closed: the delete of the
+  /// FlutterFire app drops what it left in the store.
+  fa.FirebaseAnalytics? _last;
+
+  /// [_incarnation] as it was for [_last].
+  Object? _lastIncarnation;
 
   /// What [incarnationOf] answered for the FlutterFire app when [_client] was
   /// created: the client serves that app only; see [client].
@@ -178,11 +190,7 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
       while (_closing != null) {
         await _closing;
       }
-      final fa.FirebaseAnalytics? existing = _client;
-      final FirebaseApp? app = appInstance;
-      if (existing == null ||
-          app == null ||
-          servesStill(app, _incarnation, existing.app)) {
+      if (!_isStale) {
         break;
       }
       // Not sent: the providers of its firebase_app_dart app may answer for
@@ -192,13 +200,31 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
     return _client ?? _createClient();
   }
 
+  /// Whether the client, or the closed one whose queue is still in the store,
+  /// is of an app that is gone.
+  bool get _isStale {
+    final FirebaseApp? app = appInstance;
+    if (app == null) {
+      return false;
+    }
+    final fa.FirebaseAnalytics? client = _client;
+    return client != null
+        ? !servesStill(app, _incarnation, client.app)
+        : _last != null && !identical(incarnationOf(app), _lastIncarnation);
+  }
+
   /// Closes the client and forgets it; no client is created until the close
   /// is over. Without [flush] its queued events are dropped; without
-  /// [keepUnsent], those that the flush did not deliver.
+  /// [keepUnsent], those that the flush did not deliver, also when the client
+  /// was closed before (or is being closed) with its events kept.
   Future<void> _closeClient({bool flush = true, bool keepUnsent = true}) async {
-    final fa.FirebaseAnalytics? old = _client;
+    final bool drops = !flush || !keepUnsent;
+    final fa.FirebaseAnalytics? old = _client ?? (drops ? _last : null);
     if (old == null) {
       return _closing;
+    }
+    if (drops) {
+      _last = null;
     }
     _client = null;
     _incarnation = null;
@@ -220,7 +246,9 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
   /// The HTTP client of each client this package created.
   static final Expando<SlotGuardClient> _guards = Expando<SlotGuardClient>();
 
-  /// Closes [client] and then its HTTP client; never throws.
+  /// Closes [client] and then its HTTP client; never throws. A queue that could
+  /// not be dropped from the store is not read by the next client, which
+  /// has the same store, in this process.
   static Future<void> _release(
     fa.FirebaseAnalytics client, {
     bool flush = true,
@@ -230,7 +258,9 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
       .catchError((Object _) {})
       .whenComplete(() => _guards[client]?.close());
 
-  fa.FirebaseAnalytics _createClient() {
+  /// The FlutterFire app of this instance and its `firebase_app_dart` app,
+  /// made when there is none; throws when no client can be created for it.
+  (FirebaseApp, dart_app.FirebaseApp) _resolveApps() {
     final FirebaseApp? stored = appInstance;
     if (stored == null) {
       throw StateError(
@@ -251,8 +281,7 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
       );
     }
     final DartAnalyticsConfig settings = config;
-    final fa.AnalyticsTransport? transport = settings.transport;
-    if (transport == null) {
+    if (settings.transport == null) {
       throw StateError(
         'firebase_analytics_dart_platform has no transport: call '
         'FirebaseAnalyticsDart.configure(transport: ...) at the start of '
@@ -264,13 +293,24 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
     // No token factory: the user provider of the shared app belongs to the
     // other platform packages (by default the signed-in user), and a relay
     // gets a user's ID token only when this package was given a provider.
-    final dart_app.FirebaseApp dartApp = dartAppFor(
+    return (
       app,
-      appCheckProviderFor: settings.appCheckProviderFor,
+      dartAppFor(app, appCheckProviderFor: settings.appCheckProviderFor),
     );
+  }
+
+  /// The token provider of this incarnation of the FlutterFire app: one
+  /// object, made before the first call reads its user, and the one the
+  /// client gets, so that the user of an event and its token are answered by
+  /// the same provider.
+  dart_app.AuthTokenProvider _providerOf(FirebaseApp app) {
     final Object? incarnation = incarnationOf(app);
-    final TokenProviderFactory? tokenProviderFor = settings.tokenProviderFor;
-    final dart_app.AuthTokenProvider authProvider = tokenProviderFor == null
+    final dart_app.AuthTokenProvider? made = _provider;
+    if (made != null && identical(_providerIncarnation, incarnation)) {
+      return made;
+    }
+    final TokenProviderFactory? tokenProviderFor = config.tokenProviderFor;
+    final dart_app.AuthTokenProvider created = tokenProviderFor == null
         ? _NoUser()
         : tokenProviderFor(app) ??
               (throw StateError(
@@ -278,6 +318,18 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
                 '"${app.name}". Return a provider, or leave tokenProviderFor '
                 'out for relay requests without a user.',
               ));
+    _providerIncarnation = incarnation;
+    return _provider = created;
+  }
+
+  dart_app.AuthTokenProvider? _provider;
+  Object? _providerIncarnation;
+
+  fa.FirebaseAnalytics _createClient() {
+    final (FirebaseApp app, dart_app.FirebaseApp dartApp) = _resolveApps();
+    final DartAnalyticsConfig settings = config;
+    final Object? incarnation = incarnationOf(app);
+    final dart_app.AuthTokenProvider authProvider = _providerOf(app);
     // The client reads the token providers of dartApp at each request:
     // events held past the delete of the FlutterFire app must not go with
     // those that another package installs for the next app.
@@ -292,7 +344,7 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
       created = fa.FirebaseAnalytics(
         dartApp,
         measurementId: settings.measurementId,
-        transport: transport,
+        transport: settings.transport!,
         store: _store ??= settings.store ?? defaultStore(),
         options: settings.options.copyWith(sessionTimeout: _sessionTimeout),
         device: settings.device,
@@ -307,6 +359,8 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
     }
     _guards[created] = guarded;
     _client = created;
+    _last = created;
+    _lastIncarnation = incarnation;
     _incarnation = incarnation;
     // The delete sends the queue; what it cannot deliver is dropped, as the
     // next app of the name may have another user.
@@ -326,7 +380,29 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
 
   void _onAppActive(bool active) => _client?.setAppActive(active);
 
-  /// Runs [action] on the client. When the client this call got is closed,
+  /// Who calls, read before the first await of a call: the FlutterFire app
+  /// (what [incarnationOf] answers for it) and the user signed in on it. The
+  /// call can wait for a client that is closing, for as long as its flush
+  /// takes; by then another user may be signed in, or the app deleted and
+  /// created again.
+  (Object?, fa.AnalyticsEventUser) _caller() {
+    final dart_app.AuthTokenProvider? given = _provider;
+    if (_isStale) {
+      // As in [client], before the providers of the next app are installed.
+      unawaited(_closeClient(flush: false));
+    } else if (_client != null &&
+        given != null &&
+        identical(_providerIncarnation, _incarnation)) {
+      // The provider of the incarnation is the object the client was given.
+      return (_incarnation, fa.AnalyticsEventUser.of(() => given));
+    }
+    final (FirebaseApp app, _) = _resolveApps();
+    final dart_app.AuthTokenProvider provider = _providerOf(app);
+    return (incarnationOf(app), fa.AnalyticsEventUser.of(() => provider));
+  }
+
+  /// Runs [action] on the client, with the user who was signed in when [_use]
+  /// was called. When the client this call got is closed,
   /// the call goes to the next client instead of failing with the closed
   /// client's `StateError`, as FlutterFire's calls never fail that way:
   /// [setSessionTimeoutDuration] (or [debugReset]) closed it while the call
@@ -337,18 +413,28 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
   ///
   /// A new client is created only while the FlutterFire app still exists: when
   /// it was deleted, this throws `firebase_core`'s own `no-app` exception, as
-  /// FlutterFire does. After [_maxClientAttempts] closed clients it throws a
-  /// [FirebaseException] with the code `unavailable`.
+  /// FlutterFire does, also when an app of that name was created again while
+  /// the call waited: the call was not made for it. After
+  /// [_maxClientAttempts] closed clients it throws a [FirebaseException] with
+  /// the code `unavailable`.
   Future<T> _use<T>(
-    FutureOr<T> Function(fa.FirebaseAnalytics client) action,
+    FutureOr<T> Function(
+      fa.FirebaseAnalytics client,
+      fa.AnalyticsEventUser user,
+    )
+    action,
   ) async {
+    AppActivity.instance.attach();
+    final (Object? incarnation, fa.AnalyticsEventUser user) = _caller();
     for (int attempt = 0; attempt < _maxClientAttempts; attempt++) {
       final fa.FirebaseAnalytics current = await client();
       if (!current.isClosed) {
-        return action(current);
+        if (!identical(_incarnation, incarnation)) {
+          throw noAppExists(appInstance!.name);
+        }
+        return action(current, user);
       }
       if (identical(current, _client)) {
-        unawaited(_release(current));
         // The client closed by itself: its firebase_app_dart app was deleted.
         // FlutterFire's Firebase.app throws no-app when the app it mirrors is
         // gone too; then nothing is created again.
@@ -356,7 +442,11 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
         if (stored != null) {
           Firebase.app(stored.name);
         }
-        _client = null;
+        // The next client has the same store, so [client] waits for the
+        // close. Not awaited here, so that the calls that wait go on in the
+        // order they were made. Its queue is kept, as the FlutterFire app is
+        // the same.
+        unawaited(_closeClient());
       }
     }
     throw FirebaseException(
@@ -382,13 +472,13 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
   /// denied.
   @override
   Future<String?> getAppInstanceId() =>
-      guard(() => _use((fa.FirebaseAnalytics c) => c.appInstanceId));
+      guard(() => _use((fa.FirebaseAnalytics c, _) => c.appInstanceId));
 
   /// The start time of the current session in seconds; null when there is
   /// none.
   @override
   Future<int?> getSessionId() =>
-      guard(() => _use((fa.FirebaseAnalytics c) => c.sessionId));
+      guard(() => _use((fa.FirebaseAnalytics c, _) => c.sessionId));
 
   /// Logs the event through the client's `logEvent`. `screen_view`, which
   /// `FirebaseAnalytics.logScreenView` sends, goes through the client's
@@ -404,18 +494,34 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
     if (name == 'screen_view') {
       return _logScreenView(parameters);
     }
+    final Map<String, Object?>? copy = _copyOf(parameters);
     return guard(
       () => _use(
-        (fa.FirebaseAnalytics c) =>
-            c.logEvent(name: name, parameters: parameters),
+        (fa.FirebaseAnalytics c, fa.AnalyticsEventUser user) =>
+            c.logEvent(name: name, parameters: copy, user: user),
       ),
     );
   }
 
+  /// [parameters] as they are now: the call may wait, and the caller may reuse
+  /// its map and its lists of items for the next user's event.
+  static Map<String, Object?>? _copyOf(Map<String, Object?>? parameters) =>
+      parameters?.map(
+        (String key, Object? value) =>
+            MapEntry<String, Object?>(key, _copyOfValue(value)),
+      );
+
+  static Object? _copyOfValue(Object? value) => switch (value) {
+    final Map<String, Object?> map => _copyOf(map),
+    final List<Object?> list => <Object?>[
+      for (final Object? item in list) _copyOfValue(item),
+    ],
+    _ => value,
+  };
+
   Future<void> _logScreenView(Map<String, Object?>? parameters) {
-    final Map<String, Object?> rest = Map<String, Object?>.of(
-      parameters ?? const <String, Object?>{},
-    );
+    final Map<String, Object?> rest =
+        _copyOf(parameters) ?? <String, Object?>{};
     final Object? screenName = rest.remove('screen_name');
     final Object? screenClass = rest.remove('screen_class');
     if (screenName is! String) {
@@ -441,10 +547,11 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
     }
     return guard(
       () => _use(
-        (fa.FirebaseAnalytics c) => c.logScreenView(
+        (fa.FirebaseAnalytics c, fa.AnalyticsEventUser user) => c.logScreenView(
           screenName: screenName,
           screenClass: screenClass as String?,
           parameters: rest.isEmpty ? null : rest,
+          user: user,
         ),
       ),
     );
@@ -453,14 +560,14 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
   @override
   Future<void> setAnalyticsCollectionEnabled(bool enabled) => guard(
     () => _use(
-      (fa.FirebaseAnalytics c) => c.setAnalyticsCollectionEnabled(enabled),
+      (fa.FirebaseAnalytics c, _) => c.setAnalyticsCollectionEnabled(enabled),
     ),
   );
 
   /// [callOptions] (web only) is ignored.
   @override
   Future<void> setUserId({String? id, AnalyticsCallOptions? callOptions}) =>
-      guard(() => _use((fa.FirebaseAnalytics c) => c.setUserId(id)));
+      guard(() => _use((fa.FirebaseAnalytics c, _) => c.setUserId(id)));
 
   /// [callOptions] (web only) is ignored.
   @override
@@ -470,13 +577,14 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
     AnalyticsCallOptions? callOptions,
   }) => guard(
     () => _use(
-      (fa.FirebaseAnalytics c) => c.setUserProperty(name: name, value: value),
+      (fa.FirebaseAnalytics c, _) =>
+          c.setUserProperty(name: name, value: value),
     ),
   );
 
   @override
   Future<void> resetAnalyticsData() =>
-      guard(() => _use((fa.FirebaseAnalytics c) => c.resetAnalyticsData()));
+      guard(() => _use((fa.FirebaseAnalytics c, _) => c.resetAnalyticsData()));
 
   /// Sets the session timeout of the client. The client takes it as
   /// configuration, so this works only before the first event this app logs
@@ -520,7 +628,7 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
     bool? securityStorageConsentGranted,
   }) => guard(
     () => _use(
-      (fa.FirebaseAnalytics c) => c.setConsent(
+      (fa.FirebaseAnalytics c, _) => c.setConsent(
         adUserData: _consent(adUserDataConsentGranted),
         adPersonalization: _consent(adPersonalizationSignalsConsentGranted),
         analyticsStorage: _consent(analyticsStorageConsentGranted),
@@ -538,12 +646,14 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
   @override
   Future<void> setDefaultEventParameters(
     Map<String, Object?>? defaultParameters,
-  ) => guard(
-    () => _use(
-      (fa.FirebaseAnalytics c) =>
-          c.setDefaultEventParameters(defaultParameters),
-    ),
-  );
+  ) {
+    final Map<String, Object?>? copy = _copyOf(defaultParameters);
+    return guard(
+      () => _use(
+        (fa.FirebaseAnalytics c, _) => c.setDefaultEventParameters(copy),
+      ),
+    );
+  }
 
   /// Throws an [UnimplementedError]: on-device conversion measurement is an
   /// ads attribution feature of the native iOS SDK, with no Measurement

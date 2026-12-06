@@ -9,8 +9,9 @@
 //
 // * a signOut issued while the delete of another signOut is under way does not report the sign-out as done when
 //   that delete fails: it tries the delete again and throws too;
-// * once another tab has stored the session of another user over the owed one, nothing is owed any more: a fresh
-//   sign-in of the first user in another tab is followed.
+// * once another tab has stored the session of another user over the owed one, or has signed out (the storage
+//   reports a change after the delete failed, and is empty), nothing is owed any more: a fresh sign-in of the
+//   first user in another tab is followed.
 //
 // The storage is the only fake: one browser storage whose deletes (or every write) can be made to fail, and which
 // tells its listeners about the writes of "another tab" (writeElsewhere).
@@ -189,11 +190,80 @@ void main() {
       expect(store.values[_key], isNull);
     });
 
-    test('a sign-out in another tab while the delete is owed changes nothing here', () async {
+    test('a sign-out in another tab settles the owed delete: a fresh sign-in of the same user elsewhere is '
+        'followed, not deleted', () async {
       await signOutIsRefused();
+      // Another tab signs out, and its delete is accepted: the storage reports the change and is empty.
       store.writeElsewhere(_key, null);
       await _settle();
       expect(auth.currentUser, isNull);
+      final int deletes = store.deletes;
+
+      // The same user signs in afresh in another tab, while this tab's storage would still refuse a delete.
+      store.writeElsewhere(_key, _sessionOf(_uidA, refreshToken: 'fresh-sign-in-of-a'));
+      await _settle();
+      expect(auth.uid, _uidA);
+      expect(auth.refreshToken, 'fresh-sign-in-of-a');
+      expect(store.deletes, deletes, reason: 'no delete is owed, so none is tried');
+      expect(store.values[_key], contains('fresh-sign-in-of-a'));
+
+      // Nothing is owed: a sign-out now is an ordinary one.
+      store.failDeletes = false;
+      await auth.signOut();
+      expect(store.values[_key], isNull);
+    });
+
+    test('after a sign-out in another tab, signOut here has nothing left to try', () async {
+      await signOutIsRefused();
+      store.writeElsewhere(_key, null);
+      await _settle();
+      final int deletes = store.deletes;
+      // The storage still refuses deletes; nothing is owed, so signOut with nobody signed in does not ask it.
+      await auth.signOut();
+      expect(store.deletes, deletes);
+    });
+
+    test('an owed delete of a user not known is settled by a sign-out in another tab too', () async {
+      store.values[_key] = _sessionOf(_uidB);
+      store.failReads = true;
+      await expectLater(auth.restore(), _throwsRefused);
+      store.failReads = false;
+      store.failDeletes = true;
+      await expectLater(auth.signOut(), _throwsRefused);
+
+      store.writeElsewhere(_key, null);
+      await _settle();
+      final int deletes = store.deletes;
+      store.writeElsewhere(_key, _sessionOf(_uidB, refreshToken: 'fresh-sign-in-of-b'));
+      await _settle();
+      expect(auth.uid, _uidB);
+      expect(store.deletes, deletes);
+    });
+
+    test('a sign-out in another tab reported before the delete here has failed does not settle it', () async {
+      await auth.signInWithEmailAndPassword(email: 'a@x.com', password: 'pw');
+      store.failDeletes = true;
+      final Completer<void> release = store.holdDeletes = Completer<void>();
+      final Future<void> thrown = expectLater(auth.signOut(), _throwsRefused);
+      await store.deleteArrived.future;
+      // While the delete of this tab is inside the storage, another tab signs out. The read of that change waits
+      // for the delete, which then fails: no change was reported after the failure, so the entry is kept. (A
+      // storage that answers from memory after a failed write shows "nothing" in the same order of events while
+      // it still holds the session; that case runs with the real FallbackStorage in firebase_auth_dart_platform.)
+      store.writeElsewhere(_key, null);
+      await _settle();
+      store.holdDeletes = null;
+      release.complete();
+      await thrown;
+      await _settle();
+      expect(auth.currentUser, isNull);
+
+      // Still owed: a session of that user stored elsewhere is not taken over, and the delete is tried again.
+      final int deletes = store.deletes;
+      store.writeElsewhere(_key, _sessionOf(_uidA, refreshToken: 'fresh-sign-in-of-a'));
+      await _settle();
+      expect(auth.currentUser, isNull);
+      expect(store.deletes, deletes + 1);
       store.failDeletes = false;
       await auth.signOut();
       expect(store.values[_key], isNull);
@@ -244,6 +314,20 @@ void main() {
       store.failDeletes = false;
       await auth.signOut();
       expect(store.values[_key], isNull);
+    });
+
+    test('ACCEPTED: after another user replaced the owed session, a tab still on the first user that writes '
+        'its old session back is followed (the last writer wins in a shared storage)', () async {
+      await signOutIsRefused();
+      final String left = store.values[_key]!;
+      store.writeElsewhere(_key, _sessionOf(_uidB));
+      await _settle();
+      expect(auth.uid, _uidB);
+
+      // A tab that read the storage before B was stored writes the session of the refused sign-out back.
+      store.writeElsewhere(_key, left);
+      await _settle();
+      expect(auth.uid, _uidA, reason: 'not owed any more; staying on B while the storage holds A is no safer');
     });
 
     test('the same after the other user signed out again elsewhere, with nobody signed in here', () async {

@@ -321,6 +321,8 @@ class QueuedEvent {
     required this.timestampMicros,
     required this.context,
     this.session = const SessionFacts(),
+    this.user,
+    this.client,
   });
 
   final String name;
@@ -334,6 +336,15 @@ class QueuedEvent {
 
   /// Where the event stands in its session, as the client counted when it was logged.
   final SessionFacts session;
+
+  /// The Firebase user signed in when the event was logged: the uid of `app.authProvider`, an empty string
+  /// for nobody, or null when not known (an event stored by an earlier version, or a uid that could not be
+  /// read). Only an event with a uid is sent with an ID token, and only that user's.
+  final String? user;
+
+  /// The client id the event was logged under; null when not known (an event stored by an earlier version).
+  /// An event is sent only under this id, and one without is not sent. Stored, never part of a request.
+  final String? client;
 
   /// The event as it appears in the `events` array of a Measurement Protocol request.
   Map<String, Object> toRequest() => <String, Object>{
@@ -351,11 +362,18 @@ class QueuedEvent {
     't': timestampMicros,
     'x': context.toJson(),
     if (!session.isUnknown) 's': session.toJson(),
+    'au': ?user,
+    'ci': ?client,
   };
 
   /// Reads a stored event, or returns null when it does not pass the checks of `logEvent`, or when its
-  /// time is later than [now] (with a day of slack for clocks).
-  static QueuedEvent? fromJson(Object? json, DateTime now) {
+  /// time is later than [now] (with a day of slack for clocks). Its [user] and [client] are read only with
+  /// [readUser]; one that is not a string is not known.
+  static QueuedEvent? fromJson(
+    Object? json,
+    DateTime now, {
+    bool readUser = true,
+  }) {
     if (json is! Map) {
       return null;
     }
@@ -401,6 +419,14 @@ class QueuedEvent {
         timestampMicros: timestamp! as int,
         context: context,
         session: facts,
+        user: switch (json['au']) {
+          final String user when readUser => user,
+          _ => null,
+        },
+        client: switch (json['ci']) {
+          final String client when readUser && client.isNotEmpty => client,
+          _ => null,
+        },
       );
     } on Object {
       return null;

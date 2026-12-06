@@ -54,9 +54,10 @@ abstract final class ProtocolLimits {
   // Source: protocol §4.
   static const int maxEventsPerRequest = 25;
 
-  /// Bytes of UTF-8 JSON in one request body: the smaller reading of "less than 130kB".
-  // Source: protocol §3.
-  static const int maxBodyBytes = 130000;
+  /// Bytes of UTF-8 JSON in one request body, which stays below it. The documentation says "less than 130kB", but
+  /// strict validation refuses less: of the sizes tried, it accepted 128,084 bytes and refused 128,358.
+  // Measured on the validation server with ASCII view_item_list bodies; /mp/collect and gtag were not measured.
+  static const int maxBodyBytes = 128000;
 
   /// Parameters of one event on the wire, the two session parameters the client adds included.
   // Source: protocol §4.
