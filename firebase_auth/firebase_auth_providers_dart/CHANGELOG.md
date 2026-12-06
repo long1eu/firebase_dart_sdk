@@ -1,4 +1,4 @@
-## Unreleased
+## 0.5.3
 
 - Security: more cases in which the storage kept a session, or a tab stayed signed in, after a sign-out:
   - `setPersistence` or `setStorage` while another tab signed out, when this tab had not taken that sign-out over
