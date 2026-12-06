@@ -1936,6 +1936,137 @@ void main() {
       skip: Platform.isWindows,
     );
 
+    test('a replace renames a complete new file from a staging directory next '
+        'to the marker; nothing is written in place', () async {
+      await marker.mark(_other, SessionMark.secure);
+      final String old = File(file).readAsStringSync();
+      final Directory folder = File(file).parent;
+      List<String> names() => <String>[
+        for (final FileSystemEntity entity in folder.listSync(
+          followLinks: false,
+        ))
+          entity.path.substring(folder.path.length + 1),
+      ]..sort();
+
+      // The path of the marker is a link to the file: a write in place
+      // would go through the link and change its target.
+      final String target = '${dir.path}/target';
+      File(file).renameSync(target);
+      Link(file).createSync(target);
+
+      // The moment before the rename.
+      final List<String> texts = <String>[];
+      late List<String> entries;
+      late String atPath;
+      late String staged;
+      marker.onReplace = (String text) {
+        texts.add(text);
+        entries = names();
+        atPath = File(file).readAsStringSync();
+        staged = File(
+          '${folder.path}/${entries.first}/sessions.json.secure',
+        ).readAsStringSync();
+      };
+      await marker.mark(_key, SessionMark.signOut);
+
+      // The staging directory was in the directory of the marker, with the
+      // whole new text, while the path still gave the whole old text.
+      expect(entries, hasLength(2));
+      expect(entries.first, matches(r'^\.sessions\.json\.secure\..+\.d$'));
+      expect(entries.last, 'sessions.json.secure');
+      expect(atPath, old);
+      expect(staged, texts.single);
+
+      // A file took the place of the link, and the target is as it was.
+      expect(
+        FileSystemEntity.typeSync(file, followLinks: false),
+        FileSystemEntityType.file,
+      );
+      expect(File(file).readAsStringSync(), texts.single);
+      expect(marksIn(file), <String, Object?>{
+        _other: 'secure',
+        _key: 'sign-out',
+      });
+      expect(File(target).readAsStringSync(), old);
+      expect(names(), <String>['sessions.json.secure']);
+    }, skip: Platform.isWindows);
+
+    test('a staging directory left by a killed process is deleted at the next '
+        'replace once it is old; a fresh one, another directory and a link '
+        'are left alone', () async {
+      await marker.mark(_other, SessionMark.secure);
+      final String folder = File(file).parent.path;
+      const String old = '202001010000';
+      void touch(List<String> arguments) {
+        final ProcessResult result = Process.runSync('touch', arguments);
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+      }
+
+      final String left = '$folder/.sessions.json.secure.1_a.d';
+      File('$left/sessions.json.secure')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('{"$_key":"sec');
+      touch(<String>['-t', old, left]);
+
+      final String fresh = '$folder/.sessions.json.secure.2_b.d';
+      Directory(fresh).createSync();
+
+      final String unrelated = '$folder/.sessions.json.3_c.d';
+      Directory(unrelated).createSync();
+      touch(<String>['-t', old, unrelated]);
+
+      final String outside = '${dir.path}/outside';
+      File('$outside/kept').createSync(recursive: true);
+      touch(<String>['-t', old, outside]);
+      final String link = '$folder/.sessions.json.secure.4_d.d';
+      Link(link).createSync(outside);
+      touch(<String>['-h', '-t', old, link]);
+
+      await marker.mark(_key, SessionMark.signOut);
+
+      expect(Directory(left).existsSync(), isFalse);
+      expect(Directory(fresh).existsSync(), isTrue);
+      expect(Directory(unrelated).existsSync(), isTrue);
+      expect(Link(link).existsSync(), isTrue);
+      expect(File('$outside/kept').existsSync(), isTrue);
+      expect(marksIn(file), <String, Object?>{
+        _other: 'secure',
+        _key: 'sign-out',
+      });
+    }, skip: Platform.isWindows);
+
+    test('the wiring of Android and iOS: the default storage has no session '
+        'file, and its marker is in the application support directory that '
+        'path_provider gives', () async {
+      const MethodChannel pathProvider = MethodChannel(
+        'plugins.flutter.io/path_provider',
+      );
+      final List<String> asked = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(pathProvider, (MethodCall call) async {
+            asked.add(call.method);
+            return '${dir.path}/support';
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(pathProvider, null),
+      );
+
+      final SecureDefaultStorage storage =
+          defaultStorageFor(web: false, mobile: true) as SecureDefaultStorage;
+      expect(storage.legacyFile, isNull);
+      expect(storage.marker, isNotNull);
+      // Nothing is asked before the first use.
+      expect(asked, isEmpty);
+
+      await storage.write(_key, _session);
+      expect(asked.toSet(), <String>{'getApplicationSupportDirectory'});
+      expect(marksIn(file), <String, Object?>{_key: 'secure'});
+      await storage.write(_key, null);
+      expect(marksIn(file), <String, Object?>{_key: 'sign-out'});
+      expect(store.valueOf(_key), isNull);
+    });
+
     test('17, damaged after the first use: the next operation of any kind '
         'repairs it', () async {
       final Map<String, Future<void> Function()> operations =
@@ -2150,6 +2281,74 @@ void main() {
 
       store.deleteFailures.clear();
       expect(await start().read(_key), isNull);
+    });
+
+    test('R1 second try after a delete that succeeded: the mark fails once, '
+        'the store deletes, and the file says sign-out when the sign-out '
+        'returns', () async {
+      final _FailingMarker failing = _FailingMarker('$sessionFile.secure')
+        ..onReplace = replaced.add;
+      marker = failing;
+      final SecureDefaultStorage storage = start();
+      await storage.write(_key, _session);
+
+      failing.failures = 1;
+      failing.asked.clear();
+      await storage.write(_key, null);
+      expect(store.valueOf(_key), isNull);
+      expect(
+        failing.asked.where((SessionMark m) => m == SessionMark.signOut),
+        hasLength(2),
+      );
+      // Written by the sign-out itself, not owed to a later write.
+      expect(await markOf(_key), 'sign-out');
+      expect(replaced.last, contains('"$_key":"sign-out"'));
+      expect(printed.single, contains('could not be recorded in the marker'));
+    });
+
+    test('an owed mark ends with the next session the store takes: it is '
+        'not written over that session at a later write', () async {
+      final _FailingMarker failing = _FailingMarker('$sessionFile.secure');
+      marker = failing;
+      final SecureDefaultStorage storage = start();
+      await storage.write(_key, _session);
+
+      // A signs out: the mark fails twice and the delete is refused.
+      failing.failures = 3;
+      store.deleteFailures[_key] = refusal();
+      await expectLater(
+        storage.write(_key, null),
+        throwsA(isA<SecureAuthStorageException>()),
+      );
+      store.deleteFailures.clear();
+
+      // The next user signs in while the mark still cannot be written: the
+      // owed mark is tried and fails, and the session replaces the one of A.
+      await storage.write(_key, _secureSession);
+      expect(failing.failures, 0);
+      expect(store.valueOf(_key), _secureSession);
+      expect(await markOf(_key), 'secure');
+
+      // The marker works again. A token refresh of that user: no sign-out
+      // mark, and no delete, which the store would even refuse.
+      failing.asked.clear();
+      store.calls.clear();
+      store.deleteFailures[_key] = refusal();
+      final List<String> sessionCalls = <String>[];
+      store.onCall = (String method, String sessionKey) {
+        if (sessionKey == _key) {
+          sessionCalls.add(method);
+        }
+      };
+      await storage.write(_key, _tokenSession);
+      expect(failing.asked, isNot(contains(SessionMark.signOut)));
+      expect(sessionCalls, <String>['write']);
+      expect(store.valueOf(_key), _tokenSession);
+      expect(await markOf(_key), 'secure');
+
+      store.deleteFailures.clear();
+      store.onCall = null;
+      expect(await start().read(_key), _tokenSession);
     });
 
     test('R1 step 4: a mark that failed twice is owed, and the next write '

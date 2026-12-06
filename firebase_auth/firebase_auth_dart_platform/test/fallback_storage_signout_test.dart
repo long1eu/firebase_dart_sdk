@@ -1399,6 +1399,42 @@ void main() {
         });
       });
 
+      group('13, R6 (a sign-out before the write that goes to memory):', () {
+        test('the restore throws, a sign-out fails with its mark, B signs in '
+            'while the probe still throws: the key is not spared, and the '
+            'next write of B marks sign-out; A is not restored', () async {
+          final (FirebaseAuth first, String name) = await withA();
+          final String key = _keyOf(name);
+
+          breakStore(throws: true);
+          final FirebaseAuth second = await run(name, after: first);
+          expect(second.currentUser, isNull);
+          markerReadOnly();
+          await expectLater(second.signOut(), throwsA(anything));
+          expect(mark(key), 'secure');
+
+          await signIn(second, 'b');
+          await _settle();
+          expect(second.currentUser!.uid, _uidB);
+          expect(mark(key), 'secure');
+          expect(uidIn(key), _uidA);
+
+          // The marker can be written again: the session of B stays in
+          // memory, and its next write tries the delete again, which marks.
+          markerWritable();
+          _rotateRefreshTokens();
+          await second.currentUser!.getIdToken(true);
+          await _settle();
+          expect(mark(key), 'sign-out');
+          expectNoSecretPrinted();
+
+          store.failures.clear();
+          final FirebaseAuth third = await run(name, after: second);
+          expect(third.currentUser, isNull);
+          expect(uidIn(key), isNull);
+        }, skip: noReadOnly);
+      });
+
       group('14, the guards of R6:', () {
         test('the probe threw at the read and then succeeded (B stored); B '
             'signs out with the delete refused and the mark failing twice; '

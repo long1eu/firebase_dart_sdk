@@ -43,15 +43,20 @@ AuthStorage defaultStorage() =>
 /// [BestWebAuthStorage]) when [web] is true, else [secureDefaultStorage] with
 /// the session file of earlier versions to move from and the marker of the
 /// platform (`defaultMarkerFile`). Nothing is read or written here.
+///
+/// [mobile] is for tests: true builds what Android and iOS get (no session
+/// file, the marker in the application support directory) on any platform;
+/// null asks the platform.
 @visibleForTesting
 AuthStorage defaultStorageFor({
   required bool web,
   AuthStorage Function() webStorage = BestWebAuthStorage.new,
+  bool? mobile,
 }) => web
     ? webStorage()
     : secureDefaultStorage(
-        path.defaultSessionFile(),
-        markerFile: path.defaultMarkerFile(),
+        mobile ?? false ? null : path.defaultSessionFile(),
+        markerFile: path.defaultMarkerFile(mobile: mobile),
       );
 
 /// The persistence of the client that `setPersistence(persistence)` picks;
@@ -255,9 +260,16 @@ class FallbackStorage implements AuthStorage {
 
   /// The keys whose stored session is spared: the write that switched this
   /// object to memory found that the secure store had not been used in the
-  /// run and that this object knew nothing of the key. Set once, at that
-  /// write, and never asked of the storage again; cleared by [_delete].
+  /// run, that this object knew nothing of the key and that no delete of the
+  /// key was asked for in the run ([_deleted]). Set once, at that write, and
+  /// never asked of the storage again; cleared by [_delete].
   final Set<String> _spared = <String>{};
+
+  /// The keys [_delete] was called for in this run, whether the delete
+  /// succeeded or not. Such a key is never spared: once a sign-out was asked
+  /// for, "nothing known of the key" means a delete that failed, also when
+  /// the delete came before the write that switched this object to memory.
+  final Set<String> _deleted = <String>{};
 
   /// Whether the line about an earlier session left in [_persistent] has been
   /// printed.
@@ -305,6 +317,7 @@ class FallbackStorage implements AuthStorage {
   /// whatever happened before. Its error is thrown.
   Future<void> _delete(String key) async {
     // Whatever follows: from now on "not known" means a delete that failed.
+    _deleted.add(key);
     _spared.remove(key);
     _memory.write(key, null);
     _writes++;
@@ -327,7 +340,8 @@ class FallbackStorage implements AuthStorage {
       final AuthStorage persistent = _persistent;
       if (persistent is SecureDefaultStorage &&
           persistent.storeNotUsedInThisRun &&
-          !_held.containsKey(key)) {
+          !_held.containsKey(key) &&
+          !_deleted.contains(key)) {
         _spared.add(key);
       }
       // Awaited here, so that it stays in the turn the client gave this

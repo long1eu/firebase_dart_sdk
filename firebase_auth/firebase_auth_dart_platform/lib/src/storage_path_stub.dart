@@ -4,7 +4,7 @@ import 'dart:typed_data';
 String? defaultSessionFile() => null;
 
 /// No file system here: there is no marker of the secure store.
-Future<String> Function()? defaultMarkerFile() => null;
+Future<String> Function()? defaultMarkerFile({bool? mobile}) => null;
 
 /// No file system here: the path itself.
 String markerFileId(String path) => path;
@@ -14,8 +14,11 @@ Future<Uint8List?> readMarkerFile(String path) =>
     throw UnsupportedError('No dart:io');
 
 /// No file system here: a marker cannot be written.
-Future<void> replaceMarkerFile(String path, String text) =>
-    throw UnsupportedError('No dart:io');
+Future<void> replaceMarkerFile(
+  String path,
+  String text, {
+  void Function()? beforeRename,
+}) => throw UnsupportedError('No dart:io');
 
 /// A failed read or write of the marker file, with [message] only.
 Exception markerFileException(String message) => Exception(message);

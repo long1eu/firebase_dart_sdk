@@ -115,8 +115,9 @@ class SecureStoreMarker {
   /// Gives the path of the file.
   final FutureOr<String> Function() locate;
 
-  /// Called with the new text of the file before each replace, for tests that
-  /// check what was written.
+  /// Called with the new text of the file at each replace, when the new file
+  /// is complete in its staging directory and just before it is renamed over
+  /// the old one, for tests that check what was written and how.
   @visibleForTesting
   void Function(String text)? onReplace;
 
@@ -245,8 +246,12 @@ class SecureStoreMarker {
           SessionMark.signOut => 'sign-out',
         },
     });
-    onReplace?.call(text);
-    return path.replaceMarkerFile(file, text);
+    final void Function(String text)? onReplace = this.onReplace;
+    return path.replaceMarkerFile(
+      file,
+      text,
+      beforeRename: onReplace == null ? null : () => onReplace(text),
+    );
   }
 }
 
@@ -304,6 +309,14 @@ class MarkingFileStorage implements AuthStorage {
 /// `FallbackStorage` in front of it, which knows the user it last saw there.
 /// Alone, this class does not protect against another user's older session.
 ///
+/// **The calls of one key must be ordered:** the caller waits for a call of a
+/// key to complete before it makes the next call of that key. A session
+/// write reads the mark and writes `secure` later without reading it again,
+/// so a delete of the same key that ran in between would lose its `sign-out`
+/// mark without the delete of rule 3. The client does this (its `_Lane` runs
+/// the storage calls of a key one at a time in the isolate); nothing in this
+/// class does. Calls of different keys need no order.
+///
 /// Before the first operation, a probe decides for the whole life of the
 /// object (the default storage is one object per program): it writes a value
 /// under [probeKey] in [direct], reads it back and deletes it. A read alone
@@ -346,7 +359,9 @@ class MarkingFileStorage implements AuthStorage {
 ///    session or the mark is written, and rethrows the error of the store or
 ///    of the probe otherwise. A mark that failed is tried once more before
 ///    that, and when it fails again it is owed: the next write of the key in
-///    the run tries it before anything else.
+///    the run tries it before anything else. It is owed until it is written
+///    or a later session of the key is written to the store, which replaces
+///    the session the mark was for.
 /// 2. **A `sign-out` mark stays until the next session is written.** A read
 ///    of a session marked `sign-out` deletes it from the store and from
 ///    [legacyFile] and returns null, at every read: on Android the store
@@ -422,7 +437,8 @@ class SecureDefaultStorage implements AuthStorage {
   final InMemoryAuthStorage _memory = InMemoryAuthStorage();
 
   /// The keys whose `sign-out` mark could not be written at a delete: the
-  /// next write of the key tries it again first.
+  /// next write of the key tries it again first. A key leaves the set when
+  /// the mark is written, and when a later session is written to the store.
   final Set<String> _markOwed = <String>{};
 
   _Choice _choice = _Choice.undecided;
@@ -533,6 +549,9 @@ class SecureDefaultStorage implements AuthStorage {
     await marker.mark(key, SessionMark.secure);
     // A refused write is rethrown, and the mark is left as it is.
     await direct.write(key, value);
+    // The session a `sign-out` mark was owed for is overwritten now: the mark
+    // is no longer owed, or it would sign out this session at its next write.
+    _markOwed.remove(key);
     if (mark != SessionMark.secure) {
       await _deleteFromFile(key);
     }

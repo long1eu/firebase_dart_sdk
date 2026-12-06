@@ -73,8 +73,11 @@ String _executableName() {
 ///
 /// The lookup may throw anything (the channel versions of `path_provider`
 /// throw an `Error` without a binding): the marker catches it.
-Future<String> Function()? defaultMarkerFile() {
-  if (Platform.isAndroid || Platform.isIOS) {
+///
+/// [mobile] says whether the Android and iOS place is used; null asks the
+/// platform. Tests pass true, since they run on neither.
+Future<String> Function()? defaultMarkerFile({bool? mobile}) {
+  if (mobile ?? (Platform.isAndroid || Platform.isIOS)) {
     return () async => <String>[
       (await getApplicationSupportDirectory()).path,
       'firebase_auth_dart_platform',
@@ -107,9 +110,21 @@ bool get _posix => Platform.isLinux || Platform.isMacOS;
 /// Replaces the marker file at [path] with [text] in one step, with the write
 /// steps of `FileAuthStorage`: a new file in a staging directory only the
 /// owner can enter, flushed, then renamed over the old one. A reader sees the
-/// old file or the new one, never a part. The modes are set and checked on
-/// Linux and macOS only.
-Future<void> replaceMarkerFile(String path, String text) async {
+/// old file or the new one, never a part. The staging directory is in the
+/// directory of the file, so that the rename stays on one file system. The
+/// modes are set and checked on Linux and macOS only.
+///
+/// [beforeRename] is called when the new file is complete, just before the
+/// rename (tests).
+///
+/// A staging directory that a killed process left behind (it holds session
+/// keys and marks, never a session) is deleted here once it is older than
+/// [_staleStaging]; a failure of that is ignored.
+Future<void> replaceMarkerFile(
+  String path,
+  String text, {
+  void Function()? beforeRename,
+}) async {
   final File file = File(path);
   final Directory directory = file.parent;
   if (!directory.existsSync()) {
@@ -117,6 +132,7 @@ Future<void> replaceMarkerFile(String path, String text) async {
     await _restrict(directory.path, '700');
   }
   final String name = file.uri.pathSegments.last;
+  _deleteStaleStaging(directory, name);
   final Directory staging = Directory(
     '${directory.path}${Platform.pathSeparator}'
     '.$name.${pid}_${_random.nextInt(1 << 32).toRadixString(16)}.d',
@@ -132,11 +148,42 @@ Future<void> replaceMarkerFile(String path, String text) async {
     await _restrict(temporary.path, '600');
     _checkOwnerOnly(temporary);
     await temporary.writeAsString(text, flush: true);
+    beforeRename?.call();
     await temporary.rename(path);
   } finally {
     if (staging.existsSync()) {
       await staging.delete(recursive: true);
     }
+  }
+}
+
+/// The age from which a staging directory counts as left behind. A replace
+/// takes milliseconds; another process that writes the same marker right now
+/// keeps its directory.
+const Duration _staleStaging = Duration(hours: 1);
+
+/// Deletes the staging directories of the marker file [name] in [directory]
+/// that are older than [_staleStaging]. Only real directories with the name
+/// of a staging directory, never a link. Never throws.
+void _deleteStaleStaging(Directory directory, String name) {
+  try {
+    final DateTime limit = DateTime.now().subtract(_staleStaging);
+    for (final FileSystemEntity entity in directory.listSync(
+      followLinks: false,
+    )) {
+      final String entry = entity.uri.pathSegments.lastWhere(
+        (String segment) => segment.isNotEmpty,
+        orElse: () => '',
+      );
+      if (entity is Directory &&
+          entry.startsWith('.$name.') &&
+          entry.endsWith('.d') &&
+          entity.statSync().modified.isBefore(limit)) {
+        entity.deleteSync(recursive: true);
+      }
+    }
+  } on FileSystemException {
+    // Left for the next replace.
   }
 }
 
