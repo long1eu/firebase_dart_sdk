@@ -14,7 +14,8 @@ Future<ProcessResult> _run(String value) {
   final String root = Platform.environment['FLUTTER_ROOT']!;
   return Process.run(
     '$root/bin/flutter${Platform.isWindows ? '.bat' : ''}',
-    <String>['test', '--no-pub', _child],
+    // The expanded reporter, also on CI, where GITHUB_ACTIONS would pick the github one.
+    <String>['test', '--no-pub', '--reporter', 'expanded', _child],
     environment: <String, String>{'FIREBASE_STORAGE_EMULATOR_HOST': value},
   );
 }
