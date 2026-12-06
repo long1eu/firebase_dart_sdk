@@ -34,6 +34,16 @@
 
 ### Other changes
 
+- Security: while the delete of a sign-out is owed (the storage refused it, `signOut()` threw), a session that an
+  `ObservableAuthStorage` reports as changed in another tab is not taken back when it is the session of the user
+  who signed out (or any session, when the user is not known). The delete is tried again instead. Until now the
+  next change event, for example the token refresh of another tab, signed that user in again in the tab that had
+  signed out. A sign-in of another user in another tab is followed as before.
+- Security: a sign-out the backend forces (a revoked or expired refresh token, a disabled or deleted account)
+  throws the error of the backend (`user-token-expired`, `user-disabled`) also when the storage refuses the delete
+  of the session. Until now the error of the storage replaced it. The delete is owed and tried again at the next
+  `signOut`, `setStorage`, `setPersistence` or `restore`, and a warning is logged without the text of the storage's
+  error. `signOut`, `deleteCurrentUser`, `setStorage` and `setPersistence` still throw the error of the storage.
 - New dependency: `_firebase_transport_dart` `^0.1.3`. The lower bound of `http` is therefore 1.6.0.
 - Removed the package's private copy of the loopback rule.
 

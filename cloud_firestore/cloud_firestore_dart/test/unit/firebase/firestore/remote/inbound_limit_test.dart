@@ -21,8 +21,9 @@ library;
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:_firebase_transport_grpc_dart/_firebase_transport_grpc_dart.dart'
+    show InboundLimitExceeded;
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/grpc_channel.dart';
-import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/inbound_limit.dart';
 import 'package:grpc/grpc.dart';
 import 'package:grpc/grpc_connection_interface.dart' show ClientChannelBase;
 import 'package:test/test.dart';

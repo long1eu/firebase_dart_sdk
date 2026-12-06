@@ -4,8 +4,8 @@
 // default; the inbound message limit; checks of the arguments (ArgumentError). Both copies build
 // an _UntracedChannel (Firestore's, since 2c57cbf8, is a copy of this one), which gives no call a
 // timeline task, depends on grpc 5.2.x internals (the pubspec pins them), and on terminate also
-// closes the connections gRPC abandoned. The keepalive defaults are Firestore's. A fix to one copy
-// must be made in the other.
+// closes the connections gRPC abandoned. The keepalive defaults are Firestore's. Firestore no
+// longer keeps a copy: its grpc_channel.dart maps its settings onto this factory.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.

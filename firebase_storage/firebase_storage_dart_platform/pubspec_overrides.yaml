@@ -20,3 +20,6 @@ dependency_overrides:
     path: ../../firebase_auth/firebase_auth_secure_storage_flutter
   secure_flow:
     path: ../../secure_flow/secure_flow
+  # firebase_auth_dart_platform depends on it.
+  firebase_app_identity:
+    path: ../../firebase_core/firebase_app_identity

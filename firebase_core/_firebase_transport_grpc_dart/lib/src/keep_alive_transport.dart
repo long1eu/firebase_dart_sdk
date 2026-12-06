@@ -2,7 +2,7 @@
 // keep_alive_transport.dart at commit dba49793, synced at 42aa44f2 (TLS over RawSecureSocket
 // with one total connect deadline, zone id left out of :authority). Changed: the imports, the
 // connector takes maxInboundMessageBytes, and KeepAliveTransportConnection.makeRequest returns an
-// InboundLimitStream. A fix to one copy must be made in the other.
+// InboundLimitStream. Firestore no longer keeps a copy: its channel is built on this package.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -16,7 +16,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// The members Firestore's copy leaves undocumented stay so, to keep the two copies comparable.
+// Some members stay undocumented, as in the Firestore file this was copied from.
 // ignore_for_file: public_member_api_docs
 
 import 'dart:async';

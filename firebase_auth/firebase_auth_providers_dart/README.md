@@ -706,7 +706,9 @@ makes the tokens (`localhost` for the page of `RecaptchaFlow` on desktop).
   `FirebaseAuthMultiFactorException.resolver`.
 - The session is kept in memory unless you supply an `AuthStorage` (`FileAuthStorage`, `WebAuthStorage`,
   `IndexedDbAuthStorage`, `BestWebAuthStorage` or your own). The stored value is a credential, the refresh token: keep it where the platform keeps secrets.
-- `signOut()` forgets the session locally; it does not revoke the refresh token on the backend.
+- `signOut()` forgets the session locally; it does not revoke the refresh token on the backend. When the storage
+  refuses the delete, it throws the storage's error with the user signed out in memory, and tries the delete again
+  at the next `signOut`, `setStorage` or `restore`; if the program ends first, the next start restores the session.
 - The token providers are read once, when the Firestore instance is created: set them first.
 - Service account and Application Default Credentials tokens bypass security rules: use them on
   trusted machines only.

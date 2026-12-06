@@ -363,8 +363,12 @@ void main() {
       expect(result.user!.uid, 'anon-user');
       expect(auth.currentUser?.uid, 'anon-user');
       expect(states, <String?>[null, 'anon-user']);
-      await auth.signOut();
+      // The sign-in was kept in memory; the delete of a sign-out is not: the
+      // storage refuses it too, so signOut says so, with the user signed out.
+      await expectLater(auth.signOut(), throwsAuthCode('internal-error'));
+      await pumpEventQueue();
       expect(auth.currentUser, isNull);
+      expect(states, <String?>[null, 'anon-user', null]);
       await s.cancel();
     });
 
@@ -1135,15 +1139,19 @@ void main() {
       },
     );
 
-    test('setPersistence works after a failed write of the storage', () async {
+    test('setPersistence after a failed write of the storage: the delete the '
+        'storage refuses is thrown, and the user stays signed in', () async {
       storageOverrides['app$_apps'] = _FailingStorage();
       final FirebaseAuth auth = await newAuth();
       await auth.signInAnonymously();
-      await auth.setPersistence(Persistence.NONE);
+      await expectLater(
+        auth.setPersistence(Persistence.NONE),
+        throwsAuthCode('internal-error'),
+      );
       expect(auth.currentUser?.uid, 'anon-user');
       await auth.setPersistence(Persistence.LOCAL);
       expect(auth.currentUser?.uid, 'anon-user');
-      await auth.signOut();
+      await expectLater(auth.signOut(), throwsAuthCode('internal-error'));
       expect(auth.currentUser, isNull);
     });
 

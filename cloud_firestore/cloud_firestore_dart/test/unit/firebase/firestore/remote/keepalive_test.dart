@@ -127,10 +127,16 @@ void main() {
 
     test('the channel options carry the connect timeout and the credentials',
         () {
-      final ChannelOptions secure =
-          grpcChannelOptions(sslEnabled: true);
-      final ChannelOptions insecure =
-          grpcChannelOptions(sslEnabled: false);
+      // Creating a channel does not connect it.
+      ChannelOptions options({required bool sslEnabled}) {
+        final ClientChannelBase channel = createGrpcChannel(
+            host: '127.0.0.1', port: 1, sslEnabled: sslEnabled);
+        addTearDown(channel.terminate);
+        return (channel as ClientTransportConnectorChannel).options;
+      }
+
+      final ChannelOptions secure = options(sslEnabled: true);
+      final ChannelOptions insecure = options(sslEnabled: false);
 
       expect(secure.connectTimeout, const Duration(seconds: 15));
       expect(secure.credentials.isSecure, isTrue);
