@@ -61,7 +61,7 @@ void main() {
       await auth.signInAnonymously();
       await provider.waitForCurrentUser();
       expect(provider.uid, 'anon-user');
-      final dart_app.GetTokenResult token = await provider.getAccessToken(
+      final dart_app.IdTokenResult token = await provider.getAccessToken(
         forceRefresh: false,
       );
       expect(token.token, await auth.currentUser!.getIdToken());

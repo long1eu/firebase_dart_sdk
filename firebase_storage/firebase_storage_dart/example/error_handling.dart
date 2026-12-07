@@ -10,7 +10,7 @@ Future<void> main() async {
 
   // A missing object.
   try {
-    await storage.ref(freshFolder('errors')).child('missing.txt').metadata();
+    await storage.ref(freshFolder('errors')).child('missing.txt').getMetadata();
   } on FirebaseStorageException catch (error) {
     print('missing: ${error.code}, HTTP ${error.httpStatus}');
   }
@@ -31,7 +31,7 @@ Future<void> main() async {
     print('argument: ${error.code}');
   }
   try {
-    await storage.ref().metadata();
+    await storage.ref().getMetadata();
   } on FirebaseStorageException catch (error) {
     print('root: ${error.code}');
   }
@@ -43,7 +43,7 @@ Future<void> main() async {
   storage.close();
   guarded.close();
   try {
-    await storage.ref('folder/a.txt').metadata();
+    await storage.ref('folder/a.txt').getMetadata();
   } on StateError catch (error) {
     print('closed: ${error.message}');
   }

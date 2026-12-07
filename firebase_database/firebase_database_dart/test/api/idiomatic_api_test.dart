@@ -1,5 +1,5 @@
 // The non-breaking additions of the idiomatic-Dart round: FirebaseDatabase.emulator and
-// emulatorFromEnvironment, isClosed, Query.startKeepingSynced and stopKeepingSynced, the sealed
+// emulatorFromEnvironment, isClosed, Query.keepSynced, the sealed
 // Transaction, and the public constructors of DatabaseEvent and TransactionResult. The deprecated
 // members they replace are checked to delegate to them.
 @TestOn('vm')
@@ -186,7 +186,7 @@ void main() {
     });
   });
 
-  group('startKeepingSynced and stopKeepingSynced', () {
+  group('keepSynced', () {
     void scenario(String name, void Function(Harness h) body) {
       test(name, () {
         fakeTime((FakeTime time) => body(Harness(time)));
@@ -194,11 +194,11 @@ void main() {
     }
 
     scenario('start sends one listen, stop removes it', (Harness h) {
-      h.ref('a').startKeepingSynced();
-      h.ref('a').startKeepingSynced();
+      h.ref('a').keepSynced(true);
+      h.ref('a').keepSynced(true);
       h.settle();
       expect(h.server.requests.where((String r) => r == 'q /a'), hasLength(1));
-      h.ref('a').stopKeepingSynced();
+      h.ref('a').keepSynced(false);
       h.settle();
       expect(h.server.requests.last, 'n /a');
     });
@@ -212,12 +212,12 @@ void main() {
         ),
       );
       expect(
-        () => h.ref('.info/connected').startKeepingSynced(),
-        names('startKeepingSynced'),
+        () => h.ref('.info/connected').keepSynced(true),
+        names('keepSynced'),
       );
       expect(
-        () => h.ref('.info/connected').stopKeepingSynced(),
-        names('stopKeepingSynced'),
+        () => h.ref('.info/connected').keepSynced(false),
+        names('keepSynced'),
       );
     });
   });

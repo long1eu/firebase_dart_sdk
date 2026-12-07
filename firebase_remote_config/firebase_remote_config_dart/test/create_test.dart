@@ -29,7 +29,7 @@ void main() {
       addTearDown(second.close);
       expect(second.isInitialized, isTrue);
       expect(second.getString('welcome'), 'hello');
-      expect(second.getValue('welcome').source, ValueSource.remote);
+      expect(second.getValue('welcome').source, ValueSource.valueRemote);
 
       final FirebaseRemoteConfig third = FirebaseRemoteConfig(
         env.app,
@@ -38,7 +38,7 @@ void main() {
       );
       addTearDown(third.close);
       expect(third.isInitialized, isFalse);
-      expect(third.getValue('welcome').source, ValueSource.none);
+      expect(third.getValue('welcome').source, ValueSource.valueStatic);
     });
 
     test(

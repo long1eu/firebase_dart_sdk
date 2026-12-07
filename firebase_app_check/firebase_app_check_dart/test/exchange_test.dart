@@ -468,7 +468,7 @@ void main() {
         random: fixedRandom(0.5),
       );
       final List<AppCheckToken> announced = <AppCheckToken>[];
-      appCheck.onTokenChanged.listen(announced.add);
+      appCheck.onTokenChange.listen(announced.add);
 
       Object? outcome;
       appCheck.getToken().then<void>(
@@ -590,7 +590,7 @@ void main() {
           ),
         ]);
         final List<AppCheckToken> announced = <AppCheckToken>[];
-        rig.appCheck.onTokenChanged.listen(announced.add);
+        rig.appCheck.onTokenChange.listen(announced.add);
 
         final FirebaseAppCheckException error = await _failureOf(
           rig.appCheck.getToken(),

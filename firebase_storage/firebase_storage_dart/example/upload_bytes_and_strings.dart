@@ -1,4 +1,4 @@
-// Single-request uploads: putBytes and putString with each StringFormat.
+// Single-request uploads: putData and putString with each StringFormat.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -14,11 +14,11 @@ Future<void> main() async {
   // Bytes, with the content type and a custom key.
   final FullMetadata bytes = await folder
       .child('hello.bin')
-      .putBytes(
+      .putData(
         Uint8List.fromList(utf8.encode('hello')),
         metadata: const SettableMetadata(
           contentType: 'application/octet-stream',
-          customMetadata: <String, String>{'source': 'putBytes'},
+          customMetadata: <String, String>{'source': 'putData'},
         ),
       );
   print('${bytes.fullPath}: ${bytes.size} bytes, ${bytes.contentType}');
@@ -59,7 +59,7 @@ Future<void> main() async {
       );
   print('data URL: ${dataUrl.size} bytes, ${dataUrl.contentType}');
 
-  print(utf8.decode(await folder.child('base64.txt').getBytes()));
+  print(utf8.decode(await folder.child('base64.txt').getData()));
 
   for (final Reference item in (await folder.listAll()).items) {
     await item.delete();

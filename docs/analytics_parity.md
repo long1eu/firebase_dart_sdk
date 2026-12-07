@@ -93,7 +93,7 @@ binary, and it reports to an app stream through a channel this package cannot us
 
 | Feature | JS | Android | iOS | C++ | Dart client | Rank | Notes |
 |---|---|---|---|---|---|---|---|
-| User id | `setUserId(id \| null)` J:197 | `setUserId(String?)` | `setUserID(_:)` | `SetUserId` | `setUserId(String?)`, persisted | first release | Up to 256 characters (protocol §4). |
+| User id | `setUserId(id \| null)` J:197 | `setUserId(String?)` | `setUserID(_:)` | `SetUserId` | `setUserId({String? id})`, persisted | first release | Up to 256 characters (protocol §4). |
 | User property | `setUserProperties(props)` J:216, several at once | `setUserProperty(name, value?)` | `setUserProperty(_:forName:)` | `SetUserProperty` | `setUserProperty(name:, value:)`, persisted; `null` removes | first release | Up to 25, names up to 24 characters, values up to 36. |
 | Instance id | `getGoogleAnalyticsClientId()` J:179 (gtag's `client_id`) | `getAppInstanceId()`, null if `ANALYTICS_STORAGE` is denied | `appInstanceID()` | `GetAnalyticsInstanceId()` (fake on Windows) | `appInstanceId`, the persisted `client_id`; null while analytics storage is denied | first release | Closest to the JS `getGoogleAnalyticsClientId`; the FlutterFire name is kept. |
 | Session id | none | `getSessionId()` | `sessionID()` | `GetSessionId()` | `sessionId` | first release | Start time of the session in seconds (protocol §6). |

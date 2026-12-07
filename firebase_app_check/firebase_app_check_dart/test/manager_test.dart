@@ -378,7 +378,7 @@ void main() {
       );
       final List<Object> errors = <Object>[];
       final List<Object> events = <Object>[];
-      rig.appCheck.onTokenChanged.listen(events.add, onError: errors.add);
+      rig.appCheck.onTokenChange.listen(events.add, onError: errors.add);
       rig.appCheck.tokenProvider.onTokenChanged.listen(
         events.add,
         onError: errors.add,
@@ -418,7 +418,7 @@ void main() {
         ],
       );
       final List<String> early = <String>[];
-      rig.appCheck.onTokenChanged.listen(
+      rig.appCheck.onTokenChange.listen(
         (AppCheckToken token) => early.add(token.token),
       );
       expect(_run(async, rig.appCheck.getToken()).value.token, _tokenA);
@@ -426,7 +426,7 @@ void main() {
 
       final List<String> late = <String>[];
       final List<String> lateSeam = <String>[];
-      rig.appCheck.onTokenChanged.listen(
+      rig.appCheck.onTokenChange.listen(
         (AppCheckToken token) => late.add(token.token),
       );
       rig.appCheck.tokenProvider.onTokenChanged.listen(
@@ -468,7 +468,7 @@ void main() {
         );
         final List<String> events = <String>[];
         final List<String> seamEvents = <String>[];
-        rig.appCheck.onTokenChanged.listen(
+        rig.appCheck.onTokenChange.listen(
           (AppCheckToken token) => events.add(token.token),
         );
         rig.appCheck.tokenProvider.onTokenChanged.listen(

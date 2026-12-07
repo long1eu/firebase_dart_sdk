@@ -135,10 +135,10 @@ first provides `firebase_core`, and the others keep it. Under `flutter test`, th
 | `setMaxOperationRetryTime`, `setMaxUploadRetryTime`, `setMaxDownloadRetryTime` and their getters | the client's `StorageRetryPolicy` | defaults 2, 10 and 10 minutes |
 | `useStorageEmulator` | the client's `emulatorHost` | see below |
 | `ref`, `refFromURL`, `child`, `parent`, `root` | | paths as FlutterFire keeps them (the root is `/`) |
-| `getMetadata`, `updateMetadata` | `metadata`, `updateMetadata` | a null field is left as it is |
-| `getDownloadURL`, `delete` | `downloadUrl`, `delete` | |
+| `getMetadata`, `updateMetadata` | `getMetadata`, `updateMetadata` | a null field is left as it is |
+| `getDownloadURL`, `delete` | `getDownloadUrl`, `delete` | |
 | `list`, `listAll` | `list`, `listAll` | |
-| `getData(maxSize)` | `getBytes(maxSize:)` | `download-size-exceeded` above `maxSize` |
+| `getData(maxSize)` | `getData(maxSize:)` | `download-size-exceeded` above `maxSize` |
 | `putData`, `putString` | resumable `startUpload` | `putString` decodes the string first (`invalid-format` when it does not match) |
 | `putFile` | resumable upload streamed from the disk | without a content type, it comes from the file's extension, as on Android and iOS |
 | `writeToFile` | the client's `startDownloadToFile` (`DownloadTask`): a partial file next to the target, renamed over it at the end | progress, pause, resume and cancel; a pause closes the connection and resuming (also after a network failure) asks for the rest with a `Range` request; `totalBytes` from the object's metadata, read first; an object overwritten during the download fails with `object-changed`, a code the official plugin does not have |

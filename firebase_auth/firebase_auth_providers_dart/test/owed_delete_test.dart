@@ -150,8 +150,8 @@ void main() {
     test('the session whose delete is owed is not taken back, and the delete is tried again', () async {
       await signOutIsRefused();
       final List<String?> states = <String?>[];
-      final StreamSubscription<AuthUser?> s = auth.authStateChanges().skip(1).listen(
-        (AuthUser? user) => states.add(user?.uid),
+      final StreamSubscription<User?> s = auth.authStateChanges().skip(1).listen(
+        (User? user) => states.add(user?.uid),
       );
       final int deletes = store.deletes;
 

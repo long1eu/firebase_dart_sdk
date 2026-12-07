@@ -70,7 +70,7 @@ import 'environment_stub.dart'
 ///   final FirebaseAuth auth = await FirebaseAuth.forApp(app);
 ///   final FirebaseFirestore firestore = FirebaseFirestore.instanceFor(app: app);
 ///
-///   final AuthUser user = await auth.signInAnonymously();
+///   final User user = await auth.signInAnonymously();
 ///   await firestore.doc('users/${user.uid}').set(<String, Object?>{'seen': true});
 ///   await auth.signOut();
 /// }
@@ -92,7 +92,7 @@ import 'environment_stub.dart'
 ///
 /// **Sign-out.** [signOut] removes the session from this instance and from the storage. It does not revoke the
 /// refresh token on the backend, like the other Firebase SDKs; and, like the user objects of the JS SDK, an
-/// [AuthUser] or [UserCredential] handed out before keeps its session: [updateCurrentUser] with it signs that user
+/// [User] or [UserCredential] handed out before keeps its session: [updateCurrentUser] with it signs that user
 /// in again. Drop those objects to forget the session in memory.
 ///
 /// **Session.** The session (the refresh token) is kept in an [AuthStorage]; the default, [InMemoryAuthStorage],
@@ -140,7 +140,7 @@ import 'environment_stub.dart'
 /// **Multi-factor authentication** works with authenticator apps (TOTP) and SMS (it needs Identity
 /// Platform with the factor enabled for the project): [startTotpEnrollment] and
 /// [finalizeTotpEnrollment], or [startPhoneEnrollment] and [finalizePhoneEnrollment], enrol one,
-/// [unenrollMultiFactor] removes a factor, and [AuthUser.enrolledFactors] lists them. A sign-in or
+/// [unenrollMultiFactor] removes a factor, and [User.enrolledFactors] lists them. A sign-in or
 /// reauthentication of an account with a second factor throws a [FirebaseAuthMultiFactorException]
 /// (`multi-factor-auth-required`) whose [FirebaseAuthMultiFactorException.resolver] finishes it
 /// with a code of the app or of an SMS.
@@ -329,7 +329,7 @@ class FirebaseAuth implements AuthTokenProvider {
   FirebaseApp? get app => _app;
   FirebaseApp? _app;
 
-  /// The Auth emulator as it was passed to the constructor or to [useEmulator] (`host:port`, or with a scheme), or
+  /// The Auth emulator as it was passed to the constructor or to [useAuthEmulator] (`host:port`, or with a scheme), or
   /// null for the real service.
   String? get emulatorHost => _emulatorHost;
   String? _emulatorHost;
@@ -342,7 +342,7 @@ class FirebaseAuth implements AuthTokenProvider {
   /// Call it before the first request: a request in flight keeps the service it was sent to, and a session restored
   /// from the real service stays signed in until its first token refresh fails against the emulator. Throws an
   /// [ArgumentError] for an invalid [emulatorHost], as the constructor does, and changes nothing then.
-  void useEmulator(
+  void useAuthEmulator(
     String emulatorHost, {
     AuthEmulatorOptions options = const AuthEmulatorOptions(),
   }) {
@@ -355,7 +355,7 @@ class FirebaseAuth implements AuthTokenProvider {
   /// `emulatorConfig` of the JS SDK (`packages/auth/src/core/auth/emulator.ts:65-70`).
   ///
   /// The JS SDK's `emulator-config-failed` (`connectAuthEmulator` called after the first request, or with another
-  /// configuration, `emulator.ts:72-89`) does not exist here: [useEmulator] may be called at any time and the later
+  /// configuration, `emulator.ts:72-89`) does not exist here: [useAuthEmulator] may be called at any time and the later
   /// requests follow it.
   AuthEmulatorConfig? get emulatorConfig => _emulatorConfig;
   AuthEmulatorConfig? _emulatorConfig;
@@ -517,15 +517,15 @@ class FirebaseAuth implements AuthTokenProvider {
   final Timer Function(Duration delay, void Function() callback) _createTimer;
 
   late final StreamController<AuthTokenChange> _tokenChanges;
-  final StreamController<AuthUser?> _userChanges =
-      StreamController<AuthUser?>.broadcast();
+  final StreamController<User?> _userChanges =
+      StreamController<User?>.broadcast();
 
   // Synchronous, so that the stream of authStateChanges() and idTokenChanges() knows at once that a change replaces
   // the current user it still has to emit; those streams deliver asynchronously.
-  final StreamController<AuthUser?> _authStateChanges =
-      StreamController<AuthUser?>.broadcast(sync: true);
-  final StreamController<AuthUser?> _idTokenChanges =
-      StreamController<AuthUser?>.broadcast(sync: true);
+  final StreamController<User?> _authStateChanges =
+      StreamController<User?>.broadcast(sync: true);
+  final StreamController<User?> _idTokenChanges =
+      StreamController<User?>.broadcast(sync: true);
 
   /// The uid authStateChanges() last emitted (the JS SDK's `lastNotifiedUid`); an instance starts signed out.
   String? _lastNotifiedUid;
@@ -616,7 +616,7 @@ class FirebaseAuth implements AuthTokenProvider {
 
   /// The signed-in user, or null. After [restore] it is the user of the stored session, as it was when it was
   /// stored; [reload] reads it from the backend again. Null after [dispose].
-  AuthUser? get currentUser => _closed ? null : _session?.user;
+  User? get currentUser => _closed ? null : _session?.user;
 
   /// The id of the signed-in user, or null. Null after [dispose].
   @override
@@ -624,7 +624,7 @@ class FirebaseAuth implements AuthTokenProvider {
 
   /// The refresh token of the signed-in user's session, or null when signed out. It changes when the server
   /// rotates it, and outlives the ID tokens it mints: treat it as a credential and never log it. Unlike the JS SDK,
-  /// it is not a field of [AuthUser], so a user that is printed or serialized never carries it.
+  /// it is not a field of [User], so a user that is printed or serialized never carries it.
   ///
   /// Null after [dispose].
   String? get refreshToken => _closed ? null : _session?.refreshToken;
@@ -635,7 +635,7 @@ class FirebaseAuth implements AuthTokenProvider {
   ///
   /// A broadcast stream that does not replay: a listener hears only the changes after it listened, and several
   /// listeners are allowed. Events are delivered asynchronously.
-  Stream<AuthUser?> userChanges() => _userChanges.stream;
+  Stream<User?> userChanges() => _userChanges.stream;
 
   /// Emits the ID token after a sign-in, after every refresh, and an empty token after a sign-out. [updateCurrentUser]
   /// with a user whose session has no ID token yet (one from [restore]) emits an empty token too: read [uid] for the
@@ -657,11 +657,11 @@ class FirebaseAuth implements AuthTokenProvider {
   /// broadcast stream ([Stream.isBroadcast] is false). Events are delivered asynchronously.
   ///
   /// ```dart
-  /// auth.authStateChanges().listen((AuthUser? user) {
+  /// auth.authStateChanges().listen((User? user) {
   ///   print(user == null ? 'signed out' : 'signed in as ${user.uid}');
   /// });
   /// ```
-  Stream<AuthUser?> authStateChanges() =>
+  Stream<User?> authStateChanges() =>
       _startingWithCurrentUser(_authStateChanges.stream);
 
   /// Like [authStateChanges], and also after every new ID token of the signed-in user: a token refresh, a
@@ -669,7 +669,7 @@ class FirebaseAuth implements AuthTokenProvider {
   ///
   /// Like [authStateChanges], it allows any number of listeners, and each listener starts with the current user, then
   /// the changes after it listened. Events are delivered asynchronously.
-  Stream<AuthUser?> idTokenChanges() =>
+  Stream<User?> idTokenChanges() =>
       _startingWithCurrentUser(_idTokenChanges.stream);
 
   /// Completes when the initial state is known (the JS SDK's `authStateReady`): when the [restore] in progress has
@@ -685,14 +685,14 @@ class FirebaseAuth implements AuthTokenProvider {
   /// refresh) does not run the callbacks. Returns a function that removes the callback.
   ///
   /// ```dart
-  /// final void Function() remove = auth.beforeAuthStateChanged((AuthUser? user) {
+  /// final void Function() remove = auth.beforeAuthStateChanged((User? user) {
   ///   if (user != null && !user.emailVerified && !user.isAnonymous) {
   ///     throw StateError('verify your email address first');
   ///   }
   /// });
   /// ```
   void Function() beforeAuthStateChanged(
-    FutureOr<void> Function(AuthUser? user) callback, {
+    FutureOr<void> Function(User? user) callback, {
     void Function()? onAbort,
   }) {
     final _BeforeStateCallback entry = _BeforeStateCallback(callback, onAbort);
@@ -707,7 +707,7 @@ class FirebaseAuth implements AuthTokenProvider {
   /// Runs the [beforeAuthStateChanged] callbacks. Throws a [FirebaseAuthException] with the code
   /// `invalid-user-token` for a user of another API key or one this package did not hand out, and
   /// `tenant-id-mismatch` when the tenant of the user is not [tenantId].
-  Future<void> updateCurrentUser(AuthUser? user) => _named(() async {
+  Future<void> updateCurrentUser(User? user) => _named(() async {
     _checkNotDisposed();
     if (user == null) {
       await signOut();
@@ -755,8 +755,8 @@ class FirebaseAuth implements AuthTokenProvider {
   /// Loads the session that an earlier instance stored. The ID token is fetched when it is first needed.
   ///
   /// Does nothing when a user is already signed in or nothing is stored; a stored value that this class did not
-  /// write is ignored. Sessions stored by 0.1 and 0.2 are read too; their user has empty [AuthUser.providerData]
-  /// and [AuthUser.metadata] until [reload]. It does not check the session with the backend: a session that ended there signs the user
+  /// write is ignored. Sessions stored by 0.1 and 0.2 are read too; their user has empty [User.providerData]
+  /// and [User.metadata] until [reload]. It does not check the session with the backend: a session that ended there signs the user
   /// out at the first token refresh. [userChanges] does not emit for a restored user; [authStateChanges] and
   /// [idTokenChanges] do. Throws whatever the `read` of the storage throws.
   ///
@@ -816,9 +816,7 @@ class FirebaseAuth implements AuthTokenProvider {
     }
     // Any version of the stored format: a session stored by 0.2 has no provider data, metadata, phone number or
     // tenant until the first reload.
-    final ({AuthUser user, String refreshToken})? decoded = decodeSession(
-      stored,
-    );
+    final ({User user, String refreshToken})? decoded = decodeSession(stored);
     if (decoded == null) {
       // Not something this class wrote: start signed out.
       return;
@@ -1296,22 +1294,24 @@ class FirebaseAuth implements AuthTokenProvider {
   ///
   /// Throws a [FirebaseAuthException] with the code `null-user` (nobody is signed in), `invalid-credential`,
   /// `user-token-expired`, ...
-  Future<void> revokeToken(String authorizationCode, {Uri? redirectUri}) =>
-      _named(() async {
-        await _forUser((String idToken, int generation) async {
-          await _send(
-            _identityToolkit('accounts:revokeToken', version: 'v2'),
-            json: <String, Object?>{
-              'providerId': 'apple.com',
-              'tokenType': '3',
-              'token': authorizationCode,
-              'idToken': idToken,
-              if (redirectUri != null) 'redirectUri': redirectUri.toString(),
-            },
-            tenant: true,
-          );
-        });
-      });
+  Future<void> revokeTokenWithAuthorizationCode(
+    String authorizationCode, {
+    Uri? redirectUri,
+  }) => _named(() async {
+    await _forUser((String idToken, int generation) async {
+      await _send(
+        _identityToolkit('accounts:revokeToken', version: 'v2'),
+        json: <String, Object?>{
+          'providerId': 'apple.com',
+          'tokenType': '3',
+          'token': authorizationCode,
+          'idToken': idToken,
+          if (redirectUri != null) 'redirectUri': redirectUri.toString(),
+        },
+        tenant: true,
+      );
+    });
+  });
 
   /// Revokes the Sign in with Apple access [token] of the signed-in user (`revokeAccessToken` of the JS SDK;
   /// `v2/accounts:revokeToken` with the token type `ACCESS_TOKEN`). The user stays signed in.
@@ -1535,7 +1535,7 @@ class FirebaseAuth implements AuthTokenProvider {
           'returnSecureToken': true,
         },
       );
-      final AuthUser? user = _session?.user;
+      final User? user = _session?.user;
       if (user == null) {
         return;
       }
@@ -2098,7 +2098,7 @@ class FirebaseAuth implements AuthTokenProvider {
   /// Throws `null-user` before anything is shown when nobody is signed in; otherwise as [signInWithApple].
   ///
   /// Before deleting an account, use [authorizeWithApple] and [reauthenticateWithCredential] yourself, so that you
-  /// have the fresh authorization code for [revokeToken].
+  /// have the fresh authorization code for [revokeTokenWithAuthorizationCode].
   Future<UserCredential> reauthenticateWithApple({
     AppleRelay? relay,
     List<String> scopes = const <String>['name', 'email'],
@@ -2139,7 +2139,7 @@ class FirebaseAuth implements AuthTokenProvider {
   ) => _forUser((String idToken, int generation) async {
     // _assertLinkedStatus of the JS SDK.
     await _reload(generation);
-    final AuthUser? user = _session?.user;
+    final User? user = _session?.user;
     if (user == null || generation != _generation) {
       throw _overtaken;
     }
@@ -2238,7 +2238,7 @@ class FirebaseAuth implements AuthTokenProvider {
         message: 'The authentication service did not return tokens.',
       );
     }
-    final GetTokenResult token = GetTokenResult(idToken);
+    final IdTokenResult token = IdTokenResult(idToken);
     if ((token.claims['sub'] ?? response['localId']) != session.user.uid) {
       throw _userMismatch;
     }
@@ -2262,11 +2262,11 @@ class FirebaseAuth implements AuthTokenProvider {
   /// user (`unlink`), and returns the user without it. The account is read first; [userChanges] emits the new user.
   ///
   /// Throws `null-user`, `no-such-provider` (the user has no such method), `requires-recent-login`, ...
-  Future<AuthUser> unlink(String providerId) => _named(
+  Future<User> unlink(String providerId) => _named(
     () => _forUser((String idToken, int generation) async {
       // _assertLinkedStatus of the JS SDK.
       await _reload(generation);
-      final AuthUser? user = _session?.user;
+      final User? user = _session?.user;
       if (user == null || generation != _generation) {
         throw _overtaken;
       }
@@ -2285,7 +2285,7 @@ class FirebaseAuth implements AuthTokenProvider {
           'deleteProvider': <String>[providerId],
         },
       );
-      final AuthUser? current = _session?.user;
+      final User? current = _session?.user;
       if (current == null || generation != _generation) {
         throw _overtaken;
       }
@@ -2295,7 +2295,7 @@ class FirebaseAuth implements AuthTokenProvider {
         ))
           info.providerId,
       };
-      final AuthUser updated = copyUser(
+      final User updated = copyUser(
         current,
         providerData: List<UserInfo>.unmodifiable(<UserInfo>[
           for (final UserInfo info in current.providerData)
@@ -2428,7 +2428,7 @@ class FirebaseAuth implements AuthTokenProvider {
   /// user has none and replaces the number when it has one.
   ///
   /// The session continues with the new tokens the backend returns, and the account is read again:
-  /// [userChanges] emits a user whose [AuthUser.phoneNumber] is the new number.
+  /// [userChanges] emits a user whose [User.phoneNumber] is the new number.
   ///
   /// Throws `null-user`, `missing-verification-id` and `missing-verification-code` (an empty part
   /// of the credential, before anything is sent), `invalid-verification-code`,
@@ -2610,7 +2610,7 @@ class FirebaseAuth implements AuthTokenProvider {
   /// backend refuses an enrolment without one (`missing-display-name`).
   ///
   /// The session continues with the new tokens the backend returns, and the account is read again: [userChanges]
-  /// and [idTokenChanges] emit, the session is stored, and [AuthUser.enrolledFactors] lists the new factor. From
+  /// and [idTokenChanges] emit, the session is stored, and [User.enrolledFactors] lists the new factor. From
   /// now on every sign-in of the account throws a [FirebaseAuthMultiFactorException].
   ///
   /// Throws `null-user`, `invalid-verification-code` (or another code the backend gives for a wrong code),
@@ -2715,7 +2715,7 @@ class FirebaseAuth implements AuthTokenProvider {
   /// factor.
   ///
   /// The session continues with the new tokens the backend returns, and the account is read again,
-  /// like after [finalizeTotpEnrollment]: [AuthUser.enrolledFactors] lists the new factor, and from
+  /// like after [finalizeTotpEnrollment]: [User.enrolledFactors] lists the new factor, and from
   /// now on every sign-in of the account throws a [FirebaseAuthMultiFactorException].
   ///
   /// Throws `null-user`, `missing-verification-id` and `missing-verification-code` (an empty part,
@@ -2745,7 +2745,7 @@ class FirebaseAuth implements AuthTokenProvider {
     ),
   );
 
-  /// Removes the second factor [uid] (a [MultiFactorInfo.uid] of [AuthUser.enrolledFactors]) from the account of the
+  /// Removes the second factor [uid] (a [MultiFactorInfo.uid] of [User.enrolledFactors]) from the account of the
   /// signed-in user (`v2/accounts/mfaEnrollment:withdraw`; FlutterFire's `multiFactor.unenroll`). Works for SMS
   /// factors too.
   ///
@@ -2935,7 +2935,7 @@ class FirebaseAuth implements AuthTokenProvider {
   /// The result of a sign-in, a link or a reauthentication [response] for [user].
   UserCredential _result(
     Map<String, Object?> response,
-    AuthUser user,
+    User user,
     OperationType operationType,
   ) {
     final UserCredential result = UserCredential(
@@ -2979,7 +2979,7 @@ class FirebaseAuth implements AuthTokenProvider {
   /// is refreshed: a disposed instance gives no token, so a service that still holds it as its token provider
   /// fails its requests instead of sending them for a session nobody follows any more.
   @override
-  Future<GetTokenResult> getAccessToken({
+  Future<IdTokenResult> getAccessToken({
     required bool forceRefresh,
   }) => _named(() async {
     _checkNotDisposed();
@@ -2995,7 +2995,7 @@ class FirebaseAuth implements AuthTokenProvider {
     }
     final String? idToken = session.idToken;
     if (!forceRefresh && idToken != null && _isFresh(session)) {
-      return GetTokenResult(idToken);
+      return IdTokenResult(idToken);
     }
     final String? refreshed = await _refresh();
     _checkNotDisposed();
@@ -3003,8 +3003,20 @@ class FirebaseAuth implements AuthTokenProvider {
       // The user changed while the token was refreshed: answer for the current session.
       return getAccessToken(forceRefresh: false);
     }
-    return GetTokenResult(refreshed);
+    return IdTokenResult(refreshed);
   });
+
+  /// The ID token of the signed-in user (FlutterFire's `User.getIdToken`), refreshed when it expires within five
+  /// minutes or when [forceRefresh] is set. The token of [getIdTokenResult]; throws what [getAccessToken] throws.
+  // ignore: avoid_positional_boolean_parameters, positional as in FlutterFire
+  Future<String> getIdToken([bool forceRefresh = false]) async =>
+      (await getAccessToken(forceRefresh: forceRefresh)).token;
+
+  /// The ID token of the signed-in user with its claims (FlutterFire's `User.getIdTokenResult`), refreshed when it
+  /// expires within five minutes or when [forceRefresh] is set. Throws what [getAccessToken] throws.
+  // ignore: avoid_positional_boolean_parameters, positional as in FlutterFire
+  Future<IdTokenResult> getIdTokenResult([bool forceRefresh = false]) =>
+      getAccessToken(forceRefresh: forceRefresh);
 
   /// Stops the timers and closes the streams. The session stays in the storage, so a new instance can [restore]
   /// it. The HTTP client is closed unless it was passed to the constructor.
@@ -3162,7 +3174,7 @@ class FirebaseAuth implements AuthTokenProvider {
   Future<void> _updateSession(
     Map<String, Object?> response,
     int generation, {
-    AuthUser? user,
+    User? user,
   }) async {
     final _Session? session = _session;
     if (session == null || generation != _generation) {
@@ -3170,13 +3182,13 @@ class FirebaseAuth implements AuthTokenProvider {
     }
     final Object? idToken = response['idToken'];
     final Object? refreshToken = response['refreshToken'];
-    final AuthUser newUser = user ?? session.user;
+    final User newUser = user ?? session.user;
     final _Session updated = idToken is String
         ? _Session(
             newUser,
             refreshToken is String ? refreshToken : session.refreshToken,
             idToken,
-            _expiry(GetTokenResult(idToken), response['expiresIn']),
+            _expiry(IdTokenResult(idToken), response['expiresIn']),
           )
         : _Session(
             newUser,
@@ -3247,7 +3259,7 @@ class FirebaseAuth implements AuthTokenProvider {
       return;
     }
     final Map<String, Object?> account = await _lookup(idToken);
-    final AuthUser? user = _session?.user;
+    final User? user = _session?.user;
     if (user == null || generation != _generation) {
       return;
     }
@@ -3509,7 +3521,7 @@ class FirebaseAuth implements AuthTokenProvider {
       // Another sign-in or a sign-out started meanwhile and wins.
       throw _overtaken;
     }
-    final GetTokenResult token = GetTokenResult(idToken);
+    final IdTokenResult token = IdTokenResult(idToken);
     final Object? localId = response['localId'];
     final Object? uid = localId is String
         ? localId
@@ -3526,9 +3538,9 @@ class FirebaseAuth implements AuthTokenProvider {
     if (attempt != _signInAttempt) {
       throw _overtaken;
     }
-    AuthUser user = userFromAccount(
+    User user = userFromAccount(
       account,
-      AuthUser(uid: uid, isAnonymous: token.signInProvider == 'anonymous'),
+      User(uid: uid, isAnonymous: token.signInProvider == 'anonymous'),
     );
     if (user.tenantId == null) {
       final Object? firebase = token.claims['firebase'];
@@ -3709,7 +3721,7 @@ class FirebaseAuth implements AuthTokenProvider {
   /// The expiry of an ID token: its `exp` claim, or now plus the `expiresIn` seconds of the response. Like
   /// `AuthTokenLifetime` of the iOS SDK, a lifetime outside of (0, 24 h], missing or not a number is one hour,
   /// and an `exp` more than 24 h ahead is not trusted.
-  DateTime _expiry(GetTokenResult token, Object? expiresIn) {
+  DateTime _expiry(IdTokenResult token, Object? expiresIn) {
     final DateTime now = _clock();
     if (token.claims['exp'] is num &&
         !token.expirationTimestamp.isAfter(now.add(_maximumTokenLifetime))) {
@@ -3779,7 +3791,7 @@ class FirebaseAuth implements AuthTokenProvider {
     if (generation != _generation) {
       return null;
     }
-    final GetTokenResult token = GetTokenResult(idToken);
+    final IdTokenResult token = IdTokenResult(idToken);
     final _Session refreshed = _Session(
       session.user,
       refreshToken is String ? refreshToken : session.refreshToken,
@@ -4354,7 +4366,7 @@ class FirebaseAuth implements AuthTokenProvider {
   /// Makes the session another tab stored the current one, without writing it back: signed out for
   /// null, the tokens and data of the same user, or another user. The stored state is the newest,
   /// so a session whose write failed here ([_unsaved]) is not written again.
-  void _applyStoredSession(({AuthUser user, String refreshToken})? stored) {
+  void _applyStoredSession(({User user, String refreshToken})? stored) {
     _unsaved = false;
     _failedWrites.remove(_itemOf(_storage));
     final _Session? current = _session;
@@ -4397,7 +4409,7 @@ class FirebaseAuth implements AuthTokenProvider {
   /// Like [restore], for a user signed in by another tab; the ID token comes with the first
   /// refresh, so the token listeners get an empty token first, as after [updateCurrentUser] with a
   /// restored user.
-  void _switchToStoredUser(AuthUser user, String refreshToken) {
+  void _switchToStoredUser(User user, String refreshToken) {
     _generation++;
     final _Session session = _Session(user, refreshToken, null, null);
     _session = session;
@@ -4493,9 +4505,9 @@ class FirebaseAuth implements AuthTokenProvider {
   }
 
   /// [changes], preceded by the current user once [authStateReady] completes, unless a change came first.
-  Stream<AuthUser?> _startingWithCurrentUser(
-    Stream<AuthUser?> changes,
-  ) => Stream<AuthUser?>.multi((MultiStreamController<AuthUser?> controller) {
+  Stream<User?> _startingWithCurrentUser(
+    Stream<User?> changes,
+  ) => Stream<User?>.multi((MultiStreamController<User?> controller) {
     bool emitted = false;
     void emitCurrent() {
       if (!emitted && !controller.isClosed) {
@@ -4505,8 +4517,8 @@ class FirebaseAuth implements AuthTokenProvider {
       }
     }
 
-    final StreamSubscription<AuthUser?> subscription = changes.listen(
-      (AuthUser? user) {
+    final StreamSubscription<User?> subscription = changes.listen(
+      (User? user) {
         emitted = true;
         controller.add(user);
       },
@@ -4525,7 +4537,7 @@ class FirebaseAuth implements AuthTokenProvider {
   });
 
   /// Like `_updateCurrentUser` of the JS SDK: the user of a sign-in must belong to [tenantId].
-  void _checkTenant(AuthUser user) {
+  void _checkTenant(User user) {
     if (user.tenantId != tenantId) {
       throw const FirebaseAuthException(
         code: 'tenant-id-mismatch',
@@ -4536,7 +4548,7 @@ class FirebaseAuth implements AuthTokenProvider {
   }
 
   /// Runs the [beforeAuthStateChanged] callbacks for [next] (`AuthMiddlewareQueue.runMiddleware` of the JS SDK).
-  Future<void> _runBeforeStateCallbacks(AuthUser? next) async {
+  Future<void> _runBeforeStateCallbacks(User? next) async {
     final List<void Function()> onAbort = <void Function()>[];
     for (final _BeforeStateCallback entry in List<_BeforeStateCallback>.of(
       _beforeStateCallbacks,
@@ -4711,14 +4723,14 @@ class _CredentialRequest {
 class _BeforeStateCallback {
   _BeforeStateCallback(this.callback, this.onAbort);
 
-  final FutureOr<void> Function(AuthUser? user) callback;
+  final FutureOr<void> Function(User? user) callback;
   final void Function()? onAbort;
 }
 
 class _Session {
   const _Session(this.user, this.refreshToken, this.idToken, this.expiry);
 
-  final AuthUser user;
+  final User user;
   final String refreshToken;
 
   /// Null after [FirebaseAuth.restore], until the first refresh.
@@ -4735,13 +4747,11 @@ class _Stored {
     if (stored == null) {
       return _Stored(null, foreign: false);
     }
-    final ({AuthUser user, String refreshToken})? session = decodeSession(
-      stored,
-    );
+    final ({User user, String refreshToken})? session = decodeSession(stored);
     return _Stored(session, foreign: session == null);
   }
 
-  final ({AuthUser user, String refreshToken})? session;
+  final ({User user, String refreshToken})? session;
   final bool foreign;
 }
 

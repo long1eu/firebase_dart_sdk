@@ -34,7 +34,7 @@ class StorageRetryPolicy {
   /// reach [uploadChunk].
   final Duration upload;
 
-  /// The retry time of a download (`getBytes`). It is separate from [operation].
+  /// The retry time of a download (`getData`). It is separate from [operation].
   final Duration download;
 
   /// How long one chunk of a resumable upload may wait between its failed attempts; 60 seconds by default, as

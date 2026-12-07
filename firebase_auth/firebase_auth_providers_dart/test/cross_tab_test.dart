@@ -219,10 +219,10 @@ void main() {
   group('another tab', () {
     test('signs out: signed out here, nothing written back', () async {
       await signInBoth('a@x.com');
-      final List<AuthUser?> states = <AuthUser?>[];
-      final List<AuthUser?> users = <AuthUser?>[];
+      final List<User?> states = <User?>[];
+      final List<User?> users = <User?>[];
       final List<String> tokens = <String>[];
-      final List<AuthUser?> idTokens = <AuthUser?>[];
+      final List<User?> idTokens = <User?>[];
       tabB.authStateChanges().skip(1).listen(states.add);
       tabB.userChanges().listen(users.add);
       tabB.onTokenChanged.listen((AuthTokenChange c) => tokens.add(c.token));
@@ -235,10 +235,10 @@ void main() {
 
       expect(tabB.currentUser, isNull);
       expect(tabB.refreshToken, isNull);
-      expect(states, <AuthUser?>[null]);
-      expect(users, <AuthUser?>[null]);
+      expect(states, <User?>[null]);
+      expect(users, <User?>[null]);
       expect(tokens, <String>['']);
-      expect(idTokens, <AuthUser?>[null]);
+      expect(idTokens, <User?>[null]);
       expect(storageB.writes, writes);
       expect(shared.values[_key], isNull);
     });
@@ -247,10 +247,7 @@ void main() {
       await signInBoth('a@x.com');
       final List<String?> states = <String?>[];
       final List<String> tokens = <String>[];
-      tabB
-          .authStateChanges()
-          .skip(1)
-          .listen((AuthUser? u) => states.add(u?.uid));
+      tabB.authStateChanges().skip(1).listen((User? u) => states.add(u?.uid));
       tabB.onTokenChanged.listen((AuthTokenChange c) => tokens.add(c.token));
       await settle();
       final int writes = storageB.writes;
@@ -268,13 +265,13 @@ void main() {
       final String token = (await tabB.getAccessToken(
         forceRefresh: false,
       )).token;
-      expect(GetTokenResult(token).claims['sub'], 'uid-of-b@x.com');
+      expect(IdTokenResult(token).claims['sub'], 'uid-of-b@x.com');
       expect(storageB.writes, writes);
     });
 
     test('a sign-in while signed out here is taken over', () async {
       final List<String?> states = <String?>[];
-      tabB.authStateChanges().listen((AuthUser? u) => states.add(u?.uid));
+      tabB.authStateChanges().listen((User? u) => states.add(u?.uid));
       await settle();
 
       await tabA.signInAnonymously();
@@ -290,8 +287,8 @@ void main() {
       final String tokenB = (await tabB.getAccessToken(
         forceRefresh: false,
       )).token;
-      final List<AuthUser?> states = <AuthUser?>[];
-      final List<AuthUser?> users = <AuthUser?>[];
+      final List<User?> states = <User?>[];
+      final List<User?> users = <User?>[];
       tabB.authStateChanges().skip(1).listen(states.add);
       tabB.userChanges().listen(users.add);
       await settle();
@@ -321,10 +318,10 @@ void main() {
 
     test('changes the data of the same user: userChanges emits', () async {
       await signInBoth('a@x.com');
-      final List<AuthUser?> states = <AuthUser?>[];
+      final List<User?> states = <User?>[];
       final List<String?> names = <String?>[];
       tabB.authStateChanges().skip(1).listen(states.add);
-      tabB.userChanges().listen((AuthUser? u) => names.add(u?.displayName));
+      tabB.userChanges().listen((User? u) => names.add(u?.displayName));
       await settle();
       final int writes = storageB.writes;
       backend.on(
@@ -380,7 +377,7 @@ void main() {
     test('the beforeAuthStateChanged callbacks do not run', () async {
       await signInBoth('a@x.com');
       int calls = 0;
-      tabB.beforeAuthStateChanged((AuthUser? _) {
+      tabB.beforeAuthStateChanged((User? _) {
         calls++;
         throw StateError('blocked');
       });
@@ -407,7 +404,7 @@ void main() {
   group('this tab', () {
     test('a report of its own stored session changes nothing', () async {
       await tabB.signInAnonymously();
-      final List<AuthUser?> users = <AuthUser?>[];
+      final List<User?> users = <User?>[];
       final List<String> tokens = <String>[];
       tabB.userChanges().listen(users.add);
       tabB.onTokenChanged.listen((AuthTokenChange c) => tokens.add(c.token));
@@ -464,10 +461,7 @@ void main() {
         shared.delivering = false;
         await tabA.signInWithEmailAndPassword(email: 'b@x.com', password: 'pw');
         final List<String?> states = <String?>[];
-        tabB
-            .authStateChanges()
-            .skip(1)
-            .listen((AuthUser? u) => states.add(u?.uid));
+        tabB.authStateChanges().skip(1).listen((User? u) => states.add(u?.uid));
         await settle();
         backend.accounts['uid-of-a@x.com'] = <String, Object?>{
           ...?backend.accounts['uid-of-a@x.com'],

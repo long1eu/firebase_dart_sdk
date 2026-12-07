@@ -33,11 +33,11 @@ Future<void> main() async {
     emulatorHost: emulator,
   );
   auth.userChanges().listen(
-    (AuthUser? user) => print('user changed: ${user?.uid ?? 'signed out'}'),
+    (User? user) => print('user changed: ${user?.uid ?? 'signed out'}'),
   );
 
-  final AuthUser user = await auth.signInAnonymously();
-  final GetTokenResult token = await auth.getAccessToken(forceRefresh: false);
+  final User user = await auth.signInAnonymously();
+  final IdTokenResult token = await auth.getIdTokenResult();
   print(
     'signed in: ${user.uid} (anonymous: ${user.isAnonymous}), '
     'token expires ${token.expirationTimestamp.toUtc()}',

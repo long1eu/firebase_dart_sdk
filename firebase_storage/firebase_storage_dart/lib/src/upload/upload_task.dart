@@ -96,7 +96,7 @@ enum _Phase { running, pausing, paused, canceling, success, canceled, error }
 /// (by `Reference.startUpload` or `Reference.startStreamUpload`); await [result] for the metadata of the new
 /// object.
 ///
-/// Up to 256 KiB the data goes in one multipart request, like `Reference.putBytes`. Larger data uses a
+/// Up to 256 KiB the data goes in one multipart request, like `Reference.putData`. Larger data uses a
 /// resumable upload session:
 ///
 /// * On the VM, bytes (`Reference.startUpload`) and files (`putFile` of `package:firebase_storage_dart/io.dart`)

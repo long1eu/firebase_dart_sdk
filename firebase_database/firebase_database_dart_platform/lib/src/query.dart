@@ -152,15 +152,11 @@ class DartQuery extends QueryPlatform {
             DartDataSnapshot(database, await clientQuery(modifiers).get()),
       );
 
-  /// `QueryPlatform.keepSynced`: client `Query.startKeepingSynced` (or
-  /// `stopKeepingSynced` when [value] is false) of [clientQuery] through
-  /// [guard]; a flag per query, not a counter.
+  /// `QueryPlatform.keepSynced`: client `Query.keepSynced` of [clientQuery]
+  /// through [guard]; a flag per query, not a counter.
   @override
   Future<void> keepSynced(QueryModifiers modifiers, bool value) =>
-      guard<void>(() async {
-        final fs.Query query = clientQuery(modifiers);
-        return value ? query.startKeepingSynced() : query.stopKeepingSynced();
-      });
+      guard<void>(() => clientQuery(modifiers).keepSynced(value));
 }
 
 fs.Query _applyOrder(fs.Query query, OrderModifier order) =>

@@ -111,7 +111,7 @@ Map<String, (String, Future<void> Function(Map<String, Object?>))> _calls(
   final DatabaseReference ref = path == null ? rig.db.ref() : rig.db.ref(path);
   return <String, (String, Future<void> Function(Map<String, Object?>))>{
     'update': ('m', ref.update),
-    'onDisconnect.update': ('om', ref.onDisconnect.update),
+    'onDisconnect.update': ('om', ref.onDisconnect().update),
   };
 }
 
@@ -235,7 +235,7 @@ void main() {
           'b//c///d/': 1,
           '//e/f': 2,
         });
-        rig.db.ref('r/a').onDisconnect.update(<String, Object?>{
+        rig.db.ref('r/a').onDisconnect().update(<String, Object?>{
           '/n/': 4,
           'b//c///d/': 5,
         });
@@ -252,7 +252,9 @@ void main() {
   test('.priority alone still targets the location and is accepted', () {
     _withRig((_Rig rig) {
       rig.db.ref('r/a').update(<String, Object?>{'.priority': 4});
-      rig.db.ref('r/a').onDisconnect.update(<String, Object?>{'.priority': 6});
+      rig.db.ref('r/a').onDisconnect().update(<String, Object?>{
+        '.priority': 6,
+      });
       rig.time.elapse(const Duration(seconds: 1));
       expect(rig.server.requests, containsAll(<String>['m /r/a', 'om /r/a']));
       expect(rig.log, contains('a:{j: 2, k: 1}/4'));

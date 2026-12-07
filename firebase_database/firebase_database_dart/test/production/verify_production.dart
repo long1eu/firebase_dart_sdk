@@ -411,7 +411,7 @@ class Kit {
   /// Remembers [ref]'s onDisconnect, so that [closeOpen] cancels it if the check did not end
   /// by firing it, and returns it.
   OnDisconnect onDisconnectOf(DatabaseReference ref) {
-    final OnDisconnect operation = ref.onDisconnect;
+    final OnDisconnect operation = ref.onDisconnect();
     _onDisconnects.add(operation);
     return operation;
   }
@@ -709,9 +709,9 @@ Future<CheckResult> _connect(Kit kit) async {
   final KitDb a = kit.open();
   await a.connected();
   final int firstMs = watch.elapsedMilliseconds;
-  a.db.goOffline();
+  await a.db.goOffline();
   await a.disconnected();
-  a.db.goOnline();
+  await a.db.goOnline();
   await a.connected();
   final Uri url = a.db.databaseUrl;
   final List<String> hosts = a.log.hosts;
@@ -1403,11 +1403,11 @@ Future<CheckResult> _queuedOffline(Kit kit) async {
   );
   await until(() => root.items.isNotEmpty, 'the observer');
   await a.connected();
-  a.db.goOffline();
+  await a.db.goOffline();
   await a.disconnected();
   final Future<void> push = a.ref('queue/items').push().set('written offline');
   final Future<void> count = a.ref('queue/count').set(ServerValue.increment(1));
-  a.db.goOnline();
+  await a.db.goOnline();
   await within(
     Future.wait(<Future<void>>[push, count]),
     'the acknowledgement of the queued writes',
@@ -1440,9 +1440,9 @@ Future<CheckResult> _keepSynced(Kit kit) async {
     'z': <String, Object?>{'w': true},
   };
   await within(b.ref('synced').set(value), 'the data');
-  await within(a.ref('synced').startKeepingSynced(), 'startKeepingSynced()');
+  await within(a.ref('synced').keepSynced(true), 'keepSynced(true)');
   await within(a.ref('synced').once(), 'the first value');
-  a.db.goOffline();
+  await a.db.goOffline();
   await a.disconnected();
   final Stopwatch watch = Stopwatch()..start();
   final DataSnapshot cached;
@@ -1455,8 +1455,8 @@ Future<CheckResult> _keepSynced(Kit kit) async {
     );
   }
   final int ms = watch.elapsedMilliseconds;
-  await within(a.ref('synced').stopKeepingSynced(), 'stopKeepingSynced()');
-  a.db.goOnline();
+  await within(a.ref('synced').keepSynced(false), 'keepSynced(false)');
+  await a.db.goOnline();
   final List<String> diff = differences(value, cached.value);
   return CheckResult(
     diff.isEmpty ? Status.pass : Status.fail,
@@ -1845,11 +1845,11 @@ Future<CheckResult> _belowPrimitive(Kit kit) async {
   final DatabaseReference r = a.ref('primitive');
   final Recorder<DatabaseEvent> seen = Recorder<DatabaseEvent>(r.onValue);
   await until(() => valuesOf(seen).contains(1), 'the listener to see 1');
-  a.db.goOffline();
+  await a.db.goOffline();
   await a.disconnected();
   final Future<void> first = r.child('c').set(<String, Object?>{'v': 1});
   final Future<void> second = r.child('c').set(null);
-  a.db.goOnline();
+  await a.db.goOnline();
   await within(
     Future.wait(<Future<void>>[first, second]),
     'the acknowledgement of both writes',
@@ -1921,10 +1921,10 @@ Future<CheckResult> _reconnect(Kit kit) async {
   await a.connected();
   final List<int> times = <int>[];
   for (int i = 0; i < 3; i++) {
-    a.db.goOffline();
+    await a.db.goOffline();
     await a.disconnected();
     final Stopwatch watch = Stopwatch()..start();
-    a.db.goOnline();
+    await a.db.goOnline();
     await a.connected();
     times.add(watch.elapsedMilliseconds);
   }

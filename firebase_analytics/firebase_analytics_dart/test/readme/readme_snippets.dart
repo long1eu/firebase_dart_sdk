@@ -86,7 +86,7 @@ Future<void> analyticsGuide_log_events_1() async {
 // ../../docs/guides/analytics.md#user-id-user-properties-default-parameters/1
 Future<void> analyticsGuide_user_id_user_properties_default_parameters_1() async {
   Future<void> userState(FirebaseAnalytics analytics) async {
-    await analytics.setUserId('user-1234'); // not an email address or other personal data
+    await analytics.setUserId(id: 'user-1234'); // not an email address or other personal data
     await analytics.setUserProperty(name: 'plan', value: 'free'); // a null value removes it
     await analytics.setDefaultEventParameters(<String, Object?>{'app_flavor': 'beta'});
   }

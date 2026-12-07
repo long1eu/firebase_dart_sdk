@@ -9,7 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:firebase_app_dart/firebase_app_dart.dart' show GetTokenResult;
+import 'package:firebase_app_dart/firebase_app_dart.dart' show IdTokenResult;
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -1151,10 +1151,10 @@ void main() {
       );
       expect(presenter.url, isNull);
 
-      final AuthUser anonymous = (await auth.signInAnonymously()).user!;
+      final User anonymous = (await auth.signInAnonymously()).user!;
       backend.on('accounts:signInWithIdp', (Map<String, Object?> body) {
         expect(
-          GetTokenResult(body['idToken']! as String).claims['sub'],
+          IdTokenResult(body['idToken']! as String).claims['sub'],
           anonymous.uid,
         );
         final Map<String, String> post = Uri.splitQueryString(
@@ -1303,7 +1303,7 @@ void main() {
       final FakeBackend backend = FakeBackend();
       final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
-      final AuthUser anonymous = (await auth.signInAnonymously()).user!;
+      final User anonymous = (await auth.signInAnonymously()).user!;
       backend.on(
         'accounts:signInWithIdp',
         (Map<String, Object?> body) => jsonResponse(<String, Object?>{
@@ -1337,7 +1337,7 @@ void main() {
           final FakeBackend backend = FakeBackend();
           final FirebaseAuth auth = backend.create();
           addTearDown(auth.dispose);
-          final AuthUser anonymous = (await auth.signInAnonymously()).user!;
+          final User anonymous = (await auth.signInAnonymously()).user!;
           backend.on(
             'accounts:signInWithIdp',
             (Map<String, Object?> body) => jsonResponse(<String, Object?>{
@@ -1416,7 +1416,7 @@ void main() {
       final FakeBackend backend = FakeBackend();
       final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
-      final AuthUser user = (await auth.signInWithEmailAndPassword(
+      final User user = (await auth.signInWithEmailAndPassword(
         email: 'ada@example.com',
         password: 'secret-1',
       )).user!;

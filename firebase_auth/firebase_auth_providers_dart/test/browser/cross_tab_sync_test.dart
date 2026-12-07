@@ -173,14 +173,14 @@ void main() {
       'a sign-out in one tab signs the other out, without a write',
       () async {
         await signInBoth('a@x.com');
-        final List<AuthUser?> states = <AuthUser?>[];
+        final List<User?> states = <User?>[];
         tabB.authStateChanges().skip(1).listen(states.add);
         final int writes = storageB.writes;
 
         await tabA.signOut();
         await _until(() => tabB.currentUser == null, 'tab B to sign out');
 
-        expect(states, <AuthUser?>[null]);
+        expect(states, <User?>[null]);
         expect(storageB.writes, writes);
         await _severalPolls();
         expect(await storageA.read(_key), isNull);
@@ -191,10 +191,7 @@ void main() {
     test('a sign-in of another user switches the other tab', () async {
       await signInBoth('a@x.com');
       final List<String?> states = <String?>[];
-      tabB
-          .authStateChanges()
-          .skip(1)
-          .listen((AuthUser? u) => states.add(u?.uid));
+      tabB.authStateChanges().skip(1).listen((User? u) => states.add(u?.uid));
 
       await tabA.signInWithEmailAndPassword(email: 'b@x.com', password: 'pw');
       await _until(() => tabB.uid == 'uid-of-b@x.com', 'tab B to switch');
@@ -461,14 +458,14 @@ void main() {
     test('a sign-out in another tab signs out here, without a write', () async {
       await tab.signInAnonymously();
       final int writes = storage.writes;
-      final List<AuthUser?> states = <AuthUser?>[];
+      final List<User?> states = <User?>[];
       tab.authStateChanges().skip(1).listen(states.add);
 
       web.window.localStorage.removeItem('$_p$_key');
       _storageEventFromAnotherTab('$_p$_key');
       await _until(() => tab.currentUser == null, 'the sign-out');
 
-      expect(states, <AuthUser?>[null]);
+      expect(states, <User?>[null]);
       expect(storage.writes, writes);
       expect(web.window.localStorage.getItem('$_p$_key'), isNull);
     });

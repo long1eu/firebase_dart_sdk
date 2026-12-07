@@ -38,12 +38,12 @@ import 'util/to_string_helper.dart';
 ///   final String? uid;
 ///
 ///   @override
-///   Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
+///   Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async {
 ///     final String? value = token;
 ///     if (value == null) {
 ///       throw FirebaseNoSignedInUserException('No user is signed in.');
 ///     }
-///     return GetTokenResult(value);
+///     return IdTokenResult(value);
 ///   }
 ///
 ///   @override
@@ -60,7 +60,7 @@ abstract class AuthTokenProvider {
   /// [forceRefresh] asks for a new token even when the current one has not expired; callers set it
   /// only when the token was invalidated out of band. Throw `FirebaseNoSignedInUserException` when
   /// there is no user.
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh});
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh});
 
   /// The id of the signed-in user, or null when nobody is signed in or the token does not belong to
   /// a Firebase user (a service account).

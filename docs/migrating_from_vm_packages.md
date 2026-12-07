@@ -443,7 +443,7 @@ print('${firestore.projectId} / ${firestore.databaseId}');
   keeping the listener at `isFromCache` for ever.
 - **Bundles** are parsed as untrusted input: an element larger than 64 MiB, or values nested
   more than 100 levels deep, make `loadBundle` fail.
-- **`toString()` of token results** (`GetTokenResult`, `InternalTokenResult`) no longer
+- **`toString()` of token results** (`IdTokenResult`, `InternalTokenResult`) no longer
   contains the token.
 
 ## 10. The example app

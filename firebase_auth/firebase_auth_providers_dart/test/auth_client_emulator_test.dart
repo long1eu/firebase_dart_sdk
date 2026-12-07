@@ -178,8 +178,8 @@ void main() {
         final FirebaseAuth second = create(withStorage: InMemoryAuthStorage());
         final List<String?> states = <String?>[];
         final List<String?> tokens = <String?>[];
-        second.authStateChanges().listen((AuthUser? u) => states.add(u?.uid));
-        second.idTokenChanges().listen((AuthUser? u) => tokens.add(u?.uid));
+        second.authStateChanges().listen((User? u) => states.add(u?.uid));
+        second.idTokenChanges().listen((User? u) => tokens.add(u?.uid));
         final UserCredential signedIn = await first
             .createUserWithEmailAndPassword(
               email: uniqueEmail(),
@@ -236,7 +236,7 @@ void main() {
         password: 'correct horse',
       );
       expect(signUp.tenantId, tenant);
-      final GetTokenResult token = await auth.getAccessToken(
+      final IdTokenResult token = await auth.getAccessToken(
         forceRefresh: false,
       );
       expect(
@@ -468,7 +468,7 @@ void main() {
         if (entry.key != 'twitter.com') {
           expect(first.credential?.providerId, entry.key, reason: entry.key);
         }
-        final GetTokenResult token = await auth.getAccessToken(
+        final IdTokenResult token = await auth.getAccessToken(
           forceRefresh: false,
         );
         expect(token.signInProvider, entry.key);
@@ -525,7 +525,7 @@ void main() {
       await auth.linkWithCredential(
         EmailAuthProvider.credential(email: email, password: 'secret1'),
       );
-      final AuthUser unlinked = await auth.unlink('google.com');
+      final User unlinked = await auth.unlink('google.com');
       expect(unlinked.providerData.single.providerId, 'password');
       expect(auth.currentUser!.providerData.single.providerId, 'password');
       await expectLater(

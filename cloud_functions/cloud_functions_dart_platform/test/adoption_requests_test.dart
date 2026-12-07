@@ -54,14 +54,14 @@ class _GatedToken extends FixedToken {
   final Completer<void> asked = Completer<void>();
 
   @override
-  Future<dart_app.GetTokenResult> getAccessToken({
+  Future<dart_app.IdTokenResult> getAccessToken({
     required bool forceRefresh,
   }) async {
     if (!asked.isCompleted) {
       asked.complete();
     }
     await gate;
-    return dart_app.GetTokenResult(token);
+    return dart_app.IdTokenResult(token);
   }
 }
 

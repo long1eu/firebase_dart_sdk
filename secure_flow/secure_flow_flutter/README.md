@@ -154,7 +154,7 @@ Apple requires apps that offer Sign in with Apple and account creation to revoke
 their account. That is the only use of the authorization code (`tokens.details.authorizationCode`): a credential,
 single-use, that expires in about five minutes, so never store it. At account deletion, reauthenticate with Apple (the
 two-step path: run the `OAuthFlow` with `AppleSignInPresenter` again, then `reauthenticateWithCredential` with the
-new ID token and raw nonce) to get a fresh code, call `FirebaseAuth.revokeToken(code)` of
+new ID token and raw nonce) to get a fresh code, call `FirebaseAuth.revokeTokenWithAuthorizationCode(code)` of
 `firebase_auth_providers_dart` at once, then delete the user. For a code from iOS or macOS, the app's bundle ID must
 be among the bundle IDs of the Apple provider in Firebase (Authentication, Sign-in method, Apple). Do not log or send
 the code elsewhere. `AppleSignInDetails.toString()`, `AppleOAuthTokens.toString()`

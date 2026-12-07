@@ -50,14 +50,14 @@ class MarkerUser extends dart_app.AuthTokenProvider {
   }
 
   @override
-  Future<dart_app.GetTokenResult> getAccessToken({
+  Future<dart_app.IdTokenResult> getAccessToken({
     required bool forceRefresh,
   }) async {
     final String? token = _token;
     if (token == null) {
       throw dart_app.FirebaseNoSignedInUserException('No user is signed in.');
     }
-    return dart_app.GetTokenResult(token);
+    return dart_app.IdTokenResult(token);
   }
 
   @override
@@ -194,7 +194,7 @@ class FailingAfterChange extends dart_app.AuthTokenProvider {
   void emit(String token) => _changes.add(dart_app.AuthTokenChange(token));
 
   @override
-  Future<dart_app.GetTokenResult> getAccessToken({
+  Future<dart_app.IdTokenResult> getAccessToken({
     required bool forceRefresh,
   }) async => throw StateError('network-request-failed');
 

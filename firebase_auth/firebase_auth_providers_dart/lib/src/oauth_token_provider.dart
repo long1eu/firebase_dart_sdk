@@ -237,14 +237,14 @@ class OAuthTokenProvider implements AuthTokenProvider {
   /// Returns the current access token, or fetches a new one when there is none, when it is within
   /// [refreshBefore] of its expiry, or when [forceRefresh] is set.
   ///
-  /// The token is opaque: the [GetTokenResult] has no claims. Throws what the fetch throws: for
+  /// The token is opaque: the [IdTokenResult] has no claims. Throws what the fetch throws: for
   /// [OAuthTokenProvider.serviceAccount] a [FirebaseAuthException], for `applicationDefaultCredentials()`
   /// the error of `package:googleapis_auth`.
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async {
     final OAuthAccessToken? current = _current;
     if (!forceRefresh && current != null && _isFresh(current)) {
-      return GetTokenResult(current.token);
+      return IdTokenResult(current.token);
     }
     // One request at a time: callers that arrive while a token is being fetched share it.
     final Future<OAuthAccessToken> pending = _pending ??= _fetch()
@@ -253,7 +253,7 @@ class OAuthTokenProvider implements AuthTokenProvider {
           return token;
         })
         .whenComplete(() => _pending = null);
-    return GetTokenResult((await pending).token);
+    return IdTokenResult((await pending).token);
   }
 
   /// Always null: an access token of a service account is not a Firebase user.

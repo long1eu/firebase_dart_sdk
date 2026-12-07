@@ -21,10 +21,10 @@ import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
-    show AuthStorage, AuthUser, FileAuthStorage, FirebaseAuthDisposedError;
+    show AuthStorage, FileAuthStorage, FirebaseAuthDisposedError;
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     as dart_auth
-    show FirebaseAuth;
+    show FirebaseAuth, User;
 import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart'
     show FirebaseAuthPlatform;
 import 'package:firebase_core/firebase_core.dart';
@@ -339,11 +339,11 @@ void main() {
         await make(name);
 
         final List<String?> heard = <String?>[];
-        final StreamSubscription<AuthUser?> subscription =
+        final StreamSubscription<dart_auth.User?> subscription =
             (stream == 'idTokenChanges'
                     ? raw2.idTokenChanges()
                     : raw2.authStateChanges())
-                .listen((AuthUser? user) => heard.add(user?.uid));
+                .listen((dart_auth.User? user) => heard.add(user?.uid));
         addTearDown(subscription.cancel);
         await pump();
         expect(heard, isNotEmpty);

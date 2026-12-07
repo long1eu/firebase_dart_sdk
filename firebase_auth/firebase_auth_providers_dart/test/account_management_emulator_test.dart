@@ -155,8 +155,8 @@ void main() {
         password: 'password',
       );
       expect(auth.currentUser!.emailVerified, isFalse);
-      final List<AuthUser?> changes = <AuthUser?>[];
-      final StreamSubscription<AuthUser?> sub = auth.userChanges().listen(
+      final List<User?> changes = <User?>[];
+      final StreamSubscription<User?> sub = auth.userChanges().listen(
         changes.add,
       );
       addTearDown(sub.cancel);
@@ -190,7 +190,7 @@ void main() {
     test('update email and password; the session continues', () async {
       final FirebaseAuth auth = create();
       final String email = uniqueEmail('before');
-      final AuthUser user = await auth.createUserWithEmailAndPassword(
+      final User user = await auth.createUserWithEmailAndPassword(
         email: email,
         password: 'password-1',
       );
@@ -305,7 +305,7 @@ void main() {
     test('reauthentication with a password', () async {
       final FirebaseAuth auth = create();
       final String email = uniqueEmail('reauth');
-      final AuthUser user = await auth.createUserWithEmailAndPassword(
+      final User user = await auth.createUserWithEmailAndPassword(
         email: email,
         password: 'password',
       );
@@ -416,7 +416,7 @@ void main() {
     test('an anonymous user with an email and a password is no longer '
         'anonymous', () async {
       final FirebaseAuth auth = create();
-      final AuthUser user = await auth.signInAnonymously();
+      final User user = await auth.signInAnonymously();
       expect(user.isAnonymous, isTrue);
       final String email = uniqueEmail('upgrade');
       await auth.updateEmail(email);

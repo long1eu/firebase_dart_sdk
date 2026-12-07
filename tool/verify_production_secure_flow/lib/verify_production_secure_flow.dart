@@ -966,7 +966,7 @@ final class _Run {
   }
 
   /// Sign in with Apple through the relay at `APPLE_RETURN_URL` (`AppleWebFlow`), then
-  /// `signInWithIdp` with the ID token and the raw nonce, then `revokeToken` with the relay's code
+  /// `signInWithIdp` with the ID token and the raw nonce, then `revokeTokenWithAuthorizationCode` with the relay's code
   /// and `redirectUri`.
   Future<CheckResult> _appleWeb() async {
     const String id = 'apple-web';
@@ -1011,23 +1011,26 @@ final class _Run {
       return CheckResult(
         id,
         Outcome.inconclusive,
-        '$details; signInWithIdp: $account; Apple sent no code, so revokeToken was not tried',
+        '$details; signInWithIdp: $account; Apple sent no code, so revokeTokenWithAuthorizationCode was not tried',
       );
     }
     try {
-      await auth.revokeToken(code, redirectUri: apple.redirectUri);
+      await auth.revokeTokenWithAuthorizationCode(
+        code,
+        redirectUri: apple.redirectUri,
+      );
     } on FirebaseAuthException catch (e) {
       return CheckResult(
         id,
         Outcome.fail,
-        '$details; signInWithIdp: $account; revokeToken with redirectUri: ${describe(e)} (check '
+        '$details; signInWithIdp: $account; revokeTokenWithAuthorizationCode with redirectUri: ${describe(e)} (check '
         'the OAuth code flow configuration of the Apple provider: team ID, key ID, private key)',
       );
     }
     return CheckResult(
       id,
       Outcome.pass,
-      '$details; signInWithIdp: $account; revokeToken with the relay\'s code and redirectUri passed',
+      '$details; signInWithIdp: $account; revokeTokenWithAuthorizationCode with the relay\'s code and redirectUri passed',
     );
   }
 

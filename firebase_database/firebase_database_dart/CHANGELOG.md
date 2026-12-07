@@ -1,3 +1,8 @@
+## Unreleased
+
+- Matching FlutterFire: `DatabaseReference.onDisconnect` is a method (`onDisconnect()`), `Query.startKeepingSynced()`
+  and `stopKeepingSynced()` are one `keepSynced(bool value)`, and `goOnline()` and `goOffline()` return a `Future<void>`.
+
 ## 0.2.3
 
 - Security: a host the server names in its hello or a reset is refused when it holds a character outside ASCII,

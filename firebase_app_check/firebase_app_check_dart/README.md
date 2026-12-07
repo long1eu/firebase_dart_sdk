@@ -131,7 +131,7 @@ final FirebaseAppCheck appCheck = FirebaseAppCheck(
 ## Limited-use tokens
 
 `getLimitedUseToken()` makes a new exchange on every call and returns a token meant to be consumed once by a backend
-with replay protection. It is never cached, never shared between callers and never announced on `onTokenChanged`.
+with replay protection. It is never cached, never shared between callers and never announced on `onTokenChange`.
 Each call costs one exchange; do not call it in a loop.
 
 ```dart
@@ -146,7 +146,7 @@ final AppCheckToken limitedUse = await appCheck.getLimitedUseToken();
   exchange.
 - Auto-refresh is on by default and starts with the first token: about 35 minutes after a one-hour token was issued
   the instance gets a new one. `autoRefresh: false`, or `appCheck.autoRefresh = false` later, turns it off.
-- `onTokenChanged` emits each new session token. It does not replay to a new listener and never emits an error.
+- `onTokenChange` emits each new session token. It does not replay to a new listener and never emits an error.
 - **An instance that holds a token keeps a timer, so the process does not exit until `close()` is called.** A
   command-line tool calls `close()` when done, or passes `autoRefresh: false`. After `close()`, services created
   earlier send no App Check header until a new `FirebaseAppCheck` with `install: true` is created for the same app.

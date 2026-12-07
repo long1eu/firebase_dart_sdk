@@ -187,7 +187,7 @@ kinds returns a different string for `request.limitedUse`.
 
 A limited-use token is for one request to a backend that does replay protection: it is consumed when
 the backend checks it. `getLimitedUseToken()` always makes a new exchange, never reads or replaces
-the session token, is never cached and is never announced on `onTokenChanged`. A client such as
+the session token, is never cached and is never announced on `onTokenChange`. A client such as
 Functions can ask for one when it is set to use limited-use App Check tokens; the package does not
 send it anywhere by itself.
 
@@ -212,7 +212,7 @@ that rejects every token to one exchange per 30 seconds.
 **Auto-refresh** is on by default and starts with the first token. About 35 minutes after a one-hour
 token was issued, minus a small random amount so that browser tabs do not all exchange together, the
 instance gets a new one by itself. `autoRefresh: false`, or `appCheck.autoRefresh = false` later, stops
-it; every token is then fetched inside the call that needs it. `onTokenChanged` emits each new
+it; every token is then fetched inside the call that needs it. `onTokenChange` emits each new
 session token, with no replay for a new listener and no errors.
 
 ```dart
@@ -220,7 +220,7 @@ import 'dart:async';
 
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
 
-final StreamSubscription<AppCheckToken> subscription = appCheck.onTokenChanged.listen(
+final StreamSubscription<AppCheckToken> subscription = appCheck.onTokenChange.listen(
   (AppCheckToken token) => print('new token, expires ${token.expireTime}'),
 );
 await subscription.cancel();

@@ -520,7 +520,7 @@ class Requester {
       return null;
     }
     try {
-      final GetTokenResult result = await provider.getAccessToken(
+      final IdTokenResult result = await provider.getAccessToken(
         forceRefresh: forceRefresh,
       );
       return result.token.isEmpty ? null : result.token;

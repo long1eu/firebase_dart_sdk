@@ -43,8 +43,8 @@ final class _SwitchableAuth extends AuthTokenProvider {
   String? get uid => 'user-a';
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
-      GetTokenResult('token-a');
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      IdTokenResult('token-a');
 
   @override
   Stream<AuthTokenChange> get onTokenChanged => changes;

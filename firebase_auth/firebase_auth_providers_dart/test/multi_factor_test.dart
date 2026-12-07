@@ -28,7 +28,7 @@ class TotpBackend {
   TotpBackend() {
     platform = TotpPlatform(
       uidOf: (String idToken) =>
-          GetTokenResult(idToken).claims['sub']! as String,
+          IdTokenResult(idToken).claims['sub']! as String,
       readFactors: factorsOf,
       writeFactors: (String user, List<Map<String, Object?>> factors) {
         final Map<String, Object?> account = <String, Object?>{
@@ -216,9 +216,9 @@ void main() {
       'finalize enrols the factor, renews the tokens and stores the factor',
       () async {
         await signIn();
-        final List<AuthUser?> users = <AuthUser?>[];
+        final List<User?> users = <User?>[];
         final List<String> tokens = <String>[];
-        final StreamSubscription<AuthUser?> userSub = auth.userChanges().listen(
+        final StreamSubscription<User?> userSub = auth.userChanges().listen(
           users.add,
         );
         final StreamSubscription<AuthTokenChange> tokenSub = auth.onTokenChanged
@@ -366,8 +366,8 @@ void main() {
     );
 
     test('the resolver signs in with a code of the app', () async {
-      final List<AuthUser?> states = <AuthUser?>[];
-      final StreamSubscription<AuthUser?> sub = auth.authStateChanges().listen(
+      final List<User?> states = <User?>[];
+      final StreamSubscription<User?> sub = auth.authStateChanges().listen(
         states.add,
       );
       await pump();
@@ -384,7 +384,7 @@ void main() {
       expect(result.user?.enrolledFactors.single.uid, 'totp-1');
       // The first factor's answer gives the additional information.
       expect(result.additionalUserInfo?.providerId, 'password');
-      expect(states, <Object?>[isNull, isA<AuthUser>()]);
+      expect(states, <Object?>[isNull, isA<User>()]);
       expect(
         jsonDecode(backend.storage.read(storageKey)!)['refreshToken'],
         'refresh:$uid:second-factor',
@@ -599,8 +599,8 @@ void main() {
     });
 
     test('removes the factor and renews the tokens', () async {
-      final List<AuthUser?> users = <AuthUser?>[];
-      final StreamSubscription<AuthUser?> sub = auth.userChanges().listen(
+      final List<User?> users = <User?>[];
+      final StreamSubscription<User?> sub = auth.userChanges().listen(
         users.add,
       );
       await auth.unenrollMultiFactor('totp-1');
@@ -649,7 +649,7 @@ void main() {
             return errorResponse('TOKEN_EXPIRED');
           }
           final String user =
-              GetTokenResult(body['idToken']! as String).claims['sub']!
+              IdTokenResult(body['idToken']! as String).claims['sub']!
                   as String;
           return jsonResponse(<String, Object?>{
             'users': <Object?>[

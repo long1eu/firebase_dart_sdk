@@ -119,7 +119,7 @@ final List<_Record> _records = <_Record>[
     expectAbsent: (FirebaseRemoteConfig rc) async {
       expect(rc.info.fetchedTemplateVersion, isNull);
       expect(await rc.activate(), isFalse);
-      expect(rc.getValue('k').source, ValueSource.defaults);
+      expect(rc.getValue('k').source, ValueSource.valueDefault);
     },
     repair: (RcSecFixture fixture, RcSecBackend backend) async {
       expect(await fixture.remoteConfig.fetch(), FetchResult.updated);
@@ -137,7 +137,7 @@ final List<_Record> _records = <_Record>[
     },
     expectAbsent: (FirebaseRemoteConfig rc) async {
       expect(rc.getString('k'), 'default');
-      expect(rc.getValue('k').source, ValueSource.defaults);
+      expect(rc.getValue('k').source, ValueSource.valueDefault);
       expect(rc.info.activeTemplateVersion, isNull);
     },
     repair: (RcSecFixture fixture, RcSecBackend backend) async {

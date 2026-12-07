@@ -64,14 +64,14 @@ void main() {
     test(
       'Simple success request works: version header, app id, no token',
       () async {
-        await storage().ref('x').metadata();
+        await storage().ref('x').getMetadata();
         expect(headersOf(requests.single), commonHeaders());
       },
     );
 
     test('Sends auth tokens along properly', () async {
       app.authProvider = FakeAuth(<String?>['totallyLegitAuthToken']);
-      await storage().ref('x').metadata();
+      await storage().ref('x').getMetadata();
       expect(
         headersOf(requests.single),
         commonHeaders(<String, String>{
@@ -83,7 +83,7 @@ void main() {
     test(
       'Sends APP ID along properly (JS never does: its _appId is always null)',
       () async {
-        await storage().ref('x').metadata();
+        await storage().ref('x').getMetadata();
         expect(headersOf(requests.single)['x-firebase-gmpid'], appId);
       },
     );
@@ -92,7 +92,7 @@ void main() {
       app.appCheckProvider = FakeAppCheck(
         AppCheckTokenResult('appcheck-token'),
       );
-      await storage().ref('x').metadata();
+      await storage().ref('x').getMetadata();
       expect(
         headersOf(requests.single)['x-firebase-appcheck'],
         'appcheck-token',
@@ -105,7 +105,7 @@ void main() {
         AppCheckTokenResult('unused'),
         error: StateError('attestation failed'),
       );
-      await storage().ref('x').metadata();
+      await storage().ref('x').getMetadata();
       expect(
         headersOf(requests.single).containsKey('x-firebase-appcheck'),
         isFalse,
@@ -116,7 +116,7 @@ void main() {
       'an empty App Check token is left out (JS sends the empty header)',
       () async {
         app.appCheckProvider = FakeAppCheck(AppCheckTokenResult(''));
-        await storage().ref('x').metadata();
+        await storage().ref('x').getMetadata();
         expect(
           headersOf(requests.single).containsKey('x-firebase-appcheck'),
           isFalse,
@@ -140,7 +140,7 @@ void main() {
       () async {
         respond = (_) async => http.Response('[1, 2]', 200);
         await expectLater(
-          storage().ref('x').metadata(),
+          storage().ref('x').getMetadata(),
           throwsA(storageError('unknown', status: 200)),
         );
       },
@@ -165,7 +165,7 @@ void main() {
           // JS: object-not-found has status 0 and no operation reads the body; both are fixed here.
           respond = (_) async => http.Response('body ${entry.key}', entry.key);
           await expectLater(
-            storage().ref('x').metadata(),
+            storage().ref('x').getMetadata(),
             throwsA(
               storageError(
                 entry.value,
@@ -188,7 +188,7 @@ void main() {
           401,
         );
         await expectLater(
-          storage().ref('x').metadata(),
+          storage().ref('x').getMetadata(),
           throwsA(
             isA<FirebaseStorageException>().having(
               (FirebaseStorageException e) => e.code,
@@ -212,7 +212,7 @@ void main() {
       for (final MapEntry<int, String> entry in messages.entries) {
         respond = (_) async => http.Response('', entry.key);
         await expectLater(
-          storage().ref('a/x').metadata(),
+          storage().ref('a/x').getMetadata(),
           throwsA(
             isA<FirebaseStorageException>().having(
               (FirebaseStorageException e) => e.message,
@@ -227,7 +227,7 @@ void main() {
     test('the body in serverResponse is cut at 16 KiB', () async {
       respond = (_) async => http.Response('x' * (64 * 1024), 400);
       await expectLater(
-        storage().ref('x').metadata(),
+        storage().ref('x').getMetadata(),
         throwsA(
           isA<FirebaseStorageException>().having(
             (FirebaseStorageException e) => e.serverResponse?.length,
@@ -268,7 +268,7 @@ void main() {
         int n = 0;
         respond = (_) async =>
             n++ == 0 ? http.Response('', status) : await json(serverResource);
-        await storage().ref('x').metadata();
+        await storage().ref('x').getMetadata();
         expect(requests, hasLength(2));
       });
     }
@@ -281,7 +281,7 @@ void main() {
         }
         return json(serverResource);
       };
-      await storage().ref('x').metadata();
+      await storage().ref('x').getMetadata();
       expect(requests, hasLength(2));
     });
 
@@ -293,7 +293,7 @@ void main() {
         await expectLater(
           storage(
             retry: const StorageRetryPolicy(operation: Duration(minutes: 5)),
-          ).ref('x').metadata(),
+          ).ref('x').getMetadata(),
           throwsA(
             isA<FirebaseStorageException>()
                 .having(
@@ -332,7 +332,7 @@ void main() {
       await expectLater(
         storage(
           retry: const StorageRetryPolicy(operation: Duration.zero),
-        ).ref('x').metadata(),
+        ).ref('x').getMetadata(),
         throwsStorageCode('retry-limit-exceeded'),
       );
       expect(requests, hasLength(1));
@@ -348,7 +348,7 @@ void main() {
         int n = 0;
         respond = (_) async =>
             n++ < 2 ? http.Response('', 503) : await json(serverResource);
-        await storage().ref('x').metadata();
+        await storage().ref('x').getMetadata();
         expect(requests, hasLength(3));
         expect(auth.calls, <bool>[false]);
       },
@@ -366,7 +366,7 @@ void main() {
         int n = 0;
         respond = (_) async =>
             n++ == 0 ? http.Response('', 401) : await json(serverResource);
-        await storage().ref('x').metadata();
+        await storage().ref('x').getMetadata();
         expect(auth.calls, <bool>[false, true]);
         expect(headersOf(requests[0])['authorization'], 'Firebase old');
         expect(headersOf(requests[1])['authorization'], 'Firebase new');
@@ -377,7 +377,7 @@ void main() {
         app.authProvider = FakeAuth(<String?>['old', 'new']);
         respond = (_) async => http.Response('', 401);
         await expectLater(
-          storage().ref('x').metadata(),
+          storage().ref('x').getMetadata(),
           throwsA(storageError('unauthenticated', status: 401, body: '')),
         );
         expect(requests, hasLength(2));
@@ -387,7 +387,7 @@ void main() {
         app.authProvider = FakeAuth(<String?>[null]);
         respond = (_) async => http.Response('', 401);
         await expectLater(
-          storage().ref('x').metadata(),
+          storage().ref('x').getMetadata(),
           throwsStorageCode('unauthenticated'),
         );
         expect(requests, hasLength(1));

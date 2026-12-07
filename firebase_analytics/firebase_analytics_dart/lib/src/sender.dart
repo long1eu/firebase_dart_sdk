@@ -357,7 +357,7 @@ class AnalyticsSender {
 
   /// The uid of [provider], which gave [token], read now: [TokenUser.untrusted] when it cannot be read or
   /// is empty, or when [token] is a Firebase ID token of another user (its `sub` claim).
-  static String? _tokenUser(AuthTokenProvider provider, GetTokenResult token) {
+  static String? _tokenUser(AuthTokenProvider provider, IdTokenResult token) {
     final String? uid = _uidOf(provider);
     if (uid == null) {
       return TokenUser.untrusted;
@@ -393,7 +393,7 @@ class AnalyticsSender {
           .getAccessToken(forceRefresh: false)
           // At once after the token, before any other code runs: the user it was read for. A user who comes
           // and goes inside getAccessToken shows only in the token, hence its `sub`.
-          .then((GetTokenResult result) {
+          .then((IdTokenResult result) {
             final String? after = _tokenUser(provider, result);
             return (
               result.token,

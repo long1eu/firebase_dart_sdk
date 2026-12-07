@@ -199,7 +199,7 @@ void main() {
           final List<AppCheckToken> announced = <AppCheckToken>[];
           final List<AppCheckTokenResult> seamAnnounced =
               <AppCheckTokenResult>[];
-          appCheck.onTokenChanged.listen(announced.add);
+          appCheck.onTokenChange.listen(announced.add);
           appCheck.tokenProvider.onTokenChanged.listen(seamAnnounced.add);
 
           final _Ended<AppCheckToken> call = _watch(appCheck.getToken());
@@ -241,7 +241,7 @@ void main() {
           final List<AppCheckToken> announced = <AppCheckToken>[];
           final List<AppCheckTokenResult> seamAnnounced =
               <AppCheckTokenResult>[];
-          rig.appCheck.onTokenChanged.listen(announced.add);
+          rig.appCheck.onTokenChange.listen(announced.add);
           rig.appCheck.tokenProvider.onTokenChanged.listen(seamAnnounced.add);
 
           final _Ended<AppCheckToken> session = _watch(rig.appCheck.getToken());
@@ -503,7 +503,7 @@ void main() {
     });
   });
 
-  test('onTokenChanged ends at close()', () {
+  test('onTokenChange ends at close()', () {
     fakeAsync((FakeAsync async) {
       final AppCheckRig rig = AppCheckRig.debug(
         fakeTime: async,
@@ -512,7 +512,7 @@ void main() {
       );
       final List<String> tokens = <String>[];
       bool ended = false;
-      rig.appCheck.onTokenChanged.listen(
+      rig.appCheck.onTokenChange.listen(
         (AppCheckToken token) => tokens.add(token.token),
         onDone: () => ended = true,
       );
@@ -681,7 +681,7 @@ void main() {
             script: <ScriptStep>[step, ScriptStep.token(fakeAppCheckToken)],
           );
           final List<String> announced = <String>[];
-          rig.appCheck.onTokenChanged.listen(
+          rig.appCheck.onTokenChange.listen(
             (AppCheckToken token) => announced.add(token.token),
           );
 

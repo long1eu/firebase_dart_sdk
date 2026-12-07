@@ -2,7 +2,7 @@
 
 Unofficial, pure-Dart client for [Cloud Storage for Firebase](https://firebase.google.com/docs/storage),
 for Dart servers, command line tools, Flutter apps and the web. It speaks the same REST protocol as the
-Firebase JS SDK, with Dart names (`Reference`, `putBytes`, `UploadTask`) instead of a Flutter plugin or a
+Firebase JS SDK, with Dart names (`Reference`, `putData`, `UploadTask`) instead of a Flutter plugin or a
 native SDK. It is not affiliated with or supported by Google or Firebase.
 
 > **Status:** Verified with unit tests, against the Firebase Storage emulator, and
@@ -94,7 +94,7 @@ import 'package:firebase_storage_dart/firebase_storage_dart.dart';
 Future<void> basics(FirebaseStorage storage) async {
   final Reference note = storage.ref('notes').child('hello.txt');
 
-  final FullMetadata uploaded = await note.putBytes(
+  final FullMetadata uploaded = await note.putData(
     Uint8List.fromList(utf8.encode('hello')),
     metadata: const SettableMetadata(
       contentType: 'text/plain',
@@ -105,10 +105,10 @@ Future<void> basics(FirebaseStorage storage) async {
 
   await note.putString('hello again', metadata: const SettableMetadata(contentType: 'text/plain'));
 
-  final Uint8List bytes = await note.getBytes(maxSize: 1024 * 1024);
+  final Uint8List bytes = await note.getData(maxSize: 1024 * 1024);
   print(utf8.decode(bytes));
 
-  final Uri url = Uri.parse(await note.downloadUrl());
+  final Uri url = Uri.parse(await note.getDownloadUrl());
   print(url);
 
   final FullMetadata updated = await note.updateMetadata(
@@ -120,7 +120,7 @@ Future<void> basics(FirebaseStorage storage) async {
 }
 ```
 
-`getBytes` buffers the object in memory and throws `download-size-exceeded` when it is larger than
+`getData` buffers the object in memory and throws `download-size-exceeded` when it is larger than
 `maxSize`. For large objects stream it with `openRead([start, end])`, which returns a `Stream<List<int>>`
 like `File.openRead` and sends a `Range` header for a slice:
 
@@ -136,7 +136,7 @@ Future<void> head(Reference video) async {
 }
 ```
 
-`downloadUrl()` returns the `https://firebasestorage.googleapis.com/...?alt=media&token=...` URL built from
+`getDownloadUrl()` returns the `https://firebasestorage.googleapis.com/...?alt=media&token=...` URL built from
 the object's download token. Anyone holding the URL can read the object, whatever the rules say. An
 object that has no download token has no such URL and the call throws a `FirebaseStorageException`.
 
@@ -208,7 +208,7 @@ paused state.
 
 How the data goes:
 
-- Up to 256 KiB: one multipart request, like `putBytes`.
+- Up to 256 KiB: one multipart request, like `putData`.
 - On the VM, bytes (`startUpload`) and files (`putFile`): one streamed request of a resumable session, with
   progress per 64 KiB. After a failure or a pause the task asks the server how much it has and sends the rest
   from there.
@@ -221,7 +221,7 @@ How the data goes:
 memory. Without `length` it uploads a stream of unknown length (like `putStream` on Android): always in a
 resumable session, with `totalBytes` at -1 until the stream ended.
 
-At most `maxConcurrentUploads` uploads of a `FirebaseStorage` run at once (8 by default; `putBytes` and
+At most `maxConcurrentUploads` uploads of a `FirebaseStorage` run at once (8 by default; `putData` and
 `putString` count). The others wait in order in the running state with 0 bytes; `pause()` and `cancel()`
 work while a task waits, and a paused task gives its turn to the next one.
 
@@ -271,8 +271,8 @@ The main library compiles for the web and uses `package:http`'s browser client. 
 
 - The browser enforces CORS. Set it on the bucket (`gsutil cors set`) for the origins of your app; the
   emulator allows any origin.
-- `io.dart` is not available. Upload with `putBytes`, `putString` or `startUpload`, and read with
-  `getBytes` or `openRead`.
+- `io.dart` is not available. Upload with `putData`, `putString` or `startUpload`, and read with
+  `getData` or `openRead`.
 - `FirebaseStorage.emulatorHostFromEnvironment` is `null`; pass `emulatorHost` yourself.
 
 ## Errors
@@ -285,7 +285,7 @@ import 'package:firebase_storage_dart/firebase_storage_dart.dart';
 
 Future<void> readOrNull(Reference ref) async {
   try {
-    await ref.getBytes();
+    await ref.getData();
   } on FirebaseStorageException catch (e) {
     switch (e.code) {
       case 'object-not-found':
@@ -337,14 +337,14 @@ inconclusive, because production does not answer 401 to an invalid token. What i
 ## What is not supported
 
 - No download task on the web: `DownloadTask` writes to a file and lives in `io.dart`; on the web, read with
-  `getBytes` or `openRead`.
+  `getData` or `openRead`.
 - No `FirebaseStorage.instance`, and no instance cache: keep the object you create.
 - No Firebase Auth in this package; use
   [`firebase_auth_providers_dart`](https://pub.dev/packages/firebase_auth_providers_dart).
 - No Admin SDK features (signed URLs, ACLs, bucket management); those belong to the Google Cloud Storage
   client for trusted code.
 - A download URL needs a download token that the backend created at upload. Objects uploaded with the plain
-  Cloud Storage API have none, and `downloadUrl()` throws `no-download-url` for them; minting a token is a
+  Cloud Storage API have none, and `getDownloadUrl()` throws `no-download-url` for them; minting a token is a
   server task.
 
 Parity with the other SDKs and the deliberate differences from the JS SDK:

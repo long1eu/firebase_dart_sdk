@@ -209,4 +209,4 @@ Future<void> behaviour(FirebaseFirestore firestore) async {
 }
 
 // firebase_app_dart: the token is no longer in toString().
-String tokenResult(GetTokenResult result) => '$result'; // prints <redacted>
+String tokenResult(IdTokenResult result) => '$result'; // prints <redacted>

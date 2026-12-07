@@ -535,7 +535,7 @@ void main() {
 
     final int before = backend.requests.length;
     await expectLater(
-      client.ref('a.txt').metadata(),
+      client.ref('a.txt').getMetadata(),
       throwsA(
         isA<StateError>().having(
           (StateError e) => e.message,

@@ -27,7 +27,7 @@ StreamSubscription<bool> keepPresent(
     if (!connected) {
       return;
     }
-    await status.onDisconnect.set(<String, Object?>{
+    await status.onDisconnect().set(<String, Object?>{
       'state': 'offline',
       'at': ServerValue.timestamp,
     });
@@ -55,7 +55,7 @@ Future<void> main() => runExample('presence', (db, root) async {
         .firstWhere((DatabaseEvent e) => e.snapshot.value == 'online');
     print('ada is online');
 
-    phone.goOffline(); // stands for a closed lid or a lost network
+    await phone.goOffline(); // stands for a closed lid or a lost network
     await db
         .ref(root.path)
         .child('status/ada/state')

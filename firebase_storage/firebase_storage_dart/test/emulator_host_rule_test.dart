@@ -165,7 +165,7 @@ void main() {
         final FirebaseStorage storage = storageOf(given);
         expect(storage.emulatorHost, given, reason: given);
         expect(storage.origin, origin, reason: given);
-        await storage.ref('o').metadata();
+        await storage.ref('o').getMetadata();
         final Uri target = Uri.parse(origin);
         final Uri sent = requests.single.url;
         expect(sent.scheme, target.scheme, reason: given);

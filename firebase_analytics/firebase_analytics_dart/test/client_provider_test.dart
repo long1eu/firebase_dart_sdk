@@ -15,8 +15,8 @@ class _Auth extends AuthTokenProvider {
   final String tag;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
-      GetTokenResult('token-$tag-of-$uid');
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      IdTokenResult('token-$tag-of-$uid');
 
   @override
   Stream<AuthTokenChange> get onTokenChanged =>

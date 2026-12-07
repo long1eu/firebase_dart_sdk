@@ -367,7 +367,7 @@ void main() {
       );
       final List<String> events = <String>[];
       final List<String> seamEvents = <String>[];
-      rig.appCheck.onTokenChanged.listen(
+      rig.appCheck.onTokenChange.listen(
         (AppCheckToken token) => events.add(token.token),
       );
       rig.appCheck.tokenProvider.onTokenChanged.listen(
@@ -419,7 +419,7 @@ void main() {
         )
         ..then(() async => _token(rig.clocks, 'fake-session-token'));
       final List<String> events = <String>[];
-      rig.appCheck.onTokenChanged.listen(
+      rig.appCheck.onTokenChange.listen(
         (AppCheckToken token) => events.add(token.token),
       );
 
@@ -466,7 +466,7 @@ void main() {
         )
         ..then(() async => _token(rig.clocks, 'fake-good-token'));
       final List<String> events = <String>[];
-      rig.appCheck.onTokenChanged.listen(
+      rig.appCheck.onTokenChange.listen(
         (AppCheckToken token) => events.add(token.token),
       );
 

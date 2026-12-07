@@ -105,18 +105,14 @@ void main() {
     expect(printed, <String>['{theme: dark}']);
   });
 
-  // Query.startKeepingSynced, lib/src/api/query.dart.
-  _sample('Query.startKeepingSynced: the top scores', (
+  // Query.keepSynced, lib/src/api/query.dart.
+  _sample('Query.keepSynced: the top scores', (
     Harness h,
     FirebaseDatabase db,
     List<String> printed,
   ) {
     final bool Function() done = _start(() async {
-      await db
-          .ref('scores')
-          .orderByValue()
-          .limitToLast(10)
-          .startKeepingSynced();
+      await db.ref('scores').orderByValue().limitToLast(10).keepSynced(true);
     });
     h.settle();
     expect(done(), isTrue);

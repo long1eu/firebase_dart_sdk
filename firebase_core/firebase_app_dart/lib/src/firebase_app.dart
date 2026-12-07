@@ -599,7 +599,7 @@ mixin _PlatformDependenciesMixin
     // asynchronous error here, callers see it when they ask for a token.
     provider
         .getAccessToken(forceRefresh: true)
-        .then<void>((GetTokenResult _) {}, onError: (Object _) {});
+        .then<void>((IdTokenResult _) {}, onError: (Object _) {});
   }
 
   /// The host that the current [authProvider] was installed for with [installAuthProvider]; null
@@ -679,7 +679,7 @@ mixin _PlatformDependenciesMixin
   /// Always throws a [StateError]: the app is the token provider of last resort, which has no
   /// user. Call `authProvider.getAccessToken` instead.
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async {
     throw StateError('No AuthTokenProvider has been set on this app.');
   }
 

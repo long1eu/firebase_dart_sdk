@@ -22,14 +22,14 @@ import 'upload/upload_task.dart';
 /// Get one from `FirebaseStorage.ref` or `FirebaseStorage.refFromUrl`, and walk with [child], [parent] and
 /// [root]. Two references are equal when they point to the same path in the same bucket.
 ///
-/// The operations that act on an object ([metadata], [updateMetadata], [downloadUrl], [delete], [getBytes],
-/// [putBytes], [putString]) throw `invalid-root-operation` on the root of the bucket. They fail with a
+/// The operations that act on an object ([getMetadata], [updateMetadata], [getDownloadUrl], [delete], [getData],
+/// [putData], [putString]) throw `invalid-root-operation` on the root of the bucket. They fail with a
 /// `FirebaseStorageException`; see its codes. After `FirebaseStorage.close` they throw a [StateError].
 ///
 /// ```dart
 /// final Reference avatar = storage.ref('users/$uid/avatar.png');
-/// await avatar.putBytes(png, metadata: const SettableMetadata(contentType: 'image/png'));
-/// final Uint8List bytes = await avatar.getBytes(maxSize: 1024 * 1024);
+/// await avatar.putData(png, metadata: const SettableMetadata(contentType: 'image/png'));
+/// final Uint8List bytes = await avatar.getData(maxSize: 1024 * 1024);
 /// print('${avatar.gsUri} has ${bytes.length} bytes');
 /// ```
 @immutable
@@ -71,8 +71,8 @@ final class Reference {
   Uri get gsUri => Uri(scheme: 'gs', host: bucket, path: '/$fullPath');
 
   /// Reads the metadata of the object.
-  Future<FullMetadata> metadata() async {
-    throwIfRoot('metadata');
+  Future<FullMetadata> getMetadata() async {
+    throwIfRoot('getMetadata');
     final StorageResponse response = await _requester.send(
       StorageRequest(
         method: 'GET',
@@ -108,8 +108,8 @@ final class Reference {
   /// A long-lived URL that downloads the object without credentials, made of its first download token.
   ///
   /// Throws `no-download-url` when the object has no download token.
-  Future<String> downloadUrl() async {
-    throwIfRoot('downloadUrl');
+  Future<String> getDownloadUrl() async {
+    throwIfRoot('getDownloadUrl');
     final StorageResponse response = await _requester.send(
       StorageRequest(
         method: 'GET',
@@ -217,8 +217,8 @@ final class Reference {
   /// With [maxSize], only that many bytes are requested (with a `Range` header) and an object larger than
   /// [maxSize] throws `download-size-exceeded`; reading stops as soon as more than [maxSize] bytes arrived, and
   /// the first [maxSize] bytes are not returned. A negative [maxSize] throws `invalid-argument`.
-  Future<Uint8List> getBytes({int? maxSize}) async {
-    throwIfRoot('getBytes');
+  Future<Uint8List> getData({int? maxSize}) async {
+    throwIfRoot('getData');
     if (maxSize != null && maxSize < 0) {
       throw invalidArgument(
         "Invalid value for 'maxSize'. Expected 0 or greater.",
@@ -274,11 +274,11 @@ final class Reference {
   /// at the same path. The content type is that of [metadata], else `application/octet-stream`.
   ///
   /// It counts toward `FirebaseStorage.maxConcurrentUploads`: over the limit it waits for its turn.
-  Future<FullMetadata> putBytes(
+  Future<FullMetadata> putData(
     Uint8List data, {
     SettableMetadata? metadata,
   }) async {
-    throwIfRoot('putBytes');
+    throwIfRoot('putData');
     return _multipartUpload(data, metadata);
   }
 
@@ -304,7 +304,7 @@ final class Reference {
   }
 
   /// Starts an upload of [data] that can be paused, resumed and canceled; see [UploadTask]. Up to 256 KiB it is
-  /// one multipart request, like [putBytes], but with the controls and progress of a task. Above that, on the
+  /// one multipart request, like [putData], but with the controls and progress of a task. Above that, on the
   /// VM the data goes in one streamed request of a resumable session (unless `FirebaseStorage` has a
   /// `maxUploadChunkSize`), and in chunks on the web.
   ///
@@ -402,7 +402,7 @@ final class Reference {
     return metadataOf(response);
   }
 
-  /// The multipart upload of [data] with [metadata] (`multipartUpload` of the JS SDK), for `putBytes`,
+  /// The multipart upload of [data] with [metadata] (`multipartUpload` of the JS SDK), for `putData`,
   /// `putString` and the small uploads of an upload task. Throws `invalid-argument` for a content type with a
   /// control character.
   @internal

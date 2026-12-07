@@ -117,7 +117,7 @@ print(remoteConfig.info.lastFetchStatus); // RemoteConfigFetchStatus.noFetchYet
 ## Values
 
 Reads are synchronous and never fail. A key's value comes from the active template, else the defaults,
-else it is the static value (`''`, source `ValueSource.none`). Before the stored records are
+else it is the static value (`''`, source `ValueSource.valueStatic`). Before the stored records are
 loaded, reads answer from the defaults.
 
 ```dart
@@ -131,7 +131,7 @@ print('$message, $maxItems, from ${value.source.name}');
 final List<String> themeKeys = remoteConfig.getKeysByPrefix('theme_');
 final RemoteConfigValue fromDefaults = remoteConfig.getValueFrom(
   'welcome_message',
-  ValueSource.defaults,
+  ValueSource.valueDefault,
 );
 final Object? layout = remoteConfig.getValue('layout').asJson();
 final List<int> bytes = remoteConfig.getValue('welcome_message').asBytes();
@@ -140,8 +140,8 @@ print('$themeKeys, ${fromDefaults.text}, $layout, ${bytes.length}');
 
 - `getKeysByPrefix(prefix)`: the keys of the active template and the defaults that start with the prefix,
   sorted; an empty prefix gives every key.
-- `getValueFrom(key, source)`: the active value only (`remote`) or the default only (`defaults`);
-  the empty `none` value when that source lacks the key, and always for `none`.
+- `getValueFrom(key, source)`: the active value only (`valueRemote`) or the default only (`valueDefault`);
+  the empty `valueStatic` value when that source lacks the key, and always for `valueStatic`.
 - `asJson`: the decoded JSON, or null when the text is not JSON, nests deeper than 32 levels or is over
   16 MiB; it never throws.
 - `asBytes`: the UTF-8 bytes of the text.
@@ -153,7 +153,7 @@ The conversions follow the Android SDK:
 - `asInt`: a decimal integer with an optional sign, within 64 bits on the VM and within ±(2^53 − 1) on
   the web; else null.
 - `asDouble`: a finite number; else null (`Infinity` and `NaN` are refused).
-- A value with the source `none` converts to null.
+- A value with the source `valueStatic` converts to null.
 
 `getBool`, `getInt` and `getDouble` use the active value if it converts, else the default if it converts,
 else `false`, `0`, `0.0`. A remote value that is not a number therefore falls back to your default.

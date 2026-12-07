@@ -78,7 +78,7 @@ Future<void> main() async {
     await client.signInWithCustomToken(
       await app.auth().createCustomToken(user.uid),
     );
-    final String idToken = (await client.getAccessToken(forceRefresh: false)).token;
+    final String idToken = await client.getIdToken();
     final DecodedIdToken verified = await app.auth().verifyIdToken(
       idToken,
       checkRevoked: true,
@@ -145,6 +145,6 @@ Two things to know about `firebase_admin_sdk` 0.5.6 before you put it in front o
   valid for up to an hour unless the verifier passes `checkRevoked: true` or the rules compare
   `auth_time`. The cut-off has second precision.
 - New custom claims reach a client only with its next ID token: call
-  `getAccessToken(forceRefresh: true)` (or `getIdToken(true)` in FlutterFire) to see them at once.
+  `getIdToken(true)` to see them at once.
 - Custom claims are at most 1000 bytes and travel in every ID token.
 - `getUserByEmail` throws `auth/user-not-found` for an unknown address.

@@ -88,7 +88,7 @@ void main() {
         delay: (Duration d) async => delays.add(d),
       );
       addTearDown(storage.close);
-      expect((await storage.ref('o').metadata()).fullPath, 'o');
+      expect((await storage.ref('o').getMetadata()).fullPath, 'o');
       expect(requests, 2);
       expect(delays, hasLength(1));
       expect(clockCalls, greaterThan(0));
@@ -177,7 +177,7 @@ void main() {
           storage.close();
           await app.delete();
         });
-        await storage.ref('o').metadata();
+        await storage.ref('o').getMetadata();
         expect(requests.single.url.scheme, 'https');
         expect(
           requests.single.url.host,
@@ -233,7 +233,7 @@ void main() {
           requests: requests,
           emulatorHost: host,
         );
-        await storage.ref('o').metadata();
+        await storage.ref('o').getMetadata();
         expect(requests.single.url.scheme, 'http', reason: host);
         storage.close();
         await app.delete();

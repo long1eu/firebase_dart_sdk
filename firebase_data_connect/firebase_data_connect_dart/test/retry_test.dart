@@ -44,7 +44,7 @@ DataConnect _dataConnect(
 /// An Auth provider that gives [_oldToken] unforced and [forced] when forced.
 FakeAuthProvider _refreshingAuth({String forced = _newToken}) =>
     FakeAuthProvider.answering(
-      (bool force) async => GetTokenResult(force ? forced : _oldToken),
+      (bool force) async => IdTokenResult(force ? forced : _oldToken),
     );
 
 TypeMatcher<DataConnectException> _isCode(String code) =>
@@ -229,7 +229,7 @@ void main() {
         if (force) {
           generation++;
         }
-        return GetTokenResult('FAKE-DC-AUTH-$generation');
+        return IdTokenResult('FAKE-DC-AUTH-$generation');
       });
       installAuth(app, auth);
       final FakeTransport transport = FakeTransport()
@@ -429,8 +429,8 @@ void main() {
         final FirebaseApp app = newTestApp();
         final FakeAuthProvider auth = FakeAuthProvider.answering(
           (bool force) => force
-              ? Future<GetTokenResult>.error(const _ProviderError())
-              : Future<GetTokenResult>.value(GetTokenResult(_oldToken)),
+              ? Future<IdTokenResult>.error(const _ProviderError())
+              : Future<IdTokenResult>.value(IdTokenResult(_oldToken)),
         );
         installAuth(app, auth);
         final FakeTransport transport = FakeTransport()
@@ -475,18 +475,18 @@ void main() {
       await pumpEventQueue();
       expect(auth.waiting, hasLength(1));
       await dc.close();
-      auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
+      auth.waiting.single.complete(IdTokenResult(fakeAuthToken));
       await result;
       expect(transport.calls, isEmpty);
     });
 
     test('during the second attempt', () async {
       final FirebaseApp app = newTestApp();
-      final Completer<GetTokenResult> forced = Completer<GetTokenResult>();
+      final Completer<IdTokenResult> forced = Completer<IdTokenResult>();
       final FakeAuthProvider auth = FakeAuthProvider.answering(
         (bool force) => force
             ? forced.future
-            : Future<GetTokenResult>.value(GetTokenResult(_oldToken)),
+            : Future<IdTokenResult>.value(IdTokenResult(_oldToken)),
       );
       installAuth(app, auth);
       final FakeTransport transport = FakeTransport()
@@ -501,7 +501,7 @@ void main() {
       await pumpEventQueue();
       expect(auth.calls, <bool>[false, true]);
       await dc.close();
-      forced.complete(GetTokenResult(_newToken));
+      forced.complete(IdTokenResult(_newToken));
       await result;
       expect(transport.calls, hasLength(1));
     });
@@ -527,7 +527,7 @@ void main() {
         );
         await pumpEventQueue();
         auth.changeUser('user-b', 'token-b');
-        auth.waiting.single.complete(GetTokenResult('token-b'));
+        auth.waiting.single.complete(IdTokenResult('token-b'));
         await result;
         expect(transport.calls, isEmpty);
       },
@@ -615,7 +615,7 @@ void main() {
       await pumpEventQueue();
       // The provider answers the waiting call with the token of the user who signed in.
       auth.changeUser('user-b', 'token-b');
-      auth.waiting.single.complete(GetTokenResult('token-b'));
+      auth.waiting.single.complete(IdTokenResult('token-b'));
       expect(await result, <String, Object?>{'public': true});
       expect(transport.calls.single.authToken, isNull);
       expect(transport.calls.single.appCheckToken, fakeAppCheckToken);
@@ -640,14 +640,14 @@ void main() {
       );
       await pumpEventQueue();
       auth.changeUser('user-b', 'token-b');
-      auth.waiting.single.complete(GetTokenResult('token-b'));
+      auth.waiting.single.complete(IdTokenResult('token-b'));
       await result;
       expect(transport.calls.single.authToken, isNull);
       expect(transport.pending, 1);
       expect(auth.calls, <bool>[false]);
       // No refresh is owed: user-b's next call does not force one.
       auth
-        ..answer = ((bool _) async => GetTokenResult('token-b'))
+        ..answer = ((bool _) async => IdTokenResult('token-b'))
         ..waiting.clear();
       await dc.executeMutation('UpdateProfile');
       expect(auth.calls, <bool>[false, false]);
@@ -692,7 +692,7 @@ void main() {
       );
       await pumpEventQueue();
       installAuth(app, FakeAuthProvider('token-y'));
-      accountX.waiting.single.complete(GetTokenResult('token-x'));
+      accountX.waiting.single.complete(IdTokenResult('token-x'));
       await result;
       expect(transport.calls, isEmpty);
     });
@@ -729,11 +729,11 @@ void main() {
       addTearDown(subscription.cancel);
       await pumpEventQueue();
       expect(auth.waiting, hasLength(2));
-      auth.waiting[0].complete(GetTokenResult('token-b'));
+      auth.waiting[0].complete(IdTokenResult('token-b'));
       expect((await anonymous).data, <String, Object?>{'owner': 'nobody'});
       await pumpEventQueue();
       expect(events, isEmpty, reason: 'not published to user-b');
-      auth.waiting[1].complete(GetTokenResult('token-b'));
+      auth.waiting[1].complete(IdTokenResult('token-b'));
       await pumpEventQueue();
       expect(transport.calls.map((FakeCall call) => call.authToken), <String?>[
         null,
@@ -788,9 +788,9 @@ void main() {
           ..respond(<String, Object?>{'id': 'item-1'});
         final DataConnect dc = _dataConnect(app, transport);
         addTearDown(dc.close);
-        final Completer<GetTokenResult> forced = Completer<GetTokenResult>();
+        final Completer<IdTokenResult> forced = Completer<IdTokenResult>();
         auth.answer = (bool force) =>
-            force ? forced.future : Future.value(GetTokenResult('token-a'));
+            force ? forced.future : Future.value(IdTokenResult('token-a'));
 
         final Future<void> result = expectLater(
           dc.executeMutation('UpdateProfile'),
@@ -799,7 +799,7 @@ void main() {
         await pumpEventQueue();
         expect(auth.calls, <bool>[false, true]);
         auth.changeUser('user-b', 'token-b');
-        forced.complete(GetTokenResult('token-b'));
+        forced.complete(IdTokenResult('token-b'));
         await result;
         expect(transport.calls.map((FakeCall call) => call.authToken), <String>[
           'token-a',
@@ -819,9 +819,9 @@ void main() {
           ..respond(<String, Object?>{'id': 'item-1'});
         final DataConnect dc = _dataConnect(app, transport);
         addTearDown(dc.close);
-        final Completer<GetTokenResult> forced = Completer<GetTokenResult>();
+        final Completer<IdTokenResult> forced = Completer<IdTokenResult>();
         auth.answer = (bool force) =>
-            force ? forced.future : Future.value(GetTokenResult('token-a'));
+            force ? forced.future : Future.value(IdTokenResult('token-a'));
 
         final Future<void> result = expectLater(
           dc.executeMutation('UpdateProfile'),
@@ -876,9 +876,9 @@ void main() {
         ..respond(<String, Object?>{'id': 'item-1'});
       final DataConnect dc = _dataConnect(app, transport);
       addTearDown(dc.close);
-      final Completer<GetTokenResult> forced = Completer<GetTokenResult>();
+      final Completer<IdTokenResult> forced = Completer<IdTokenResult>();
       auth.answer = (bool force) =>
-          force ? forced.future : Future.value(GetTokenResult('token-x'));
+          force ? forced.future : Future.value(IdTokenResult('token-x'));
 
       final Future<void> result = expectLater(
         dc.executeMutation('UpdateProfile'),
@@ -886,7 +886,7 @@ void main() {
       );
       await pumpEventQueue();
       auth.changeUser('user-b', 'token-b');
-      forced.complete(GetTokenResult('token-b'));
+      forced.complete(IdTokenResult('token-b'));
       await result;
       expect(transport.calls.map((FakeCall call) => call.authToken), <String>[
         'token-x',
@@ -904,9 +904,9 @@ void main() {
         ..hold();
       final DataConnect dc = _dataConnect(app, transport);
       addTearDown(dc.close);
-      final Completer<GetTokenResult> forced = Completer<GetTokenResult>();
+      final Completer<IdTokenResult> forced = Completer<IdTokenResult>();
       auth.answer = (bool force) =>
-          force ? forced.future : Future.value(GetTokenResult('token-a'));
+          force ? forced.future : Future.value(IdTokenResult('token-a'));
       final QueryRef<Map<String, Object?>, void> ref = dc
           .query<Map<String, Object?>, void>(
             'ListItems',
@@ -931,7 +931,7 @@ void main() {
 
       // user-b signs in while the retry waits for its token; the provider answers for user-b.
       auth.changeUser('user-b', 'token-b');
-      forced.complete(GetTokenResult('token-b'));
+      forced.complete(IdTokenResult('token-b'));
       await pumpEventQueue();
       // user-a is back before a response could arrive.
       auth

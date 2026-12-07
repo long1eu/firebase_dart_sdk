@@ -147,7 +147,7 @@ class FakeBackend {
           'expires_in': '3600',
         });
       case 'accounts:lookup':
-        final GetTokenResult token = GetTokenResult(body['idToken']! as String);
+        final IdTokenResult token = IdTokenResult(body['idToken']! as String);
         final String uid = token.claims['sub'] as String;
         return jsonResponse(<String, Object?>{
           'users': <Object?>[
@@ -157,7 +157,7 @@ class FakeBackend {
       case 'accounts:signUp':
         final String? email = body['email'] as String?;
         final String uid = body['idToken'] is String
-            ? GetTokenResult(body['idToken']! as String).claims['sub'] as String
+            ? IdTokenResult(body['idToken']! as String).claims['sub'] as String
             : email == null
             ? 'anon-user'
             : 'uid-of-$email';

@@ -300,5 +300,5 @@ final class DatabaseReference extends Query {
   }
 
   /// The writes the server applies at this location when this client disconnects.
-  OnDisconnect get onDisconnect => OnDisconnect.internal(this);
+  OnDisconnect onDisconnect() => OnDisconnect.internal(this);
 }

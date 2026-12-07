@@ -338,7 +338,7 @@ void main() {
             app,
             transport,
           );
-          final AuthUser user = await auth.signInAnonymously();
+          final User user = await auth.signInAnonymously();
           final String idToken = (await auth.getAccessToken(
             forceRefresh: false,
           )).token;
@@ -413,7 +413,7 @@ void main() {
           app,
           transport,
         );
-        final AuthUser user = await auth.signInAnonymously();
+        final User user = await auth.signInAnonymously();
         final CollectionReference<Map<String, Object?>> collection = db
             .collection('users/${user.uid}/${unique('run')}');
         await collection.doc('a').set(<String, Object?>{'v': 1});
@@ -461,7 +461,7 @@ void main() {
           app,
           transport,
         );
-        final AuthUser user = await auth.signInAnonymously();
+        final User user = await auth.signInAnonymously();
         // The backend enforces App Check and does not accept the cached token.
         setCheck(
           (Map<String, String> headers) => headers[appCheckHeader] == 'stale'
@@ -516,7 +516,7 @@ void main() {
             app,
             transport,
           );
-          final AuthUser user = await auth.signInAnonymously();
+          final User user = await auth.signInAnonymously();
           final String first = (await auth.getAccessToken(
             forceRefresh: false,
           )).token;
@@ -587,7 +587,7 @@ void main() {
             app,
             transport,
           );
-          final AuthUser user = await auth.signInAnonymously();
+          final User user = await auth.signInAnonymously();
           final String path = 'users/${user.uid}/${unique('run')}/doc';
           await db.doc(path).set(<String, Object?>{'v': 1});
           expect(
@@ -639,7 +639,7 @@ void main() {
             app,
             transport,
           );
-          final AuthUser user = await auth.signInAnonymously();
+          final User user = await auth.signInAnonymously();
           final String path = 'users/${user.uid}/${unique('run')}/doc';
           await db
               .doc(path)
@@ -761,7 +761,7 @@ void main() {
             app,
             transport,
           );
-          final AuthUser user = await auth.signInAnonymously();
+          final User user = await auth.signInAnonymously();
           final String idToken = (await auth.getAccessToken(
             forceRefresh: false,
           )).token;
@@ -841,7 +841,7 @@ void main() {
           app,
           transport,
         );
-        final AuthUser user = await auth.signInAnonymously();
+        final User user = await auth.signInAnonymously();
         final String first = (await auth.getAccessToken(
           forceRefresh: false,
         )).token;
@@ -889,7 +889,7 @@ void main() {
               app,
               transport,
             );
-            final AuthUser user = await auth.signInAnonymously();
+            final User user = await auth.signInAnonymously();
             final lite.DocumentReference<Map<String, Object?>> ref = db.doc(
               'users/${user.uid}/${unique('run')}/doc',
             );

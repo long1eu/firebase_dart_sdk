@@ -161,7 +161,7 @@ final FirebaseRemoteConfig withDefaults = FirebaseRemoteConfig(
 
 A value must be a `String`, `bool`, `int` or finite `double`, and a key must not be empty; anything else throws an
 `ArgumentError`. The map is read back as `remoteConfig.defaults`, unmodifiable, each value a `RemoteConfigValue`
-with the source `defaults`.
+with the source `valueDefault`.
 
 ## Fetch and activate
 
@@ -253,14 +253,14 @@ void readValues(FirebaseRemoteConfig remoteConfig) {
 ```
 
 A read returns the active (fetched and activated) value, else the default, else a static value: `''`, `false`,
-`0`, `0.0`. `ValueSource` says which: `remote`, `defaults` or `none`. `getAll()` is the union of the
+`0`, `0.0`. `ValueSource` says which: `valueRemote`, `valueDefault` or `valueStatic`. `getAll()` is the union of the
 active and the default keys.
 
 ```dart
 void readMore(FirebaseRemoteConfig remoteConfig) {
   final List<String> themeKeys = remoteConfig.getKeysByPrefix('theme_');
   final RemoteConfigValue remoteOnly =
-      remoteConfig.getValueFrom('welcome_message', ValueSource.remote);
+      remoteConfig.getValueFrom('welcome_message', ValueSource.valueRemote);
   final Object? layout = remoteConfig.getValue('layout').asJson();
   final List<int> bytes = remoteConfig.getValue('welcome_message').asBytes();
   print('$themeKeys ${remoteOnly.source.name} $layout ${bytes.length}');
@@ -290,7 +290,7 @@ The rules for turning text into a type are Android's:
   `no`, `n`, `off` and the empty string give `false`; any other text gives `null`.
 - `asInt`: trimmed text of the form `[+-]?[0-9]+` within 64 bits on the VM and within ±(2^53 − 1) on the web, else
   `null` (so a value between 2^53 and 2^63 reads as an integer on the VM and as `null` on the web). `asDouble`: the trimmed text parsed as a finite double, else `null`.
-- A `none` value converts to `null`.
+- A `valueStatic` value converts to `null`.
 - `getBool`, `getInt` and `getDouble` fall through: the active value if it converts, else the default if it
   converts, else `false`, `0`, `0.0`. A malformed remote value therefore falls back to your default instead of
   becoming `false`.
@@ -299,7 +299,7 @@ The JS SDK turns every unknown string into `false` and accepts `0x10` and `Infin
 treats only `true` and `1` as true; code ported from either should be checked against the list above.
 
 `remoteConfig.info` has the state of the last fetch: `lastFetchStatus` (`noFetchYet`, `success`, `failure`,
-`throttled`), `lastSuccessfulFetchTime`, `throttledUntil`, `activeTemplateVersion` and `fetchedTemplateVersion`.
+`throttle`), `lastSuccessfulFetchTime`, `throttledUntil`, `activeTemplateVersion` and `fetchedTemplateVersion`.
 
 **Values are public and untrusted.** Anyone who has your API key and app id (both ship in an app) can fetch the
 template. Do not store secrets in it, and treat every value as input: a remote string you put in a URL or a query
@@ -451,7 +451,7 @@ consecutive failure, each multiplied by a random factor between 0.5 and 1.5. The
 not forget it, and it applies to realtime fetches too.
 
 - A refused call throws `RemoteConfigThrottledException` (`fetch-throttle`) at once, with `throttledUntil`, and sends
-  nothing (not even an Installations request). `info.lastFetchStatus` is `throttled`.
+  nothing (not even an Installations request). `info.lastFetchStatus` is `throttle`.
 - The call that received the 429 throws `RemoteConfigThrottledException` (`fetch-throttle`, with `httpStatus` 429);
   one that received another throttling status throws `RemoteConfigServerException` (`fetch-status`) with `httpStatus`
   and `throttledUntil`.

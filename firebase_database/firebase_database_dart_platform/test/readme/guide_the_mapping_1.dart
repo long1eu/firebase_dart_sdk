@@ -16,5 +16,5 @@ Future<void> guide_the_mapping_1() async {
   for (final DataSnapshot child in top.children.toList().reversed) {
     print('${child.key}: ${child.value}');
   }
-  await database.ref('players/ada').onDisconnect.remove();
+  await database.ref('players/ada').onDisconnect().remove();
 }

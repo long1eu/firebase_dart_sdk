@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Renamed `AuthUser` to `User`, `GetTokenResult` to `IdTokenResult`, `useEmulator` to `useAuthEmulator` and `revokeToken`
+  to `revokeTokenWithAuthorizationCode`, and added `getIdToken([forceRefresh])` and
+  `getIdTokenResult([forceRefresh])` for the signed-in user (matching FlutterFire).
 - Renamed `FirebaseUserAuth` to `FirebaseAuth` (matching FlutterFire).
 
 ## 0.5.4

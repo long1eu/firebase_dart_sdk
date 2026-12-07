@@ -28,12 +28,12 @@ class _SlowAuth extends AuthTokenProvider {
   final Completer<void> gate = Completer<void>();
   final Completer<void> asked = Completer<void>();
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async {
     if (!asked.isCompleted) {
       asked.complete();
     }
     await gate.future;
-    return GetTokenResult('tok');
+    return IdTokenResult('tok');
   }
 
   @override
@@ -187,7 +187,7 @@ void main() {
         onWarning: (_) {},
         httpClient: MockClient((r) async => http.Response('', 503)),
       );
-      await a.setUserId('alice');
+      await a.setUserId(id: 'alice');
       await a.logEvent(name: 'level_up');
       await a.flush(); // persisted queue
       final oldId = await a.appInstanceId;

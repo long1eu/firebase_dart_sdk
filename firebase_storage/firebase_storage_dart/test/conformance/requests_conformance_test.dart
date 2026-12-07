@@ -84,8 +84,8 @@ void main() {
   );
 
   test('getMetadata request info', () async {
-    await normal().metadata();
-    await escapes().metadata();
+    await normal().getMetadata();
+    await escapes().getMetadata();
     expectRequest(
       requests[0],
       method: 'GET',
@@ -101,7 +101,7 @@ void main() {
   });
 
   test('getMetadata handler', () async {
-    expectServerMetadata(await normal().metadata());
+    expectServerMetadata(await normal().getMetadata());
   });
 
   test('list root request info', () async {
@@ -184,8 +184,8 @@ void main() {
   );
 
   test('getDownloadUrl request info', () async {
-    await normal().downloadUrl();
-    await escapes().downloadUrl();
+    await normal().getDownloadUrl();
+    await escapes().getDownloadUrl();
     expectRequest(
       requests[0],
       method: 'GET',
@@ -203,15 +203,15 @@ void main() {
   test('getDownloadUrl handler', () async {
     // Built from the bucket and name of the response, with its first token.
     expect(
-      await normal().downloadUrl(),
+      await normal().getDownloadUrl(),
       '$prod/v0/b/b/o/${Uri.encodeComponent('foo/bar/baz.png')}'
       '?alt=media&token=a',
     );
   });
 
-  test('getBytes handler', () async {
+  test('getData handler', () async {
     respond = (_) async => http.Response.bytes(<int>[1, 128, 255], 200);
-    expect(await normal().getBytes(), <int>[1, 128, 255]);
+    expect(await normal().getData(), <int>[1, 128, 255]);
     expectRequest(
       requests.single,
       method: 'GET',
@@ -278,7 +278,7 @@ void main() {
   test('multipartUpload request info', () async {
     for (final Reference ref in <Reference>[normal(), escapes()]) {
       requests.clear();
-      await ref.putBytes(Uint8List.fromList(<int>[97]), metadata: jsMetadata);
+      await ref.putData(Uint8List.fromList(<int>[97]), metadata: jsMetadata);
       final Recorded request = requests.single;
       final String boundary = multipartParts(request).boundary;
       final String name = ref.fullPath;
@@ -308,7 +308,7 @@ void main() {
 
   test('multipartUpload handler', () async {
     expectServerMetadata(
-      await normal().putBytes(
+      await normal().putData(
         Uint8List.fromList(<int>[97]),
         metadata: jsMetadata,
       ),
@@ -321,7 +321,7 @@ void main() {
       // status that is not retried stands in for it; the 5xx path is in errors_conformance_test.dart.
       respond = (_) async => http.Response('conflict', 409);
       await expectLater(
-        normal().metadata(),
+        normal().getMetadata(),
         throwsA(
           isA<FirebaseStorageException>()
               .having((FirebaseStorageException e) => e.code, 'code', 'unknown')
@@ -337,7 +337,7 @@ void main() {
     test('converts 404 to not found', () async {
       respond = (_) async => http.Response('', 404);
       await expectLater(
-        normal().metadata(),
+        normal().getMetadata(),
         throwsStorageCode('object-not-found'),
       );
     });
@@ -345,7 +345,7 @@ void main() {
     test('converts 402 to quota exceeded', () async {
       respond = (_) async => http.Response('', 402);
       await expectLater(
-        normal().metadata(),
+        normal().getMetadata(),
         throwsStorageCode('quota-exceeded'),
       );
     });

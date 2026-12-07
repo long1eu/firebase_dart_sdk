@@ -35,11 +35,11 @@ class _Provider extends AuthTokenProvider {
   String? get uid => _uid;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async {
     if (_uid == null) {
       throw FirebaseNoSignedInUserException('No user is signed in.');
     }
-    return GetTokenResult(_token);
+    return IdTokenResult(_token);
   }
 
   @override

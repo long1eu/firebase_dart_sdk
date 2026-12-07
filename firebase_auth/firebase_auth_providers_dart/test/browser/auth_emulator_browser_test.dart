@@ -85,13 +85,13 @@ void main() {
     // No environment in a browser.
     expect(FirebaseAuth.emulatorHostFromEnvironment, isNull);
 
-    final AuthUser user = await auth.signInAnonymously();
+    final User user = await auth.signInAnonymously();
     expect(user.isAnonymous, isTrue);
-    final GetTokenResult token = await auth.getAccessToken(forceRefresh: false);
+    final IdTokenResult token = await auth.getAccessToken(forceRefresh: false);
     expect(token.claims['user_id'], user.uid);
 
     await Future<void>.delayed(const Duration(milliseconds: 1100));
-    final GetTokenResult refreshed = await auth.getAccessToken(
+    final IdTokenResult refreshed = await auth.getAccessToken(
       forceRefresh: true,
     );
     expect(refreshed.token, isNot(token.token));
@@ -140,7 +140,7 @@ void main() {
         emulatorHost: emulatorHost,
       );
       addTearDown(auth.dispose);
-      final AuthUser user = await auth.signInAnonymously();
+      final User user = await auth.signInAnonymously();
       expect(
         (await auth.getAccessToken(forceRefresh: true)).claims['user_id'],
         user.uid,

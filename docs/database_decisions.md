@@ -494,7 +494,7 @@ sent the put again, and the value read back was 2. Android checks the key path
 
 A merge sends the caller's JSON as it is (`lib/src/core/repo.dart`, `updateChildren`; JS `J:core/Repo.ts:627-629`;
 Android `A:core/Repo.java:633-635`). The rule is the one measured on the emulator on 2026-11-25 over 30 writes (ten
-value forms, each through `update` on a missing parent, `update` on an existing child and `onDisconnect.update`):
+value forms, each through `update` on a missing parent, `update` on an existing child and `onDisconnect().update`):
 for an object with a priority and no value the server sends only a control error that names no request and stores
 nothing of the merge, whether or not the target exists, for `m` and `om` alike; `{}`, `{'a': {}}` and
 `{'.priority': null}` are answered `ok` as removals, and `{'.value': 1, '.priority': 5}` is stored. Nothing fails
@@ -512,7 +512,7 @@ A merge whose keys create a node and set its priority separately (`{'x/v': 1, 'x
 is refused whole, in either key order, with `invalid_parameters` "could not set priority on non-existent node" and
 nothing written, while `{'x': {'v': 1, '.priority': 3}}` is stored (measured on production and on the emulator on
 2026-11-26); the client shows the write, reverts it and fails the Future with `unknown` and that reason, and an
-`onDisconnect.update` of the same keys is answered `ok` and writes nothing when it runs (production run 10 and the
+`onDisconnect().update` of the same keys is answered `ok` and writes nothing when it runs (production run 10 and the
 emulator, 2026-11-26).
 
 **What we gave up.** Nothing makes an increment exact after a lost answer; the README and a test say so. A
@@ -606,7 +606,7 @@ with the identity of the registration after a re-`auth` is not measured.
 
 **Decision.** `.info/connected` and `.info/serverTimeOffset` are typed members (`onConnected`, `isConnected`,
 `serverTimeOffset`, `estimatedServerTime`) and also readable as paths; `.info/authenticated` is readable as a path only.
-`goOffline()` and `goOnline()` are synchronous and valid before the first operation. `purgeOutstandingWrites()` rolls
+`goOffline()` and `goOnline()` take effect at the call (their Futures are already complete) and are valid before the first operation. `purgeOutstandingWrites()` rolls
 back every pending write that the server has not acknowledged, fails their Futures with `write-canceled`, aborts
 transactions and completes the `onDisconnect` operations still queued locally with `write-canceled`, as Android's does
 (`A:connection/PersistentConnectionImpl.java`, `purgeOutstandingWrites`). An `onDisconnect` operation the server has
@@ -614,11 +614,11 @@ registered is not undone, and neither is a transaction the server has already ac
 the server's value. After the connection is healthy, a link with no inbound frame for 30 s gets the protocol ping, and
 15 s more without a frame closes the connection and reconnects. The client resets the delay and reconnects at once on a
 network change, a hint from the app's network source (`app.onNetworkConnected`); a wake from sleep gives no hint of its
-own, and the dead-link probe finds a link that died in it. `startKeepingSynced()` keeps a server listen open for a query so
+own, and the dead-link probe finds a link that died in it. `keepSynced(true)` keeps a server listen open for a query so
 its cache stays current.
 
 **Lazy start.** A new `FirebaseDatabase` opens no connection. The first operation that needs the server starts it: a
-read, a listener (`.info/connected` included), a write, a transaction, an `onDisconnect` call, `startKeepingSynced()`, or
+read, a listener (`.info/connected` included), a write, a transaction, an `onDisconnect` call, `keepSynced(true)`, or
 `goOnline()`. A database created and closed without use opens no socket. Persistence, when given, still opens at
 construction. A `goOffline()` before the first operation keeps that operation offline (`lib/src/core/repo.dart`,
 `_start`); JS starts its repository on first use in the same way.

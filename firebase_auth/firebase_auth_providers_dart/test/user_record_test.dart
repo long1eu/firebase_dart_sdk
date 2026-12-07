@@ -48,7 +48,7 @@ void main() {
     ],
   };
 
-  final AuthUser fullUser = AuthUser(
+  final User fullUser = User(
     uid: 'uid-of-ada@example.com',
     email: 'ada@example.com',
     emailVerified: true,
@@ -78,7 +78,7 @@ void main() {
       'reads the whole account (accounts:lookup) before it completes',
       () async {
         backend.accounts['uid-of-ada@example.com'] = fullAccount;
-        final List<AuthUser?> announced = <AuthUser?>[];
+        final List<User?> announced = <User?>[];
         auth.userChanges().listen(announced.add);
         final UserCredential result = await auth.signInWithEmailAndPassword(
           email: 'ada@example.com',
@@ -94,7 +94,7 @@ void main() {
         );
         expect(result.user, fullUser);
         expect(auth.currentUser, fullUser);
-        expect(announced, <AuthUser?>[fullUser]);
+        expect(announced, <User?>[fullUser]);
         expect(result.photoURL, 'https://example.com/ada.png');
         expect(result.providerData[1].photoURL, 'https://example.com/g.png');
         expect(fullUser.metadata.creationTime!.isUtc, isTrue);
@@ -145,7 +145,7 @@ void main() {
 
   group('User fields of the JS SDK', () {
     test('providerId is firebase, for a user and a sign-in result', () async {
-      expect(const AuthUser(uid: 'u').providerId, 'firebase');
+      expect(const User(uid: 'u').providerId, 'firebase');
       final UserCredential result = await auth.signInAnonymously();
       expect(result.providerId, 'firebase');
       expect(result.user!.providerId, 'firebase');
@@ -194,7 +194,7 @@ void main() {
 
     test('toJson leaves out what the user does not have', () {
       expect(
-        const AuthUser(uid: 'u', isAnonymous: true, tenantId: 't').toJson(),
+        const User(uid: 'u', isAnonymous: true, tenantId: 't').toJson(),
         <String, Object?>{
           'uid': 'u',
           'emailVerified': false,
@@ -278,7 +278,7 @@ void main() {
 
   test('UserCredential is the user, for the code of 0.2', () async {
     final UserCredential result = await auth.signInAnonymously();
-    final AuthUser user = result;
+    final User user = result;
     expect(user, auth.currentUser);
     expect(result.user, auth.currentUser);
     expect(result.user, isNot(isA<UserCredential>()));
@@ -367,7 +367,7 @@ void main() {
         await auth.restore();
         expect(
           auth.currentUser,
-          const AuthUser(
+          const User(
             uid: 'uid-of-ada@example.com',
             email: 'ada@example.com',
             emailVerified: true,

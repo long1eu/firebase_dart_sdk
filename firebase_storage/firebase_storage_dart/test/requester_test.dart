@@ -65,7 +65,7 @@ void main() {
     test(
       'version and app id on every request, no token without a provider',
       () async {
-        await storageOf(statuses(<int>[200])).ref('o').metadata();
+        await storageOf(statuses(<int>[200])).ref('o').getMetadata();
         final Map<String, String> headers = requests.single.headers;
         expect(headers['X-Firebase-Storage-Version'], 'dart/$packageVersion');
         expect(headers['X-Firebase-GMPID'], '1:123:dart:abc');
@@ -78,14 +78,14 @@ void main() {
       final FakeAuth auth = FakeAuth(<String>['token-1']);
       app.authProvider = auth;
       auth.calls.clear();
-      await storageOf(statuses(<int>[200])).ref('o').metadata();
+      await storageOf(statuses(<int>[200])).ref('o').getMetadata();
       expect(requests.single.headers['Authorization'], 'Firebase token-1');
       expect(auth.calls, <bool>[false]);
     });
 
     test('no Authorization when nobody is signed in', () async {
       app.authProvider = FakeAuth(<String?>[null]);
-      await storageOf(statuses(<int>[200])).ref('o').metadata();
+      await storageOf(statuses(<int>[200])).ref('o').getMetadata();
       expect(requests.single.headers.containsKey('Authorization'), isFalse);
     });
 
@@ -93,7 +93,7 @@ void main() {
       app.authProvider = FakeAuth(<String>[
         'x',
       ], error: const FirebaseApiNotAvailableException('none'));
-      await storageOf(statuses(<int>[200])).ref('o').metadata();
+      await storageOf(statuses(<int>[200])).ref('o').getMetadata();
       expect(requests.single.headers.containsKey('Authorization'), isFalse);
     });
 
@@ -104,7 +104,7 @@ void main() {
           'x',
         ], error: StateError('offline'));
         await expectLater(
-          storageOf(statuses(<int>[200])).ref('o').metadata(),
+          storageOf(statuses(<int>[200])).ref('o').getMetadata(),
           throwsA(
             isA<FirebaseStorageException>()
                 .having(
@@ -132,11 +132,11 @@ void main() {
       app.appCheckProvider = FakeAppCheck(
         const AppCheckTokenResult('app-check'),
       );
-      await storageOf(statuses(<int>[200])).ref('o').metadata();
+      await storageOf(statuses(<int>[200])).ref('o').getMetadata();
       app.appCheckProvider = FakeAppCheck(
         AppCheckTokenResult('placeholder', error: StateError('x')),
       );
-      await storageOf(statuses(<int>[200])).ref('o').metadata();
+      await storageOf(statuses(<int>[200])).ref('o').getMetadata();
       expect(
         requests.map((Recorded r) => r.headers['X-Firebase-AppCheck']),
         <String>['app-check', 'placeholder'],
@@ -148,12 +148,12 @@ void main() {
       () async {
         final FakeAppCheck empty = FakeAppCheck(const AppCheckTokenResult(''));
         app.appCheckProvider = empty;
-        await storageOf(statuses(<int>[200])).ref('o').metadata();
+        await storageOf(statuses(<int>[200])).ref('o').getMetadata();
         app.appCheckProvider = FakeAppCheck(
           const AppCheckTokenResult('x'),
           error: StateError('down'),
         );
-        await storageOf(statuses(<int>[200])).ref('o').metadata();
+        await storageOf(statuses(<int>[200])).ref('o').getMetadata();
         expect(
           requests.every(
             (Recorded r) => !r.headers.containsKey('X-Firebase-AppCheck'),
@@ -172,7 +172,7 @@ void main() {
         statuses(<int>[200]),
         emulatorHost: '127.0.0.1:9199',
         mockUserToken: 'owner',
-      ).ref('o').metadata();
+      ).ref('o').getMetadata();
       expect(requests.single.headers['Authorization'], 'Firebase owner');
       expect(
         requests.single.url.toString(),
@@ -182,7 +182,7 @@ void main() {
     });
 
     test('the request headers are kept', () async {
-      await storageOf(statuses(<int>[200])).ref('o').putBytes(Uint8List(1));
+      await storageOf(statuses(<int>[200])).ref('o').putData(Uint8List(1));
       expect(requests.single.headers['X-Goog-Upload-Protocol'], 'multipart');
       expect(
         requests.single.headers['X-Firebase-Storage-Version'],
@@ -196,7 +196,7 @@ void main() {
       final FakeAuth auth = FakeAuth(<String>['old', 'new']);
       app.authProvider = auth;
       auth.calls.clear();
-      await storageOf(statuses(<int>[401, 200])).ref('o').metadata();
+      await storageOf(statuses(<int>[401, 200])).ref('o').getMetadata();
       expect(requests.map((Recorded r) => r.headers['Authorization']), <String>[
         'Firebase old',
         'Firebase new',
@@ -208,7 +208,7 @@ void main() {
     test('a second 401 is unauthenticated', () async {
       app.authProvider = FakeAuth(<String>['old', 'new']);
       await expectLater(
-        storageOf(statuses(<int>[401])).ref('o').metadata(),
+        storageOf(statuses(<int>[401])).ref('o').getMetadata(),
         throwsStorageCode('unauthenticated'),
       );
       expect(requests, hasLength(2));
@@ -216,7 +216,7 @@ void main() {
 
     test('is not retried without a token or with a mock token', () async {
       await expectLater(
-        storageOf(statuses(<int>[401])).ref('o').metadata(),
+        storageOf(statuses(<int>[401])).ref('o').getMetadata(),
         throwsStorageCode('unauthenticated'),
       );
       await expectLater(
@@ -224,7 +224,7 @@ void main() {
           statuses(<int>[401]),
           emulatorHost: 'localhost:9199',
           mockUserToken: 'm',
-        ).ref('o').metadata(),
+        ).ref('o').getMetadata(),
         throwsStorageCode('unauthenticated'),
       );
       expect(requests, hasLength(2));
@@ -238,7 +238,7 @@ void main() {
       auth.calls.clear();
       await storageOf(
         statuses(<int>[503, 500, 408, 429, 599, 200]),
-      ).ref('o').metadata();
+      ).ref('o').getMetadata();
       expect(requests, hasLength(6));
       expect(time.delays, const <Duration>[
         Duration(milliseconds: 2500),
@@ -256,7 +256,7 @@ void main() {
       await storageOf(
         statuses(<int>[503, 503, 503, 503, 503, 503, 503, 200]),
         retry: const StorageRetryPolicy(operation: Duration(hours: 1)),
-      ).ref('o').metadata();
+      ).ref('o').getMetadata();
       expect(time.delays.map((Duration d) => d.inMilliseconds), <int>[
         2500, 4500, 8500, 16500, 32500, 64500, 64500, //
       ]);
@@ -269,7 +269,7 @@ void main() {
           storageOf(
             statuses(<int>[503]),
             retry: const StorageRetryPolicy(operation: Duration(seconds: 10)),
-          ).ref('o').metadata(),
+          ).ref('o').getMetadata(),
           throwsA(
             isA<FirebaseStorageException>()
                 .having(
@@ -298,7 +298,7 @@ void main() {
         storageOf(
           statuses(<int>[503, 200]),
           retry: const StorageRetryPolicy(operation: Duration.zero),
-        ).ref('o').metadata(),
+        ).ref('o').getMetadata(),
         throwsStorageCode('retry-limit-exceeded'),
       );
       expect(requests, hasLength(1));
@@ -314,7 +314,7 @@ void main() {
         ),
       );
       await expectLater(
-        storage.ref('o').getBytes(),
+        storage.ref('o').getData(),
         throwsStorageCode('retry-limit-exceeded'),
       );
       expect(time.delays.map((Duration d) => d.inMilliseconds), <int>[
@@ -323,7 +323,7 @@ void main() {
       ]);
       time.delays.clear();
       await expectLater(
-        storage.ref('o').putBytes(Uint8List(1)),
+        storage.ref('o').putData(Uint8List(1)),
         throwsStorageCode('retry-limit-exceeded'),
       );
       expect(time.delays.map((Duration d) => d.inMilliseconds), <int>[
@@ -336,7 +336,7 @@ void main() {
       for (final int status in <int>[400, 403, 404, 412]) {
         requests.clear();
         await expectLater(
-          storageOf(statuses(<int>[status, 200])).ref('o').metadata(),
+          storageOf(statuses(<int>[status, 200])).ref('o').getMetadata(),
           throwsA(isA<FirebaseStorageException>()),
           reason: '$status',
         );
@@ -353,7 +353,7 @@ void main() {
         }
         return http.Response('{"name":"o"}', 200);
       });
-      expect((await storage.ref('o').metadata()).fullPath, 'o');
+      expect((await storage.ref('o').getMetadata()).fullPath, 'o');
       expect(requests, hasLength(3));
       expect(time.delays, hasLength(2));
     });
@@ -363,7 +363,7 @@ void main() {
         storageOf(
           (_) async => throw http.ClientException('Connection refused'),
           retry: const StorageRetryPolicy(operation: Duration.zero),
-        ).ref('o').metadata(),
+        ).ref('o').getMetadata(),
         throwsA(
           isA<FirebaseStorageException>()
               .having(
@@ -448,7 +448,7 @@ void main() {
         }
         return Future<http.Response>.value(http.Response('{"name":"o"}', 200));
       }, requestTimeout: const Duration(milliseconds: 20));
-      expect((await storage.ref('o').metadata()).fullPath, 'o');
+      expect((await storage.ref('o').getMetadata()).fullPath, 'o');
       expect(requests, hasLength(2));
     });
 
@@ -473,7 +473,7 @@ void main() {
         delay: time.delay,
       );
       addTearDown(storage.close);
-      expect((await storage.ref('o').metadata()).fullPath, 'o');
+      expect((await storage.ref('o').getMetadata()).fullPath, 'o');
       expect(count, 2);
     });
 
@@ -485,7 +485,7 @@ void main() {
             (_) => Completer<http.Response>().future,
             requestTimeout: const Duration(milliseconds: 10),
             retry: const StorageRetryPolicy(operation: Duration.zero),
-          ).ref('o').metadata(),
+          ).ref('o').getMetadata(),
           throwsA(
             isA<FirebaseStorageException>()
                 .having(
@@ -591,7 +591,7 @@ void main() {
   test('the error body is cut at 16 KiB', () async {
     final String body = 'x' * 20000;
     await expectLater(
-      storageOf((_) async => http.Response(body, 400)).ref('o').metadata(),
+      storageOf((_) async => http.Response(body, 400)).ref('o').getMetadata(),
       throwsA(
         isA<FirebaseStorageException>().having(
           (FirebaseStorageException e) => e.serverResponse,
@@ -607,7 +607,7 @@ void main() {
       final FirebaseStorage storage = storageOf(statuses(<int>[200]));
       storage.close();
       storage.close();
-      await expectLater(storage.ref('o').metadata(), throwsStateError);
+      await expectLater(storage.ref('o').getMetadata(), throwsStateError);
       expect(requests, isEmpty);
     });
 
@@ -620,7 +620,7 @@ void main() {
         random: () => 0.5,
         delay: (Duration duration) async => storage.close(),
       );
-      await expectLater(storage.ref('o').metadata(), throwsStateError);
+      await expectLater(storage.ref('o').getMetadata(), throwsStateError);
     });
 
     test('does not close a client it was given', () async {

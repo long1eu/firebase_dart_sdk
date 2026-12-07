@@ -163,7 +163,7 @@ void main() {
       'T',
       h.ref('t').runTransaction((Object? v) => Transaction.success(1)),
     );
-    h.track('D', h.ref('d').onDisconnect.set(1));
+    h.track('D', h.ref('d').onDisconnect().set(1));
     h.settle();
     expect(h.log, isEmpty);
 

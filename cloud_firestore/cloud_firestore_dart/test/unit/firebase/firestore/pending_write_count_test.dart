@@ -326,8 +326,8 @@ class _Auth extends AuthTokenProvider {
   Future<void> close() => _changes.close();
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
-      GetTokenResult('token-$uid');
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      IdTokenResult('token-$uid');
 
   @override
   Stream<AuthTokenChange> get onTokenChanged => _changes.stream;

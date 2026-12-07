@@ -60,7 +60,7 @@ Path shorthand:
 | setPersistence | `setPersistence(AuthPersistence)` (local, session, none), and `setStorage(AuthStorage)` for any other storage: both move the session to the new storage and delete it from the old one | `setPersistence` firebase_auth.dart calls the client's (`persistenceOf` storage.dart): NONE to none (memory), LOCAL and INDEXED_DB to local (the app's storage); SESSION to session, `WebAuthStorage.session` on the web without `storageFor`, else memory | same | The storages behind `local` and `session` are given to the constructor (`storage`, `sessionStorage`). |
 | inMemoryPersistence | `InMemoryAuthStorage` auth_storage.dart (default) | via setPersistence | same | |
 | browserLocalPersistence / browserSessionPersistence / indexedDBLocalPersistence / browserCookiePersistence | `WebAuthStorage` (`storage/web_auth_storage_web.dart`), `IndexedDbAuthStorage` and `BestWebAuthStorage` (`storage/indexed_db_auth_storage_web.dart`), and `FileAuthStorage` (`storage/file_auth_storage_io.dart`) | `defaultStorage()` storage.dart (`BestWebAuthStorage` on the web) | different | Equivalent in purpose. The web storage is not selectable by name, and there is no cookie variant. |
-| revokeAccessToken | `revokeAccessToken(token)` FUA (`tokenType: 'ACCESS_TOKEN'`, `tenantId` sent); also `revokeToken(authorizationCode)` FUA (`tokenType: '3'`, as the iOS SDK, `tenantId` sent) | `revokeAccessToken` and `revokeTokenWithAuthorizationCode` call the client | different | Same `v2/accounts:revokeToken` endpoint and body as JS. With no signed-in user the client throws `null-user`; JS returns silently. |
+| revokeAccessToken | `revokeAccessToken(token)` FUA (`tokenType: 'ACCESS_TOKEN'`, `tenantId` sent); also `revokeTokenWithAuthorizationCode(authorizationCode)` FUA (`tokenType: '3'`, as the iOS SDK, `tenantId` sent) | `revokeAccessToken` and `revokeTokenWithAuthorizationCode` call the client | different | Same `v2/accounts:revokeToken` endpoint and body as JS. With no signed-in user the client throws `null-user`; JS returns silently. |
 | sendPasswordResetEmail, confirmPasswordReset, verifyPasswordResetCode, checkActionCode, applyActionCode, sendEmailVerification, verifyBeforeUpdateEmail, updateProfile, updateEmail, updatePassword, reload | all present (FUA to 828, 1471) | all wired (firebase_auth.dart to 380, user.dart) | same | Listed for completeness; account management is probably another auditor's area. |
 
 ## Providers
@@ -92,37 +92,37 @@ Path shorthand:
 
 | JS export | Dart client | Shim | Status | Notes |
 |---|---|---|---|---|
-| User uid, email, emailVerified, displayName, photoURL, phoneNumber, isAnonymous | `AuthUser` fields | `userDetailsOf` (convert.dart) | same | auth_user.dart; `photoUrl` plus a `photoURL` getter |
-| User.tenantId | `AuthUser.tenantId` | convert.dart | same | auth_user.dart |
+| User uid, email, emailVerified, displayName, photoURL, phoneNumber, isAnonymous | `User` fields | `userDetailsOf` (convert.dart) | same | auth_user.dart; `photoUrl` plus a `photoURL` getter |
+| User.tenantId | `User.tenantId` | convert.dart | same | auth_user.dart |
 | User.metadata | `UserMetadata` with `DateTime` | converted to millis (convert.dart) | different | JS `creationTime`/`lastSignInTime` are strings; auth_user.dart |
 | User.providerData / UserInfo | `List<UserInfo>` | passed through | same | auth_user.dart |
-| User.refreshToken | `FirebaseAuth.refreshToken` (the session's, null when signed out), not on `AuthUser` | `User.refreshToken` while that user is signed in, else null (user.dart) | different | JS has it on `User`, and `user.toJSON()` includes it; here a printed or serialized `AuthUser` never carries it. FlutterFire's `User.toString()` prints it. firebase_auth.dart |
-| User.providerId (`'firebase'`) | `AuthUser.providerId` auth_user.dart | — | same | A getter that returns `'firebase'`. |
+| User.refreshToken | `FirebaseAuth.refreshToken` (the session's, null when signed out), not on `User` | `User.refreshToken` while that user is signed in, else null (user.dart) | different | JS has it on `User`, and `user.toJSON()` includes it; here a printed or serialized `User` never carries it. FlutterFire's `User.toString()` prints it. firebase_auth.dart |
+| User.providerId (`'firebase'`) | `User.providerId` auth_user.dart | — | same | A getter that returns `'firebase'`. |
 | updateProfile({displayName, photoURL}) | `updateProfile({displayName, photoUrl})` on the client | user.dart | different | `''` removes, null keeps; firebase_auth.dart |
 | updateEmail | `updateEmail` on the client | user.dart | same | firebase_auth.dart |
 | updatePassword | `updatePassword` on the client | user.dart | same | firebase_auth.dart |
 | verifyBeforeUpdateEmail | `verifyBeforeUpdateEmail(newEmail, actionCodeSettings)` | user.dart | same | firebase_auth.dart |
 | reload | `reload` | user.dart | same | firebase_auth.dart |
 | delete | `deleteCurrentUser` | user.dart | same | firebase_auth.dart |
-| User.toJSON | `AuthUser.toJson()` auth_user.dart | — | different | Same keys as JS, but no `stsTokenManager`, `apiKey` or `appName`, so it cannot restore a session. |
+| User.toJSON | `User.toJson()` auth_user.dart | — | different | Same keys as JS, but no `stsTokenManager`, `apiKey` or `appName`, so it cannot restore a session. |
 | getAdditionalUserInfo(cred) | `UserCredential.additionalUserInfo` (isNewUser, providerId, profile, username) | passed through (convert.dart) | different | a field, not a function; auth_user.dart |
-| UserCredential {user, providerId} | `UserCredential extends AuthUser` + `user`, `credential` | `DartUserCredential` (user.dart) | different | No `providerId`, by design: `UserCredential` extends `AuthUser`, whose `providerId` is `'firebase'` as on a JS `User`. The sign-in provider is in `credential.providerId` and `additionalUserInfo.providerId`. auth_user.dart |
+| UserCredential {user, providerId} | `UserCredential extends User` + `user`, `credential` | `DartUserCredential` (user.dart) | different | No `providerId`, by design: `UserCredential` extends `User`, whose `providerId` is `'firebase'` as on a JS `User`. The sign-in provider is in `credential.providerId` and `additionalUserInfo.providerId`. auth_user.dart |
 | UserCredential.operationType | `UserCredential.operationType` (`OperationType`: signIn, link, reauthenticate) auth_user.dart | none | same | |
 
 ## Tokens
 
 | JS export | Dart client | Shim | Status | Notes |
 |---|---|---|---|---|
-| getIdToken(user, forceRefresh) | `getAccessToken({forceRefresh})` FUA returns `GetTokenResult`; `.token` is the string | `DartUser.getIdToken` user.dart | different | Different name (it is the `AuthTokenProvider` interface). Throws `FirebaseNoSignedInUserException` rather than `null-user`. |
-| getIdTokenResult(user, forceRefresh) | `getAccessToken` returns `GetTokenResult` (firebase_core `internal/auth.dart`) | `idTokenResultOf` convert.dart | different | See field rows below. |
-| IdTokenResult.token | `GetTokenResult.token` | `token` | same | |
+| getIdToken(user, forceRefresh) | `FirebaseAuth.getIdToken([forceRefresh])`, on the auth, not the user; `getAccessToken({forceRefresh})` of the `AuthTokenProvider` interface returns the same token as an `IdTokenResult` | `DartUser.getIdToken` user.dart | different | On `FirebaseAuth`, for the signed-in user. Throws `FirebaseNoSignedInUserException` rather than `null-user`. |
+| getIdTokenResult(user, forceRefresh) | `FirebaseAuth.getIdTokenResult([forceRefresh])` returns `IdTokenResult` (firebase_core `internal/auth.dart`) | `idTokenResultOf` convert.dart | different | See field rows below. |
+| IdTokenResult.token | `IdTokenResult.token` | `token` | same | |
 | IdTokenResult.claims | `claims` map | `claims` | same | |
 | IdTokenResult.issuedAtTime | `issuedAtTimestamp` (DateTime; 1970 if absent) | `issuedAtTimestamp` ms | different | JS returns a UTC string and throws `internal-error` when an ID token lacks `exp`, `auth_time` or `iat`, so its times are never null either. Dart returns a DateTime; the epoch only for a token that is not a Firebase ID token (an OAuth access token), which JS never parses. The shim passes null for a missing claim. |
 | IdTokenResult.authTime | `authTimestamp` (1970 if absent) | `authTimestamp` | different | Same. |
 | IdTokenResult.expirationTime | `expirationTimestamp` | `expirationTimestamp` | different | Same. |
 | IdTokenResult.signInProvider | `signInProvider` (also falls back to a top-level claim) | `signInProvider` | same | |
 | IdTokenResult.signInSecondFactor | `signInSecondFactor` (the `firebase.sign_in_second_factor` claim) | read from the same claim | same | |
-| (no JS peer) `extraClaims` | `GetTokenResult.extraClaims` | none | n/a | Dart extra. |
+| (no JS peer) `extraClaims` | `IdTokenResult.extraClaims` | none | n/a | Dart extra. |
 | onIdTokenChanged | `idTokenChanges()` FUA (current user on listen, then every new token) and `onTokenChanged` FUA (raw token stream) | firebase_auth.dart | different | Streams, not observers. Two APIs in the client (see Ideas). |
 | onAuthStateChanged | `authStateChanges()` FUA | firebase_auth.dart | same | |
 | (FlutterFire `userChanges`) | `userChanges()` FUA | firebase_auth.dart (merges two streams, deduplicated per turn) | same | JS has no such stream; Dart extra. |
@@ -158,7 +158,7 @@ Path shorthand:
 
 | JS export | Dart client | Shim | Status | Notes |
 |---|---|---|---|---|
-| multiFactor(user).enrolledFactors | `AuthUser.enrolledFactors` | `DartMultiFactor.getEnrolledFactors` reads the client's current user (Phone/Totp subtypes) | different | auth_user.dart; shim multi_factor.dart |
+| multiFactor(user).enrolledFactors | `User.enrolledFactors` | `DartMultiFactor.getEnrolledFactors` reads the client's current user (Phone/Totp subtypes) | different | auth_user.dart; shim multi_factor.dart |
 | MultiFactorUser.getSession | none | `DartMultiFactorSession`: keeps the user, id = uid; nothing is sent (the backend session starts in `generateSecret`) | different | shim multi_factor.dart |
 | MultiFactorUser.enroll (TOTP) | `startTotpEnrollment` → `finalizeTotpEnrollment(secret, code, displayName)` | `finalizeTotpEnrollment`; `argument-error` without a displayName | different | firebase_auth.dart; shim multi_factor.dart |
 | MultiFactorUser.unenroll | `unenrollMultiFactor(uid)` (SMS factors too) | `factorUid` or `multiFactorInfo.uid` → `unenrollMultiFactor` | different | uid only in the client; firebase_auth.dart; shim multi_factor.dart |
@@ -197,9 +197,9 @@ Path shorthand:
 
 | JS export | Dart client | Shim | Status | Notes |
 |---|---|---|---|---|
-| connectAuthEmulator(auth, url) | `emulatorHost` ctor arg, `forApp(emulatorHost:)` and `useEmulator(host, options:)` FUA; accepts `host:port` or `http(s)://host[:port]`, read by the shared emulator host rule; rejects userinfo, path, query, `_`, a bad or missing port and production hosts of Google and Firebase (FUA) | `useAuthEmulator(host, port)` firebase_auth.dart, calling `FirebaseAuth.useEmulator` | different | `useEmulator` may be called at any time and later requests follow it. JS requires `http://` or `https://` in the URL; Dart accepts bare `host:port`. |
-| connectAuthEmulator options `{disableWarnings}` | `AuthEmulatorOptions(disableWarnings:)` on the constructor (`emulatorOptions`), `forApp` and `useEmulator`; warns (log) only for a non-loopback host, FUA | none | different | JS warns for every emulator and adds a banner; Dart does neither for a loopback host. |
-| `emulator-config-failed` guard (cannot connect after a request was made) | none, by design: `useEmulator` may be called at any time | same | different | JS throws `emulator-config-failed`. Dart lets later requests follow the new config; a request in flight keeps the old origin. |
+| connectAuthEmulator(auth, url) | `emulatorHost` ctor arg, `forApp(emulatorHost:)` and `useAuthEmulator(host, options:)` FUA; accepts `host:port` or `http(s)://host[:port]`, read by the shared emulator host rule; rejects userinfo, path, query, `_`, a bad or missing port and production hosts of Google and Firebase (FUA) | `useAuthEmulator(host, port)` firebase_auth.dart, calling `FirebaseAuth.useAuthEmulator` | different | `useAuthEmulator` may be called at any time and later requests follow it. JS requires `http://` or `https://` in the URL; Dart accepts bare `host:port`. |
+| connectAuthEmulator options `{disableWarnings}` | `AuthEmulatorOptions(disableWarnings:)` on the constructor (`emulatorOptions`), `forApp` and `useAuthEmulator`; warns (log) only for a non-loopback host, FUA | none | different | JS warns for every emulator and adds a banner; Dart does neither for a loopback host. |
+| `emulator-config-failed` guard (cannot connect after a request was made) | none, by design: `useAuthEmulator` may be called at any time | same | different | JS throws `emulator-config-failed`. Dart lets later requests follow the new config; a request in flight keeps the old origin. |
 | Auth.emulatorConfig (`{protocol,host,port,options}`) | `emulatorConfig` (`AuthEmulatorConfig`, auth_emulator_config.dart) FUA | none | same | Null for the real service. |
 | (no JS peer) `FIREBASE_AUTH_EMULATOR_HOST` | `emulatorHostFromEnvironment` FUA; `emulatorOrigin()` FUA | not read | n/a | Dart extra. The shim does not read the variable. |
 
@@ -236,7 +236,7 @@ Path shorthand:
 | `already-initialized` | not emitted | n/a | missing | JS throws on a second `initializeAuth` with other options. |
 | `app-deleted` | a call after `dispose` throws `FirebaseAuthDisposedError`, a `StateError` | `app-deleted` (`S:convert.dart` `guard`) | different | JS defines the code but its Auth does not throw it: a deleted Auth ignores later state changes and observers. |
 | `dependent-sdk-initialized-before-auth` | not emitted | n/a | missing | Init-order guard between Firebase SDKs; low relevance. |
-| `emulator-config-failed` | not emitted, by design (`useEmulator` may be called at any time) | `useAuthEmulator` has no check | missing | JS throws if the emulator is configured after a request was made. |
+| `emulator-config-failed` | not emitted, by design (`useAuthEmulator` may be called at any time) | `useAuthEmulator` has no check | missing | JS throws if the emulator is configured after a request was made. |
 | `invalid-emulator-scheme` | not emitted, by design; `ArgumentError` for a bad `emulatorHost`, also for a scheme other than http or https (`D:firebase_auth.dart`) | becomes `argument-error` via `guard` (`S:convert.dart`) | missing | Different code for the same condition. |
 | `user-signed-out` | not emitted | `no-current-user` instead (`S:convert.dart`) | same | JS defines the code but does not throw it. Dart uses `null-user` and the shim `no-current-user` for a user operation without a signed-in user. |
 | `missing-continue-uri` | not emitted (server value maps to `internal-error`) | n/a | same | JS does not emit it either: both SDKs check `ActionCodeSettings.url` client-side and throw `invalid-continue-uri` for an empty one (`ActionCodeSettings.toRequest`, JS `_setActionCodeSettingsOnRequest`), and both map the server's `MISSING_CONTINUE_URI` to `internal-error`. |
@@ -277,7 +277,7 @@ Counts for the AuthErrorCodes comparison: 105 distinct client codes in JS map (1
 | PhoneAuthCredential toJSON / fromJSON (`J:core/credentials/phone.ts:100,121`) | `PhoneAuthCredential.toJson`/`fromJson` (`D:phone_auth.dart`), JS format: `providerId`, then the values that are set and not empty | none (FlutterFire's `PhoneAuthCredential` has no JSON form) | same | Both forms read back: a verification id and its code, and a temporary proof and its number (the `credential` of `credential-already-in-use`). As in JS, `providerId` is not looked at, an empty value counts as missing, and `fromJson` returns null when all four values are missing; text that is not JSON throws `FormatException`. Also null for JSON that is not a map or a value that is not a string. `toString` still shows no value. |
 | getReactNativePersistence (`J:platform_react_native/persistence`) | analogue: custom `AuthStorage` | `storageFor` | n/a outside a browser | React Native only; the Dart analogue exists in spirit (`AuthStorage`). |
 | Cordova helpers (`J:platform_cordova`: `cordovaPopupRedirectResolver` etc.) | none | none | n/a outside a browser | Cordova WebView plugins. |
-| revokeAccessToken(auth, token) (`J:core/index.ts:264`, `auth_impl.ts:609`: `providerId apple.com`, `tokenType ACCESS_TOKEN`, optional `tenantId`) | `revokeAccessToken(token)` (`D:firebase_auth.dart`) and `revokeToken(authorizationCode)` (`:754`, `tokenType '3'`); both send `tenantId` | both call the client (`S:firebase_auth.dart`) | different | With no user, the client throws `null-user`; JS returns silently. |
+| revokeAccessToken(auth, token) (`J:core/index.ts:264`, `auth_impl.ts:609`: `providerId apple.com`, `tokenType ACCESS_TOKEN`, optional `tenantId`) | `revokeAccessToken(token)` (`D:firebase_auth.dart`) and `revokeTokenWithAuthorizationCode(authorizationCode)` (`:754`, `tokenType '3'`); both send `tenantId` | both call the client (`S:firebase_auth.dart`) | different | With no user, the client throws `null-user`; JS returns silently. |
 
 ## Shim coverage of the FlutterFire platform interface
 
@@ -291,7 +291,7 @@ The shim never throws Dart's `UnimplementedError`: every missing member throws a
 | signInWithPopup, signInWithRedirect, getRedirectResult (`:395,399,403`) | none | unimplemented, `noBrowserFlow` | n/a outside a browser | |
 | signInWithPhoneNumber, verifyPhoneNumber (`:409,423`) | `verifyPhoneNumber`, `signInWithCredential` | implemented (S:firebase_auth.dart, S:phone.dart) | different | no instant verification or auto-retrieval; see the sign-in rows |
 | initializeRecaptchaConfig (`:427`) | `initializeRecaptchaConfig()` | through the client | different | No warm-up token (see above). |
-| revokeAccessToken, revokeTokenWithAuthorizationCode | `revokeAccessToken` and `revokeToken` (authorization code) in client | calls the client | same | |
+| revokeAccessToken, revokeTokenWithAuthorizationCode | `revokeAccessToken` and `revokeTokenWithAuthorizationCode` (authorization code) in client | calls the client | same | |
 | User.linkWithProvider, reauthenticateWithProvider (`S:user.dart`) | `linkWithOAuthLoopback`, `reauthenticateWithOAuthLoopback` | as `signInWithProvider` | different | `no-current-user` before the browser opens for a user that is no longer signed in. |
 | User.linkWithPopup, linkWithRedirect, reauthenticateWithPopup, reauthenticateWithRedirect (`:127,131,136,140`) | none | unimplemented, `noBrowserFlow` | n/a outside a browser | |
 | User.linkWithPhoneNumber, updatePhoneNumber (`:146,150`) | `linkWithCredential`, `updatePhoneNumber` | implemented (S:user.dart) | same | |
@@ -309,13 +309,13 @@ Unimplemented in the shim: 9 members (3 on `FirebaseAuthPlatform`, 4 on `UserPla
 
 Also fixed on this branch: a failed storage write no longer loses the new session (`_setSession`), and `forApp` sets the auth provider even when the storage read fails.
 
-Run against a real Firebase project on 2026-11-20: Google sign-in with a Desktop client, TOTP enrolment, sign-in and unenrolment, and a generic OIDC provider with `discover` and with `exchangeCode`. GitHub was run with a real OAuth App: `account-exists-with-different-credential` for an existing email, then link and unlink on that account. On 2026-11-21, with a test phone number of the project and no proof: phone link, sign-in, reauthentication and unlink, and an SMS second factor (enrolment, sign-in through the resolver, unenrolment). On 2026-11-28 (`secure_flow` 0.3.0, the production verification kit, see `tool/verify_production_secure_flow/reports/2026-11-28.md`): Google sign-in through `OAuthFlow.discovery` with the discovery cache on disk, the GitHub loopback sign-in, and a reCAPTCHA v2 token on localhost. Not run on a real project: tenants, a real SMS with a reCAPTCHA proof, `revokeToken` and `revokeAccessToken`.
+Run against a real Firebase project on 2026-11-20: Google sign-in with a Desktop client, TOTP enrolment, sign-in and unenrolment, and a generic OIDC provider with `discover` and with `exchangeCode`. GitHub was run with a real OAuth App: `account-exists-with-different-credential` for an existing email, then link and unlink on that account. On 2026-11-21, with a test phone number of the project and no proof: phone link, sign-in, reauthentication and unlink, and an SMS second factor (enrolment, sign-in through the resolver, unenrolment). On 2026-11-28 (`secure_flow` 0.3.0, the production verification kit, see `tool/verify_production_secure_flow/reports/2026-11-28.md`): Google sign-in through `OAuthFlow.discovery` with the discovery cache on disk, the GitHub loopback sign-in, and a reCAPTCHA v2 token on localhost. Not run on a real project: tenants, a real SMS with a reCAPTCHA proof, `revokeTokenWithAuthorizationCode` and `revokeAccessToken`.
 
 Effort: S takes hours, M a few days, L more than a week or needs outside pieces. Each entry also says whether it needs a browser or a new dependency.
 
 | # | State | Gap | Effort | Browser | New dependency | Value | Why |
 |---|---|---|---|---|---|---|---|
-| 1 | closed | Bring TOTP, the loopback exchange, the request timeout and the session rules together on one branch | M | no | no | high | MFA, `requestTimeout`, `revokeToken` and the loopback link and reauthenticate methods each lived on one branch, and all of them change `firebase_auth.dart`. |
+| 1 | closed | Bring TOTP, the loopback exchange, the request timeout and the session rules together on one branch | M | no | no | high | MFA, `requestTimeout`, `revokeTokenWithAuthorizationCode` and the loopback link and reauthenticate methods each lived on one branch, and all of them change `firebase_auth.dart`. |
 | 2 | closed | Signing out while the storage write fails leaves the old session on disk, and the next `restore` signs the user back in (`_clearSession`) | S | no | no | high | This is a bug, not a parity item. It is the counterpart of the `_setSession` write-failure fix. |
 | 3 | closed | Connect the shim's multi-factor classes to the client's TOTP API (9 members) | M | no | no | high | The shim enrols, unenrols, lists and resolves TOTP through the client (S:multi_factor.dart); `openInOtpApp` throws `unimplemented` (phone assertions: see 20). |
 | 4 | closed | Back the shim's `signInWithProvider`, `linkWithProvider` and `reauthenticateWithProvider` with the loopback OAuth flow | M | system browser | no | high | This is the usual desktop sign-in. The providers are passed to `FirebaseAuthDart.use(oauthProviders:)`, with an optional `presenter`; tested with a simulated browser, not yet against a real project through the shim. |
@@ -329,7 +329,7 @@ Effort: S takes hours, M a few days, L more than a week or needs outside pieces.
 | 12 | closed: the Flutter package `firebase_auth_secure_storage_flutter`, the shim's default storage outside the web; and the pure-Dart package `firebase_auth_secure_storage_dart` for command line tools and servers (0.1.0; its integration tests run in CI against the real store on Linux, Windows and macOS) | An optional secure-storage adapter (Keychain, Keystore, libsecret), as a separate package | M | no | yes | med | Without Flutter the refresh token still sits in a file with mode 0600. |
 | 13 | closed (`app-deleted` in the shim; `missing-continue-uri` and `user-signed-out` are not thrown by JS either) | Client-side validation codes: `missing-continue-uri`, and `app-deleted` or `user-signed-out` after `dispose` | S | no | no | low | Today these show up as server errors, `StateError` or `null-user`. |
 | 14 | closed (`AuthErrorCode`, `ProviderId`, `SignInMethod`, `FactorId`) | An error-code constants class; aggregate `ProviderId`, `SignInMethod` and `FactorId`; `OperationType` | S | no | no | low | Typo safety only. |
-| 15 | closed (`signInSecondFactor`; times stay non-null, as in JS, see the token rows) | `IdTokenResult` parity: nullable times and `signInSecondFactor` | S | no | no | low | `GetTokenResult` lives in `firebase_app_dart` and returns epoch 0 for a missing time. |
+| 15 | closed (`signInSecondFactor`; times stay non-null, as in JS, see the token rows) | `IdTokenResult` parity: nullable times and `signInSecondFactor` | S | no | no | low | `IdTokenResult` lives in `firebase_app_dart` and returns epoch 0 for a missing time. |
 | 16 | closed (`app`; `name` and `config` as the members of the app and the client) | `Auth.name`, `Auth.app`, `Auth.config` | S | no | no | low | Introspection only. |
 | 17 | closed | IndexedDB storage on the web | M | yes | no | low-med | `IndexedDbAuthStorage` and `BestWebAuthStorage`, the shim's web default. The stored data can't be shared with the JS SDK because the format differs. Cross-tab sync added afterwards (see the Persistence table). |
 | 18 | closed (code and unit tests; run against a real project on 2026-11-21 with a test phone number and no proof; not run with a real SMS or against the emulator) | Phone sign-in: `verifyPhoneNumber` with an `AppVerification`, `PhoneAuthProvider.credential`, sign-in, link, reauthentication, `updatePhoneNumber`, `verifyPhoneNumberInteractively`; shim `verifyPhoneNumber`, `signInWithPhoneNumber`, `linkWithPhoneNumber`, `updatePhoneNumber` | L | for production | no | med | Ran: unit tests against a fake REST backend for every path and every mapped error, including that no error holds the number, the verification id, the code or the token. Written, not run: `test/phone_auth_emulator_test.dart` and the shim's `emulator_test.dart`, and the `phone` step of the real-project harness (a console test number). Real numbers need a reCAPTCHA token (the loopback page or the app's own); Play Integrity and APNs are out of scope. |
@@ -342,4 +342,4 @@ Not counted as gaps, by design:
 - `FirebaseAuthException` codes have no `auth/` prefix and the class is FlutterFire's.
 - Streams replace the JS observer callbacks.
 - Credentials are created through static factories rather than provider instances.
-- `UserCredential` has no `providerId` of its own: it extends `AuthUser`, whose `providerId` is `'firebase'`.
+- `UserCredential` has no `providerId` of its own: it extends `User`, whose `providerId` is `'firebase'`.

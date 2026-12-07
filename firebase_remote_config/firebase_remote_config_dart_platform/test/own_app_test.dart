@@ -34,9 +34,9 @@ class _Provider extends dart_app.AuthTokenProvider {
   String get uid => 'alice';
 
   @override
-  Future<dart_app.GetTokenResult> getAccessToken({
+  Future<dart_app.IdTokenResult> getAccessToken({
     required bool forceRefresh,
-  }) async => dart_app.GetTokenResult('token-alice');
+  }) async => dart_app.IdTokenResult('token-alice');
 
   @override
   Stream<dart_app.AuthTokenChange> get onTokenChanged =>

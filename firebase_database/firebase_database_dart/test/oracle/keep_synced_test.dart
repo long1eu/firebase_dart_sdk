@@ -110,7 +110,7 @@ final class _Env {
 
   /// Android `query.keepSynced(value)`; the server answers the listen it starts.
   void keepSynced(Query query, {required bool value}) {
-    unawaited(value ? query.startKeepingSynced() : query.stopKeepingSynced());
+    unawaited(query.keepSynced(value));
     serve();
   }
 

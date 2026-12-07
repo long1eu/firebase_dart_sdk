@@ -98,7 +98,9 @@ void main() {
     expect(results[4].summary, contains('Firebase accepted it'));
     expect(
       results[7].summary,
-      contains('revokeToken with the relay\'s code and redirectUri passed'),
+      contains(
+        'revokeTokenWithAuthorizationCode with the relay\'s code and redirectUri passed',
+      ),
     );
     // Each browser page was answered with the kit's done page.
     expect(harness.browser.pages, <int>[200, 200, 200]);
@@ -692,7 +694,7 @@ void main() {
   });
 
   test(
-    'apple-web: no relay refuses first; then the relay\'s token, the raw nonce and revokeToken with redirectUri',
+    'apple-web: no relay refuses first; then the relay\'s token, the raw nonce and revokeTokenWithAuthorizationCode with redirectUri',
     () async {
       harness = created = Harness();
       final List<CheckResult> results = await harness.run(

@@ -45,14 +45,14 @@ class _User extends dart_app.AuthTokenProvider {
   String? get uid => user;
 
   @override
-  Future<dart_app.GetTokenResult> getAccessToken({
+  Future<dart_app.IdTokenResult> getAccessToken({
     required bool forceRefresh,
   }) async {
     final String? uid = user;
     if (uid == null) {
       throw dart_app.FirebaseNoSignedInUserException('Nobody.');
     }
-    final dart_app.GetTokenResult result = dart_app.GetTokenResult(token(uid));
+    final dart_app.IdTokenResult result = dart_app.IdTokenResult(token(uid));
     if (gate != null) {
       if (!chosen.isCompleted) {
         chosen.complete();
@@ -801,9 +801,9 @@ class _ServiceAccount extends dart_app.AuthTokenProvider {
   String? get uid => null;
 
   @override
-  Future<dart_app.GetTokenResult> getAccessToken({
+  Future<dart_app.IdTokenResult> getAccessToken({
     required bool forceRefresh,
-  }) async => dart_app.GetTokenResult('service-account-token');
+  }) async => dart_app.IdTokenResult('service-account-token');
 
   @override
   Stream<dart_app.AuthTokenChange> get onTokenChanged =>

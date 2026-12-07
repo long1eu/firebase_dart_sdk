@@ -22,14 +22,14 @@ class _FakeAuth extends AuthTokenProvider {
   void Function()? duringFirstCall;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async {
     forceRefreshArgs.add(forceRefresh);
     final int call = ++calls;
     await Future<void>.delayed(Duration.zero);
     if (call == 1) {
       duringFirstCall?.call();
     }
-    return GetTokenResult(_jwt('token$call'));
+    return IdTokenResult(_jwt('token$call'));
   }
 
   @override
@@ -173,8 +173,8 @@ class _SignInAuth extends AuthTokenProvider {
   String? uid;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
-      GetTokenResult(_jwt('uid-${uid ?? 'none'}'));
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      IdTokenResult(_jwt('uid-${uid ?? 'none'}'));
 
   @override
   Stream<AuthTokenChange> get onTokenChanged => tokenChanges.stream;

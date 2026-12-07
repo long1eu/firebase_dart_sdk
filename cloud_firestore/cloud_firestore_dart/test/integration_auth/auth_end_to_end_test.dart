@@ -220,7 +220,7 @@ void main() {
             db.doc('signed_in/$run').set(<String, Object?>{'v': 1}),
             throwsA(isPermissionDenied));
 
-        final AuthUser user = await auth.signInAnonymously();
+        final User user = await auth.signInAnonymously();
         final DocumentReference<Map<String, Object?>> own =
             db.doc('users/${user.uid}/notes/$run');
         await own.set(<String, Object?>{'text': 'mine'});
@@ -249,7 +249,7 @@ void main() {
         final String emailA = '${unique('a')}@example.com';
         final String emailB = '${unique('b')}@example.com';
 
-        final AuthUser a =
+        final User a =
             await auth.createUserWithEmailAndPassword(email: emailA, password: 'password-a');
         await db
             .doc('users/${a.uid}/$run/doc')
@@ -262,7 +262,7 @@ void main() {
 
         // B signs in on the same app. The listener that is still open on the documents of A is restarted with
         // the identity of B, and the rules refuse it.
-        final AuthUser b =
+        final User b =
             await auth.createUserWithEmailAndPassword(email: emailB, password: 'password-b');
         expect(b.uid, isNot(a.uid));
         await eventually(() => asA.errors.isNotEmpty,
@@ -303,7 +303,7 @@ void main() {
         final String emailA = '${unique('a')}@example.com';
         final String emailB = '${unique('b')}@example.com';
 
-        final AuthUser a =
+        final User a =
             await auth.createUserWithEmailAndPassword(email: emailA, password: 'password-a');
         final String pendingPath = 'users/${a.uid}/$run/pending';
         await db.doc('users/${a.uid}/$run/sent').set(<String, Object?>{'n': 1});
@@ -320,7 +320,7 @@ void main() {
 
         // B signs in and the network comes back: the write of A is not sent with the token of B, and B does not
         // see it in the cache.
-        final AuthUser b =
+        final User b =
             await auth.createUserWithEmailAndPassword(email: emailB, password: 'password-b');
         await db.enableNetwork();
         await db.doc('users/${b.uid}/$run/own').set(<String, Object?>{'n': 2});
@@ -346,7 +346,7 @@ void main() {
         final FirebaseAuth auth = await newAuth(app);
         final FirebaseFirestore db = await newFirestore(app, web: web);
         final String run = unique('run');
-        final AuthUser user = await auth.signInAnonymously();
+        final User user = await auth.signInAnonymously();
         final String first =
             (await auth.getAccessToken(forceRefresh: false)).token;
 
@@ -374,7 +374,7 @@ void main() {
         final FirebaseAuth auth = await newAuth(app);
         final FirebaseFirestore db = await newFirestore(app, web: web);
         final String run = unique('run');
-        final AuthUser user = await auth.signInAnonymously();
+        final User user = await auth.signInAnonymously();
         final DocumentReference<Map<String, Object?>> ref =
             db.doc('users/${user.uid}/$run/doc');
         await ref.set(<String, Object?>{'v': 1});
@@ -423,7 +423,7 @@ void main() {
       await expectLater(db.doc('signed_in/$run').get(),
           throwsA(isPermissionDenied));
 
-      final AuthUser a = await auth.signInAnonymously();
+      final User a = await auth.signInAnonymously();
       final lite.DocumentReference<Map<String, Object?>> ofA =
           db.doc('users/${a.uid}/notes/$run');
       await ofA.set(<String, Object?>{'owner': 'a'});
@@ -432,7 +432,7 @@ void main() {
           throwsA(isPermissionDenied));
 
       // Another user: the next request carries the new token.
-      final AuthUser b = await auth.createUserWithEmailAndPassword(
+      final User b = await auth.createUserWithEmailAndPassword(
           email: '${unique('lite')}@example.com', password: 'password');
       await expectLater(ofA.get(), throwsA(isPermissionDenied));
       final lite.DocumentReference<Map<String, Object?>> ofB =

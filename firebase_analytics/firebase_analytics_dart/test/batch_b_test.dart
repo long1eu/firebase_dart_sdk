@@ -285,7 +285,7 @@ void main() {
     test('a store that cannot be written is a StoreWriteFailed', () async {
       final AnalyticsStore store = _WriteFailingStore();
       final _Rig rig = _Rig(store: store);
-      await rig.analytics.setUserId('u1');
+      await rig.analytics.setUserId(id: 'u1');
       expect(
         rig.warnings.whereType<StoreWriteFailed>().map((w) => w.item),
         contains(StoredItem.state),

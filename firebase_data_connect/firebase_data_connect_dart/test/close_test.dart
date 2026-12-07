@@ -140,7 +140,7 @@ void main() {
         );
         await pumpEventQueue();
         await dc.close();
-        auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
+        auth.waiting.single.complete(IdTokenResult(fakeAuthToken));
         await result;
         expect(transport.calls, isEmpty);
       },
@@ -359,7 +359,7 @@ void main() {
       );
       await pumpEventQueue();
       await app.delete();
-      auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
+      auth.waiting.single.complete(IdTokenResult(fakeAuthToken));
       await result;
       expect(transport.calls, isEmpty);
     });
@@ -375,8 +375,8 @@ final class _NeverCancelledAuth extends AuthTokenProvider {
   String? get uid => null;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
-      GetTokenResult(fakeAuthToken);
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      IdTokenResult(fakeAuthToken);
 
   @override
   Stream<AuthTokenChange> get onTokenChanged {

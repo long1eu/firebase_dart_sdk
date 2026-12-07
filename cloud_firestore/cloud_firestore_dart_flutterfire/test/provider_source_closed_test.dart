@@ -250,7 +250,7 @@ void main() {
       final FlutterFireAuthTokenProvider provider =
           FlutterFireAuthTokenProvider(auth);
       auth.native.gate = Completer<void>();
-      final Future<GetTokenResult> token = provider.getAccessToken(
+      final Future<IdTokenResult> token = provider.getAccessToken(
         forceRefresh: false,
       );
       final Future<void> expectation = expectLater(atOnce(token), throwsClosed);
@@ -379,7 +379,7 @@ void main() {
           FlutterFireAuthTokenProvider(auth);
       auth.native.uid = 'bob';
 
-      final Future<GetTokenResult> token = provider.getAccessToken(
+      final Future<IdTokenResult> token = provider.getAccessToken(
         forceRefresh: false,
       );
       await Future<void>.delayed(Duration.zero);
@@ -535,7 +535,7 @@ void main() {
       auth.signIn('alice');
       final FlutterFireAuthTokenProvider provider = webProvider();
       auth.native.gate = Completer<void>();
-      final Future<GetTokenResult> token = provider.getAccessToken(
+      final Future<IdTokenResult> token = provider.getAccessToken(
         forceRefresh: false,
       );
       final Future<void> expectation = expectLater(atOnce(token), throwsClosed);
@@ -792,11 +792,11 @@ void main() {
 
       auth.signIn('alice');
       await provider.waitForCurrentUser();
-      final GetTokenResult first = await provider.getAccessToken(
+      final IdTokenResult first = await provider.getAccessToken(
         forceRefresh: false,
       );
       expect(first.claims['sub'], 'alice');
-      final GetTokenResult refreshed = await provider.getAccessToken(
+      final IdTokenResult refreshed = await provider.getAccessToken(
         forceRefresh: true,
       );
       expect(refreshed.claims['sub'], 'alice');
@@ -833,7 +833,7 @@ void main() {
           FlutterFireAuthTokenProvider(auth);
       auth.signIn('bob', emit: false);
 
-      final Future<GetTokenResult> token = provider.getAccessToken(
+      final Future<IdTokenResult> token = provider.getAccessToken(
         forceRefresh: false,
       );
       await Future<void>.delayed(Duration.zero);

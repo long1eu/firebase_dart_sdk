@@ -76,7 +76,7 @@ class PresenceWorker {
   Future<void> _goOnline(int generation) async {
     try {
       // 1. Tell the server what to write when the link ends...
-      await _status.onDisconnect.update(_offline());
+      await _status.onDisconnect().update(_offline());
       // ...2. and only after it answered, say that we are here. A new connect
       // or a drop during the wait makes this attempt stale.
       if (generation != _generation || _stopping) return;
@@ -138,7 +138,7 @@ class PresenceWorker {
       log('$workerId: offline write not acknowledged: $error');
     }
     try {
-      await _status.onDisconnect.cancel().timeout(timeout);
+      await _status.onDisconnect().cancel().timeout(timeout);
     } catch (error) {
       clean = false;
       log('$workerId: onDisconnect.cancel not acknowledged: $error');

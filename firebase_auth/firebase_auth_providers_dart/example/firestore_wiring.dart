@@ -75,7 +75,7 @@ Future<void> main() async {
 
   // Signed in, the user writes below users/<uid>. sign-in completes after
   // Firestore heard about the new user, so this write carries the new token.
-  final AuthUser user = await auth.signInAnonymously();
+  final User user = await auth.signInAnonymously();
   final DocumentReference<Map<String, Object?>> note = firestore.doc(
     'users/${user.uid}/notes/first',
   );

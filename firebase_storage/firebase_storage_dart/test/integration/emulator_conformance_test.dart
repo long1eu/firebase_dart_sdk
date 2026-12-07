@@ -180,7 +180,7 @@ void main() {
       'the client maps it to object-not-found with the status and the text body',
       () async {
         await expectLater(
-          storage.ref('$run/missing.txt').metadata(),
+          storage.ref('$run/missing.txt').getMetadata(),
           throwsA(
             isA<FirebaseStorageException>()
                 .having(
@@ -277,12 +277,12 @@ void main() {
     );
 
     test(
-      'the client: getBytes(maxSize) asks for one byte more and tells a larger object',
+      'the client: getData(maxSize) asks for one byte more and tells a larger object',
       () async {
         final Reference ref = storage.ref('$run/range.txt');
-        expect(utf8.decode(await ref.getBytes(maxSize: 11)), 'hello world');
+        expect(utf8.decode(await ref.getData(maxSize: 11)), 'hello world');
         await expectLater(
-          ref.getBytes(maxSize: 4),
+          ref.getData(maxSize: 4),
           throwsA(
             isA<FirebaseStorageException>().having(
               (FirebaseStorageException e) => e.code,
@@ -291,7 +291,7 @@ void main() {
             ),
           ),
         );
-        expect(utf8.decode(await ref.getBytes(maxSize: 1000)), 'hello world');
+        expect(utf8.decode(await ref.getData(maxSize: 1000)), 'hello world');
       },
     );
   });
@@ -592,7 +592,7 @@ void main() {
         _jwt(<String, Object?>{'user_id': 'u2', 'sub': 'u2'}),
       );
       await expectLater(
-        u2.ref('users/u1/$run.txt').metadata(),
+        u2.ref('users/u1/$run.txt').getMetadata(),
         throwsA(
           isA<FirebaseStorageException>()
               .having(
@@ -641,7 +641,7 @@ void main() {
       'rules come before existence: a missing object is 403 signed out, 404 for an allowed user',
       () async {
         await expectLater(
-          authStorage(null).ref('users/u1/none-$run').metadata(),
+          authStorage(null).ref('users/u1/none-$run').getMetadata(),
           throwsA(
             isA<FirebaseStorageException>().having(
               (FirebaseStorageException e) => e.code,
@@ -653,7 +653,7 @@ void main() {
         await expectLater(
           authStorage(
             _jwt(<String, Object?>{'user_id': 'u1'}),
-          ).ref('users/u1/none-$run').metadata(),
+          ).ref('users/u1/none-$run').getMetadata(),
           throwsA(
             isA<FirebaseStorageException>().having(
               (FirebaseStorageException e) => e.code,
@@ -668,12 +668,12 @@ void main() {
 
   group('9. download tokens', () {
     test(
-      'each upload gets one token, and downloadUrl serves the object without credentials',
+      'each upload gets one token, and getDownloadUrl serves the object without credentials',
       () async {
         final Reference ref = storage.ref('$run/token.txt');
         final FullMetadata metadata = await ref.putString('tok');
         expect(metadata.downloadTokens, hasLength(1));
-        final String url = await ref.downloadUrl();
+        final String url = await ref.getDownloadUrl();
         expect(
           url,
           startsWith(
@@ -717,7 +717,7 @@ void main() {
       expect(fresh, isNot(contains(',')));
       final FullMetadata metadata = await storage
           .ref('$run/notoken.txt')
-          .metadata();
+          .getMetadata();
       expect(metadata.downloadTokens, <String>[fresh]);
     });
 
@@ -756,7 +756,7 @@ void main() {
         );
         addTearDown(other.close);
         await expectLater(
-          other.ref('x').metadata(),
+          other.ref('x').getMetadata(),
           throwsA(
             isA<FirebaseStorageException>()
                 .having(
@@ -779,7 +779,7 @@ void main() {
     test('a media download carries the object headers', () async {
       await storage
           .ref('$run/headers.txt')
-          .putBytes(
+          .putData(
             Uint8List.fromList(utf8.encode('abc')),
             metadata: const SettableMetadata(contentType: 'text/plain'),
           );

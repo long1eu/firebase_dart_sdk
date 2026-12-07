@@ -8,7 +8,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:firebase_app_dart/firebase_app_dart.dart' show GetTokenResult;
+import 'package:firebase_app_dart/firebase_app_dart.dart' show IdTokenResult;
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:test/test.dart';
 
@@ -360,7 +360,7 @@ void main() {
         final FirebaseAuth one = create(storageFor());
         await one.signInAnonymously();
         final Completer<void> release = store.holdNext();
-        final Future<GetTokenResult> refresh = quiet(
+        final Future<IdTokenResult> refresh = quiet(
           one.getAccessToken(forceRefresh: true),
         );
         await nextInstanceSignsInB(one, release);
@@ -473,7 +473,7 @@ void main() {
     test('a sign-out during the restore signs A out and deletes it', () async {
       final FirebaseAuth two = await storedA();
       final List<String?> states = <String?>[];
-      two.authStateChanges().listen((AuthUser? u) => states.add(u?.uid));
+      two.authStateChanges().listen((User? u) => states.add(u?.uid));
       final Completer<void> release = store.holdNext();
       final Future<void> restoring = quiet(two.restore());
       await store.entered(store.lastHeld);
@@ -494,7 +494,7 @@ void main() {
     test('a sign-in during the restore wins; A is never loaded', () async {
       final FirebaseAuth two = await storedA();
       final List<String?> states = <String?>[];
-      two.authStateChanges().listen((AuthUser? u) => states.add(u?.uid));
+      two.authStateChanges().listen((User? u) => states.add(u?.uid));
       final Completer<void> release = store.holdNext();
       final Future<void> restoring = quiet(two.restore());
       await store.entered(store.lastHeld);
@@ -992,7 +992,7 @@ void main() {
         final FirebaseAuth one = create(store);
         await one.signInAnonymously();
         final List<String?> states = <String?>[];
-        one.authStateChanges().listen((AuthUser? u) => states.add(u?.uid));
+        one.authStateChanges().listen((User? u) => states.add(u?.uid));
         await pump();
         states.clear();
         final Completer<void> release = store.holdNext();
@@ -1366,7 +1366,7 @@ void main() {
           local.storedElsewhere(null, notify: false);
           final Completer<void> refreshRead = local.holdNext();
           final int held = local.lastHeld;
-          final Future<GetTokenResult> refreshed = quiet(
+          final Future<IdTokenResult> refreshed = quiet(
             one.getAccessToken(forceRefresh: true),
           );
           await local.entered(held);
@@ -1928,7 +1928,7 @@ void main() {
           rotateRefreshTokens();
           final Completer<void> refreshRead = local.holdNext();
           final int held = local.lastHeld;
-          final Future<GetTokenResult> refreshed = one.getAccessToken(
+          final Future<IdTokenResult> refreshed = one.getAccessToken(
             forceRefresh: true,
           );
           await local.entered(held);
@@ -2307,7 +2307,7 @@ void main() {
           final int held = store.lastHeld;
           final Future<void> restored = one.restore();
           await store.entered(held);
-          final Future<GetTokenResult> refreshed = one.getAccessToken(
+          final Future<IdTokenResult> refreshed = one.getAccessToken(
             forceRefresh: true,
           );
           await turns();
@@ -2527,20 +2527,20 @@ void main() {
         });
         int requests() =>
             backend.methods.where((String m) => m == 'token').length;
-        final Future<GetTokenResult> ofB = quiet(
+        final Future<IdTokenResult> ofB = quiet(
           one.getAccessToken(forceRefresh: true),
         );
         await until(() => requests() == 1);
         await one.signOut();
         await signInC(one);
-        final Future<GetTokenResult> ofC = quiet(
+        final Future<IdTokenResult> ofC = quiet(
           one.getAccessToken(forceRefresh: true),
         );
         await until(() => requests() == 2);
         gates[uidB]!.complete();
         await ofB;
         await turns();
-        final Future<GetTokenResult> third = quiet(
+        final Future<IdTokenResult> third = quiet(
           one.getAccessToken(forceRefresh: true),
         );
         await turns();
@@ -2606,7 +2606,7 @@ void main() {
       final int n = held.lastHeld;
       final Future<void> restored = quiet(one.restore());
       await held.entered(n);
-      final Future<GetTokenResult> refreshed = quiet(
+      final Future<IdTokenResult> refreshed = quiet(
         other.getAccessToken(forceRefresh: true),
       );
       await turns();

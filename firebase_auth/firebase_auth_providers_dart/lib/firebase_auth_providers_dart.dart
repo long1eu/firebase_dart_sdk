@@ -24,7 +24,7 @@
 ///     ),
 ///   );
 ///   final FirebaseAuth auth = await FirebaseAuth.forApp(app);
-///   final AuthUser user = await auth.signInAnonymously();
+///   final User user = await auth.signInAnonymously();
 ///   print(user.uid);
 /// }
 /// ```

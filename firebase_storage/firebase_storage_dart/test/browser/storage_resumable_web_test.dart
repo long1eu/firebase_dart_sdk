@@ -63,7 +63,7 @@ void main() {
       data.length,
     });
     expect(seen.last.state, UploadState.success);
-    expect(await ref.getBytes(), data);
+    expect(await ref.getData(), data);
   });
 
   test('pause then resume completes the upload', () async {
@@ -82,7 +82,7 @@ void main() {
     expect(task.resume(), isTrue);
 
     expect((await task.result).size, data.length);
-    expect(await ref.getBytes(), data);
+    expect(await ref.getData(), data);
   });
 
   test('cancel fails the result and leaves no object', () async {
@@ -95,7 +95,7 @@ void main() {
     expect(task.cancel(), isTrue);
     await expectLater(task.result, throwsStorageCode('canceled'));
     expect(task.state, UploadState.canceled);
-    await expectLater(ref.metadata(), throwsStorageCode('object-not-found'));
+    await expectLater(ref.getMetadata(), throwsStorageCode('object-not-found'));
   });
 
   test('a second task resumes the session of a paused one', () async {
@@ -118,7 +118,7 @@ void main() {
     expect((await second.result).size, data.length);
     expect(second.sessionUri, session);
     expect(paused.bytesTransferred, greaterThan(0));
-    expect(await ref.getBytes(), data);
+    expect(await ref.getData(), data);
   });
 
   group('rules', () {
@@ -137,7 +137,7 @@ void main() {
       await expectLater(
         signedOut
             .ref('shared/x-$prefix'.replaceAll('/', '-'))
-            .putBytes(Uint8List.fromList(<int>[1, 2, 3])),
+            .putData(Uint8List.fromList(<int>[1, 2, 3])),
         throwsA(
           isA<FirebaseStorageException>()
               .having(

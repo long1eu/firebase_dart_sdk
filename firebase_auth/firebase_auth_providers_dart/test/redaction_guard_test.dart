@@ -169,7 +169,7 @@ _holders = <(String, Object Function())>[
     'OAuthAccessToken',
     () => OAuthAccessToken('sentinel-access-token', DateTime.utc(2030)),
   ),
-  ('GetTokenResult', () => GetTokenResult(_jwt())),
+  ('IdTokenResult', () => IdTokenResult(_jwt())),
   (
     'ActionCodeURL',
     () => ActionCodeURL.parseLink(
@@ -188,7 +188,7 @@ _holders = <(String, Object Function())>[
   (
     'UserCredential',
     () => UserCredential(
-      const AuthUser(uid: 'uid-1'),
+      const User(uid: 'uid-1'),
       credential: _oauth(),
       additionalUserInfo: const AdditionalUserInfo(
         isNewUser: false,
@@ -299,7 +299,7 @@ final List<(String, Map<String, Object?> Function())> _jsonWithoutSecrets =
       (
         'UserCredential.toJson (credential and profile left out)',
         () => UserCredential(
-          const AuthUser(uid: 'uid-1'),
+          const User(uid: 'uid-1'),
           credential: _oauth(),
           additionalUserInfo: const AdditionalUserInfo(
             isNewUser: false,

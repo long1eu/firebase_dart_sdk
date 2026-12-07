@@ -23,18 +23,18 @@ void main() {
 
   tearDown(() => auth.dispose());
 
-  List<String?> uids(List<AuthUser?> users) => <String?>[
-    for (final AuthUser? user in users) user?.uid,
+  List<String?> uids(List<User?> users) => <String?>[
+    for (final User? user in users) user?.uid,
   ];
 
   group('authStateChanges', () {
     test(
       'starts with the current user, then follows sign-in and sign-out',
       () async {
-        final List<AuthUser?> events = <AuthUser?>[];
+        final List<User?> events = <User?>[];
         auth.authStateChanges().listen(events.add);
         await pump();
-        expect(events, <AuthUser?>[null]);
+        expect(events, <User?>[null]);
 
         await auth.signInAnonymously();
         await pump();
@@ -74,7 +74,7 @@ void main() {
       await first.signInAnonymously();
       await first.dispose();
 
-      final List<AuthUser?> events = <AuthUser?>[];
+      final List<User?> events = <User?>[];
       final Future<void> restoring = auth.restore();
       auth.authStateChanges().listen(events.add);
       await restoring;
@@ -87,7 +87,7 @@ void main() {
       await first.signInAnonymously();
       await first.dispose();
 
-      final List<AuthUser?> events = <AuthUser?>[];
+      final List<User?> events = <User?>[];
       auth.authStateChanges().listen(events.add);
       await pump();
       await auth.restore();
@@ -105,7 +105,7 @@ void main() {
 
   group('idTokenChanges', () {
     test('also emits for every new token', () async {
-      final List<AuthUser?> events = <AuthUser?>[];
+      final List<User?> events = <User?>[];
       auth.idTokenChanges().listen(events.add);
       await auth.signInAnonymously();
       await auth.getAccessToken(forceRefresh: true);
@@ -239,13 +239,13 @@ void main() {
         await auth.signInAnonymously();
         final Completer<http.Response> answer = Completer<http.Response>();
         backend.on('token', (Map<String, Object?> body) => answer.future);
-        final Future<GetTokenResult> token = auth.getAccessToken(
+        final Future<IdTokenResult> token = auth.getAccessToken(
           forceRefresh: true,
         );
         Object? error;
         unawaited(
           token.then<void>(
-            (GetTokenResult _) {},
+            (IdTokenResult _) {},
             onError: (Object e) => error = e,
           ),
         );
@@ -306,13 +306,11 @@ void main() {
   group('beforeAuthStateChanged', () {
     test('runs before the user changes, and is awaited', () async {
       final List<String> log = <String>[];
-      auth.beforeAuthStateChanged((AuthUser? next) async {
+      auth.beforeAuthStateChanged((User? next) async {
         await pump();
         log.add('before ${next?.uid} (current ${auth.uid})');
       });
-      auth.authStateChanges().listen(
-        (AuthUser? u) => log.add('state ${u?.uid}'),
-      );
+      auth.authStateChanges().listen((User? u) => log.add('state ${u?.uid}'));
       await pump();
       await auth.signInAnonymously();
       await auth.signOut();
@@ -329,18 +327,18 @@ void main() {
     test('a callback that throws blocks the change: login-blocked', () async {
       final List<String> log = <String>[];
       auth.beforeAuthStateChanged(
-        (AuthUser? next) => log.add('first'),
+        (User? next) => log.add('first'),
         onAbort: () => log.add('abort first'),
       );
       auth.beforeAuthStateChanged(
-        (AuthUser? next) => log.add('second'),
+        (User? next) => log.add('second'),
         onAbort: () {
           log.add('abort second');
           throw StateError('ignored');
         },
       );
       final void Function() remove = auth.beforeAuthStateChanged(
-        (AuthUser? next) => throw StateError('not allowed'),
+        (User? next) => throw StateError('not allowed'),
         onAbort: () => log.add('abort third'),
       );
       await expectLater(
@@ -369,7 +367,7 @@ void main() {
       remove();
       await auth.signInAnonymously();
       final void Function() block = auth.beforeAuthStateChanged(
-        (AuthUser? next) => throw StateError('stay'),
+        (User? next) => throw StateError('stay'),
       );
       await expectLater(auth.signOut(), throwsAuth('login-blocked'));
       expect(auth.uid, 'anon-user');
@@ -382,7 +380,7 @@ void main() {
       'a session the backend ended signs out without the callbacks',
       () async {
         await auth.signInAnonymously();
-        auth.beforeAuthStateChanged((AuthUser? next) => throw StateError('no'));
+        auth.beforeAuthStateChanged((User? next) => throw StateError('no'));
         backend.on('token', (_) => errorResponse('TOKEN_EXPIRED'));
         await expectLater(
           auth.getAccessToken(forceRefresh: true),
@@ -403,7 +401,7 @@ void main() {
       );
       final List<String> tokens = <String>[];
       auth.onTokenChanged.listen((AuthTokenChange c) => tokens.add(c.token));
-      final List<AuthUser?> states = <AuthUser?>[];
+      final List<User?> states = <User?>[];
       auth.authStateChanges().listen(states.add);
       await pump();
       backend.requests.clear();
@@ -449,7 +447,7 @@ void main() {
         throwsAuth('invalid-user-token'),
       );
       await expectLater(
-        auth.updateCurrentUser(const AuthUser(uid: 'made-up')),
+        auth.updateCurrentUser(const User(uid: 'made-up')),
         throwsAuth('invalid-user-token'),
       );
       expect(auth.uid, isNull);
@@ -459,7 +457,7 @@ void main() {
       final FirebaseAuth other = backend.create(storage: InMemoryAuthStorage());
       addTearDown(other.dispose);
       await other.signInAnonymously();
-      auth.beforeAuthStateChanged((AuthUser? next) => throw StateError('no'));
+      auth.beforeAuthStateChanged((User? next) => throw StateError('no'));
       await expectLater(
         auth.updateCurrentUser(other.currentUser),
         throwsAuth('login-blocked'),

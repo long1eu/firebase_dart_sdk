@@ -36,9 +36,9 @@ class _UnsignedUser extends dart_app.AuthTokenProvider {
   final String _uid;
 
   @override
-  Future<dart_app.GetTokenResult> getAccessToken({
+  Future<dart_app.IdTokenResult> getAccessToken({
     required bool forceRefresh,
-  }) async => dart_app.GetTokenResult(_unsignedJwt(_uid));
+  }) async => dart_app.IdTokenResult(_unsignedJwt(_uid));
 
   @override
   String? get uid => _uid;

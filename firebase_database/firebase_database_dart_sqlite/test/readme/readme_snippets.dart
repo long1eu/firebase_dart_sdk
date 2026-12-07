@@ -122,7 +122,7 @@ Future<void> clientReadme_ondisconnect_and_presence_1() async {
     if (!connected) {
       return;
     }
-    await status.onDisconnect.set(<String, Object?>{'state': 'offline', 'at': ServerValue.timestamp});
+    await status.onDisconnect().set(<String, Object?>{'state': 'offline', 'at': ServerValue.timestamp});
     await status.set(<String, Object?>{'state': 'online', 'at': ServerValue.timestamp});
   });
   // ... later, to stop:
@@ -146,9 +146,9 @@ Future<void> clientReadme_connection_state_1() async {
   database.onConnected.listen((bool connected) => print('connected: $connected'));
   await database.onConnected.firstWhere((bool connected) => connected);
 
-  database.goOffline(); // synchronous; listeners keep their data, writes wait in a queue
+  await database.goOffline(); // at once; listeners keep their data, writes wait in a queue
   final Future<void> queued = database.ref('queued').set('written offline');
-  database.goOnline(); // sends the queue in order
+  await database.goOnline(); // sends the queue in order
   await queued;
 }
 

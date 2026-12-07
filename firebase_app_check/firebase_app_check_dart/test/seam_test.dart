@@ -709,7 +709,7 @@ void main() {
       final _Harness harness = _Harness(async);
       final List<String> events = <String>[];
       final List<String> seamEvents = <String>[];
-      harness.appCheck.onTokenChanged.listen(
+      harness.appCheck.onTokenChange.listen(
         (AppCheckToken token) => events.add(token.token),
       );
       harness.seam.onTokenChanged.listen(
@@ -736,13 +736,13 @@ void main() {
   });
 
   test(
-    'the public onTokenChanged ends at close(); the seam stream does not',
+    'the public onTokenChange ends at close(); the seam stream does not',
     () {
       fakeAsync((FakeAsync async) {
         final _Harness harness = _Harness(async);
         bool publicDone = false;
         bool seamDone = false;
-        harness.appCheck.onTokenChanged.listen(
+        harness.appCheck.onTokenChange.listen(
           null,
           onDone: () => publicDone = true,
         );

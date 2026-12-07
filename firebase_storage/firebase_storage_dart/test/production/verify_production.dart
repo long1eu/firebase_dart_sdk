@@ -188,10 +188,10 @@ class StaleFirstAuth extends AuthTokenProvider {
   final List<bool> calls = <bool>[];
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async {
     calls.add(forceRefresh);
     if (!forceRefresh) {
-      return GetTokenResult('kit-not-a-valid-token');
+      return IdTokenResult('kit-not-a-valid-token');
     }
     return _real.getAccessToken(forceRefresh: true);
   }
@@ -358,7 +358,7 @@ class Kit {
     if (auth == null) {
       return const <String, String>{};
     }
-    final GetTokenResult token = await auth.getAccessToken(forceRefresh: false);
+    final IdTokenResult token = await auth.getAccessToken(forceRefresh: false);
     return <String, String>{'Authorization': 'Firebase ${token.token}'};
   }
 
@@ -411,7 +411,7 @@ class Kit {
     track(objectName);
     return storage
         .ref(objectName)
-        .putBytes(data, metadata: SettableMetadata(contentType: contentType));
+        .putData(data, metadata: SettableMetadata(contentType: contentType));
   }
 
   /// Deletes every object the run could have written; returns how many deletes succeeded or found nothing.
@@ -520,7 +520,7 @@ Future<CheckResult> _error404(Kit kit) async {
   final storage = kit.newStorage();
   String sdk;
   try {
-    await storage.storage.ref(kit.name('does_not_exist.txt')).metadata();
+    await storage.storage.ref(kit.name('does_not_exist.txt')).getMetadata();
     sdk = 'no error';
   } on FirebaseStorageException catch (e) {
     sdk =
@@ -610,7 +610,7 @@ Future<CheckResult> _error403(Kit kit) async {
   final storage = kit.newStorage(signedIn: false);
   String sdk;
   try {
-    await storage.storage.refFromUrl('gs://$denied/$objectName').metadata();
+    await storage.storage.refFromUrl('gs://$denied/$objectName').getMetadata();
     sdk = 'no error';
   } on FirebaseStorageException catch (e) {
     sdk = e.code;
@@ -680,7 +680,7 @@ Future<CheckResult> _range(Kit kit) async {
       '(${_clip(part.body)}); a past-the-end range answered HTTP ${beyond.statusCode}.',
       details: const <String>[
         'A finding about the backend: a ranged read of a rules-protected object was refused. The SDK sends Range '
-            'only as bytes=0-N in getBytes(maxSize), which check 19 shows is served.',
+            'only as bytes=0-N in getData(maxSize), which check 19 shows is served.',
       ],
       observed: observed,
     );
@@ -729,7 +729,7 @@ Future<CheckResult> _downloadToken(Kit kit) async {
     final Reference ref = storage.storage.ref(kit.name('token.bin'));
     final String url;
     try {
-      url = await ref.downloadUrl();
+      url = await ref.getDownloadUrl();
     } on FirebaseStorageException catch (e) {
       return CheckResult(
         Status.fail,
@@ -1336,7 +1336,7 @@ Future<CheckResult> _appCheck(Kit kit) async {
     String outcome;
     String code;
     try {
-      await dummy.storage.ref(kit.name('appcheck.bin')).metadata();
+      await dummy.storage.ref(kit.name('appcheck.bin')).getMetadata();
       outcome = 'ACCEPTED';
       code = 'ok';
     } on FirebaseStorageException catch (e) {
@@ -1379,7 +1379,7 @@ Future<CheckResult> _gmpid(Kit kit) async {
   final storage = kit.newStorage();
   try {
     await kit.put(storage.storage, 'gmpid.bin', Kit.bytes(64, 12));
-    await storage.storage.ref(kit.name('gmpid.bin')).metadata();
+    await storage.storage.ref(kit.name('gmpid.bin')).getMetadata();
     final List<Seen> sdkSeen = storage.client.seen;
     final bool allSent =
         sdkSeen.isNotEmpty &&
@@ -1430,7 +1430,7 @@ Future<CheckResult> _refresh401(Kit kit) async {
   try {
     final FullMetadata metadata = await stored.storage
         .ref(kit.name('refresh.bin'))
-        .metadata();
+        .getMetadata();
     final List<int?> statuses = <int?>[
       for (final Seen s in stored.client.seen) s.status,
     ];
@@ -1632,7 +1632,7 @@ Future<CheckResult> _retry5xx(Kit kit) async {
     final Stopwatch clock = Stopwatch()..start();
     final FullMetadata metadata = await storage.storage
         .ref(kit.name('retry.bin'))
-        .metadata();
+        .getMetadata();
     final List<int?> statuses = <int?>[
       for (final Seen s in storage.client.seen) s.status,
     ];
@@ -1769,7 +1769,7 @@ Future<CheckResult> _sdkEmptyUnknownLength(Kit kit) async {
     );
     final int totalAtStart = task.totalBytes;
     final FullMetadata metadata = await task.result;
-    final Uint8List stored = await ref.getBytes();
+    final Uint8List stored = await ref.getData();
     // The session start and one empty finalize.
     final int requests = storage.client.seen
         .where((Seen s) => s.path.endsWith('/o') && s.method == 'POST')
@@ -1924,7 +1924,7 @@ Future<CheckResult> _sdkDownload(Kit kit) async {
   try {
     await kit.put(storage.storage, 'sdk_download.bin', data);
     final Reference ref = storage.storage.ref(kit.name('sdk_download.bin'));
-    final Uint8List whole = await ref.getBytes();
+    final Uint8List whole = await ref.getData();
     final List<int> part = <int>[
       for (final List<int> chunk in await ref.openRead(100, 200).toList())
         ...chunk,
@@ -1936,12 +1936,12 @@ Future<CheckResult> _sdkDownload(Kit kit) async {
     ];
     String tooLarge;
     try {
-      await ref.getBytes(maxSize: 100);
+      await ref.getData(maxSize: 100);
       tooLarge = 'no error';
     } on FirebaseStorageException catch (e) {
       tooLarge = e.code;
     }
-    final Uint8List limited = await ref.getBytes(maxSize: data.length);
+    final Uint8List limited = await ref.getData(maxSize: data.length);
     final Map<String, Object?> observed = <String, Object?>{
       'whole': _same(whole, data),
       'range': _same(part, data.sublist(100, 200)),
@@ -1955,7 +1955,7 @@ Future<CheckResult> _sdkDownload(Kit kit) async {
     return CheckResult(
       ok ? Status.pass : Status.fail,
       ok
-          ? 'DOWNLOADED: getBytes returned all ${data.length} bytes, openRead(100, 200) and the open-ended tail '
+          ? 'DOWNLOADED: getData returned all ${data.length} bytes, openRead(100, 200) and the open-ended tail '
                 'returned the right bytes, maxSize 100 threw $tooLarge and maxSize = size returned everything.'
           : 'A download did not return the expected bytes: $observed.',
       observed: observed,
@@ -2121,7 +2121,7 @@ Future<CheckResult> _sdkDownloadGzip(Kit kit) async {
     kit.track(objectName);
     await storage.storage
         .ref(objectName)
-        .putBytes(
+        .putData(
           stored,
           metadata: const SettableMetadata(
             contentType: 'text/plain',
@@ -2181,7 +2181,7 @@ Future<CheckResult> _sdkGzipStored(Kit kit) async {
     final String objectName = kit.name('sdk_gzip.txt');
     kit.track(objectName);
     final Reference ref = storage.storage.ref(objectName);
-    await ref.putBytes(
+    await ref.putData(
       stored,
       metadata: const SettableMetadata(
         contentType: 'text/plain',
@@ -2198,14 +2198,14 @@ Future<CheckResult> _sdkGzipStored(Kit kit) async {
 
     Future<List<int>> collect(Stream<List<int>> s) =>
         s.expand((List<int> c) => c).toList();
-    final Object whole = await attempt(ref.getBytes);
+    final Object whole = await attempt(ref.getData);
     final Object tail = await attempt(() => collect(ref.openRead(1000)));
     final Object range = await attempt(() => collect(ref.openRead(1000, 2000)));
     final Object limited = await attempt(
-      () => ref.getBytes(maxSize: plain.length),
+      () => ref.getData(maxSize: plain.length),
     );
     final Object tooLarge = await attempt(
-      () => ref.getBytes(maxSize: plain.length - 1),
+      () => ref.getData(maxSize: plain.length - 1),
     );
     final Map<String, Object?> observed = <String, Object?>{
       'storedBytes': stored.length,
@@ -2256,19 +2256,19 @@ Future<CheckResult> _signedInRoundTrip(Kit kit) async {
     final Reference ref = signedIn.storage.refFromUrl(
       'gs://$bucket/$objectName',
     );
-    final FullMetadata written = await ref.putBytes(
+    final FullMetadata written = await ref.putData(
       data,
       metadata: const SettableMetadata(contentType: 'application/x-verify'),
     );
-    final Uint8List read = await ref.getBytes();
-    final FullMetadata metadata = await ref.metadata();
+    final Uint8List read = await ref.getData();
+    final FullMetadata metadata = await ref.getMetadata();
     final ListResult listed = await signedIn.storage
         .refFromUrl('gs://$bucket/${kit.prefix}')
         .list();
     await ref.delete();
     String after;
     try {
-      await ref.metadata();
+      await ref.getMetadata();
       after = 'still there';
     } on FirebaseStorageException catch (e) {
       after = e.code;
@@ -2279,7 +2279,7 @@ Future<CheckResult> _signedInRoundTrip(Kit kit) async {
         'gs://$bucket/$objectName',
       );
       try {
-        await anonymous.getBytes();
+        await anonymous.getData();
         withoutUser = 'served';
       } on FirebaseStorageException catch (e) {
         withoutUser = e.code;

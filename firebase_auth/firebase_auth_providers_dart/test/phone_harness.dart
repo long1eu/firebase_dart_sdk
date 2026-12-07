@@ -50,7 +50,7 @@ class PhoneBackend {
   late final PhonePlatform platform;
 
   static String _uidOf(String idToken) =>
-      GetTokenResult(idToken).claims['sub']! as String;
+      IdTokenResult(idToken).claims['sub']! as String;
 
   Map<String, Object?> _tokensFor(String user, String stage) =>
       <String, Object?>{

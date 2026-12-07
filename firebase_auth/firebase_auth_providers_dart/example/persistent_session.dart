@@ -47,7 +47,7 @@ Future<void> main() async {
       FirebaseAuth auth,
     ) async {
       print('first run, signed in: ${auth.currentUser != null}');
-      final AuthUser user = await auth.signInAnonymously();
+      final User user = await auth.signInAnonymously();
       return user.uid;
     });
     if (Platform.isMacOS || Platform.isLinux) {
@@ -59,9 +59,7 @@ Future<void> main() async {
       print('second run, same user: ${auth.currentUser?.uid == uid}');
       // The restored session has no ID token yet: the first request gets one
       // with the stored refresh token.
-      final GetTokenResult token = await auth.getAccessToken(
-        forceRefresh: false,
-      );
+      final IdTokenResult token = await auth.getIdTokenResult();
       print('fresh ID token for the user: ${token.claims['user_id'] == uid}');
       // Deleting the account signs out (as signOut() does), which removes the
       // session from the storage.

@@ -88,7 +88,7 @@ final class ProviderTokenSource implements RealtimeTokenSource {
     }
     final bool force = _authLimit.take(requested: forceRefresh);
     try {
-      final GetTokenResult result = await auth.getAccessToken(
+      final IdTokenResult result = await auth.getAccessToken(
         forceRefresh: force,
       );
       return _nonEmpty(result.token);

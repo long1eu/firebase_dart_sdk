@@ -30,12 +30,12 @@ Future<void> main() async {
 
   // All bytes at once. maxSize makes a larger object fail instead of filling
   // memory.
-  final Uint8List bytes = await file.getBytes();
-  print('getBytes(): ${bytes.length} bytes');
+  final Uint8List bytes = await file.getData();
+  print('getData(): ${bytes.length} bytes');
   try {
-    await file.getBytes(maxSize: 4);
+    await file.getData(maxSize: 4);
   } on FirebaseStorageException catch (error) {
-    print('getBytes(maxSize: 4): ${error.code}');
+    print('getData(maxSize: 4): ${error.code}');
   }
 
   await file.delete();

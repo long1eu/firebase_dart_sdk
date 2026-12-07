@@ -39,14 +39,14 @@ class _MockAuthProvider implements AuthTokenProvider {
   final List<bool> getAccessTokenCalls = <bool>[];
 
   /// Called for every getAccessToken; defaults to a completed result.
-  Future<GetTokenResult> Function() onGetAccessToken =
-      () async => GetTokenResult(_jwt('TestToken'));
+  Future<IdTokenResult> Function() onGetAccessToken =
+      () async => IdTokenResult(_jwt('TestToken'));
 
   @override
   String? uid;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) {
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) {
     getAccessTokenCalls.add(forceRefresh);
     return onGetAccessToken();
   }
@@ -164,7 +164,7 @@ void main() {
     final FirebaseAuthCredentialsProvider provider =
         FirebaseAuthCredentialsProvider(auth);
     final Exception getAccessTokenException = Exception();
-    auth.onGetAccessToken = () => Future<GetTokenResult>.error(getAccessTokenException);
+    auth.onGetAccessToken = () => Future<IdTokenResult>.error(getAccessTokenException);
 
     await expectLater(
         provider.token, throwsA(same(getAccessTokenException)));
@@ -174,7 +174,7 @@ void main() {
       () async {
     final FirebaseAuthCredentialsProvider provider =
         FirebaseAuthCredentialsProvider(auth);
-    auth.onGetAccessToken = () async => GetTokenResult(_jwt('TestToken'));
+    auth.onGetAccessToken = () async => IdTokenResult(_jwt('TestToken'));
 
     expect(await provider.token, _jwt('TestToken'));
   });
@@ -193,7 +193,7 @@ void main() {
       () async {
     final FirebaseAuthCredentialsProvider provider =
         FirebaseAuthCredentialsProvider(auth);
-    final Completer<GetTokenResult> first = Completer<GetTokenResult>();
+    final Completer<IdTokenResult> first = Completer<IdTokenResult>();
 
     // Order of operations:
     // 1. token calls getAccessToken(), which returns an uncompleted future.
@@ -207,8 +207,8 @@ void main() {
 
     auth.tokenChanges.add(AuthTokenChange(_jwt('changed')));
     await _flush();
-    auth.onGetAccessToken = () async => GetTokenResult(_jwt('TestToken2'));
-    first.complete(GetTokenResult(_jwt('TestToken')));
+    auth.onGetAccessToken = () async => IdTokenResult(_jwt('TestToken2'));
+    first.complete(IdTokenResult(_jwt('TestToken')));
 
     expect(await result, _jwt('TestToken2'));
     expect(auth.getAccessTokenCalls.length, 2);

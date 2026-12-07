@@ -234,7 +234,7 @@ void main() {
         async.elapse(const Duration(seconds: 3));
         expect(server.requests, isEmpty);
 
-        auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
+        auth.waiting.single.complete(IdTokenResult(fakeAuthToken));
         async.flushMicrotasks();
         expect(
           server.requests.single.header('authorization'),
@@ -299,7 +299,7 @@ void main() {
         async.elapse(const Duration(seconds: 8));
         expect(server.requests, isEmpty);
 
-        auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
+        auth.waiting.single.complete(IdTokenResult(fakeAuthToken));
         async.flushMicrotasks();
         expect(server.requests, hasLength(1));
 
@@ -376,8 +376,8 @@ void main() {
         ]);
         expect(auth.waiting, hasLength(2));
 
-        for (final Completer<GetTokenResult> waiting in auth.waiting) {
-          waiting.complete(GetTokenResult(fakeAuthToken));
+        for (final Completer<IdTokenResult> waiting in auth.waiting) {
+          waiting.complete(IdTokenResult(fakeAuthToken));
         }
         async.elapse(const Duration(seconds: 10));
         expect(server.requests, isEmpty);
@@ -410,7 +410,7 @@ void main() {
         expect(call.error, _deadline('The call did not finish within 2 s.'));
         expect(stream.errors, hasLength(1));
 
-        for (final Completer<GetTokenResult> waiting in auth.waiting) {
+        for (final Completer<IdTokenResult> waiting in auth.waiting) {
           waiting.completeError(StateError('FAKE-LATE-PROVIDER-FAILURE'));
         }
         async.elapse(const Duration(seconds: 10));
@@ -548,7 +548,7 @@ void main() {
         async.flushMicrotasks();
         expect(call.error, _cancelled);
 
-        auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
+        auth.waiting.single.complete(IdTokenResult(fakeAuthToken));
         async.elapse(const Duration(seconds: 1));
         expect(server.requests, isEmpty);
         _end(async, app);
@@ -580,7 +580,7 @@ void main() {
           async.flushMicrotasks();
 
           trigger.complete();
-          auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
+          auth.waiting.single.complete(IdTokenResult(fakeAuthToken));
           async.elapse(const Duration(seconds: 1));
           expect(call.error, _cancelled);
           expect(server.requests, isEmpty);
@@ -650,7 +650,7 @@ void main() {
         expect(closing.isDone, isTrue);
         expect(call.error, _closed);
 
-        auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
+        auth.waiting.single.complete(IdTokenResult(fakeAuthToken));
         async.elapse(const Duration(seconds: 1));
         expect(server.requests, isEmpty);
         _end(async, app);
@@ -685,7 +685,7 @@ void main() {
         expect(stream.errors, <Matcher>[_closed]);
         expect(stream.done, isTrue);
 
-        auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
+        auth.waiting.single.complete(IdTokenResult(fakeAuthToken));
         async.elapse(const Duration(seconds: 1));
         expect(server.requests, isEmpty);
         expect(stream.events, isEmpty);
@@ -721,7 +721,7 @@ void main() {
 
           int? sent;
           Probe<void>? closing;
-          auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
+          auth.waiting.single.complete(IdTokenResult(fakeAuthToken));
           afterHops(hops, () {
             sent = server.requests.length;
             closing = Probe<void>(functions.close());
@@ -763,7 +763,7 @@ void main() {
 
           int? sent;
           Probe<void>? closing;
-          auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
+          auth.waiting.single.complete(IdTokenResult(fakeAuthToken));
           afterHops(hops, () {
             sent = server.requests.length;
             closing = Probe<void>(functions.close());
@@ -841,7 +841,7 @@ void main() {
           async.flushMicrotasks();
 
           int? sent;
-          auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
+          auth.waiting.single.complete(IdTokenResult(fakeAuthToken));
           afterHops(hops, () {
             sent = server.requests.length;
             unawaited(stream.subscription.cancel());

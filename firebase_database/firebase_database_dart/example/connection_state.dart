@@ -19,8 +19,8 @@ Future<void> main() => runExample('connection', (db, root) async {
   await db.onConnected.firstWhere((bool connected) => connected);
   print('connected: ${db.isConnected}, offset: ${db.serverTimeOffset}');
 
-  // goOffline() is synchronous. Listeners keep their data and writes wait.
-  db.goOffline();
+  // goOffline() takes effect at once. Listeners keep their data and writes wait.
+  await db.goOffline();
   await settle();
   print('connected after goOffline: ${db.isConnected}');
 
@@ -32,7 +32,7 @@ Future<void> main() => runExample('connection', (db, root) async {
   print('local value while offline: ${local.snapshot.value}');
 
   // goOnline() sends the queue, in order, and the Future completes.
-  db.goOnline();
+  await db.goOnline();
   await queued;
   print('write completed after reconnect');
 

@@ -6,8 +6,8 @@ const FirebaseOptions _options = FirebaseOptions(apiKey: 'k', appId: 'app');
 
 class _Provider implements AuthTokenProvider {
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) =>
-      Future<GetTokenResult>.error(
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) =>
+      Future<IdTokenResult>.error(
         FirebaseNoSignedInUserException('No user is signed in.'),
       );
 

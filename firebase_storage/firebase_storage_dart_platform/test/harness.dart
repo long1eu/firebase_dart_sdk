@@ -89,9 +89,9 @@ class FixedToken extends dart_app.AuthTokenProvider {
   final String token;
 
   @override
-  Future<dart_app.GetTokenResult> getAccessToken({
+  Future<dart_app.IdTokenResult> getAccessToken({
     required bool forceRefresh,
-  }) async => dart_app.GetTokenResult(token);
+  }) async => dart_app.IdTokenResult(token);
 
   @override
   String? get uid => 'user';
@@ -140,11 +140,10 @@ class FakeAppCheck {
 /// for an app without a token, as a factory must not return null.
 class NoUser extends dart_app.AuthTokenProvider {
   @override
-  Future<dart_app.GetTokenResult> getAccessToken({
-    required bool forceRefresh,
-  }) => Future<dart_app.GetTokenResult>.error(
-    const dart_app.FirebaseNoSignedInUserException('No user is signed in.'),
-  );
+  Future<dart_app.IdTokenResult> getAccessToken({required bool forceRefresh}) =>
+      Future<dart_app.IdTokenResult>.error(
+        const dart_app.FirebaseNoSignedInUserException('No user is signed in.'),
+      );
 
   @override
   String? get uid => null;

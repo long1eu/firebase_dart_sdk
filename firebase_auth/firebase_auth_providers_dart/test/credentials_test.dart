@@ -344,7 +344,7 @@ void main() {
         email: 'a@example.com',
         password: 'p',
       );
-      final List<AuthUser?> changes = <AuthUser?>[];
+      final List<User?> changes = <User?>[];
       auth.userChanges().listen(changes.add);
       backend.on(
         'accounts:update',
@@ -355,7 +355,7 @@ void main() {
           ],
         }),
       );
-      final AuthUser user = await auth.unlink('phone');
+      final User user = await auth.unlink('phone');
       expect(backend.bodiesOf('accounts:update').single, <String, Object?>{
         'idToken': (await auth.getAccessToken(forceRefresh: false)).token,
         'deleteProvider': <Object?>['phone'],

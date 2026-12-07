@@ -6,7 +6,7 @@ import 'dart:typed_data';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_ai_dart/firebase_ai_dart.dart';
-import 'package:firebase_app_dart/firebase_app_dart.dart' show GetTokenResult;
+import 'package:firebase_app_dart/firebase_app_dart.dart' show IdTokenResult;
 import 'package:test/test.dart';
 
 import 'support/fakes.dart';
@@ -364,7 +364,7 @@ void main() {
         env.installAuth(
           FakeAuthProvider.answering((bool _) async {
             log.add('auth${++authCalls}');
-            return GetTokenResult(fakeAuthToken);
+            return IdTokenResult(fakeAuthToken);
           }),
         );
         env.server

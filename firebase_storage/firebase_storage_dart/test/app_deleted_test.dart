@@ -13,8 +13,8 @@ import 'fakes.dart';
 
 class _Token extends AuthTokenProvider {
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
-      GetTokenResult('id-token');
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      IdTokenResult('id-token');
 
   @override
   String? get uid => 'user';
@@ -37,7 +37,7 @@ void main() {
       }),
     );
     addTearDown(storage.close);
-    await storage.ref('o').metadata();
+    await storage.ref('o').getMetadata();
     expect(requests.single.headers['authorization'], 'Firebase id-token');
 
     await app.delete();
@@ -50,7 +50,7 @@ void main() {
       reason: 'the client does not listen to onDeleteApp',
     );
     await expectLater(
-      storage.ref('o').metadata(),
+      storage.ref('o').getMetadata(),
       throwsA(
         isA<StateError>().having(
           (StateError e) => e.message,

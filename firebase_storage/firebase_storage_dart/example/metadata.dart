@@ -11,7 +11,7 @@ Future<void> main() async {
   final Reference file = storage
       .ref(freshFolder('metadata'))
       .child('report.csv');
-  await file.putBytes(
+  await file.putData(
     Uint8List.fromList('a,b\n1,2\n'.codeUnits),
     metadata: const SettableMetadata(
       contentType: 'text/csv',
@@ -19,7 +19,7 @@ Future<void> main() async {
     ),
   );
 
-  final FullMetadata before = await file.metadata();
+  final FullMetadata before = await file.getMetadata();
   print('${before.name}: ${before.size} bytes, ${before.contentType}');
   print('custom: ${before.customMetadata}');
   print('created ${before.timeCreated}, md5 ${before.md5Hash}');

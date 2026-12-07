@@ -57,7 +57,7 @@ Future<void> main() async {
   // at Google's token endpoint. Later requests reuse the token until five
   // minutes before it expires.
   try {
-    final GetTokenResult token = await provider.getAccessToken(
+    final IdTokenResult token = await provider.getAccessToken(
       forceRefresh: false,
     );
     // Never print or log the token itself.

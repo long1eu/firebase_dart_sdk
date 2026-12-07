@@ -314,7 +314,7 @@ final class FullMetadata {
   /// The custom key-value pairs.
   final Map<String, String>? customMetadata;
 
-  /// The download tokens of the object; `Reference.downloadUrl` uses the first. Empty when there are none.
+  /// The download tokens of the object; `Reference.getDownloadUrl` uses the first. Empty when there are none.
   final List<String> downloadTokens;
 
   /// The fields of this metadata; null fields are left out.

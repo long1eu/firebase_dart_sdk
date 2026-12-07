@@ -141,7 +141,7 @@ void main() {
         1,
         then: (DatabaseEvent e) => h.log.add('P:${e.snapshot.priority}'),
       );
-      h.track('F', h.ref('a').onDisconnect.set(2, priority: 5));
+      h.track('F', h.ref('a').onDisconnect().set(2, priority: 5));
       h.settle();
       h.server.ackLastOnDisconnect();
       h.settle();
@@ -162,9 +162,12 @@ void main() {
         h.goDown();
         h.log.clear();
 
-        h.track('F', h.ref('a/x').onDisconnect.set(2));
-        h.track('U', h.ref('a').onDisconnect.update(<String, Object?>{'y': 2}));
-        h.track('C', h.ref('b').onDisconnect.cancel());
+        h.track('F', h.ref('a/x').onDisconnect().set(2));
+        h.track(
+          'U',
+          h.ref('a').onDisconnect().update(<String, Object?>{'y': 2}),
+        );
+        h.track('C', h.ref('b').onDisconnect().cancel());
         h.settle();
         h.track('P', h.db.purgeOutstandingWrites());
         h.settle();
@@ -193,10 +196,10 @@ void main() {
         h.listenAnswered('S1', h.ref('a').onValue, 'a', <String, Object?>{
           'x': 1,
         });
-        h.track('A', h.ref('a/x').onDisconnect.set(2));
+        h.track('A', h.ref('a/x').onDisconnect().set(2));
         h.settle();
         h.server.ackLastOnDisconnect();
-        h.track('F', h.ref('a/y').onDisconnect.set(2));
+        h.track('F', h.ref('a/y').onDisconnect().set(2));
         h.settle();
         h.log.clear();
 
@@ -219,7 +222,7 @@ void main() {
       h.listenAnswered('S1', h.ref('a').onValue, 'a', <String, Object?>{
         'x': 1,
       });
-      h.track('F', h.ref('a').onDisconnect.update(<String, Object?>{'y': 2}));
+      h.track('F', h.ref('a').onDisconnect().update(<String, Object?>{'y': 2}));
       h.settle();
       expect(h.server.requests.last, 'om /a');
       h.server.ackLastOnDisconnect();
@@ -233,7 +236,7 @@ void main() {
 
     scenario('remove registers o and removes the data on a drop', (Harness h) {
       h.listenAnswered('S1', h.ref('a').onValue, 'a', 1);
-      h.track('F', h.ref('a').onDisconnect.remove());
+      h.track('F', h.ref('a').onDisconnect().remove());
       h.settle();
       expect(h.server.requests.last, 'o /a');
       h.server.ackLastOnDisconnect();
@@ -249,12 +252,12 @@ void main() {
       Harness h,
     ) {
       h.listenAnswered('S1', h.ref('a').onValue, 'a', 1);
-      h.track('F', h.ref('a').onDisconnect.set(2));
+      h.track('F', h.ref('a').onDisconnect().set(2));
       h.settle();
       h.server.ackLastOnDisconnect();
       h.settle();
 
-      h.track('C', h.ref('a').onDisconnect.cancel());
+      h.track('C', h.ref('a').onDisconnect().cancel());
       h.settle();
       expect(h.server.requests.last, 'oc /a');
       expect(h.named('C'), isEmpty);
@@ -271,11 +274,11 @@ void main() {
       final int sent = h.server.requests.length;
       for (final String path in <String>['.info', '.info/connected']) {
         expect(
-          () => h.ref(path).onDisconnect.cancel(),
+          () => h.ref(path).onDisconnect().cancel(),
           throwsArgumentError,
           reason: path,
         );
-        expect(() => h.ref(path).onDisconnect.set(1), throwsArgumentError);
+        expect(() => h.ref(path).onDisconnect().set(1), throwsArgumentError);
       }
       h.settle();
       expect(h.server.requests.length, sent);

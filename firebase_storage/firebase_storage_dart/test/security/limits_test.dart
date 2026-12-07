@@ -8,14 +8,14 @@ import 'package:test/test.dart';
 import 'security_support.dart';
 
 void main() {
-  group('getBytes(maxSize:)', () {
+  group('getData(maxSize:)', () {
     test('asks for maxSize + 1 bytes with a Range header', () async {
       final RecordingClient client = RecordingClient(
         (SentRequest r) => respond(206, body: 'abc'),
       );
       final FirebaseStorage storage = securityStorage(securityApp(), client);
       addTearDown(storage.close);
-      await storage.ref('x').getBytes(maxSize: 10);
+      await storage.ref('x').getData(maxSize: 10);
       expect(client.sent.single.headers['Range'], 'bytes=0-10');
     });
 
@@ -30,7 +30,7 @@ void main() {
       );
       addTearDown(storage.close);
       await expectLater(
-        storage.ref('x').getBytes(maxSize: 1024),
+        storage.ref('x').getData(maxSize: 1024),
         throwsStorageCode('download-size-exceeded'),
       );
       expect(
@@ -47,7 +47,7 @@ void main() {
       final FirebaseStorage storage = securityStorage(securityApp(), client);
       addTearDown(storage.close);
       await expectLater(
-        storage.ref('x').getBytes(maxSize: -1),
+        storage.ref('x').getData(maxSize: -1),
         throwsStorageCode('invalid-argument'),
       );
       expect(client.sent, isEmpty);
@@ -68,7 +68,7 @@ void main() {
       );
       addTearDown(storage.close);
       await expectLater(
-        storage.ref('x').metadata().timeout(const Duration(seconds: 5)),
+        storage.ref('x').getMetadata().timeout(const Duration(seconds: 5)),
         throwsStorageCode('retry-limit-exceeded'),
       );
     },
@@ -88,7 +88,7 @@ void main() {
     );
     addTearDown(storage.close);
     await expectLater(
-      storage.ref('x').getBytes().timeout(const Duration(seconds: 5)),
+      storage.ref('x').getData().timeout(const Duration(seconds: 5)),
       throwsA(isA<FirebaseStorageException>()),
     );
   });

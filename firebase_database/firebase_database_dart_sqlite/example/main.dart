@@ -40,7 +40,7 @@ Future<void> main() async {
   const String written = 'hello from the first session';
 
   try {
-    // Session 1: online. Only data under a listener or startKeepingSynced is cached.
+    // Session 1: online. Only data under a listener or keepSynced is cached.
     final FirebaseDatabase first = FirebaseDatabase.emulator(
       app,
       host: emulator.host,
@@ -48,7 +48,7 @@ Future<void> main() async {
       persistence: sqlitePersistence(path),
     );
     final DatabaseReference ref = first.ref(key);
-    await ref.startKeepingSynced();
+    await ref.keepSynced(true);
     await ref.set(written);
     print('session 1 wrote: $written');
     print('session 1 persistence on disk: ${first.persistenceEnabled}');
@@ -62,7 +62,7 @@ Future<void> main() async {
       port: emulator.port,
       persistence: sqlitePersistence(path),
     );
-    second.goOffline();
+    await second.goOffline();
     // Offline, get() answers from the cache, and throws when the cache has nothing for the path.
     Object? read;
     try {

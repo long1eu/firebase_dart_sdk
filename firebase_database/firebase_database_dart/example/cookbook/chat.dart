@@ -50,7 +50,7 @@ Future<void> main() => runExample('chat', (db, root) async {
 
     // A typing flag that the server clears if the app disappears.
     final DatabaseReference typing = room.child('typing/ada');
-    await typing.onDisconnect.remove();
+    await typing.onDisconnect().remove();
     await typing.set(true);
     await typing.remove();
 

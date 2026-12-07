@@ -386,8 +386,8 @@ void main() {
         expect(stream.errors, <Matcher>[_closed]);
         expect(stream.done, isTrue);
 
-        for (final Completer<GetTokenResult> waiting in auth.waiting) {
-          waiting.complete(GetTokenResult(fakeAuthToken));
+        for (final Completer<IdTokenResult> waiting in auth.waiting) {
+          waiting.complete(IdTokenResult(fakeAuthToken));
         }
         async.elapse(const Duration(seconds: 1));
         expect(server.requests, isEmpty);

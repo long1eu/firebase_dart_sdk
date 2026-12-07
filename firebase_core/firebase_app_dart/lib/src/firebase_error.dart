@@ -72,11 +72,11 @@ class FirebaseException implements Exception {
 /// ```dart
 /// import 'package:firebase_app_dart/firebase_app_dart.dart';
 ///
-/// Future<GetTokenResult> tokenOf(String? idToken) async {
+/// Future<IdTokenResult> tokenOf(String? idToken) async {
 ///   if (idToken == null) {
 ///     throw FirebaseNoSignedInUserException('No user is signed in.');
 ///   }
-///   return GetTokenResult(idToken);
+///   return IdTokenResult(idToken);
 /// }
 /// ```
 class FirebaseNoSignedInUserException extends FirebaseException {

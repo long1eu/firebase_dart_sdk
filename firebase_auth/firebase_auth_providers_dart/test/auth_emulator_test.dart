@@ -58,11 +58,11 @@ void main() {
   group('Auth emulator', () {
     test('anonymous sign-in, token, refresh and sign-out', () async {
       final FirebaseAuth auth = create();
-      final AuthUser user = await auth.signInAnonymously();
+      final User user = await auth.signInAnonymously();
       expect(user.isAnonymous, isTrue);
       expect(user.uid, isNotEmpty);
 
-      final GetTokenResult token = await auth.getAccessToken(
+      final IdTokenResult token = await auth.getAccessToken(
         forceRefresh: false,
       );
       expect(token.claims['user_id'], user.uid);
@@ -71,7 +71,7 @@ void main() {
 
       // The token endpoint issues a token with a later `iat` (one second resolution).
       await Future<void>.delayed(const Duration(milliseconds: 1100));
-      final GetTokenResult refreshed = await auth.getAccessToken(
+      final IdTokenResult refreshed = await auth.getAccessToken(
         forceRefresh: true,
       );
       expect(refreshed.token, isNot(token.token));
@@ -90,7 +90,7 @@ void main() {
       () async {
         final FirebaseAuth auth = create();
         final String email = uniqueEmail();
-        final AuthUser createdUser = await auth.createUserWithEmailAndPassword(
+        final User createdUser = await auth.createUserWithEmailAndPassword(
           email: email,
           password: 'correct horse',
         );
@@ -98,7 +98,7 @@ void main() {
         expect(createdUser.isAnonymous, isFalse);
         await auth.signOut();
 
-        final AuthUser signedIn = await auth.signInWithEmailAndPassword(
+        final User signedIn = await auth.signInWithEmailAndPassword(
           email: email,
           password: 'correct horse',
         );
@@ -163,9 +163,9 @@ void main() {
             'claims': <String, Object?>{'role': 'tester'},
           })}.';
       final FirebaseAuth auth = create();
-      final AuthUser user = await auth.signInWithCustomToken(customToken);
+      final User user = await auth.signInWithCustomToken(customToken);
       expect(user.uid, uid);
-      final GetTokenResult token = await auth.getAccessToken(
+      final IdTokenResult token = await auth.getAccessToken(
         forceRefresh: false,
       );
       expect(token.claims['role'], 'tester');
@@ -179,7 +179,7 @@ void main() {
 
     test('a stored session is restored by a new instance', () async {
       final FirebaseAuth first = create();
-      final AuthUser user = await first.signInAnonymously();
+      final User user = await first.signInAnonymously();
       await first.dispose();
 
       final FirebaseAuth second = create();
@@ -193,7 +193,7 @@ void main() {
 
     test('a deleted account ends the session at the next refresh', () async {
       final FirebaseAuth auth = create();
-      final AuthUser user = await auth.signInAnonymously();
+      final User user = await auth.signInAnonymously();
       // Another instance with the same session deletes the account.
       final FirebaseAuth other = create();
       await other.restore();
@@ -219,7 +219,7 @@ void main() {
     test('an account with a second factor gets multi-factor-auth-required', () async {
       final String email = uniqueEmail();
       final FirebaseAuth auth = create();
-      final AuthUser user = await auth.createUserWithEmailAndPassword(
+      final User user = await auth.createUserWithEmailAndPassword(
         email: email,
         password: 'secret123',
       );

@@ -19,8 +19,8 @@ Future<void> main() => runExample('on-disconnect', (db, root) async {
     // The server remembers the write and applies it when it sees this
     // connection end, even if the app crashed. The Future completes when the
     // server has registered it, not when it ran.
-    await mine.child('state').onDisconnect.set('offline');
-    await mine.child('room').onDisconnect.remove();
+    await mine.child('state').onDisconnect().set('offline');
+    await mine.child('room').onDisconnect().remove();
     await mine.child('state').set('online');
     await mine.child('room').set('kitchen');
 
@@ -32,17 +32,17 @@ Future<void> main() => runExample('on-disconnect', (db, root) async {
     print('before: ${(await watched.get()).value}');
 
     // goOffline() ends the connection, and the server applies the writes.
-    client.goOffline();
+    await client.goOffline();
     final DatabaseEvent event = await watched.onValue
         .firstWhere((DatabaseEvent e) => e.snapshot.value == 'offline')
         .timeout(const Duration(seconds: 15));
     print('after disconnect: ${event.snapshot.value}');
 
     // cancel() takes registered writes back; update() registers a merge.
-    client.goOnline();
+    await client.goOnline();
     await client.onConnected.firstWhere((bool c) => c);
-    await mine.child('state').onDisconnect.cancel();
-    await mine.onDisconnect.update(<String, Object?>{
+    await mine.child('state').onDisconnect().cancel();
+    await mine.onDisconnect().update(<String, Object?>{
       'lastSeen': ServerValue.timestamp,
     });
   } finally {

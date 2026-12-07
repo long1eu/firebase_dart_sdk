@@ -394,7 +394,7 @@ void main() {
           message: 'The call did not finish within 2 s.',
         );
         // A late token is ignored: still nothing is sent.
-        auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
+        auth.waiting.single.complete(IdTokenResult(fakeAuthToken));
         async.elapse(const Duration(seconds: 30));
         expect(server.requests, isEmpty);
         _endAndCheckTimers(async, functions, app);
@@ -421,7 +421,7 @@ void main() {
           callable.call(),
         );
         async.elapse(const Duration(seconds: 4));
-        auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
+        auth.waiting.single.complete(IdTokenResult(fakeAuthToken));
         async.elapse(Duration.zero);
         expect(probe.value.data, 'ok');
         expect(
@@ -1171,7 +1171,7 @@ void main() {
             code: 'cancelled',
             message: 'This FirebaseFunctions was closed.',
           );
-          auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
+          auth.waiting.single.complete(IdTokenResult(fakeAuthToken));
           async.elapse(const Duration(seconds: 1));
           expect(server.requests, isEmpty);
           expect(() => callable.call(), throwsStateError);

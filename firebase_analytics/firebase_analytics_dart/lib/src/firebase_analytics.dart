@@ -554,7 +554,7 @@ class FirebaseAnalytics {
   ///
   /// At most 256 characters, counted in its percent-encoded form. Do not use personal data such as an email
   /// address.
-  Future<void> setUserId(String? id) async {
+  Future<void> setUserId({String? id}) async {
     checkUserId(id);
     return _locked(() async {
       _state.userId = id;

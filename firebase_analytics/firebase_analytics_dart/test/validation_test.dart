@@ -570,16 +570,16 @@ void main() {
 
   group('user id', () {
     test('256 characters are allowed, 257 are not', () async {
-      await analytics.setUserId('u' * 256);
-      await _expectCode(analytics.setUserId('u' * 257), 'invalid-user-id');
+      await analytics.setUserId(id: 'u' * 256);
+      await _expectCode(analytics.setUserId(id: 'u' * 257), 'invalid-user-id');
       // Counted in percent-encoded form: 43 é measure 258.
-      await _expectCode(analytics.setUserId('é' * 43), 'invalid-user-id');
+      await _expectCode(analytics.setUserId(id: 'é' * 43), 'invalid-user-id');
     });
 
     test('empty is refused and null is allowed', () async {
-      await _expectCode(analytics.setUserId(''), 'invalid-user-id');
-      await analytics.setUserId('u1');
-      await analytics.setUserId(null);
+      await _expectCode(analytics.setUserId(id: ''), 'invalid-user-id');
+      await analytics.setUserId(id: 'u1');
+      await analytics.setUserId();
       await analytics.logEvent(name: 'e');
       await sentEvents();
       final Map<String, Object?> body =

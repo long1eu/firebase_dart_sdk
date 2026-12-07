@@ -1,6 +1,6 @@
 // The emulator host of FirebaseAuth goes through the one emulator host rule (EmulatorHost of
 // _firebase_transport_dart): the shared table of the design note of 2026-12-06 and of its review,
-// through the public entry points (the constructor, useEmulator, emulatorOrigin and the
+// through the public entry points (the constructor, useAuthEmulator, emulatorOrigin and the
 // environment variable). Nothing here replaces the parser: the HTTP client only records.
 @TestOn('vm')
 library;
@@ -375,7 +375,7 @@ void main() {
       final List<String> printed = printedBy(() {
         for (final String input in <String>[..._refused, ..._refusedUrls]) {
           expectRefused(input, () => create(input));
-          expectRefused(input, () => auth.useEmulator(input));
+          expectRefused(input, () => auth.useAuthEmulator(input));
           expectRefused(input, () => FirebaseAuth.emulatorOrigin(input));
           expect(auth.emulatorHost, isNull, reason: '"$input"');
           expect(auth.emulatorConfig, isNull, reason: '"$input"');
@@ -388,7 +388,7 @@ void main() {
   );
 
   test(
-    'useEmulator with a refused value after a good one changes nothing: the password still goes to the first',
+    'useAuthEmulator with a refused value after a good one changes nothing: the password still goes to the first',
     () async {
       final FirebaseAuth auth = create('127.0.0.1:9099');
       final AuthEmulatorConfig? before = auth.emulatorConfig;
@@ -401,7 +401,7 @@ void main() {
         'firebase_emulators:9099',
         '0x7f.1:9099',
       ]) {
-        expectRefused(input, () => auth.useEmulator(input));
+        expectRefused(input, () => auth.useAuthEmulator(input));
         expect(auth.emulatorHost, '127.0.0.1:9099');
         expect(auth.emulatorConfig, before);
       }

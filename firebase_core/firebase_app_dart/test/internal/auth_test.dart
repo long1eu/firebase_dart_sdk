@@ -12,7 +12,7 @@ String _jwt(Map<String, dynamic> claims) {
 
 void main() {
   test('missing claims do not throw', () {
-    final GetTokenResult result = GetTokenResult(
+    final IdTokenResult result = IdTokenResult(
       _jwt(<String, dynamic>{'firebase': <String, dynamic>{}}),
     );
     expect(result.signInProvider, isNull);
@@ -22,7 +22,7 @@ void main() {
 
   test('sign in provider is read from the firebase element or the root', () {
     expect(
-      GetTokenResult(
+      IdTokenResult(
         _jwt(<String, dynamic>{
           'firebase': <String, dynamic>{'sign_in_provider': 'password'},
         }),
@@ -30,7 +30,7 @@ void main() {
       'password',
     );
     expect(
-      GetTokenResult(
+      IdTokenResult(
         _jwt(<String, dynamic>{'sign_in_provider': 'custom'}),
       ).signInProvider,
       'custom',
@@ -39,7 +39,7 @@ void main() {
 
   test('the second factor is read from the firebase element', () {
     expect(
-      GetTokenResult(
+      IdTokenResult(
         _jwt(<String, dynamic>{
           'firebase': <String, dynamic>{
             'sign_in_provider': 'password',
@@ -50,18 +50,18 @@ void main() {
       'totp',
     );
     expect(
-      GetTokenResult(
+      IdTokenResult(
         _jwt(<String, dynamic>{
           'firebase': <String, dynamic>{'sign_in_provider': 'password'},
         }),
       ).signInSecondFactor,
       isNull,
     );
-    expect(GetTokenResult('opaque').signInSecondFactor, isNull);
+    expect(IdTokenResult('opaque').signInSecondFactor, isNull);
   });
 
   test('numeric claims may be doubles', () {
-    final GetTokenResult result = GetTokenResult(
+    final IdTokenResult result = IdTokenResult(
       _jwt(<String, dynamic>{'exp': 1700000000.0, 'iat': 5}),
     );
     expect(
@@ -73,7 +73,7 @@ void main() {
 
   test('extra claims are returned', () {
     expect(
-      GetTokenResult(
+      IdTokenResult(
         _jwt(<String, dynamic>{
           'extra_claims': <String, dynamic>{'a': 1},
         }),
@@ -84,7 +84,7 @@ void main() {
 
   test('tokens that are not a JWT have no claims', () {
     for (final String token in <String>['opaque', 'a.b.c', 'a.!!.c', '..']) {
-      final GetTokenResult result = GetTokenResult(token);
+      final IdTokenResult result = IdTokenResult(token);
       expect(result.token, token);
       expect(result.claims, isEmpty);
       expect(result.signInProvider, isNull);

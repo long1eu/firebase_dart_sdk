@@ -52,23 +52,23 @@ Future<void> main() async {
     // 3. Offline is not an error: a write stays pending and a listener keeps
     // its data. get() waits 3 seconds for a connection, then answers from the
     // cache or fails with 'unavailable'.
-    db.goOffline();
+    await db.goOffline();
     try {
       await root.child('never-cached').get();
     } on FirebaseDatabaseException catch (error) {
       print('offline get: ${error.code}');
     }
-    db.goOnline();
+    await db.goOnline();
 
     // 4. A write the server never saw cannot be told apart from a slow one:
     // put a timeout around it if the user must not wait.
     try {
-      db.goOffline();
+      await db.goOffline();
       await root.child('slow').set(1).timeout(const Duration(seconds: 1));
     } on TimeoutException {
       print('write still queued after 1s');
     } finally {
-      db.goOnline();
+      await db.goOnline();
     }
   } finally {
     await root.remove();

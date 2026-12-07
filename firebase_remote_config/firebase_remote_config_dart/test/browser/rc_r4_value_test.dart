@@ -7,7 +7,7 @@ import 'package:test/test.dart';
 
 /// [text] as a remote value.
 RemoteConfigValue _remote(String text) =>
-    RemoteConfigValue(text, ValueSource.remote);
+    RemoteConfigValue(text, ValueSource.valueRemote);
 
 void main() {
   // A28: web detection uses dart.library.js_interop, so dart2wasm (64-bit ints) answers like dart2js.

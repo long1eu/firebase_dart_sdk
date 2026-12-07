@@ -195,11 +195,11 @@ final FirebaseDatabase database = FirebaseDatabase.emulator(app, host: '127.0.0.
 | `child`, `parent`, `root`, `key`, `path`, `push()` | the same names; `path` has the leading slash |
 | `set(value)`, `setWithPriority(value, p)` | `set(value)`, `set(value, priority: p)` |
 | `update`, `setPriority`, `remove` | the same names |
-| `onDisconnect()` with `set`, `setWithPriority`, `update`, `remove`, `cancel` | `onDisconnect` (a getter) with `set(value, priority: p)`, `update`, `remove`, `cancel` |
+| `onDisconnect()` with `set`, `setWithPriority`, `update`, `remove`, `cancel` | `onDisconnect()` with `set(value, priority: p)`, `update`, `remove`, `cancel` |
 | `runTransaction(handler, applyLocally: true)` | the same; `Transaction.success(value)` and `const Transaction.abort()` |
 | `onValue`, `onChildAdded`, `onChildChanged`, `onChildMoved`, `onChildRemoved` | the same, plus `onChildEvents` |
 | `once([type])`, `get()` | the same |
-| `orderByChild`, `orderByKey`, `orderByValue`, `orderByPriority`, `startAt`, `startAfter`, `endAt`, `endBefore`, `equalTo`, `limitToFirst`, `limitToLast`, `keepSynced` | the same names, except `keepSynced(true)` and `keepSynced(false)`: `startKeepingSynced()` and `stopKeepingSynced()`; modifiers are checked when you build the query, so a bad combination throws at the call |
+| `orderByChild`, `orderByKey`, `orderByValue`, `orderByPriority`, `startAt`, `startAfter`, `endAt`, `endBefore`, `equalTo`, `limitToFirst`, `limitToLast`, `keepSynced` | the same names; modifiers are checked when you build the query, so a bad combination throws at the call |
 | `DataSnapshot`: `key`, `value`, `priority`, `exists`, `child`, `hasChild`, `children`, `ref` | the same; `value` is unmodifiable |
 | `ServerValue.timestamp`, `ServerValue.increment(n)` | the same |
 | `FirebaseException` of `firebase_core` | `FirebaseDatabaseException` (extends `FirebaseException` of `firebase_app_dart`), with `serverStatus` |
@@ -224,7 +224,7 @@ final DataSnapshot top = await database.ref('players').orderByChild('score').lim
 for (final DataSnapshot child in top.children.toList().reversed) {
   print('${child.key}: ${child.value}');
 }
-await database.ref('players/ada').onDisconnect.remove();
+await database.ref('players/ada').onDisconnect().remove();
 ```
 
 A filtered or limited `get()` is sent with its index and fails with `index-not-defined` where the rules have no

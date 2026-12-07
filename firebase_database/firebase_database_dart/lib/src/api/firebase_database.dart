@@ -68,7 +68,7 @@ String _emulatorAddress(String host, int port) {
 /// instances on one URL are two connections. Settings (emulator, persistence, logging) are constructor
 /// parameters; there are no setters. Construction opens no connection: the first operation that
 /// needs the server (a read, a listen, `.info` included, a write, a transaction, an onDisconnect
-/// request, `Query.startKeepingSynced`) or [goOnline] starts it. While connected or waiting to reconnect,
+/// request, `Query.keepSynced`) or [goOnline] starts it. While connected or waiting to reconnect,
 /// its timers keep a CLI or server program alive until [close]. Auth and App Check tokens come
 /// from [app].
 ///
@@ -647,23 +647,26 @@ final class FirebaseDatabase {
   }
 
   /// Disconnects from the server and stays offline until [goOnline]. Writes stay queued and listeners
-  /// keep their data. Synchronous and idempotent, valid before the first operation (that operation
-  /// then does not connect); a no-op after [close], after `app.delete()` is called, or after a
-  /// failed start.
-  void goOffline() {
+  /// keep their data. It takes effect at the call (the returned Future is already complete) and is
+  /// idempotent, valid before the first operation (that operation then does not connect); a no-op
+  /// after [close], after `app.delete()` is called, or after a failed start.
+  Future<void> goOffline() {
     if (!isClosed) {
       _withRepo((Repo repo) => repo.interrupt());
     }
+    return Future<void>.value();
   }
 
   /// Reconnects after [goOffline]. On an instance that has not connected yet it starts the
-  /// connection, as a first read or write would. Synchronous and idempotent; a no-op after [close],
-  /// after `app.delete()` is called, or after a failed start. It does not undo a server kill: once
-  /// the server has killed the connection the instance stays offline until it is recreated.
-  void goOnline() {
+  /// connection, as a first read or write would. It takes effect at the call (the returned Future is
+  /// already complete) and is idempotent; a no-op after [close], after `app.delete()` is called, or
+  /// after a failed start. It does not undo a server kill: once the server has killed the connection
+  /// the instance stays offline until it is recreated.
+  Future<void> goOnline() {
     if (!isClosed) {
       _withRepo((Repo repo) => repo.resume());
     }
+    return Future<void>.value();
   }
 
   /// Cancels every write the server has not acknowledged, and every running transaction.
@@ -947,8 +950,8 @@ final class _MockUserTokenProvider extends AuthTokenProvider {
   final String _token;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
-      GetTokenResult(_token);
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      IdTokenResult(_token);
 
   @override
   String? get uid => null;

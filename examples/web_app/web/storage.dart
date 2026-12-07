@@ -140,11 +140,11 @@ class _Page {
   }
 
   Future<web.Element> _entry(Reference item) async {
-    final FullMetadata metadata = await item.metadata();
+    final FullMetadata metadata = await item.getMetadata();
     final web.Element entry = web.document.createElement('li');
     final web.HTMLAnchorElement link =
         web.document.createElement('a') as web.HTMLAnchorElement;
-    final String url = await item.downloadUrl();
+    final String url = await item.getDownloadUrl();
     link.href = url;
     link.textContent = item.name;
     entry.append(link);
