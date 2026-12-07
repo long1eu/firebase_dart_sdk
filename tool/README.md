@@ -31,7 +31,7 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
   published (`publish_to: none`).
 - The Flutter library packages (`cloud_firestore_dart_platform`, `cloud_firestore_dart_flutterfire`,
   `firebase_auth_dart_platform`, `firebase_auth_secure_storage_flutter`, `firebase_app_identity`,
-  `firebase_flutter_dart`, `firebase_database_dart_platform`, `firebase_storage_dart_platform`,
+  `firebase_flutter_dart`, `firebase_desktop_dart`, `firebase_database_dart_platform`, `firebase_storage_dart_platform`,
   `google_sign_in_dartio`, `secure_flow_flutter`, `secure_flow_flutter_facebook` and the other
   `*_dart_platform` packages) resolve fresh and have no committed `pubspec.lock` (libraries do not
   commit one; `.gitignore` lists them). The apps keep theirs: the root workspace, `examples/`, the

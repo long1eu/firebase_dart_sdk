@@ -1,0 +1,11 @@
+firebase_desktop_dart
+Copyright 2026 Razvan Lung (long1eu) and contributors.
+
+This package selects the FlutterFire platform implementations of this
+repository (the *_dart_platform packages) in one call. It depends on them; it
+does not copy code from FlutterFire.
+
+This package is not affiliated with, endorsed by or supported by Google LLC or
+Firebase. "Firebase" is a trademark of Google LLC.
+
+Licensed under the Apache License, Version 2.0; see the LICENSE file.

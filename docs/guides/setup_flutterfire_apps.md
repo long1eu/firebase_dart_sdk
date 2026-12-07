@@ -45,6 +45,11 @@ The Database and Remote Config adapters need Flutter 3.44 or later, and so does 
 need 3.38 (Auth, Firestore) or 3.32 (Storage). The versions are those of this repository. A version that is not on
 pub.dev yet can come from a `git:` dependency with the `path:` of the package.
 
+**Desktop only, one line instead:** `firebase_desktop_dart: ^0.1.0` depends on every adapter, and `useFirebaseDart();`
+before `Firebase.initializeApp` selects them on Linux, Windows and macOS (it does nothing on Android, iOS and the web).
+The app then lists only the official packages next to it. See its
+[README](../../firebase_core/firebase_desktop_dart/README.md).
+
 ## 2. Platforms
 
 | Platform | What the adapter does | What you write |

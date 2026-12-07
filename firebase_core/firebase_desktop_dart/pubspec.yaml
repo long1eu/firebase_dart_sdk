@@ -1,0 +1,47 @@
+name: firebase_desktop_dart
+description: >-
+  Unofficial. Runs a FlutterFire app (firebase_core, cloud_firestore,
+  firebase_auth, ...) on Linux, Windows and macOS with one dependency and one
+  call, on the pure-Dart clients.
+version: 0.1.0
+homepage: https://github.com/long1eu/firebase_dart_sdk
+repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_core/firebase_desktop_dart
+issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
+topics:
+  - firebase
+  - flutterfire
+  - linux
+  - windows
+  - macos
+
+environment:
+  # firebase_database_dart_platform, firebase_remote_config_dart_platform and
+  # firebase_analytics_dart_platform need 3.12 and Flutter 3.44.
+  sdk: ^3.12.0
+  flutter: '>=3.44.0'
+
+# Local development resolves the adapters and the packages under them from
+# the sibling directories through pubspec_overrides.yaml (not published).
+dependencies:
+  cloud_firestore_dart_platform: ^0.3.0
+  cloud_functions_dart_platform: ^0.1.1
+  firebase_analytics_dart_platform: ^0.1.0
+  firebase_auth_dart_platform: ^0.3.3
+  firebase_database_dart_platform: ^0.2.2
+  firebase_remote_config_dart_platform: ^0.2.3
+  firebase_storage_dart_platform: ^0.3.2
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  # The tests check the platform instance of each app-facing package.
+  cloud_firestore_platform_interface: ^8.1.0
+  cloud_functions_platform_interface: ^6.1.1
+  firebase_analytics_platform_interface: ^6.1.0
+  firebase_auth_platform_interface: ^9.1.2
+  firebase_database_platform_interface: ^0.4.3+10
+  firebase_remote_config_platform_interface: ^3.1.0
+  firebase_storage_platform_interface: ^6.1.0
+  flutter_test:
+    sdk: flutter
+  lints: ^6.1.0

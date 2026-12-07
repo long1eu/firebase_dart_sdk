@@ -72,6 +72,7 @@ firebase_data_connect/firebase_data_connect_dart/test/browser/emulator_host.txt
 /firebase_auth/firebase_auth_secure_storage_flutter/pubspec.lock
 /firebase_core/firebase_app_identity/pubspec.lock
 /firebase_core/firebase_flutter_dart/pubspec.lock
+/firebase_core/firebase_desktop_dart/pubspec.lock
 /firebase_database/firebase_database_dart_platform/pubspec.lock
 # The standalone Admin SDK database prototype is a library too.
 /firebase_database/firebase_admin_database_prototype/pubspec.lock
