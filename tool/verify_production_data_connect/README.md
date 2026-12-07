@@ -58,7 +58,7 @@ created, and pass its names with `--location`, `--service` and `--connector`.
 - Stage B inserts rows with `CreateItem` and deletes each of them with `DeleteItem`, also when a check failed and
   after Ctrl-C. A row it could not delete is named in the report.
 - Stage B creates a throwaway user in Firebase Auth through `firebase_auth_providers_dart`
-  (`FirebaseUserAuth`), as the Storage and Database kits do, and deletes it at the end.
+  (`FirebaseAuth`), as the Storage and Database kits do, and deletes it at the end.
 - It never prints the API key, an ID token or an App Check token. Raw error bodies are printed with tokens
   redacted; for failures it prints the status and the sanitised server message only. It prints the project id and
   the app id first.

@@ -3,7 +3,7 @@
 // user stored in place of a later one. The calls of all instances on one storage key run one after the other.
 //
 // The stores below do NOT order their calls (a held call lands when released, after the calls behind it): the first
-// group shows that, so a test that passes here passes because of FirebaseUserAuth, not because of the store.
+// group shows that, so a test that passes here passes because of FirebaseAuth, not because of the store.
 
 import 'dart:async';
 import 'dart:io';
@@ -189,7 +189,7 @@ Future<void> settle(Iterable<Future<Object?>> futures) => Future.wait(
 void main() {
   late FakeBackend backend;
   late HeldStore store;
-  final List<FirebaseUserAuth> instances = <FirebaseUserAuth>[];
+  final List<FirebaseAuth> instances = <FirebaseAuth>[];
 
   setUp(() {
     backend = FakeBackend();
@@ -197,22 +197,22 @@ void main() {
   });
 
   tearDown(() async {
-    for (final FirebaseUserAuth auth in instances) {
+    for (final FirebaseAuth auth in instances) {
       await auth.dispose();
     }
     instances.clear();
   });
 
-  FirebaseUserAuth create(AuthStorage storage) {
-    final FirebaseUserAuth auth = backend.create(storage: storage);
+  FirebaseAuth create(AuthStorage storage) {
+    final FirebaseAuth auth = backend.create(storage: storage);
     instances.add(auth);
     return auth;
   }
 
-  Future<UserCredential> signInB(FirebaseUserAuth auth) =>
+  Future<UserCredential> signInB(FirebaseAuth auth) =>
       auth.signInWithEmailAndPassword(email: 'b@example.com', password: 'p');
 
-  Future<UserCredential> signInC(FirebaseUserAuth auth) =>
+  Future<UserCredential> signInC(FirebaseAuth auth) =>
       auth.signInWithEmailAndPassword(email: 'c@example.com', password: 'p');
 
   /// Lets everything that can run without the held call run.
@@ -250,10 +250,10 @@ void main() {
 
   /// A new instance over [storage], B signed in and stored, a token-refresh write of B held inside [store], and
   /// A signed in: the write of A waits its turn behind the held one. Returns the instance and the release.
-  Future<(FirebaseUserAuth, Completer<void>)> writeOfAWaits([
+  Future<(FirebaseAuth, Completer<void>)> writeOfAWaits([
     AuthStorage? storage,
   ]) async {
-    final FirebaseUserAuth one = create(storage ?? store);
+    final FirebaseAuth one = create(storage ?? store);
     await signInB(one);
     rotateRefreshTokens();
     final Completer<void> release = store.holdNext();
@@ -299,12 +299,12 @@ void main() {
       /// Disposes [one] while its held call is in flight, then lets a new instance restore and sign in B before
       /// the call is released; B must be the stored and current user.
       Future<void> nextInstanceSignsInB(
-        FirebaseUserAuth one,
+        FirebaseAuth one,
         Completer<void> release,
       ) async {
         await store.entered(store.lastHeld);
         await one.dispose();
-        final FirebaseUserAuth two = create(storageFor());
+        final FirebaseAuth two = create(storageFor());
         final Future<void> restoring = quiet(two.restore());
         final Future<UserCredential> signIn = quiet(signInB(two));
         await pump();
@@ -314,13 +314,13 @@ void main() {
         expect(two.uid, uidB);
         expect(store.storedUid, uidB);
         // A new start restores B.
-        final FirebaseUserAuth three = create(storageFor());
+        final FirebaseAuth three = create(storageFor());
         await three.restore();
         expect(three.uid, uidB);
       }
 
       test('the sign-in write of A, $through', () async {
-        final FirebaseUserAuth one = create(storageFor());
+        final FirebaseAuth one = create(storageFor());
         final Completer<void> release = store.holdNext();
         final Future<UserCredential> signIn = quiet(one.signInAnonymously());
         await nextInstanceSignsInB(one, release);
@@ -333,7 +333,7 @@ void main() {
       });
 
       test('the sign-out delete of A, $through', () async {
-        final FirebaseUserAuth one = create(storageFor());
+        final FirebaseAuth one = create(storageFor());
         await one.signInAnonymously();
         final Completer<void> release = store.holdNext();
         final Future<void> signOut = quiet(one.signOut());
@@ -357,7 +357,7 @@ void main() {
             'expires_in': '3600',
           }),
         );
-        final FirebaseUserAuth one = create(storageFor());
+        final FirebaseAuth one = create(storageFor());
         await one.signInAnonymously();
         final Completer<void> release = store.holdNext();
         final Future<GetTokenResult> refresh = quiet(
@@ -381,12 +381,12 @@ void main() {
       required bool restoreFirst,
       required bool holdTarget,
     }) async {
-      final FirebaseUserAuth first = create(store);
+      final FirebaseAuth first = create(store);
       await first.signInAnonymously();
       await first.dispose();
 
       final HeldStore target = HeldStore();
-      final FirebaseUserAuth one = create(Wrapper(store));
+      final FirebaseAuth one = create(Wrapper(store));
       final Completer<void> release;
       final Future<void> moving;
       if (restoreFirst) {
@@ -410,7 +410,7 @@ void main() {
         }
       }
       await one.dispose();
-      final FirebaseUserAuth two = create(Wrapper(store));
+      final FirebaseAuth two = create(Wrapper(store));
       final Future<void> restoring = quiet(two.restore());
       final Future<UserCredential> signIn = quiet(signInB(two));
       await pump();
@@ -418,14 +418,11 @@ void main() {
       await settle(<Future<Object?>>[moving, restoring]);
       await signIn;
       expect(store.storedUid, uidB, reason: 'the next user is not deleted');
-      final FirebaseUserAuth three = create(store);
+      final FirebaseAuth three = create(store);
       await three.restore();
       expect(three.uid, uidB);
       if (holdTarget || restoreFirst) {
-        await expectLater(
-          moving,
-          throwsA(isA<FirebaseUserAuthDisposedError>()),
-        );
+        await expectLater(moving, throwsA(isA<FirebaseAuthDisposedError>()));
         expect(
           store.calls.where((String c) => c == 'delete'),
           isEmpty,
@@ -455,15 +452,15 @@ void main() {
   });
 
   group('restore in flight', () {
-    Future<FirebaseUserAuth> storedA() async {
-      final FirebaseUserAuth first = create(store);
+    Future<FirebaseAuth> storedA() async {
+      final FirebaseAuth first = create(store);
       await first.signInAnonymously();
       await first.dispose();
       return create(store);
     }
 
     test('control: without a sign-out the held restore loads A', () async {
-      final FirebaseUserAuth two = await storedA();
+      final FirebaseAuth two = await storedA();
       final Completer<void> release = store.holdNext();
       final Future<void> restoring = two.restore();
       await store.entered(store.lastHeld);
@@ -474,7 +471,7 @@ void main() {
     });
 
     test('a sign-out during the restore signs A out and deletes it', () async {
-      final FirebaseUserAuth two = await storedA();
+      final FirebaseAuth two = await storedA();
       final List<String?> states = <String?>[];
       two.authStateChanges().listen((AuthUser? u) => states.add(u?.uid));
       final Completer<void> release = store.holdNext();
@@ -495,7 +492,7 @@ void main() {
     });
 
     test('a sign-in during the restore wins; A is never loaded', () async {
-      final FirebaseUserAuth two = await storedA();
+      final FirebaseAuth two = await storedA();
       final List<String?> states = <String?>[];
       two.authStateChanges().listen((AuthUser? u) => states.add(u?.uid));
       final Completer<void> release = store.holdNext();
@@ -515,17 +512,17 @@ void main() {
 
   group('two live instances on one storage', () {
     test('a sign-out of A leaves the session B signed in since', () async {
-      final FirebaseUserAuth one = create(store);
+      final FirebaseAuth one = create(store);
       await one.signInAnonymously();
-      final FirebaseUserAuth two = create(store);
+      final FirebaseAuth two = create(store);
       await signInB(two);
       await one.signOut();
       expect(store.storedUid, uidB);
     });
 
     test('control: a sign-out of the stored user deletes it', () async {
-      final FirebaseUserAuth one = create(store);
-      final FirebaseUserAuth two = create(store);
+      final FirebaseAuth one = create(store);
+      final FirebaseAuth two = create(store);
       await signInB(two);
       await one.signInAnonymously();
       await one.signOut();
@@ -535,9 +532,9 @@ void main() {
     test(
       'after a write of B that failed (and landed), a sign-out of A deletes',
       () async {
-        final FirebaseUserAuth one = create(store);
+        final FirebaseAuth one = create(store);
         await one.signInAnonymously();
-        final FirebaseUserAuth two = create(store);
+        final FirebaseAuth two = create(store);
         store.landThenFail = true;
         await expectLater(signInB(two), throwsStateError);
         store.landThenFail = false;
@@ -551,7 +548,7 @@ void main() {
 
   group('a failed write, then signOut', () {
     test('a sign-in write that failed after landing is deleted', () async {
-      final FirebaseUserAuth auth = create(store);
+      final FirebaseAuth auth = create(store);
       store.landThenFail = true;
       await expectLater(signInB(auth), throwsStateError);
       store.landThenFail = false;
@@ -562,7 +559,7 @@ void main() {
     });
 
     test('a failed sign-out is owed: signOut again tries again', () async {
-      final FirebaseUserAuth auth = create(store);
+      final FirebaseAuth auth = create(store);
       await auth.signInAnonymously();
       store.failWrites = true;
       await expectLater(auth.signOut(), throwsStateError);
@@ -582,8 +579,8 @@ void main() {
   });
 
   group('an owed delete, then a write', () {
-    Future<FirebaseUserAuth> owedDeleteOfA() async {
-      final FirebaseUserAuth auth = create(store);
+    Future<FirebaseAuth> owedDeleteOfA() async {
+      final FirebaseAuth auth = create(store);
       await auth.signInAnonymously();
       store.failWrites = true;
       await expectLater(auth.signOut(), throwsStateError);
@@ -592,14 +589,14 @@ void main() {
     }
 
     test('control: restore() makes the owed delete', () async {
-      final FirebaseUserAuth auth = await owedDeleteOfA();
+      final FirebaseAuth auth = await owedDeleteOfA();
       await auth.restore();
       expect(store.storedUid, isNull);
       expect(auth.uid, isNull);
     });
 
     test('a stored sign-in of B cancels it: restore keeps B', () async {
-      final FirebaseUserAuth auth = await owedDeleteOfA();
+      final FirebaseAuth auth = await owedDeleteOfA();
       await signInB(auth);
       await auth.restore();
       expect(store.storedUid, uidB);
@@ -607,7 +604,7 @@ void main() {
     });
 
     test('a stored sign-in of B cancels it: setStorage keeps B', () async {
-      final FirebaseUserAuth auth = await owedDeleteOfA();
+      final FirebaseAuth auth = await owedDeleteOfA();
       await signInB(auth);
       final HeldStore other = HeldStore();
       await auth.setStorage(other);
@@ -619,7 +616,7 @@ void main() {
     });
 
     test('a failed delete of the old storage is owed past the move', () async {
-      final FirebaseUserAuth auth = create(store);
+      final FirebaseAuth auth = create(store);
       await auth.signInAnonymously();
       final InMemoryAuthStorage memory = InMemoryAuthStorage();
       store.failWrites = true;
@@ -636,7 +633,7 @@ void main() {
     test(
       'held at the write to the new storage: nothing stays on disk',
       () async {
-        final FirebaseUserAuth auth = create(store);
+        final FirebaseAuth auth = create(store);
         await auth.signInAnonymously();
         final HeldStore memory = HeldStore();
         final Completer<void> release = memory.holdNext();
@@ -654,7 +651,7 @@ void main() {
     );
 
     test('held at the sign-in write to the old storage', () async {
-      final FirebaseUserAuth auth = create(store);
+      final FirebaseAuth auth = create(store);
       await auth.signInAnonymously();
       final Completer<void> release = store.holdNext();
       final Future<UserCredential> signIn = signInB(auth);
@@ -675,7 +672,7 @@ void main() {
     });
 
     test('held at the delete from the old storage', () async {
-      final FirebaseUserAuth auth = create(store);
+      final FirebaseAuth auth = create(store);
       await auth.signInAnonymously();
       final HeldStore memory = HeldStore();
       final Completer<void> release = store.hold(store.calls.length);
@@ -699,7 +696,7 @@ void main() {
     test(
       'P1: signOut before the write of the sign-in has its turn deletes the earlier session',
       () async {
-        final (FirebaseUserAuth one, Completer<void> release) =
+        final (FirebaseAuth one, Completer<void> release) =
             await writeOfAWaits();
         final Future<void> out = one.signOut();
         await turns();
@@ -711,7 +708,7 @@ void main() {
         expect(store.storedUid, isNull);
         expect(store.calls.last, 'delete');
         expect(store.calls, isNot(contains('write $uidA')));
-        final FirebaseUserAuth next = create(store);
+        final FirebaseAuth next = create(store);
         await next.restore();
         expect(next.uid, isNull, reason: 'a new start restores nobody');
       },
@@ -720,7 +717,7 @@ void main() {
     test(
       'P1, control: the same calls when the write of the sign-in had its turn first',
       () async {
-        final (FirebaseUserAuth one, Completer<void> release) =
+        final (FirebaseAuth one, Completer<void> release) =
             await writeOfAWaits();
         release.complete();
         await until(() => store.storedUid == uidA);
@@ -731,8 +728,9 @@ void main() {
     );
 
     test('P1 through a new wrapper per instance', () async {
-      final (FirebaseUserAuth one, Completer<void> release) =
-          await writeOfAWaits(Wrapper(store));
+      final (FirebaseAuth one, Completer<void> release) = await writeOfAWaits(
+        Wrapper(store),
+      );
       final Future<void> out = one.signOut();
       await turns();
       release.complete();
@@ -742,8 +740,7 @@ void main() {
     });
 
     test('P1 through deleteCurrentUser', () async {
-      final (FirebaseUserAuth one, Completer<void> release) =
-          await writeOfAWaits();
+      final (FirebaseAuth one, Completer<void> release) = await writeOfAWaits();
       final Future<void> deleted = one.deleteCurrentUser();
       await turns();
       release.complete();
@@ -758,7 +755,7 @@ void main() {
       'P1 with the delete refused: signOut throws, the delete is owed, and the next signOut '
       'deletes',
       () async {
-        final (FirebaseUserAuth one, Completer<void> release) =
+        final (FirebaseAuth one, Completer<void> release) =
             await writeOfAWaits();
         store.failDeletes = true;
         final Future<void> out = one.signOut();
@@ -779,7 +776,7 @@ void main() {
     test(
       'B1: dispose() after signOut has issued its delete: the delete still goes ahead',
       () async {
-        final (FirebaseUserAuth one, Completer<void> release) =
+        final (FirebaseAuth one, Completer<void> release) =
             await writeOfAWaits();
         final Future<void> out = one.signOut();
         await turns();
@@ -795,14 +792,14 @@ void main() {
     test(
       'B1, control: dispose() with no signOut behind the waiting write keeps the stored session',
       () async {
-        final (FirebaseUserAuth one, Completer<void> release) =
+        final (FirebaseAuth one, Completer<void> release) =
             await writeOfAWaits();
         await one.dispose();
         release.complete();
         await turns();
         expect(store.calls, isNot(contains('delete')));
         expect(store.calls, isNot(contains('write $uidA')));
-        final FirebaseUserAuth next = create(store);
+        final FirebaseAuth next = create(store);
         await next.restore();
         expect(next.uid, uidB, reason: 'as dispose documents');
       },
@@ -812,16 +809,16 @@ void main() {
       'B1, control: a write dropped for dispose() alone does not make the sign-out of another instance '
       'delete a session that is not its own',
       () async {
-        final FirebaseUserAuth two = create(store);
+        final FirebaseAuth two = create(store);
         await two.signInAnonymously();
-        final FirebaseUserAuth zero = create(store);
+        final FirebaseAuth zero = create(store);
         await signInB(zero);
         // Held: the read of a restore, which tells the lane that the store holds B.
-        final FirebaseUserAuth three = create(store);
+        final FirebaseAuth three = create(store);
         final Completer<void> release = store.holdNext();
         final Future<void> restoring = quiet(three.restore());
         await store.entered(store.lastHeld);
-        final FirebaseUserAuth one = create(store);
+        final FirebaseAuth one = create(store);
         unawaited(quiet(signInC(one)));
         await until(() => one.uid == uidC);
         await one.dispose();
@@ -841,12 +838,12 @@ void main() {
         'Q1: the write of B is in the store at dispose(); the next instance signs A in and out '
         '${raced ? 'before the write of A has its turn' : 'after it (control)'}',
         () async {
-          final FirebaseUserAuth one = create(store);
+          final FirebaseAuth one = create(store);
           final Completer<void> release = store.holdNext();
           final Future<UserCredential> first = quiet(signInB(one));
           await store.entered(store.lastHeld);
           await one.dispose();
-          final FirebaseUserAuth two = create(store);
+          final FirebaseAuth two = create(store);
           unawaited(quiet(two.signInAnonymously()));
           await until(() => two.uid == uidA);
           if (!raced) {
@@ -871,9 +868,9 @@ void main() {
       'Q2: a sign-in of another instance issued between the dropped write and the delete '
       'stays stored',
       () async {
-        final FirebaseUserAuth zero = create(store);
-        final FirebaseUserAuth one = create(store);
-        final FirebaseUserAuth two = create(store);
+        final FirebaseAuth zero = create(store);
+        final FirebaseAuth one = create(store);
+        final FirebaseAuth two = create(store);
         final Completer<void> release = store.holdNext();
         unawaited(quiet(zero.signInAnonymously()));
         await store.entered(store.lastHeld);
@@ -898,8 +895,8 @@ void main() {
       'ACCEPTED: a session another live instance signed in before the overtaken write (lane order) is '
       'deleted',
       () async {
-        final FirebaseUserAuth one = create(store);
-        final FirebaseUserAuth two = create(store);
+        final FirebaseAuth one = create(store);
+        final FirebaseAuth two = create(store);
         await signInB(one);
         rotateRefreshTokens();
         final Completer<void> release = store.holdNext();
@@ -937,8 +934,8 @@ void main() {
       'a token refresh of another instance between the dropped write and the delete lands, and the '
       'delete leaves it',
       () async {
-        final FirebaseUserAuth one = create(store);
-        final FirebaseUserAuth two = create(store);
+        final FirebaseAuth one = create(store);
+        final FirebaseAuth two = create(store);
         await signInC(two);
         await signInB(one);
         rotateRefreshTokens();
@@ -966,9 +963,9 @@ void main() {
       'instance',
       () async {
         rotateRefreshTokens();
-        final FirebaseUserAuth one = create(store);
+        final FirebaseAuth one = create(store);
         await one.signInAnonymously();
-        final FirebaseUserAuth two = create(store);
+        final FirebaseAuth two = create(store);
         final Completer<void> release = store.holdNext();
         unawaited(quiet(signInB(two)));
         await store.entered(store.lastHeld);
@@ -992,7 +989,7 @@ void main() {
       'F2: signOut, then restore in the same turn, with a slow read: nobody is loaded and nothing is '
       'written back',
       () async {
-        final FirebaseUserAuth one = create(store);
+        final FirebaseAuth one = create(store);
         await one.signInAnonymously();
         final List<String?> states = <String?>[];
         one.authStateChanges().listen((AuthUser? u) => states.add(u?.uid));
@@ -1018,7 +1015,7 @@ void main() {
       'F2: P1, then restore right after signOut: its read does not make the delete spare the earlier '
       'session',
       () async {
-        final (FirebaseUserAuth one, Completer<void> release) =
+        final (FirebaseAuth one, Completer<void> release) =
             await writeOfAWaits();
         final Future<void> out = one.signOut();
         final Future<void> restoring = quiet(one.restore());
@@ -1045,9 +1042,9 @@ void main() {
             : 'ACCEPTED: signOut, then restore in the same turn, with a slow read, deletes a session '
                   'another live instance stored earlier',
         () async {
-          final FirebaseUserAuth one = create(store);
+          final FirebaseAuth one = create(store);
           await one.signInAnonymously();
-          final FirebaseUserAuth two = create(store);
+          final FirebaseAuth two = create(store);
           await signInB(two);
           if (awaited) {
             await one.signOut();
@@ -1082,9 +1079,9 @@ void main() {
       'a sign-in that follows the signOut before the slow read returns: the read tells the lane what the '
       'storage holds, and the sign-in replaces it without a delete',
       () async {
-        final FirebaseUserAuth one = create(store);
+        final FirebaseAuth one = create(store);
         await one.signInAnonymously();
-        final FirebaseUserAuth two = create(store);
+        final FirebaseAuth two = create(store);
         await signInB(two);
         final Completer<void> release = store.holdNext();
         final Future<void> out = one.signOut();
@@ -1123,12 +1120,12 @@ void main() {
       'control: a restore read that no sign-out overtook still protects the session of another '
       'instance',
       () async {
-        final FirebaseUserAuth one = create(store);
+        final FirebaseAuth one = create(store);
         await one.signInAnonymously();
-        final FirebaseUserAuth two = create(store);
+        final FirebaseAuth two = create(store);
         await signInB(two);
         // The read of a third instance tells the lane that the store holds B.
-        final FirebaseUserAuth three = create(store);
+        final FirebaseAuth three = create(store);
         await three.restore();
         expect(three.uid, uidB);
         await one.signOut();
@@ -1149,8 +1146,8 @@ void main() {
     });
 
     /// An instance with A signed in on [local], and its move to [session] held at the write to [session].
-    Future<(FirebaseUserAuth, Future<void>, Completer<void>)> moveHeld() async {
-      final FirebaseUserAuth one = backend.create(
+    Future<(FirebaseAuth, Future<void>, Completer<void>)> moveHeld() async {
+      final FirebaseAuth one = backend.create(
         storage: local,
         sessionStorage: session,
       );
@@ -1168,11 +1165,8 @@ void main() {
       'P2: another tab signs out during the move: the session storage is empty when setPersistence '
       'returns',
       () async {
-        final (
-          FirebaseUserAuth one,
-          Future<void> moved,
-          Completer<void> release,
-        ) = await moveHeld();
+        final (FirebaseAuth one, Future<void> moved, Completer<void> release) =
+            await moveHeld();
         local.signedOutElsewhere();
         await turns();
         expect(one.uid, isNull, reason: 'control: this tab followed');
@@ -1188,15 +1182,12 @@ void main() {
     test(
       'Q5: and another instance signs B in on the session storage meanwhile: B stays',
       () async {
-        final (
-          FirebaseUserAuth one,
-          Future<void> moved,
-          Completer<void> release,
-        ) = await moveHeld();
+        final (FirebaseAuth one, Future<void> moved, Completer<void> release) =
+            await moveHeld();
         local.signedOutElsewhere();
         await turns();
         expect(one.uid, isNull);
-        final FirebaseUserAuth two = create(session);
+        final FirebaseAuth two = create(session);
         unawaited(quiet(signInB(two)));
         await until(() => two.uid == uidB);
         release.complete();
@@ -1213,15 +1204,12 @@ void main() {
       'ACCEPTED: another instance signs the same user in on the session storage meanwhile: the move of '
       'nobody deletes that copy',
       () async {
-        final (
-          FirebaseUserAuth one,
-          Future<void> moved,
-          Completer<void> release,
-        ) = await moveHeld();
+        final (FirebaseAuth one, Future<void> moved, Completer<void> release) =
+            await moveHeld();
         local.signedOutElsewhere();
         await turns();
         expect(one.uid, isNull);
-        final FirebaseUserAuth two = create(session);
+        final FirebaseAuth two = create(session);
         unawaited(quiet(two.signInAnonymously()));
         await until(() => two.uid == uidA);
         release.complete();
@@ -1237,11 +1225,8 @@ void main() {
       'P2 with the delete refused: setPersistence throws, the delete is owed, and the next signOut '
       'deletes',
       () async {
-        final (
-          FirebaseUserAuth one,
-          Future<void> moved,
-          Completer<void> release,
-        ) = await moveHeld();
+        final (FirebaseAuth one, Future<void> moved, Completer<void> release) =
+            await moveHeld();
         local.signedOutElsewhere();
         await turns();
         expect(one.uid, isNull);
@@ -1260,11 +1245,8 @@ void main() {
       'F1: a sign-in during the move whose write the new storage refuses: the new storage is looked at, the '
       'delete of the session of the first pass is refused too and owed, and the next signOut deletes it',
       () async {
-        final (
-          FirebaseUserAuth one,
-          Future<void> moved,
-          Completer<void> release,
-        ) = await moveHeld();
+        final (FirebaseAuth one, Future<void> moved, Completer<void> release) =
+            await moveHeld();
         // The second pass of the move: the write of B to the session storage.
         final Completer<void> second = session.hold(1);
         unawaited(quiet(signInB(one)));
@@ -1317,8 +1299,8 @@ void main() {
     });
 
     /// B signed in on [local], which reports the changes of other tabs; [session] is the session storage.
-    Future<FirebaseUserAuth> onLocal() async {
-      final FirebaseUserAuth one = backend.create(
+    Future<FirebaseAuth> onLocal() async {
+      final FirebaseAuth one = backend.create(
         storage: local,
         sessionStorage: session,
       );
@@ -1329,7 +1311,7 @@ void main() {
 
     /// The user a start of the program on [persistence] restores.
     Future<String?> restart(AuthPersistence persistence) async {
-      final FirebaseUserAuth next = backend.create(
+      final FirebaseAuth next = backend.create(
         storage: local,
         sessionStorage: session,
         persistence: persistence,
@@ -1352,7 +1334,7 @@ void main() {
       test(
         'X1: the read of its event is still under way when the move ends: signed out, both storages empty',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           final Completer<void> write = session.holdNext();
           final Future<void> moved = quiet(
             one.setPersistence(AuthPersistence.session),
@@ -1379,7 +1361,7 @@ void main() {
         'U1: no event yet, the read of a token refresh is under way when the move ends: signed out, the '
         'refresh throws and writes nothing',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           rotateRefreshTokens();
           local.storedElsewhere(null, notify: false);
           final Completer<void> refreshRead = local.holdNext();
@@ -1401,7 +1383,7 @@ void main() {
       test(
         'X2: its event is not delivered before the move ends, and nothing reads: signed out',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           local.storedElsewhere(null, notify: false);
           await one.setPersistence(AuthPersistence.session);
           local.notify();
@@ -1415,7 +1397,7 @@ void main() {
       test(
         'X3: another tab switched to C: this instance is C, and the session storage holds C',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           local.storedElsewhere(sessionOf(uidC), notify: false);
           await one.setPersistence(AuthPersistence.session);
           expect(one.uid, uidC);
@@ -1427,7 +1409,7 @@ void main() {
       test(
         'X6: the same user got new tokens in another tab: stays signed in, one write of its own session',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           local.storedElsewhere(sessionOf(uidB), notify: false);
           await one.setPersistence(AuthPersistence.session);
           expect(one.uid, uidB);
@@ -1440,7 +1422,7 @@ void main() {
         'X7: and the new storage refuses the delete: setPersistence throws, the next signOut '
         'deletes',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           local.storedElsewhere(null, notify: false);
           session.failDeletes = true;
           await expectLater(
@@ -1459,7 +1441,7 @@ void main() {
         'pinned (X8): the old storage cannot be read at the last look: the move goes on, the user '
         'stays',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           local.storedElsewhere(null, notify: false);
           local.failReads = true;
           await one.setPersistence(AuthPersistence.session);
@@ -1472,7 +1454,7 @@ void main() {
         'control (U2): a session that never reached the old storage is moved; the older stored one is '
         'not taken over',
         () async {
-          final FirebaseUserAuth one = backend.create(
+          final FirebaseAuth one = backend.create(
             storage: local,
             sessionStorage: session,
           );
@@ -1493,7 +1475,7 @@ void main() {
         'ACCEPTED (N1): after a refused write of a token refresh, a sign-out elsewhere whose event is not '
         'delivered is not found: the user stays',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           rotateRefreshTokens();
           local.failWrites = true;
           await expectLater(
@@ -1513,7 +1495,7 @@ void main() {
       test(
         'N4a2: a signOut() during the look waits for it: both storages are empty when it returns',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           final Completer<void> look = local.holdNext();
           final int held = local.lastHeld;
           final Future<void> moved = one.setPersistence(
@@ -1539,7 +1521,7 @@ void main() {
         'pinned (N4e), its cost: a look that never returns holds setPersistence and the calls of the key '
         'behind it',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           final Completer<void> look = local.holdNext();
           final int held = local.lastHeld;
           bool moved = false;
@@ -1564,7 +1546,7 @@ void main() {
           'review 2, F1: a signOut() during the move returns only once the move has deleted the session '
           'from the new storage (slow $held the new storage)',
           () async {
-            final FirebaseUserAuth one = await onLocal();
+            final FirebaseAuth one = await onLocal();
             // The look for a slow delete; the move's own write for a slow write.
             final Completer<void> first = held == 'write to'
                 ? session.hold(0)
@@ -1600,7 +1582,7 @@ void main() {
         'code review F1: deleteCurrentUser() during the move, the new storage refuses the delete at once: '
         'it throws, and the next signOut() deletes',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           final Completer<void> look = local.holdNext();
           final int held = local.lastHeld;
           final Future<void> moved = one.setPersistence(
@@ -1633,7 +1615,7 @@ void main() {
         'code review F1: deleteCurrentUser() overtaken by a signOut() in the same turn returns only once '
         'the move has deleted',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           final Completer<void> write = session.hold(0);
           final Completer<void> delete = session.hold(1);
           final Future<void> moved = one.setPersistence(
@@ -1663,7 +1645,7 @@ void main() {
         'code review F2: a forced sign-out of B waits for the move, C signs in meanwhile: a fresh token '
         'asked for C is the token of C, not the error of B',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           final Completer<void> write = session.hold(0);
           final Completer<void> delete = session.hold(1);
           final Future<void> moved = one.setPersistence(
@@ -1723,7 +1705,7 @@ void main() {
         'after the first',
         () async {
           final CallsBackStore plain = CallsBackStore();
-          final FirebaseUserAuth one = backend.create(
+          final FirebaseAuth one = backend.create(
             storage: plain,
             sessionStorage: session,
             persistence: AuthPersistence.session,
@@ -1753,7 +1735,7 @@ void main() {
         'setPersistence(session), one microtask later a restore() whose read is slow: the move deletes B',
         () async {
           final HeldStore plain = HeldStore();
-          final FirebaseUserAuth one = backend.create(
+          final FirebaseAuth one = backend.create(
             storage: plain,
             sessionStorage: session,
           );
@@ -1781,7 +1763,7 @@ void main() {
           await one.signOut();
           expect(plain.storedUid, isNull);
           expect(session.storedUid, isNull);
-          final FirebaseUserAuth next = backend.create(
+          final FirebaseAuth next = backend.create(
             storage: plain,
             sessionStorage: session,
           );
@@ -1799,7 +1781,7 @@ void main() {
           '$how during the move returns only once the move has deleted the session from the new '
           'storage',
           () async {
-            final FirebaseUserAuth one = await onLocal();
+            final FirebaseAuth one = await onLocal();
             final Completer<void> look = local.holdNext();
             final int held = local.lastHeld;
             final Completer<void> delete = session.hold(1);
@@ -1855,7 +1837,7 @@ void main() {
       test(
         'a second signOut() issued behind the first waits for the move as well',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           final Completer<void> look = local.holdNext();
           final int held = local.lastHeld;
           final Completer<void> delete = session.hold(1);
@@ -1884,7 +1866,7 @@ void main() {
         'a signOut() during the look, and the new storage refuses the delete: the move and the sign-out '
         'throw, the next signOut deletes',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           final Completer<void> look = local.holdNext();
           final int held = local.lastHeld;
           final Future<void> moved = quiet(
@@ -1907,8 +1889,8 @@ void main() {
 
     group('a read outside the lane forgets only the item it read', () {
       // One storage object for both instances, so that the lane knows it as one item.
-      FirebaseUserAuth onSession() {
-        final FirebaseUserAuth two = backend.create(
+      FirebaseAuth onSession() {
+        final FirebaseAuth two = backend.create(
           storage: HeldStore(),
           sessionStorage: session,
           persistence: AuthPersistence.session,
@@ -1921,7 +1903,7 @@ void main() {
         'the read for an event of the old storage returns after the move: a signOut here keeps the '
         'session another instance signed in on the new storage',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           final Completer<void> followerRead = local.holdNext();
           final int held = local.lastHeld;
           local.notify();
@@ -1942,7 +1924,7 @@ void main() {
         'the read of a token refresh returns after the move: the refreshed session is not written over '
         'that of the other instance',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           rotateRefreshTokens();
           final Completer<void> refreshRead = local.holdNext();
           final int held = local.lastHeld;
@@ -1964,8 +1946,8 @@ void main() {
         'N2: a sign-out elsewhere found by the look, a read of its event returning in that window, and '
         'another instance signing C in on the new storage: C stays',
         () async {
-          final FirebaseUserAuth one = await onLocal();
-          final FirebaseUserAuth two = onSession();
+          final FirebaseAuth one = await onLocal();
+          final FirebaseAuth two = onSession();
           local.storedElsewhere(null, notify: false);
           final Completer<void> look = local.holdNext();
           final int lookHeld = local.lastHeld;
@@ -1995,8 +1977,8 @@ void main() {
     group('an owed delete on the storage the move goes to (N6)', () {
       /// B on [local] again after a move to [session] and back whose delete from [session] was refused: that
       /// delete is owed. Returns the instance and the number of calls [session] has seen.
-      Future<(FirebaseUserAuth, int)> owed() async {
-        final FirebaseUserAuth one = await onLocal();
+      Future<(FirebaseAuth, int)> owed() async {
+        final FirebaseAuth one = await onLocal();
         await one.setPersistence(AuthPersistence.session);
         session.failDeletes = true;
         await expectLater(
@@ -2012,7 +1994,7 @@ void main() {
         'restore() during the write of the move: the retried delete is dropped, the storage keeps the '
         'session, and the move back keeps the user',
         () async {
-          final (FirebaseUserAuth one, int before) = await owed();
+          final (FirebaseAuth one, int before) = await owed();
           final Completer<void> write = session.holdNext();
           final Future<void> moved = one.setPersistence(
             AuthPersistence.session,
@@ -2037,7 +2019,7 @@ void main() {
       test(
         'control: restore() issued before the move: the retry deletes first, then the session is written',
         () async {
-          final (FirebaseUserAuth one, int before) = await owed();
+          final (FirebaseAuth one, int before) = await owed();
           final Future<void> restored = one.restore();
           final Future<void> moved = one.setPersistence(
             AuthPersistence.session,
@@ -2056,7 +2038,7 @@ void main() {
         'control: the write of the move is refused: the entry stays, and the retry deletes; the move then '
         'looks at the storage, which is empty',
         () async {
-          final (FirebaseUserAuth one, int before) = await owed();
+          final (FirebaseAuth one, int before) = await owed();
           final Completer<void> write = session.holdNext();
           final Future<void> moved = quiet(
             one.setPersistence(AuthPersistence.session),
@@ -2086,7 +2068,7 @@ void main() {
         'N7, Z1: setPersistence(session) and setPersistence(none) in one turn: the session storage is '
         'emptied',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           final Future<void> first = one.setPersistence(
             AuthPersistence.session,
           );
@@ -2105,7 +2087,7 @@ void main() {
         'setPersistence(session) and setPersistence(local) in one turn: the tab ends on the local '
         'storage, which alone holds the session',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           final Future<void> first = one.setPersistence(
             AuthPersistence.session,
           );
@@ -2122,7 +2104,7 @@ void main() {
       test(
         'three in one turn (session, local, session): the tab ends on the session storage',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           await Future.wait(<Future<void>>[
             one.setPersistence(AuthPersistence.session),
             one.setPersistence(AuthPersistence.local),
@@ -2138,7 +2120,7 @@ void main() {
       test(
         'two setStorage() in one turn: the second starts from the storage of the first',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           final HeldStore x = HeldStore();
           final HeldStore y = HeldStore();
           final Future<void> first = one.setStorage(x);
@@ -2156,7 +2138,7 @@ void main() {
       test(
         'the error of a failing first move does not reach the second',
         () async {
-          final FirebaseUserAuth one = await onLocal();
+          final FirebaseAuth one = await onLocal();
           session.failWrites = true;
           final Future<void> first = quiet(
             one.setPersistence(AuthPersistence.session),
@@ -2172,8 +2154,8 @@ void main() {
 
       group('dispose (review 2, F2)', () {
         /// B on [session], and the number of calls [local] has seen.
-        Future<(FirebaseUserAuth, int)> onTheSessionStorage() async {
-          final FirebaseUserAuth one = await onLocal();
+        Future<(FirebaseAuth, int)> onTheSessionStorage() async {
+          final FirebaseAuth one = await onLocal();
           await one.setPersistence(AuthPersistence.session);
           return (one, local.calls.length);
         }
@@ -2182,8 +2164,7 @@ void main() {
           'a move that waited issues nothing after dispose(): the session a new instance stores meanwhile '
           'stays',
           () async {
-            final (FirebaseUserAuth one, int before) =
-                await onTheSessionStorage();
+            final (FirebaseAuth one, int before) = await onTheSessionStorage();
             final Completer<void> write = local.holdNext();
             final int held = local.lastHeld;
             final Future<void> first = quiet(
@@ -2194,17 +2175,14 @@ void main() {
               one.setPersistence(AuthPersistence.none),
             );
             await one.dispose();
-            final FirebaseUserAuth two = create(local);
+            final FirebaseAuth two = create(local);
             final Future<UserCredential> signedIn = signInC(two);
             await turns();
             write.complete();
-            await expectLater(
-              first,
-              throwsA(isA<FirebaseUserAuthDisposedError>()),
-            );
+            await expectLater(first, throwsA(isA<FirebaseAuthDisposedError>()));
             await expectLater(
               second,
-              throwsA(isA<FirebaseUserAuthDisposedError>()),
+              throwsA(isA<FirebaseAuthDisposedError>()),
             );
             await signedIn;
             await turns();
@@ -2220,8 +2198,7 @@ void main() {
           'a move with none under way starts in the call: setPersistence(none) and dispose() in one turn '
           'still send the delete to the local storage',
           () async {
-            final (FirebaseUserAuth one, int before) =
-                await onTheSessionStorage();
+            final (FirebaseAuth one, int before) = await onTheSessionStorage();
             final Future<void> moved = quiet(
               one.setPersistence(AuthPersistence.none),
             );
@@ -2231,12 +2208,9 @@ void main() {
               reason: 'issued in the call, before anything else of this turn',
             );
             await one.dispose();
-            final FirebaseUserAuth two = create(local);
+            final FirebaseAuth two = create(local);
             await signInC(two);
-            await expectLater(
-              moved,
-              throwsA(isA<FirebaseUserAuthDisposedError>()),
-            );
+            await expectLater(moved, throwsA(isA<FirebaseAuthDisposedError>()));
             expect(local.calls.sublist(before), <String>[
               'delete',
               'write $uidC',
@@ -2251,7 +2225,7 @@ void main() {
         () async {
           final List<Object> zoneErrors = <Object>[];
           await runZonedGuarded(() async {
-            final FirebaseUserAuth one = await onLocal();
+            final FirebaseAuth one = await onLocal();
             session.failWrites = true;
             unawaited(one.setPersistence(AuthPersistence.session));
             await turns();
@@ -2264,8 +2238,8 @@ void main() {
 
     group('a sign-in that could not be stored, then restore() and signOut() (P-1)', () {
       /// A stored in [store], and B signed in whose write the store refused.
-      Future<FirebaseUserAuth> unsavedB({bool owed = false}) async {
-        final FirebaseUserAuth one = create(store);
+      Future<FirebaseAuth> unsavedB({bool owed = false}) async {
+        final FirebaseAuth one = create(store);
         await one.signInAnonymously();
         if (owed) {
           store.failDeletes = true;
@@ -2281,7 +2255,7 @@ void main() {
       }
 
       Future<String?> nextStart() async {
-        final FirebaseUserAuth next = create(store);
+        final FirebaseAuth next = create(store);
         await next.restore();
         return next.uid;
       }
@@ -2297,7 +2271,7 @@ void main() {
           'Y1, $mode: the sign-out deletes the earlier session, and the next start restores '
           'nobody',
           () async {
-            final FirebaseUserAuth one = await unsavedB(
+            final FirebaseAuth one = await unsavedB(
               owed: mode.startsWith('owed'),
             );
             if (mode.contains('restore') && !mode.contains('no restore')) {
@@ -2327,7 +2301,7 @@ void main() {
         'review 2, A1: a token-refresh write is waiting when the read of the restore returns: it is '
         'written, and the sign-out deletes',
         () async {
-          final FirebaseUserAuth one = await unsavedB();
+          final FirebaseAuth one = await unsavedB();
           rotateRefreshTokens();
           final Completer<void> read = store.holdNext();
           final int held = store.lastHeld;
@@ -2357,7 +2331,7 @@ void main() {
       test(
         'review 2, A2: restore() issued while the refused write is under way: the sign-out deletes',
         () async {
-          final FirebaseUserAuth one = create(store);
+          final FirebaseAuth one = create(store);
           await one.signInAnonymously();
           final Completer<void> write = store.holdNext();
           final int held = store.lastHeld;
@@ -2389,8 +2363,8 @@ void main() {
         'dropped delete keeps the owed entry, and the sign-out deletes. ACCEPTED: the other instance '
         'stays A in memory',
         () async {
-          final FirebaseUserAuth one = await unsavedB(owed: true);
-          final FirebaseUserAuth two = create(store);
+          final FirebaseAuth one = await unsavedB(owed: true);
+          final FirebaseAuth two = create(store);
           await two.restore();
           expect(two.uid, uidA);
           await one.signOut();
@@ -2411,8 +2385,8 @@ void main() {
         'ACCEPTED (review 2, A3): another instance signed C in on the same storage since: the sign-out '
         'here deletes C',
         () async {
-          final FirebaseUserAuth one = await unsavedB();
-          final FirebaseUserAuth two = create(store);
+          final FirebaseAuth one = await unsavedB();
+          final FirebaseAuth two = create(store);
           await signInC(two);
           await one.restore();
           expect(store.storedUid, uidC);
@@ -2426,8 +2400,8 @@ void main() {
         'ACCEPTED (review 2, A3): the same, and a token refresh here: the session that could not be '
         'stored is written over C',
         () async {
-          final FirebaseUserAuth one = await unsavedB();
-          final FirebaseUserAuth two = create(store);
+          final FirebaseAuth one = await unsavedB();
+          final FirebaseAuth two = create(store);
           await signInC(two);
           await one.restore();
           rotateRefreshTokens();
@@ -2445,7 +2419,7 @@ void main() {
         'restore that took over the session of another instance: nothing is unsaved any more, and a '
         'token refresh does not write over a newer sign-in of that instance',
         () async {
-          final FirebaseUserAuth one = create(store);
+          final FirebaseAuth one = create(store);
           await one.signInAnonymously();
           rotateRefreshTokens();
           store.failSessionWrites = true;
@@ -2453,7 +2427,7 @@ void main() {
               .getAccessToken(forceRefresh: true)
               .then<void>((_) {}, onError: (Object _) {});
           store.failSessionWrites = false;
-          final FirebaseUserAuth two = create(store);
+          final FirebaseAuth two = create(store);
           await signInC(two);
           await one.signOut();
           await one.restore();
@@ -2484,7 +2458,7 @@ void main() {
         'meanwhile: the next read tells the lane what the storage holds, and an update is not written '
         'over the sign-in of another instance',
         () async {
-          final FirebaseUserAuth one = create(store);
+          final FirebaseAuth one = create(store);
           await one.signInAnonymously();
           rotateRefreshTokens();
           store.failSessionWrites = true;
@@ -2492,7 +2466,7 @@ void main() {
               .getAccessToken(forceRefresh: true)
               .then<void>((_) {}, onError: (Object _) {});
           store.failSessionWrites = false;
-          final FirebaseUserAuth two = create(store);
+          final FirebaseAuth two = create(store);
           // In the order of the lane: the sign-in of B here (stored), its token refresh (stored; the session
           // is a newer one by then), two signs C in, the read of a restore here, a reload here.
           final Completer<void> first = store.holdNext();
@@ -2533,7 +2507,7 @@ void main() {
       'a third caller joins the refresh of the current session in flight, after the refresh of the earlier '
       'session has ended: one request, not a second',
       () async {
-        final FirebaseUserAuth one = create(store);
+        final FirebaseAuth one = create(store);
         await signInB(one);
         final Map<String, Completer<void>> gates = <String, Completer<void>>{};
         backend.on('token', (Map<String, Object?> body) async {
@@ -2594,11 +2568,11 @@ void main() {
 
     /// [one] on [held], signed in as A, whose refreshed session could not be stored: [held] still holds the
     /// older one ([landThenFail]: the new one).
-    Future<FirebaseUserAuth> unsavedA(
+    Future<FirebaseAuth> unsavedA(
       HeldStore held, {
       bool landThenFail = false,
     }) async {
-      final FirebaseUserAuth one = create(held);
+      final FirebaseAuth one = create(held);
       await one.signInAnonymously();
       held.failSessionWrites = !landThenFail;
       held.landThenFail = landThenFail;
@@ -2612,8 +2586,8 @@ void main() {
 
     /// B, signed in on [held] without being stored: a later token refresh of it is an update that the lane drops
     /// when it knows the item holds another user.
-    Future<FirebaseUserAuth> unsavedBOn(HeldStore held) async {
-      final FirebaseUserAuth other = create(held);
+    Future<FirebaseAuth> unsavedBOn(HeldStore held) async {
+      final FirebaseAuth other = create(held);
       held.failWrites = true;
       await expectLater(signInB(other), throwsStateError);
       held.failWrites = false;
@@ -2624,8 +2598,8 @@ void main() {
     /// nothing unsaved the lane learned what the read found, and drops the update of B.
     Future<void> expectBNotWritten(
       HeldStore held,
-      FirebaseUserAuth one,
-      FirebaseUserAuth other,
+      FirebaseAuth one,
+      FirebaseAuth other,
     ) async {
       final int before = held.calls.length;
       final Completer<void> read = held.holdNext();
@@ -2654,7 +2628,7 @@ void main() {
       'setStorage whose delete the lane drops: the entry of the new storage goes with the switch',
       () async {
         final HeldStore other = HeldStore();
-        final FirebaseUserAuth one = create(store);
+        final FirebaseAuth one = create(store);
         await one.signInAnonymously();
         other.failSessionWrites = true;
         await expectLater(one.setStorage(other), throwsStateError);
@@ -2667,7 +2641,7 @@ void main() {
           uidC,
           reason: 'control: the delete was dropped',
         );
-        final FirebaseUserAuth b = await unsavedBOn(other);
+        final FirebaseAuth b = await unsavedBOn(other);
         await expectBNotWritten(other, one, b);
       },
     );
@@ -2678,7 +2652,7 @@ void main() {
             ? 'signOut() after a failed restore, its delete dropped by the lane'
             : 'signOut() that retries an owed delete the lane drops',
         () async {
-          final FirebaseUserAuth one = await unsavedA(store);
+          final FirebaseAuth one = await unsavedA(store);
           if (restoreFailed) {
             store.failReads = true;
             await expectLater(one.restore(), throwsStateError);
@@ -2694,7 +2668,7 @@ void main() {
             uidC,
             reason: 'control: the delete was dropped',
           );
-          final FirebaseUserAuth b = await unsavedBOn(store);
+          final FirebaseAuth b = await unsavedBOn(store);
           await expectBNotWritten(store, one, b);
         },
       );
@@ -2704,10 +2678,10 @@ void main() {
       'a stored session that is the own session of this instance (a write that landed and then failed)',
       () async {
         final TabStore tab = TabStore();
-        final FirebaseUserAuth one = await unsavedA(tab, landThenFail: true);
+        final FirebaseAuth one = await unsavedA(tab, landThenFail: true);
         tab.notify();
         await turns();
-        final FirebaseUserAuth b = await unsavedBOn(tab);
+        final FirebaseAuth b = await unsavedBOn(tab);
         await expectBNotWritten(tab, one, b);
       },
     );
@@ -2716,12 +2690,12 @@ void main() {
       'a session of another user that another tab stored and this instance takes over',
       () async {
         final TabStore tab = TabStore();
-        final FirebaseUserAuth one = await unsavedA(tab);
+        final FirebaseAuth one = await unsavedA(tab);
         await signInC(create(tab));
         tab.notify();
         await until(() => one.uid == uidC);
         await turns();
-        final FirebaseUserAuth b = await unsavedBOn(tab);
+        final FirebaseAuth b = await unsavedBOn(tab);
         await expectBNotWritten(tab, one, b);
       },
     );

@@ -1,6 +1,6 @@
 /// Ready-made token providers for `firebase_app_dart` and `cloud_firestore_dart`.
 ///
-/// * [FirebaseUserAuth]: Firebase Auth user sign-in over REST (anonymous, email and password, email
+/// * [FirebaseAuth]: Firebase Auth user sign-in over REST (anonymous, email and password, email
 ///   link, custom tokens, phone numbers, and federated providers by token exchange; authenticator
 ///   app and SMS second factors), with FlutterFire's names, and the storages of its session
 ///   ([InMemoryAuthStorage], `FileAuthStorage` on the VM, `WebAuthStorage` in a browser).
@@ -23,7 +23,7 @@
 ///       projectId: 'my-project',
 ///     ),
 ///   );
-///   final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+///   final FirebaseAuth auth = await FirebaseAuth.forApp(app);
 ///   final AuthUser user = await auth.signInAnonymously();
 ///   print(user.uid);
 /// }
@@ -93,7 +93,7 @@ export 'package:secure_flow/secure_flow.dart'
 
 // Imported for the references in the documentation above.
 import 'src/auth_storage.dart';
-import 'src/firebase_user_auth.dart';
+import 'src/firebase_auth.dart';
 import 'src/oauth_token_provider.dart';
 
 export 'src/action_code.dart';
@@ -106,7 +106,7 @@ export 'src/auth_error_kind.dart';
 export 'src/auth_exception.dart' hide withAppName;
 export 'src/auth_storage.dart';
 export 'src/auth_user.dart';
-export 'src/firebase_user_auth.dart';
+export 'src/firebase_auth.dart';
 export 'src/multi_factor.dart'
     hide createMultiFactorResolver, timestampOf, totpSessionInfoOf;
 export 'src/oauth_loopback/oauth_loopback.dart' hide isProviderAppOnly;

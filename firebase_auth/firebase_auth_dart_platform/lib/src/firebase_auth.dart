@@ -94,7 +94,7 @@ class DartAuthConfig {
 }
 
 /// The implementation of [FirebaseAuthPlatform] on top of
-/// `FirebaseUserAuth` of `firebase_auth_providers_dart`: one client per
+/// `FirebaseAuth` of `firebase_auth_providers_dart`: one client per
 /// FlutterFire app.
 ///
 /// The instance registered as [FirebaseAuthPlatform.instance] has no app; the
@@ -192,7 +192,7 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
     );
     final String key = storageKeyOf(current);
     DartFirebaseAuth? made;
-    final dart_auth.FirebaseUserAuth userAuth = dart_auth.FirebaseUserAuth(
+    final dart_auth.FirebaseAuth userAuth = dart_auth.FirebaseAuth(
       apiKey: current.options.apiKey,
       appId: current.options.appId,
       // So that an API key limited to the app works.
@@ -235,7 +235,7 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   }
 
   /// The key of the session of [app] in its storage, the one `forApp` of
-  /// `FirebaseUserAuth` uses: two apps keep two sessions in one file.
+  /// `FirebaseAuth` uses: two apps keep two sessions in one file.
   static String storageKeyOf(FirebaseApp app) =>
       'firebase_auth_providers_dart:${app.options.apiKey}:${app.name}';
 
@@ -243,7 +243,7 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   /// write) for LOCAL; on the web when the app passed no `storageFor`, the
   /// `sessionStorage` of the tab with memory behind it for SESSION (see
   /// `sessionStorageFor`), elsewhere memory; and memory for NONE.
-  final dart_auth.FirebaseUserAuth? _client;
+  final dart_auth.FirebaseAuth? _client;
   final DartAuthConfig _config;
 
   /// The loopback providers of this instance's app: those of `use`'s
@@ -281,8 +281,8 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   /// Throws a [FirebaseException] with the code `no-app` once the app this
   /// instance was made for is deleted, also when another app of the name
   /// exists by then: the instance is retired.
-  dart_auth.FirebaseUserAuth get client {
-    final dart_auth.FirebaseUserAuth? userAuth = _client;
+  dart_auth.FirebaseAuth get client {
+    final dart_auth.FirebaseAuth? userAuth = _client;
     if (userAuth == null) {
       throw StateError(
         'This is the registered instance of firebase_auth_dart_platform, '
@@ -308,8 +308,8 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   /// The [client] while [uid] is its signed-in user. Throws `no-current-user`
   /// once another user (or nobody) is signed in, like the native
   /// implementations.
-  dart_auth.FirebaseUserAuth clientFor(String uid) {
-    final dart_auth.FirebaseUserAuth userAuth = client;
+  dart_auth.FirebaseAuth clientFor(String uid) {
+    final dart_auth.FirebaseAuth userAuth = client;
     if (userAuth.uid != uid) {
       throw noCurrentUser();
     }
@@ -439,7 +439,7 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   /// session stays in the storage.
   @override
   Future<void> dispose() async {
-    final dart_auth.FirebaseUserAuth? userAuth = _client;
+    final dart_auth.FirebaseAuth? userAuth = _client;
     if (userAuth == null) {
       return;
     }
@@ -497,7 +497,7 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   /// so calling SESSION again at start keeps the session.
   @override
   Future<void> setPersistence(Persistence persistence) {
-    final dart_auth.FirebaseUserAuth userAuth = client;
+    final dart_auth.FirebaseAuth userAuth = client;
     return guard(
       this,
       () => userAuth.setPersistence(persistenceOf(persistence)),
@@ -542,7 +542,7 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   /// on `userChanges()` only, so each of them is one event too.
   @override
   Stream<UserPlatform?> userChanges() {
-    final dart_auth.FirebaseUserAuth userAuth = client;
+    final dart_auth.FirebaseAuth userAuth = client;
     // Not paused with the listener: this controller buffers instead, so that
     // the two events of one change still arrive together.
     late final StreamController<UserPlatform?> controller;
@@ -750,7 +750,7 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
       throw unimplemented('getRedirectResult', noBrowserFlow);
 
   /// Reads the reCAPTCHA Enterprise configuration of the project (or of the
-  /// tenant) through the client (`FirebaseUserAuth.initializeRecaptchaConfig`):
+  /// tenant) through the client (`FirebaseAuth.initializeRecaptchaConfig`):
   /// the requests the project protects then carry a token of the
   /// `recaptchaEnterprise` source of `FirebaseAuthDart.use` (on the web, by
   /// default, reCAPTCHA Enterprise in the app's page).
@@ -770,7 +770,7 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
     String phoneNumber,
     RecaptchaVerifierFactoryPlatform applicationVerifier,
   ) => guard(this, () async {
-    final dart_auth.FirebaseUserAuth userAuth = client;
+    final dart_auth.FirebaseAuth userAuth = client;
     final String verificationId = await userAuth.verifyPhoneNumber(
       phoneNumber,
       appVerification: appVerificationWith(applicationVerifier),

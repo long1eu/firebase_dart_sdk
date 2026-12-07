@@ -128,7 +128,7 @@ The whole path of a request, from a page with one client per `FirebaseApp`:
 flowchart LR
   subgraph page["Browser page, dart2js or dart2wasm"]
     app["Your code: one FirebaseApp per client"]
-    authProvider["AuthTokenProvider of the app, for example FirebaseUserAuth"]
+    authProvider["AuthTokenProvider of the app, for example FirebaseAuth"]
     firestore["FirebaseFirestore, one per app and database"]
     cache["Cache: memory, SQLite in IndexedDB, or SQLite in OPFS in a worker"]
     transport["WebChannelTransport, chosen by transport_factory.dart"]
@@ -423,7 +423,7 @@ see. They share nothing but the page.
   clients of the same user named after the user collide (`FirebaseApp name ... already exists`).
   The app name also names the client's cache database, so two clients with different names never
   compete for one cache.
-- Each app has its own token provider (`FirebaseUserAuth.forApp(app)` stores its session under the
+- Each app has its own token provider (`FirebaseAuth.forApp(app)` stores its session under the
   app name), and each client refreshes its own token.
 - Against the emulator, which speaks HTTP/1.1, every client holds up to two long requests:
   Chrome's six connections per host are shared by all of them (see below).
@@ -434,7 +434,7 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 // One client of the page: `client` names its app ('client-left', 'client-right').
 Future<FirebaseFirestore> startClient(String client, String email) async {
   final FirebaseApp clientApp = FirebaseApp.withOptions(app.options, name: client);
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(clientApp);
+  final FirebaseAuth auth = await FirebaseAuth.forApp(clientApp);
   await auth.signInWithEmailAndPassword(email: email, password: password);
   return FirebaseFirestore.instanceFor(app: clientApp);
 }

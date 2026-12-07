@@ -1,4 +1,4 @@
-// FirebaseUserAuth in a browser, against the Firebase Auth emulator: the HTTP requests go through the browser's
+// FirebaseAuth in a browser, against the Firebase Auth emulator: the HTTP requests go through the browser's
 // fetch (package:http picks BrowserClient), and the emulator answers with CORS headers.
 //
 //     tool/start_auth_emulators.sh                      # repository root
@@ -77,13 +77,13 @@ void main() {
     if (!emulatorUp) {
       return;
     }
-    final FirebaseUserAuth auth = FirebaseUserAuth(
+    final FirebaseAuth auth = FirebaseAuth(
       apiKey: 'fake-api-key',
       emulatorHost: emulatorHost,
     );
     addTearDown(auth.dispose);
     // No environment in a browser.
-    expect(FirebaseUserAuth.emulatorHostFromEnvironment, isNull);
+    expect(FirebaseAuth.emulatorHostFromEnvironment, isNull);
 
     final AuthUser user = await auth.signInAnonymously();
     expect(user.isAnonymous, isTrue);
@@ -106,7 +106,7 @@ void main() {
     if (!emulatorUp) {
       return;
     }
-    final FirebaseUserAuth auth = FirebaseUserAuth(
+    final FirebaseAuth auth = FirebaseAuth(
       apiKey: 'fake-api-key',
       emulatorHost: emulatorHost,
     );
@@ -133,7 +133,7 @@ void main() {
       if (!emulatorUp) {
         return;
       }
-      final FirebaseUserAuth auth = FirebaseUserAuth(
+      final FirebaseAuth auth = FirebaseAuth(
         apiKey: 'fake-api-key',
         appId: '1:1234567890:web:abcdef',
         appCheck: _AppCheck(),
@@ -154,7 +154,7 @@ void main() {
     if (!emulatorUp) {
       return;
     }
-    final FirebaseUserAuth auth = FirebaseUserAuth(
+    final FirebaseAuth auth = FirebaseAuth(
       apiKey: 'fake-api-key',
       emulatorHost: emulatorHost,
     );
@@ -187,7 +187,7 @@ void main() {
     if (!emulatorUp) {
       return;
     }
-    final FirebaseUserAuth auth = FirebaseUserAuth(
+    final FirebaseAuth auth = FirebaseAuth(
       apiKey: 'fake-api-key',
       emulatorHost: 'http://$emulatorHost/',
     );
@@ -205,14 +205,14 @@ void main() {
       'https://securetoken.googleapis.com',
     ]) {
       expect(
-        () => FirebaseUserAuth(apiKey: 'k', emulatorHost: host),
+        () => FirebaseAuth(apiKey: 'k', emulatorHost: host),
         throwsA(isA<ArgumentError>()),
         reason: host,
       );
     }
     // An https:// emulator: the requests use TLS.
     final List<Uri> urls = <Uri>[];
-    final FirebaseUserAuth auth = FirebaseUserAuth(
+    final FirebaseAuth auth = FirebaseAuth(
       apiKey: 'k',
       emulatorHost: 'https://auth.example.test:8443',
       httpClient: MockClient((http.Request request) async {

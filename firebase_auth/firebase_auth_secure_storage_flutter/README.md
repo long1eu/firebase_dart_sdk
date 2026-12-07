@@ -3,12 +3,12 @@
 Keeps the Firebase Auth session of [`firebase_auth_providers_dart`](https://pub.dev/packages/firebase_auth_providers_dart)
 in the secure store of the platform, through [`flutter_secure_storage`](https://pub.dev/packages/flutter_secure_storage):
 the Keychain on iOS and macOS, a Keystore-wrapped key on Android, libsecret on Linux and DPAPI on Windows.
-`SecureAuthStorage` is an `AuthStorage`, so it works with `FirebaseUserAuth` directly and with
+`SecureAuthStorage` is an `AuthStorage`, so it works with `FirebaseAuth` directly and with
 `firebase_auth_dart_platform` (the official `firebase_auth` API). It is not affiliated with or endorsed by Google or
 Firebase.
 
 `firebase_auth_dart_platform` uses it by default (see [With `firebase_auth_dart_platform`](#with-firebase_auth_dart_platform));
-`FirebaseUserAuth` uses it only when the app passes it. It needs Flutter; a command line tool or a server keeps
+`FirebaseAuth` uses it only when the app passes it. It needs Flutter; a command line tool or a server keeps
 `FileAuthStorage`.
 
 > **Status:** Unit-tested with `flutter test` against a fake of the plugin's method channel. On
@@ -36,10 +36,10 @@ Future<void> main() async {
 }
 ```
 
-With `FirebaseUserAuth`:
+With `FirebaseAuth`:
 
 ```dart
-final FirebaseUserAuth auth = FirebaseUserAuth(apiKey: apiKey, storage: SecureAuthStorage());
+final FirebaseAuth auth = FirebaseAuth(apiKey: apiKey, storage: SecureAuthStorage());
 await auth.restore();
 // or, later: await auth.setStorage(SecureAuthStorage());
 ```
@@ -58,12 +58,12 @@ not need a direct dependency on `flutter_secure_storage`.
 
 ## Keys
 
-Each session is stored under `<namespace>/<key>`. `<key>` is the key `FirebaseUserAuth` passes, which names the
+Each session is stored under `<namespace>/<key>`. `<key>` is the key `FirebaseAuth` passes, which names the
 project and, in the shim, the FlutterFire app:
 
 | Who | `<key>` |
 | --- | --- |
-| `FirebaseUserAuth` (default) | `firebase_auth_providers_dart:<apiKey>` |
+| `FirebaseAuth` (default) | `firebase_auth_providers_dart:<apiKey>` |
 | `firebase_auth_dart_platform` | `firebase_auth_providers_dart:<apiKey>:<app name>` |
 
 `<namespace>` names the program. On desktop the secure store is shared by every program of the user (the Linux Secret
@@ -84,7 +84,7 @@ the users then sign in again. Pass a fixed `namespace` (the application ID) to a
 SecureAuthStorage(namespace: 'com.example.notes')
 ```
 
-Changing the namespace later loses the stored sessions. Two `FirebaseUserAuth` instances with the same API key and
+Changing the namespace later loses the stored sessions. Two `FirebaseAuth` instances with the same API key and
 the default key share one session, on purpose (a new instance restores the session of an earlier one); give one a
 `storageKey` to keep them apart.
 

@@ -17,7 +17,7 @@ const String uidB = 'uid-of-b@example.com';
 
 void main() {
   late FakeBackend backend;
-  late FirebaseUserAuth auth;
+  late FirebaseAuth auth;
 
   /// Requests that wait until their completer is completed, by a test of the request.
   late Map<bool Function(http.Request), Completer<void>> held;

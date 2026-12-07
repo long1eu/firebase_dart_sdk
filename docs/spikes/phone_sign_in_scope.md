@@ -46,10 +46,10 @@ What the JS SDK does with the proof, in order (`platform_browser/strategies/phon
 3. Phone provider not enabled: it sends `captchaResponse: "NO_RECAPTCHA"` as a marker, then replaces it with a v2
    `recaptchaToken` from the `RecaptchaVerifier`.
 
-What the client has today. `firebase_auth_providers_dart` has no phone code (`rg -i phone` in `firebase_user_auth.dart`
+What the client has today. `firebase_auth_providers_dart` has no phone code (`rg -i phone` in `firebase_auth.dart`
 finds only session-field handling). It has the pieces phone would sit next to: `MultiFactorTransport.postJson` for v2
 JSON calls (`multi_factor_api.dart:13-24`), `signInWithCredential`, `linkWithCredential`,
-`reauthenticateWithCredential` (`firebase_user_auth.dart:1238,1332,1375`), `AuthCredential` subclasses
+`reauthenticateWithCredential` (`firebase_auth.dart:1238,1332,1375`), `AuthCredential` subclasses
 (`auth_credential.dart:17,35,196`), and `FirebaseAuthMultiFactorException` with a resolver for TOTP. The shim throws
 `unimplemented` with the `noPhone` text in `signInWithPhoneNumber` (`firebase_auth.dart:520-524`),
 `verifyPhoneNumber` (`:526-538`), `initializeRecaptchaConfig` (`:540-542`), `linkWithPhoneNumber`

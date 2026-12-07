@@ -175,7 +175,7 @@ Future<String> _run(AppleSignInPresenter apple) async {
         'Pass --dart-define=FIREBASE_API_KEY=<key> to sign in to Firebase.';
   }
 
-  final FirebaseUserAuth auth = FirebaseUserAuth(
+  final FirebaseAuth auth = FirebaseAuth(
     apiKey: _apiKey,
     apiKeyHeaders: await AppIdentity.apiKeyHeaders(),
     emulatorHost: _emulatorHost.isEmpty ? null : _emulatorHost,
@@ -245,7 +245,7 @@ Future<String> _runFacebook(FacebookSignInPresenter facebook) async {
         'came back). Pass --dart-define=FIREBASE_API_KEY=<key> to sign in to Firebase.';
   }
 
-  final FirebaseUserAuth auth = FirebaseUserAuth(
+  final FirebaseAuth auth = FirebaseAuth(
     apiKey: _apiKey,
     apiKeyHeaders: await AppIdentity.apiKeyHeaders(),
     emulatorHost: _emulatorHost.isEmpty ? null : _emulatorHost,

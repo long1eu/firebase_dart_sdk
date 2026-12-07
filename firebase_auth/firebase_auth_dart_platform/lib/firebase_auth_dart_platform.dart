@@ -3,7 +3,7 @@
 ///
 /// An app keeps the official `firebase_auth` API
 /// (`FirebaseAuth.instance.signInWithEmailAndPassword(...)`), and
-/// `FirebaseUserAuth` of `firebase_auth_providers_dart` does the work
+/// `FirebaseAuth` of `firebase_auth_providers_dart` does the work
 /// underneath, over the Firebase Auth REST API:
 ///
 /// * On Linux, where neither `firebase_auth` nor `firebase_core` has an
@@ -35,7 +35,7 @@ import 'package:firebase_auth_platform_interface/firebase_auth_platform_interfac
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     show
         AppVerification,
-        FirebaseUserAuth,
+        FirebaseAuth,
         InMemoryAuthStorage,
         OAuthLoopbackProvider,
         RecaptchaEnterpriseVerification,
@@ -165,7 +165,7 @@ abstract final class FirebaseAuthDart {
   /// * [recaptchaEnterprise] makes the reCAPTCHA Enterprise tokens of the
   ///   requests the project protects with reCAPTCHA Enterprise (password
   ///   sign-in and sign-up, password reset and email link emails, SMS), as
-  ///   `FirebaseUserAuth.recaptchaEnterprise` describes. On the web it is
+  ///   `FirebaseAuth.recaptchaEnterprise` describes. On the web it is
   ///   reCAPTCHA Enterprise in the app's page by default; elsewhere there is
   ///   none unless one is passed here (for example
   ///   `RecaptchaEnterpriseVerification((r) => RecaptchaFlow.enterprise(siteKey:
@@ -295,7 +295,8 @@ abstract final class FirebaseAuthDart {
     return DartFirebaseAuth.forApp(hostApp).client;
   }
 
-  /// The `FirebaseUserAuth` behind `FirebaseAuth.instanceFor(app: app)`, for
+  /// The `FirebaseAuth` of `firebase_auth_providers_dart` behind the official
+  /// `FirebaseAuth.instanceFor(app: app)`, for
   /// what the official API does not have (`authStateReady`,
   /// `beforeAuthStateChanged`, `validatePassword` with a tenant, ...), and as
   /// a token provider for `cloud_firestore_dart`, and for
@@ -312,7 +313,7 @@ abstract final class FirebaseAuthDart {
   ///
   /// Throws a [FirebaseException] with the code `no-app` when `firebase_core`
   /// has no app of that name.
-  static FirebaseUserAuth userAuthFor(FirebaseApp app) =>
+  static FirebaseAuth userAuthFor(FirebaseApp app) =>
       DartFirebaseAuth.forApp(app).client;
 
   /// Checks [password] against the password policy of the project of [app]

@@ -79,7 +79,7 @@ abstract final class CloudFirestoreDart {
   /// * [tokenProviderFor] returns the token provider for the requests of a
   ///   FlutterFire app, for example a `FlutterFireAuthTokenProvider` of
   ///   `cloud_firestore_dart_flutterfire` (the user of the official
-  ///   `firebase_auth`) or a `FirebaseUserAuth` of
+  ///   `firebase_auth`) or a `FirebaseAuth` of
   ///   `firebase_auth_providers_dart`. It is called once per app, when the
   ///   first Firestore instance of the app starts.
   ///   **Without it** the requests go as the signed-in user of the auth

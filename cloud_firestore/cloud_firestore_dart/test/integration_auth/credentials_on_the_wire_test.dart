@@ -200,8 +200,8 @@ void main() {
     return app;
   }
 
-  Future<FirebaseUserAuth> newAuth(FirebaseApp app) async {
-    final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(
+  Future<FirebaseAuth> newAuth(FirebaseApp app) async {
+    final FirebaseAuth auth = await FirebaseAuth.forApp(
       app,
       emulatorHost: _env(authHostVariable),
     );
@@ -329,7 +329,7 @@ void main() {
         () async {
           final FakeAppCheck appCheck = FakeAppCheck('app-check-1');
           final FirebaseApp app = newApp(appCheck: appCheck);
-          final FirebaseUserAuth auth = await newAuth(app);
+          final FirebaseAuth auth = await newAuth(app);
           final (
             FirebaseFirestore db,
             List<RecordedRequest> Function() requests,
@@ -404,7 +404,7 @@ void main() {
       test('a new App Check token is used from the next request on', () async {
         final FakeAppCheck appCheck = FakeAppCheck('app-check-1');
         final FirebaseApp app = newApp(appCheck: appCheck);
-        final FirebaseUserAuth auth = await newAuth(app);
+        final FirebaseAuth auth = await newAuth(app);
         final (
           FirebaseFirestore db,
           List<RecordedRequest> Function() requests,
@@ -452,7 +452,7 @@ void main() {
         final FakeAppCheck appCheck = FakeAppCheck('stale')
           ..refresh = () => 'fresh-${++refreshes}';
         final FirebaseApp app = newApp(appCheck: appCheck);
-        final FirebaseUserAuth auth = await newAuth(app);
+        final FirebaseAuth auth = await newAuth(app);
         final (
           FirebaseFirestore db,
           List<RecordedRequest> Function() requests,
@@ -507,7 +507,7 @@ void main() {
         'an ID token the backend refuses is refreshed with the Auth service',
         () async {
           final FirebaseApp app = newApp();
-          final FirebaseUserAuth auth = await newAuth(app);
+          final FirebaseAuth auth = await newAuth(app);
           final (
             FirebaseFirestore db,
             List<RecordedRequest> Function() requests,
@@ -578,7 +578,7 @@ void main() {
             AppCheckTokenResult.placeholderToken,
           )..error = StateError('attestation failed');
           final FirebaseApp app = newApp(appCheck: appCheck);
-          final FirebaseUserAuth auth = await newAuth(app);
+          final FirebaseAuth auth = await newAuth(app);
           final (
             FirebaseFirestore db,
             List<RecordedRequest> Function() requests,
@@ -630,7 +630,7 @@ void main() {
           final FakeAppCheck appCheck = FakeAppCheck('unused')
             ..throwError = StateError('no attestation provider');
           final FirebaseApp app = newApp(appCheck: appCheck);
-          final FirebaseUserAuth auth = await newAuth(app);
+          final FirebaseAuth auth = await newAuth(app);
           final (
             FirebaseFirestore db,
             List<RecordedRequest> Function() requests,
@@ -752,7 +752,7 @@ void main() {
         () async {
           final FakeAppCheck appCheck = FakeAppCheck('app-check-1');
           final FirebaseApp app = newApp(appCheck: appCheck);
-          final FirebaseUserAuth auth = await newAuth(app);
+          final FirebaseAuth auth = await newAuth(app);
           final (
             lite.FirebaseFirestore db,
             List<RecordedRequest> Function() requests,
@@ -832,7 +832,7 @@ void main() {
       test('a refused ID token fails that request with UNAUTHENTICATED and is '
           'refreshed for the next one', () async {
         final FirebaseApp app = newApp();
-        final FirebaseUserAuth auth = await newAuth(app);
+        final FirebaseAuth auth = await newAuth(app);
         final (
           lite.FirebaseFirestore db,
           List<RecordedRequest> Function() requests,
@@ -880,7 +880,7 @@ void main() {
             final FakeAppCheck appCheck = FakeAppCheck('unused')
               ..throwError = StateError('no attestation provider');
             final FirebaseApp app = newApp(appCheck: appCheck);
-            final FirebaseUserAuth auth = await newAuth(app);
+            final FirebaseAuth auth = await newAuth(app);
             final (
               lite.FirebaseFirestore db,
               List<RecordedRequest> Function() requests,
@@ -936,7 +936,7 @@ void main() {
 
     test('request.auth.token carries the custom claims', () async {
       final FirebaseApp app = newApp();
-      final FirebaseUserAuth auth = await newAuth(app);
+      final FirebaseAuth auth = await newAuth(app);
       final FirebaseFirestore db = await direct(app);
       final String path = 'testers/${unique('doc')}';
 
@@ -962,7 +962,7 @@ void main() {
       'request.auth.token carries the sign-in provider and the email',
       () async {
         final FirebaseApp app = newApp();
-        final FirebaseUserAuth auth = await newAuth(app);
+        final FirebaseAuth auth = await newAuth(app);
         final FirebaseFirestore db = await direct(app);
         final String path = 'password_users/${unique('doc')}';
 

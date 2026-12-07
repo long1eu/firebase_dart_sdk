@@ -111,7 +111,7 @@ class SecureAuthStorageMigrationIssue {
     required this.error,
   });
 
-  /// The key of the session, as `FirebaseUserAuth` passes it (without the namespace).
+  /// The key of the session, as `FirebaseAuth` passes it (without the namespace).
   final String key;
 
   /// The step that failed.
@@ -141,7 +141,7 @@ class SecureAuthStorageMigrationException implements Exception {
   /// An exception for [key]; [cleanupError] is the failure to delete the bad copy, if any.
   SecureAuthStorageMigrationException({required this.key, this.cleanupError});
 
-  /// The key of the session, as `FirebaseUserAuth` passes it (without the namespace).
+  /// The key of the session, as `FirebaseAuth` passes it (without the namespace).
   final String key;
 
   /// Why the copy written to the secure store could not be deleted; null when it was.

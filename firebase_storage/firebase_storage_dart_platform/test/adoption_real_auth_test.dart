@@ -1,5 +1,5 @@
 // Storage with the real auth client as its token provider
-// (FirebaseAuthDart.userAuthFor, the FirebaseUserAuth behind
+// (FirebaseAuthDart.userAuthFor, the dart_auth.FirebaseAuth behind
 // DartFirebaseAuth.forApp), against fake backends, across three apps of one
 // name: n#1 is used while its delete runs, a user signs in to n#2, another to
 // n#3. Each request carries the ID token of the user of its app (design note
@@ -13,7 +13,10 @@ import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
-    show FirebaseUserAuth, InMemoryAuthStorage;
+    show InMemoryAuthStorage;
+import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
+    as dart_auth
+    show FirebaseAuth;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:firebase_storage/firebase_storage.dart';
@@ -50,7 +53,7 @@ void main() {
   final auth_backend.FakeBackend accounts = auth_backend.FakeBackend();
 
   // The clients the token factory handed to Storage, in order.
-  final List<FirebaseUserAuth> handed = <FirebaseUserAuth>[];
+  final List<dart_auth.FirebaseAuth> handed = <dart_auth.FirebaseAuth>[];
 
   setUpAll(() {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
@@ -65,7 +68,7 @@ void main() {
       useDartCore: false,
       // As the README wires the signed-in user.
       tokenProviderFor: (FirebaseApp app) {
-        final FirebaseUserAuth client = FirebaseAuthDart.userAuthFor(app);
+        final dart_auth.FirebaseAuth client = FirebaseAuthDart.userAuthFor(app);
         handed.add(client);
         return client;
       },

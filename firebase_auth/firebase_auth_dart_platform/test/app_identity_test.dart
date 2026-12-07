@@ -21,12 +21,10 @@ import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
-    show
-        AuthStorage,
-        AuthUser,
-        FileAuthStorage,
-        FirebaseUserAuth,
-        FirebaseUserAuthDisposedError;
+    show AuthStorage, AuthUser, FileAuthStorage, FirebaseAuthDisposedError;
+import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
+    as dart_auth
+    show FirebaseAuth;
 import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart'
     show FirebaseAuthPlatform;
 import 'package:firebase_core/firebase_core.dart';
@@ -176,7 +174,7 @@ void main() {
     await k5Kind.install();
     final String name = fresh('k5');
     final FirebaseApp a1 = await make(name);
-    final FirebaseUserAuth raw = FirebaseAuthDart.userAuthFor(a1);
+    final dart_auth.FirebaseAuth raw = FirebaseAuthDart.userAuthFor(a1);
     await signInRaw(raw, 'u1');
     expect(identical(FirebaseAuthDart.userAuthFor(a1), raw), isTrue);
     expect(raw.uid, uidFor('u1'));
@@ -199,7 +197,7 @@ void main() {
       final List<String> events = record(fa2.idTokenChanges());
       await signIn(fa2, 'u2');
       expect(fa2.currentUser?.uid, uidFor('u2'));
-      final FirebaseUserAuth raw2 = FirebaseAuthDart.userAuthFor(a2);
+      final dart_auth.FirebaseAuth raw2 = FirebaseAuthDart.userAuthFor(a2);
       expect(raw2.uid, uidFor('u2'));
       // The delete of n#1 ends: firebase_core forgets the services of the
       // name, FA2's disposer among them.
@@ -226,7 +224,7 @@ void main() {
       await expectNoApp(fa3);
       // No latch on the name: the raw client of n#3 is a new one, and never
       // shows u2.
-      final FirebaseUserAuth raw3 = FirebaseAuthDart.userAuthFor(a3);
+      final dart_auth.FirebaseAuth raw3 = FirebaseAuthDart.userAuthFor(a3);
       expect(identical(raw3, raw2), isFalse);
       expect(raw3.uid, isNull);
       await signInRaw(raw3, 'u3');
@@ -282,7 +280,7 @@ void main() {
           final FirebaseAuth fa2 = fa(a2);
           final List<String> events = record(fa2.idTokenChanges());
           await signIn(fa2, 'u2');
-          final FirebaseUserAuth raw2 = FirebaseAuthDart.userAuthFor(a2);
+          final dart_auth.FirebaseAuth raw2 = FirebaseAuthDart.userAuthFor(a2);
           expect(raw2.uid, uidFor('u2'));
           expect(
             events,
@@ -326,7 +324,7 @@ void main() {
         await k1Kind.install();
         final String name = fresh('t8b');
         final FirebaseApp a2 = await make(name);
-        final FirebaseUserAuth raw2 = FirebaseAuthDart.userAuthFor(a2);
+        final dart_auth.FirebaseAuth raw2 = FirebaseAuthDart.userAuthFor(a2);
         await signInRaw(raw2, 'u2');
         // Control: the listener of a live client starts with its user.
         expect(
@@ -451,7 +449,7 @@ void main() {
 
           // n#2: the session write of u2 is in flight.
           final FirebaseApp a2 = await make(name);
-          final FirebaseUserAuth raw2 = FirebaseAuthDart.userAuthFor(a2);
+          final dart_auth.FirebaseAuth raw2 = FirebaseAuthDart.userAuthFor(a2);
           await raw2.authStateReady();
           final Completer<void>? release = held ? gate.holdNextWrite() : null;
           final Future<Object?> signIn2 = raw2.createUserWithEmailAndPassword(
@@ -468,7 +466,7 @@ void main() {
 
           // n#3: its userAuthFor retires raw2 and makes the next client.
           final FirebaseApp a3 = await make(name);
-          final FirebaseUserAuth raw3 = FirebaseAuthDart.userAuthFor(a3);
+          final dart_auth.FirebaseAuth raw3 = FirebaseAuthDart.userAuthFor(a3);
           expect(identical(raw3, raw2), isFalse);
           final Future<Object?> signIn3 = raw3.createUserWithEmailAndPassword(
             email: 'u3@e.com',
@@ -488,7 +486,7 @@ void main() {
 
           // The next app restores what the file has: u3.
           final FirebaseApp a4 = await make(name);
-          final FirebaseUserAuth raw4 = FirebaseAuthDart.userAuthFor(a4);
+          final dart_auth.FirebaseAuth raw4 = FirebaseAuthDart.userAuthFor(a4);
           await raw4.authStateReady();
           expect(raw4.uid, uidFor('u3'));
           expect(stored(), isNot(contains(uidFor('u2'))));
@@ -505,7 +503,7 @@ void main() {
       await k1Kind.install();
       final String name = fresh('t15');
       final FirebaseApp a2 = await make(name);
-      final FirebaseUserAuth raw2 = FirebaseAuthDart.userAuthFor(a2);
+      final dart_auth.FirebaseAuth raw2 = FirebaseAuthDart.userAuthFor(a2);
       final List<String?> uids = <String?>[];
       final List<Object> errors = <Object>[];
       final List<String> tokens = <String>[];
@@ -547,10 +545,10 @@ void main() {
       }
       await pump();
       expect(uid, isNull);
-      expect(escaped, isA<FirebaseUserAuthDisposedError>());
+      expect(escaped, isA<FirebaseAuthDisposedError>());
       expect(uids, everyElement(isNull));
       expect(tokens, isEmpty);
-      expect(errors, everyElement(isA<FirebaseUserAuthDisposedError>()));
+      expect(errors, everyElement(isA<FirebaseAuthDisposedError>()));
       await expectRetired(raw2);
     });
   });

@@ -22,13 +22,13 @@ class DartUser extends UserPlatform {
   /// The user of `firebase_auth_providers_dart` this one shows.
   final dart_auth.AuthUser source;
 
-  dart_auth.FirebaseUserAuth get _client => _auth.clientFor(uid);
+  dart_auth.FirebaseAuth get _client => _auth.clientFor(uid);
 
   /// The refresh token of the client's session while this user is signed in,
   /// otherwise null (a user object kept after a sign-out or a switch of user).
   @override
   String? get refreshToken {
-    final dart_auth.FirebaseUserAuth client = _auth.client;
+    final dart_auth.FirebaseAuth client = _auth.client;
     return client.uid == uid ? client.refreshToken : null;
   }
 
@@ -127,7 +127,7 @@ class DartUser extends UserPlatform {
   @override
   Future<UserCredentialPlatform> linkWithProvider(AuthProvider provider) =>
       guard(_auth, () async {
-        final dart_auth.FirebaseUserAuth userAuth = _client;
+        final dart_auth.FirebaseAuth userAuth = _client;
         final dart_auth.OAuthLoopbackProvider loopback = _auth
             .loopbackProviderFor('linkWithProvider', provider);
         return _auth.resultOf(
@@ -146,7 +146,7 @@ class DartUser extends UserPlatform {
   Future<UserCredentialPlatform> reauthenticateWithProvider(
     AuthProvider provider,
   ) => guard(_auth, () async {
-    final dart_auth.FirebaseUserAuth userAuth = _client;
+    final dart_auth.FirebaseAuth userAuth = _client;
     final dart_auth.OAuthLoopbackProvider loopback = _auth.loopbackProviderFor(
       'reauthenticateWithProvider',
       provider,
@@ -170,7 +170,7 @@ class DartUser extends UserPlatform {
     String phoneNumber,
     RecaptchaVerifierFactoryPlatform applicationVerifier,
   ) => guard(_auth, () async {
-    final dart_auth.FirebaseUserAuth userAuth = _client;
+    final dart_auth.FirebaseAuth userAuth = _client;
     await userAuth.reload();
     if (userAuth.currentUser?.providerData.any(
           (dart_auth.UserInfo info) => info.providerId == 'phone',

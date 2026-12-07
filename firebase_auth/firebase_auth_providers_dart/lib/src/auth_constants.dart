@@ -5,7 +5,7 @@ import 'auth_credential.dart';
 import 'auth_error_kind.dart';
 import 'auth_exception.dart';
 import 'auth_user.dart';
-import 'firebase_user_auth.dart';
+import 'firebase_auth.dart';
 import 'multi_factor.dart';
 
 /// The ids of the providers ([AuthCredential.providerId], [UserInfo.providerId]) of the sign-in methods this client
@@ -41,13 +41,13 @@ abstract final class ProviderId {
   static const String yahoo = 'yahoo.com';
 }
 
-/// The sign-in methods ([AuthCredential.signInMethod], [FirebaseUserAuth.fetchSignInMethodsForEmail]) (`SignInMethod`
+/// The sign-in methods ([AuthCredential.signInMethod], [FirebaseAuth.fetchSignInMethodsForEmail]) (`SignInMethod`
 /// of the JS SDK). For a provider of [ProviderId] the method is the provider id; email and password differ.
 abstract final class SignInMethod {
   /// `apple.com`.
   static const String apple = 'apple.com';
 
-  /// `emailLink`: an email link of [FirebaseUserAuth.sendSignInLinkToEmail].
+  /// `emailLink`: an email link of [FirebaseAuth.sendSignInLinkToEmail].
   static const String emailLink = 'emailLink';
 
   /// `password`: an email and a password.

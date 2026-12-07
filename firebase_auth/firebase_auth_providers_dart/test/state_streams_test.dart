@@ -14,7 +14,7 @@ import 'harness.dart';
 
 void main() {
   late FakeBackend backend;
-  late FirebaseUserAuth auth;
+  late FirebaseAuth auth;
 
   setUp(() {
     backend = FakeBackend();
@@ -70,7 +70,7 @@ void main() {
     });
 
     test('waits for a restore in progress, and emits once', () async {
-      final FirebaseUserAuth first = backend.create();
+      final FirebaseAuth first = backend.create();
       await first.signInAnonymously();
       await first.dispose();
 
@@ -83,7 +83,7 @@ void main() {
     });
 
     test('a restore after the first event is a change', () async {
-      final FirebaseUserAuth first = backend.create();
+      final FirebaseAuth first = backend.create();
       await first.signInAnonymously();
       await first.dispose();
 
@@ -149,7 +149,7 @@ void main() {
       for (final bool forceRefresh in <bool>[false, true]) {
         await expectLater(
           auth.getAccessToken(forceRefresh: forceRefresh),
-          throwsA(isA<FirebaseUserAuthDisposedError>()),
+          throwsA(isA<FirebaseAuthDisposedError>()),
         );
       }
       expect(backend.requests, isEmpty);
@@ -157,7 +157,7 @@ void main() {
       expect(auth.uid, isNull);
       expect(auth.refreshToken, isNull);
       // The session is still in the storage, for the next instance.
-      final FirebaseUserAuth next = backend.create();
+      final FirebaseAuth next = backend.create();
       await next.restore();
       expect(next.uid, 'anon-user');
       await next.dispose();
@@ -199,7 +199,7 @@ void main() {
       };
       final Future<void> refresh = expectLater(
         auth.getAccessToken(forceRefresh: true),
-        throwsA(isA<FirebaseUserAuthDisposedError>()),
+        throwsA(isA<FirebaseAuthDisposedError>()),
       );
       await pump();
       expect(backend.requests.last.url.pathSegments.last, 'token');
@@ -207,7 +207,7 @@ void main() {
       await auth.dispose();
       expect(tokens, <String>['']);
       // The next instance on the same storage, with another user.
-      final FirebaseUserAuth next = backend.create();
+      final FirebaseAuth next = backend.create();
       await next.signInWithEmailAndPassword(
         email: 'b@example.com',
         password: 'secret',
@@ -264,7 +264,7 @@ void main() {
         );
         await pump();
         await pump();
-        expect(error, isA<FirebaseUserAuthDisposedError>());
+        expect(error, isA<FirebaseAuthDisposedError>());
       },
     );
   });
@@ -395,9 +395,7 @@ void main() {
 
   group('updateCurrentUser', () {
     test('takes over the session of another instance', () async {
-      final FirebaseUserAuth other = backend.create(
-        storage: InMemoryAuthStorage(),
-      );
+      final FirebaseAuth other = backend.create(storage: InMemoryAuthStorage());
       addTearDown(other.dispose);
       final UserCredential result = await other.signInWithEmailAndPassword(
         email: 'a@example.com',
@@ -437,7 +435,7 @@ void main() {
     });
 
     test('refuses a user of another API key or of nobody', () async {
-      final FirebaseUserAuth other = FirebaseUserAuth(
+      final FirebaseAuth other = FirebaseAuth(
         apiKey: 'another-key',
         httpClient: MockClient((http.Request request) {
           backend.requests.add(request);
@@ -458,9 +456,7 @@ void main() {
     });
 
     test('runs the beforeAuthStateChanged callbacks', () async {
-      final FirebaseUserAuth other = backend.create(
-        storage: InMemoryAuthStorage(),
-      );
+      final FirebaseAuth other = backend.create(storage: InMemoryAuthStorage());
       addTearDown(other.dispose);
       await other.signInAnonymously();
       auth.beforeAuthStateChanged((AuthUser? next) => throw StateError('no'));

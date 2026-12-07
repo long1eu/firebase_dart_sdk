@@ -20,7 +20,7 @@ Matcher _named(String code, String? appName) => throwsA(
 void main() {
   late FakeBackend backend;
   late FirebaseApp app;
-  late FirebaseUserAuth auth;
+  late FirebaseAuth auth;
 
   setUp(() async {
     backend = FakeBackend();
@@ -32,7 +32,7 @@ void main() {
       ),
       name: 'app-name-${DateTime.now().microsecondsSinceEpoch}',
     );
-    auth = await FirebaseUserAuth.forApp(
+    auth = await FirebaseAuth.forApp(
       app,
       storage: InMemoryAuthStorage(),
       httpClient: MockClient((http.Request request) {
@@ -140,7 +140,7 @@ void main() {
   });
 
   test('an instance made with the constructor has no app name', () async {
-    final FirebaseUserAuth plain = backend.create();
+    final FirebaseAuth plain = backend.create();
     addTearDown(plain.dispose);
     backend.on(
       'accounts:signInWithPassword',
@@ -157,9 +157,7 @@ void main() {
     // of a signed-out instance takes are pinned here. Dart passes a
     // completion through a chained future in the same microtask, so the step would not show on this path
     // either; the pin guards against a wrapper that adds an await.
-    final FirebaseUserAuth plain = backend.create(
-      storage: InMemoryAuthStorage(),
-    );
+    final FirebaseAuth plain = backend.create(storage: InMemoryAuthStorage());
     addTearDown(plain.dispose);
     await plain.restore();
     expect(await _microtasksOf(plain.signOut), _signOutMicrotasks);

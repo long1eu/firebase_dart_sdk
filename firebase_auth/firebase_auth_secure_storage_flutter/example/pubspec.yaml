@@ -1,6 +1,6 @@
 name: firebase_auth_secure_storage_example
 description: >-
-  A Flutter macOS app that keeps the session of a FirebaseUserAuth in the
+  A Flutter macOS app that keeps the session of a FirebaseAuth in the
   data-protection keychain, and the integration tests of
   firebase_auth_secure_storage_flutter against the real keychain.
 publish_to: none

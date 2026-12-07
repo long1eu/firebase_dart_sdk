@@ -40,7 +40,7 @@ class IndexedDbAuthStorageException implements Exception {
   /// The name of the IndexedDB database.
   final String databaseName;
 
-  /// The key of the session, as `FirebaseUserAuth` passes it; null for [IndexedDbOperation.open].
+  /// The key of the session, as `FirebaseAuth` passes it; null for [IndexedDbOperation.open].
   final String? key;
 
   /// The name of the browser's `DOMException`, for example `QuotaExceededError`,

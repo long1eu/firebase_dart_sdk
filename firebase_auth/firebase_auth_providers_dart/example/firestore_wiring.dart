@@ -1,4 +1,4 @@
-// A FirebaseUserAuth wired into Firestore: the security rules see the
+// A FirebaseAuth wired into Firestore: the security rules see the
 // signed-in user. Runs against the Firebase Auth emulator and a Firestore
 // emulator whose rules let a user reach only users/<their uid>.
 //
@@ -8,7 +8,7 @@
 //       dart run example/firestore_wiring.dart
 //
 // The rules are those of tool/auth_emulators/firestore.rules in the
-// repository. The order is what matters: create the FirebaseUserAuth (which
+// repository. The order is what matters: create the FirebaseAuth (which
 // makes itself the token provider of the app) before the Firestore instance,
 // which reads the provider once. A server uses an OAuthTokenProvider the same
 // way (service_account.dart, adc_server.dart).
@@ -22,7 +22,7 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 
 Future<void> main() async {
-  final String? authEmulator = FirebaseUserAuth.emulatorHostFromEnvironment;
+  final String? authEmulator = FirebaseAuth.emulatorHostFromEnvironment;
   final String? firestoreEmulator =
       Platform.environment['FIRESTORE_AUTH_RULES_EMULATOR_HOST'];
   if (authEmulator == null ||
@@ -48,7 +48,7 @@ Future<void> main() async {
   );
 
   // 1. The token provider of the app.
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(
+  final FirebaseAuth auth = await FirebaseAuth.forApp(
     app,
     emulatorHost: authEmulator,
   );

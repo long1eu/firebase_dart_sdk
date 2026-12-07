@@ -126,7 +126,7 @@ Future<FirebaseAuthException> authError(Future<Object?> operation) async {
 void main() {
   late PhoneBackend server;
   late FakeBackend backend;
-  late FirebaseUserAuth auth;
+  late FirebaseAuth auth;
   late Tokens tokens;
 
   setUp(() {

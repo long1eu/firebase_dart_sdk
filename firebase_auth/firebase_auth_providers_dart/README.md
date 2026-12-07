@@ -37,7 +37,7 @@ final FirebaseApp app = FirebaseApp.withOptions(
   ),
 );
 // Before the Firestore instance is created: it becomes the token provider of the app.
-final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+final FirebaseAuth auth = await FirebaseAuth.forApp(app);
 final FirebaseFirestore firestore = FirebaseFirestore.instanceFor(app: app);
 
 await auth.signInWithEmailAndPassword(email: 'ada@example.com', password: password);
@@ -49,20 +49,20 @@ A server uses `app.authProvider = OAuthTokenProvider.serviceAccount(keyJson)` or
 `app.authProvider = applicationDefaultCredentials()` (from `adc.dart`) instead, also before the
 Firestore instance is created.
 
-Options: an API key limited to an Android or Apple app works when the app's `FirebaseOptions` name it: [guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md). With the constructor of `FirebaseUserAuth`, pass `apiKeyHeaders`.
+Options: an API key limited to an Android or Apple app works when the app's `FirebaseOptions` name it: [guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/api_keys.md). With the constructor of `FirebaseAuth`, pass `apiKeyHeaders`.
 
 ## What it offers
 
 | Provider | For | Security rules | Status |
 | --- | --- | --- | --- |
-| `FirebaseUserAuth`: anonymous, email and password, email link, custom-token and federated (token exchange) sign-in over REST; linking; token refresh; sign-out; account management; FlutterFire's streams; a session kept in an `AuthStorage` (memory, an owner-only file, or browser storage) | apps with end users (VM, Flutter, web) | apply (`request.auth` is the user) | stable, emulator only |
+| `FirebaseAuth`: anonymous, email and password, email link, custom-token and federated (token exchange) sign-in over REST; linking; token refresh; sign-out; account management; FlutterFire's streams; a session kept in an `AuthStorage` (memory, an owner-only file, or browser storage) | apps with end users (VM, Flutter, web) | apply (`request.auth` is the user) | stable, emulator only |
 | `OAuthTokenProvider.serviceAccount`: a service account key | servers | **bypassed** | stable, unit tests only |
 | `applicationDefaultCredentials()` (`adc.dart`, VM only) | servers, command line tools | **bypassed** | stable, not exercised by tests |
 
-Pick the provider by who makes the requests; of the providers here, only `FirebaseUserAuth` keeps
+Pick the provider by who makes the requests; of the providers here, only `FirebaseAuth` keeps
 security rules in force:
 
-![Who makes the requests? A person signed in to your app: FirebaseUserAuth.forApp(app), security rules apply. A server or tool on Google Cloud or with gcloud credentials: applicationDefaultCredentials(), VM only, rules bypassed. A server or tool with a service account key file: OAuthTokenProvider.serviceAccount(key), rules bypassed. Access tokens from a source of your own: OAuthTokenProvider(fetch), rules bypassed.](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/docs/images/readme/auth_providers.svg)
+![Who makes the requests? A person signed in to your app: FirebaseAuth.forApp(app), security rules apply. A server or tool on Google Cloud or with gcloud credentials: applicationDefaultCredentials(), VM only, rules bypassed. A server or tool with a service account key file: OAuthTokenProvider.serviceAccount(key), rules bypassed. Access tokens from a source of your own: OAuthTokenProvider(fetch), rules bypassed.](https://raw.githubusercontent.com/long1eu/firebase_dart_sdk/main/docs/images/readme/auth_providers.svg)
 
 One example per task, each runnable on its own (the header of each file says how):
 
@@ -89,7 +89,7 @@ no popup or redirect flows (nothing opens a sign-in page). Phone numbers sign in
 asks for; second factors work with authenticator apps (TOTP) and SMS.
 
 ```dart
-final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+final FirebaseAuth auth = await FirebaseAuth.forApp(app);
 auth.authStateChanges().listen((AuthUser? user) => print(user?.uid ?? 'signed out'));
 
 // From Google Sign-In, or any other way your app signs the user in with Google.
@@ -101,14 +101,14 @@ print(result.additionalUserInfo?.isNewUser);
 ```
 
 **Platforms.** The Dart VM (servers, command line tools, Flutter) and the web; `adc.dart` is VM
-only. `FirebaseUserAuth` was run in Chrome against the Auth emulator.
+only. `FirebaseAuth` was run in Chrome against the Auth emulator.
 
 ## What is supported
 
-`FirebaseUserAuth` compared with the modular JS SDK (`firebase/auth`). "Emulator" means tested
+`FirebaseAuth` compared with the modular JS SDK (`firebase/auth`). "Emulator" means tested
 against the Firebase Auth emulator; nothing was run against the real service.
 
-| JS SDK | `FirebaseUserAuth` | Tested |
+| JS SDK | `FirebaseAuth` | Tested |
 | --- | --- | --- |
 | `signInAnonymously` | `signInAnonymously()` | emulator, Chrome |
 | `signInWithEmailAndPassword` | `signInWithEmailAndPassword(email:, password:)` | emulator |
@@ -194,7 +194,7 @@ failed its probe, each write also leaves a marker in `localStorage` and tries to
 next read with IndexedDB takes the marked state (a sign-out stays one) and keeps a copy that later writes update.
 
 ```dart web
-final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app, storage: BestWebAuthStorage());
+final FirebaseAuth auth = await FirebaseAuth.forApp(app, storage: BestWebAuthStorage());
 ```
 
 Both are readable by every script of the origin, like `localStorage`: a cross-site scripting flaw gives the refresh
@@ -203,7 +203,7 @@ token away. On the Dart VM their constructors throw an `UnsupportedError`.
 The tabs of a browser follow each other, as in the JS SDK. The web storages are `ObservableAuthStorage`s:
 `IndexedDbAuthStorage` reads the key in a `readonly` transaction every 800 ms (`pollInterval`) while someone
 listens, `WebAuthStorage` listens to the browser's `storage` event, and `BestWebAuthStorage` follows whichever it
-chose. A `FirebaseUserAuth` on one of them listens from its construction until `dispose` (or `setStorage` to
+chose. A `FirebaseAuth` on one of them listens from its construction until `dispose` (or `setStorage` to
 another storage): a sign-out in another tab signs it out, another user signed in there becomes its user, and new
 tokens or data of the same user are taken over. It reads what the other tab stored and never writes it back, and
 the `beforeAuthStateChanged` callbacks do not run for such a change. Before it stores an update of the user's
@@ -219,7 +219,7 @@ Needs Identity Platform with TOTP enabled for the project (the Auth emulator has
 address on the account.
 
 ```dart
-final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+final FirebaseAuth auth = await FirebaseAuth.forApp(app);
 
 // Enrol: show the URI as a QR code (or the secret for typing in), then ask for a code of the app.
 final TotpSecret secret = await auth.startTotpEnrollment();
@@ -259,7 +259,7 @@ a reCAPTCHA token on a real project, `AppVerification.none()` with the Auth emul
 verification and no automatic reading of the SMS.
 
 ```dart
-final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+final FirebaseAuth auth = await FirebaseAuth.forApp(app);
 const String codeFromYourTextField = '123456';
 
 // Sign in (or linkWithCredential, reauthenticateWithCredential, updatePhoneNumber with the same credential).
@@ -321,7 +321,7 @@ request with PKCE (S256), a random `state` and a nonce, whose redirect comes bac
 with `signInWithCredential`.
 
 ```dart
-final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+final FirebaseAuth auth = await FirebaseAuth.forApp(app);
 final UserCredential result = await auth.signInWithOAuthLoopback(
   OAuthLoopbackProvider.google(
     clientId: '<the client id of a "Desktop app" OAuth client>',
@@ -483,7 +483,7 @@ Facebook until the sign-in is approved. The access token then signs in to Fireba
 works on macOS, Windows and Linux, in a terminal, over SSH and in a container.
 
 ```dart
-final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+final FirebaseAuth auth = await FirebaseAuth.forApp(app);
 final UserCredential result = await auth.signInWithFacebookDevice(
   FacebookDeviceFlow(clientAccessToken: '<app id>|<client token>', scopes: <String>['public_profile']),
   // Without a presenter the code goes to the terminal; a desktop app shows it itself:
@@ -538,7 +538,7 @@ anything is shown. Apple never redirects to `127.0.0.1`, so the browser path nee
 repository's `examples/cloud_functions` has one, with its deployment steps.
 
 ```dart
-final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+final FirebaseAuth auth = await FirebaseAuth.forApp(app);
 final AppleRelay relay = AppleRelay(
   servicesId: 'com.example.app.web',
   returnUrl: Uri.parse('https://apple-relay.example.com/apple'),
@@ -559,7 +559,7 @@ if (canSignInWithApple(relay: relay)) {
   right before the deletion and revoke that code. Never store it.
 
   ```dart
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+  final FirebaseAuth auth = await FirebaseAuth.forApp(app);
   final AppleRelay relay = AppleRelay(
     servicesId: 'com.example.app.web',
     returnUrl: Uri.parse('https://apple-relay.example.com/apple'),
@@ -638,7 +638,7 @@ A project can protect email and password and phone sign-in with reCAPTCHA Enterp
 SDK (`handleRecaptchaFlow`), with the tokens from a source you pass:
 
 ```dart
-final FirebaseUserAuth auth = FirebaseUserAuth(
+final FirebaseAuth auth = FirebaseAuth(
   apiKey: '<the Web API key of the project>',
   recaptchaEnterprise: RecaptchaEnterpriseVerification(
     (RecaptchaEnterpriseRequest request) => RecaptchaFlow.enterprise(

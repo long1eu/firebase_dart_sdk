@@ -1,4 +1,4 @@
-// Unit tests of FirebaseUserAuth.emulatorConfig and AuthEmulatorOptions, with a fake HTTP client.
+// Unit tests of FirebaseAuth.emulatorConfig and AuthEmulatorOptions, with a fake HTTP client.
 
 import 'dart:async';
 
@@ -15,11 +15,11 @@ void main() {
 
   setUp(() => requests = <http.Request>[]);
 
-  FirebaseUserAuth create(
+  FirebaseAuth create(
     String? emulatorHost, {
     AuthEmulatorOptions options = const AuthEmulatorOptions(),
   }) {
-    final FirebaseUserAuth auth = FirebaseUserAuth(
+    final FirebaseAuth auth = FirebaseAuth(
       apiKey: apiKey,
       emulatorHost: emulatorHost,
       emulatorOptions: options,
@@ -160,9 +160,9 @@ void main() {
       name: 'emulator-config-${DateTime.now().microsecondsSinceEpoch}',
     );
     addTearDown(app.delete);
-    late Future<FirebaseUserAuth> pending;
+    late Future<FirebaseAuth> pending;
     final List<String> printed = printedBy(() {
-      pending = FirebaseUserAuth.forApp(
+      pending = FirebaseAuth.forApp(
         app,
         emulatorHost: '10.0.0.5:9099',
         emulatorOptions: const AuthEmulatorOptions(disableWarnings: true),
@@ -171,7 +171,7 @@ void main() {
         }),
       );
     });
-    final FirebaseUserAuth auth = await pending;
+    final FirebaseAuth auth = await pending;
     addTearDown(auth.dispose);
     expect(printed, isEmpty);
     expect(
@@ -202,7 +202,7 @@ void main() {
         reason: host,
       );
       expect(
-        () => FirebaseUserAuth.emulatorOrigin(host),
+        () => FirebaseAuth.emulatorOrigin(host),
         throwsArgumentError,
         reason: host,
       );

@@ -1,7 +1,7 @@
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:web/web.dart' as web;
 
-/// Keeps the session of a FirebaseUserAuth (its refresh token) in the
+/// Keeps the session of a FirebaseAuth (its refresh token) in the
 /// sessionStorage of the tab: it survives a reload and is gone when the tab
 /// is closed. Any script of the origin can read it; see the documentation of
 /// [AuthStorage] before keeping a session in a browser.

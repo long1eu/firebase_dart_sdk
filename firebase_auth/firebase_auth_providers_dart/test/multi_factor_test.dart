@@ -96,7 +96,7 @@ class TotpBackend {
 void main() {
   late TotpBackend server;
   late FakeBackend backend;
-  late FirebaseUserAuth auth;
+  late FirebaseAuth auth;
 
   setUp(() {
     server = TotpBackend();
@@ -183,10 +183,7 @@ void main() {
           'https://identitytoolkit.googleapis.com/v2/accounts/mfaEnrollment:start?',
         ),
       );
-      expect(
-        request.headers['X-Client-Version'],
-        FirebaseUserAuth.clientVersion,
-      );
+      expect(request.headers['X-Client-Version'], FirebaseAuth.clientVersion);
     });
 
     test('the otpauth URI', () async {
@@ -258,7 +255,7 @@ void main() {
             jsonDecode(backend.storage.read(storageKey)!)
                 as Map<String, Object?>;
         expect(stored['refreshToken'], 'refresh:$uid:enrolled');
-        final FirebaseUserAuth restored = backend.create();
+        final FirebaseAuth restored = backend.create();
         await restored.restore();
         expect(restored.currentUser!.enrolledFactors, <MultiFactorInfo>[
           factor,

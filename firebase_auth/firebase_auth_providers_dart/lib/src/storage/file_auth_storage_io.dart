@@ -7,7 +7,7 @@ import '../auth_storage.dart';
 
 /// An [AuthStorage] in a file that only its owner can read (Dart VM: command line tools, servers, Flutter desktop).
 ///
-/// The file holds a JSON object of the stored values, one per key, so several `FirebaseUserAuth` instances (apps,
+/// The file holds a JSON object of the stored values, one per key, so several `FirebaseAuth` instances (apps,
 /// projects) can share it. It is written atomically: a new file is written in a new staging directory next to it
 /// and renamed over the old one. The writes of all the objects over one file (by its absolute path) in the process
 /// run one after the other; two processes writing one file are not ordered.
@@ -34,7 +34,7 @@ import '../auth_storage.dart';
 /// and out of container images; on a shared or untrusted machine prefer the system keychain.
 ///
 /// ```dart
-/// final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(
+/// final FirebaseAuth auth = await FirebaseAuth.forApp(
 ///   app,
 ///   storage: FileAuthStorage('${Platform.environment['HOME']}/.config/my_tool/session.json'),
 /// );

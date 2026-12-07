@@ -1,4 +1,4 @@
-// ServiceAccountKey and FirebaseUserAuth.emulatorOrigin. The key is a throwaway made by the test with openssl
+// ServiceAccountKey and FirebaseAuth.emulatorOrigin. The key is a throwaway made by the test with openssl
 // (nothing is committed, nothing real is read); the key tests are skipped without it.
 
 @TestOn('vm')
@@ -110,11 +110,11 @@ void main() {
 
   test('emulatorOrigin checks the host like the constructor', () {
     expect(
-      FirebaseUserAuth.emulatorOrigin('127.0.0.1:9099'),
+      FirebaseAuth.emulatorOrigin('127.0.0.1:9099'),
       'http://127.0.0.1:9099',
     );
     expect(
-      FirebaseUserAuth.emulatorOrigin('https://localhost:9099/'),
+      FirebaseAuth.emulatorOrigin('https://localhost:9099/'),
       'https://localhost:9099',
     );
     for (final String bad in <String>[
@@ -123,7 +123,7 @@ void main() {
       '127.0.0.1:0',
       'identitytoolkit.googleapis.com',
     ]) {
-      expect(() => FirebaseUserAuth.emulatorOrigin(bad), throwsArgumentError);
+      expect(() => FirebaseAuth.emulatorOrigin(bad), throwsArgumentError);
     }
   });
 }

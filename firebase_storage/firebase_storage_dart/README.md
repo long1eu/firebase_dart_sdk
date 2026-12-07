@@ -35,7 +35,7 @@ final FirebaseApp app = FirebaseApp.withOptions(
     storageBucket: 'my-project.appspot.com',
   ),
 );
-final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+final FirebaseAuth auth = await FirebaseAuth.forApp(app);
 await auth.signInAnonymously();
 
 final FirebaseStorage storage = FirebaseStorage(app);

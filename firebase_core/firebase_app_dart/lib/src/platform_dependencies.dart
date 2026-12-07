@@ -21,7 +21,7 @@ import 'package:rxdart/rxdart.dart';
 /// | [onBackgroundChanged] | never in the background | Remote Config realtime: `true` closes the stream, `false` reopens it |
 /// | [storage] | this object, in memory | `FirebaseApp.setAutomaticDataCollectionEnabled` |
 /// | [authProvider] | none: requests carry no token | Firestore, Storage, Realtime Database, Analytics, Error Reporting |
-/// | [appCheckProvider] | none: no App Check header | Firestore, `FirebaseUserAuth`, Storage, Realtime Database, Analytics, Error Reporting |
+/// | [appCheckProvider] | none: no App Check header | Firestore, `FirebaseAuth`, Storage, Realtime Database, Analytics, Error Reporting |
 /// | [headersBuilder] | none | nobody in this repository |
 ///
 /// ```dart
@@ -84,21 +84,21 @@ class PlatformDependencies extends LocalStorage {
   /// the values in memory ([get] and [set]).
   ///
   /// `FirebaseApp` keeps the data collection setting in it. Firebase Auth sessions are not kept
-  /// here: `FirebaseUserAuth` has an `AuthStorage` of its own.
+  /// here: `FirebaseAuth` has an `AuthStorage` of its own.
   LocalStorage get storage => this;
 
   /// The source of the token that Firestore sends with each request. Default null: requests carry
   /// no token, and the security rules see no user.
   ///
   /// You can also leave it null and set `FirebaseApp.authProvider` later, before the Firestore
-  /// instance is created; `FirebaseUserAuth.forApp` of `package:firebase_auth_providers_dart` does
+  /// instance is created; `FirebaseAuth.forApp` of `package:firebase_auth_providers_dart` does
   /// that.
   AuthTokenProvider? get authProvider => null;
 
   /// Firestore sends the token of this provider in the `x-firebase-appcheck` header of every
   /// request. Default null: no App Check header is sent.
   ///
-  /// `FirebaseUserAuth` and the Realtime Database read it once, when they are created: set it before.
+  /// `FirebaseAuth` and the Realtime Database read it once, when they are created: set it before.
   /// Firestore and the other services read it at each request.
   AppCheckTokenProvider? get appCheckProvider => null;
 

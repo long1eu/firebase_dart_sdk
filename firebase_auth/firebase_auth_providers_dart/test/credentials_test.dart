@@ -10,7 +10,7 @@ import 'harness.dart';
 
 void main() {
   late FakeBackend backend;
-  late FirebaseUserAuth auth;
+  late FirebaseAuth auth;
 
   /// The fields of the postBody of the last signInWithIdp request.
   Map<String, String> postBody() => Uri.splitQueryString(

@@ -16,7 +16,7 @@ import 'upload/upload_slots.dart';
 /// Cloud Storage for Firebase over its REST API: the entry point to the objects of one bucket.
 ///
 /// Requests run as the signed-in user of the app: they carry the token of `app.authProvider` (for example a
-/// `FirebaseUserAuth` of `package:firebase_auth_providers_dart`), so the security rules see `request.auth`, and the
+/// `FirebaseAuth` of `package:firebase_auth_providers_dart`), so the security rules see `request.auth`, and the
 /// token of `app.appCheckProvider` when the app has one. Nobody signed in means no token. A request answered
 /// with 401 is sent once more with a token fetched with `forceRefresh: true`. Tokens are only sent over HTTPS,
 /// to the [emulatorHost], or to a loopback host; never in clear text to anybody else.

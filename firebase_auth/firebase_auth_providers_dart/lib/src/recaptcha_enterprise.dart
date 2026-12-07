@@ -1,4 +1,4 @@
-// The reCAPTCHA Enterprise part of the requests of FirebaseUserAuth: the cached configuration of
+// The reCAPTCHA Enterprise part of the requests of FirebaseAuth: the cached configuration of
 // the project and its tenants, and when and how a token goes with a request
 // (`handleRecaptchaFlow` and `injectRecaptchaFields` of the JS SDK,
 // `platform_browser/recaptcha/recaptcha_enterprise_verifier.ts`). Not exported.
@@ -109,7 +109,7 @@ final class RecaptchaEnterprise {
         rethrow;
       }
       Log.i(
-        'FirebaseUserAuth',
+        'FirebaseAuth',
         '${action.value} is protected by reCAPTCHA Enterprise for this project; '
             'sending it again with a token.',
       );
@@ -170,7 +170,7 @@ final class RecaptchaEnterprise {
         config = await initialize(tenantId);
       } on Object catch (e) {
         Log.i(
-          'FirebaseUserAuth',
+          'FirebaseAuth',
           'The reCAPTCHA Enterprise configuration could not be read '
               '(${e.runtimeType}); the request carries the reCAPTCHA v2 token.',
         );
@@ -203,7 +203,7 @@ final class RecaptchaEnterprise {
         rethrow;
       }
       Log.i(
-        'FirebaseUserAuth',
+        'FirebaseAuth',
         'reCAPTCHA Enterprise did not verify ${action.value}; sending it again with the '
             'reCAPTCHA v2 token.',
       );
@@ -262,7 +262,7 @@ final class RecaptchaEnterprise {
         rethrow;
       }
       Log.i(
-        'FirebaseUserAuth',
+        'FirebaseAuth',
         'No reCAPTCHA Enterprise token for ${action.value} (${e.runtimeType}); the provider '
             'is under AUDIT, so the request goes without one.',
       );

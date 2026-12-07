@@ -5,16 +5,16 @@
 import 'package:firebase_auth_providers_dart/src/auth_constants.dart';
 import 'package:firebase_auth_providers_dart/src/auth_credential.dart';
 import 'package:firebase_auth_providers_dart/src/auth_exception.dart';
-import 'package:firebase_auth_providers_dart/src/firebase_user_auth.dart';
+import 'package:firebase_auth_providers_dart/src/firebase_auth.dart';
 
 /// Makes the credential of a phone number verified by an SMS code (`FIRPhoneAuthProvider` of the
 /// iOS SDK, `PhoneAuthProvider` of the JS SDK and of FlutterFire).
 ///
-/// [FirebaseUserAuth.verifyPhoneNumber] sends the code and returns a verification id; [credential]
-/// pairs that id with the code the user typed in, for [FirebaseUserAuth.signInWithCredential],
-/// [FirebaseUserAuth.linkWithCredential], [FirebaseUserAuth.reauthenticateWithCredential] and
-/// [FirebaseUserAuth.updatePhoneNumber]. The same pair finishes an SMS second factor
-/// ([FirebaseUserAuth.finalizePhoneEnrollment], `MultiFactorResolver.resolveSignInWithPhone`).
+/// [FirebaseAuth.verifyPhoneNumber] sends the code and returns a verification id; [credential]
+/// pairs that id with the code the user typed in, for [FirebaseAuth.signInWithCredential],
+/// [FirebaseAuth.linkWithCredential], [FirebaseAuth.reauthenticateWithCredential] and
+/// [FirebaseAuth.updatePhoneNumber]. The same pair finishes an SMS second factor
+/// ([FirebaseAuth.finalizePhoneEnrollment], `MultiFactorResolver.resolveSignInWithPhone`).
 ///
 /// ```dart
 /// final String verificationId = await auth.verifyPhoneNumber(
@@ -35,7 +35,7 @@ abstract final class PhoneAuthProvider {
   @Deprecated('Use SignInMethod.phone')
   static const String PHONE_SIGN_IN_METHOD = 'phone';
 
-  /// The credential of [verificationId] (what [FirebaseUserAuth.verifyPhoneNumber] returned) and
+  /// The credential of [verificationId] (what [FirebaseAuth.verifyPhoneNumber] returned) and
   /// [verificationCode] (the code of the SMS), like
   /// `credential(withVerificationID:verificationCode:)` of the iOS SDK. Nothing is checked until
   /// the credential is used.
@@ -56,7 +56,7 @@ abstract final class PhoneAuthProvider {
 /// * a temporary proof of a verified phone number ([temporaryProof], [phoneNumber]): the backend
 ///   hands one out when a link or an update finds the number on another account, and
 ///   [FirebaseAuthException.credential] of that `credential-already-in-use` error carries it, so
-///   that [FirebaseUserAuth.signInWithCredential] with it signs in to that account (as in the iOS
+///   that [FirebaseAuth.signInWithCredential] with it signs in to that account (as in the iOS
 ///   SDK).
 ///
 /// Every value is a secret: [toString] leaves them out, and no error message of this package quotes
@@ -69,7 +69,7 @@ class PhoneAuthCredential extends AuthCredential {
     this.phoneNumber,
   }) : super(providerId: ProviderId.phone, signInMethod: SignInMethod.phone);
 
-  /// The verification id of [FirebaseUserAuth.verifyPhoneNumber] (the `sessionInfo` of the REST
+  /// The verification id of [FirebaseAuth.verifyPhoneNumber] (the `sessionInfo` of the REST
   /// API); null for a temporary proof. Not part of [toString].
   final String? verificationId;
 

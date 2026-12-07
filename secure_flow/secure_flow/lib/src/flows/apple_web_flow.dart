@@ -187,7 +187,7 @@ final class AppleWebResult {
 
   /// Apple's authorization code, or null when Apple sent none. Single use, valid five minutes, and
   /// issued for [redirectUri]: to revoke the person's token (Apple asks apps that let people
-  /// delete their account to do so), pass it with [redirectUri] to `FirebaseUserAuth.revokeToken`
+  /// delete their account to do so), pass it with [redirectUri] to `FirebaseAuth.revokeToken`
   /// right after a fresh sign-in. Never store it. Secret.
   final String? authorizationCode;
 

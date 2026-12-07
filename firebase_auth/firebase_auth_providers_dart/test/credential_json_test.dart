@@ -442,7 +442,7 @@ void main() {
   });
   group('a credential read from the JSON of the JS SDK signs in', () {
     late FakeBackend backend;
-    late FirebaseUserAuth auth;
+    late FirebaseAuth auth;
 
     setUp(() {
       backend = FakeBackend();

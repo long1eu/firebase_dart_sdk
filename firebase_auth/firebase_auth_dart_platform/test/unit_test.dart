@@ -27,8 +27,8 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     show
         AppVerification,
         AuthStorage,
-        FirebaseUserAuth,
-        FirebaseUserAuthDisposedError,
+        FirebaseAuth,
+        FirebaseAuthDisposedError,
         OAuthCredential,
         OAuthLoopbackProvider,
         RecaptchaAction,
@@ -1178,7 +1178,7 @@ void main() {
       await first.signInAnonymously();
       final String name = first.app.name;
       // What a token provider made before the delete holds on to.
-      final dart_auth.FirebaseUserAuth client = FirebaseAuthDart.userAuthFor(
+      final dart_auth.FirebaseAuth client = FirebaseAuthDart.userAuthFor(
         first.app,
       );
       expect(
@@ -1202,7 +1202,7 @@ void main() {
       expect(client.currentUser, isNull);
       await expectLater(
         client.getAccessToken(forceRefresh: false),
-        throwsA(isA<dart_auth.FirebaseUserAuthDisposedError>()),
+        throwsA(isA<dart_auth.FirebaseAuthDisposedError>()),
       );
       expect(FirebaseAuthDart.userAuthFor(app), isNot(same(client)));
     });
@@ -1235,7 +1235,7 @@ void main() {
       await expectLater(
         guard<void>(
           DartFirebaseAuth(),
-          () => throw dart_auth.FirebaseUserAuthDisposedError(),
+          () => throw dart_auth.FirebaseAuthDisposedError(),
         ),
         throwsAuthCode('app-deleted'),
       );

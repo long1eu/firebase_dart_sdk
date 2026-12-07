@@ -1,4 +1,4 @@
-// The user record of FirebaseUserAuth: reading it from the answers of the Identity Toolkit API, and the format it is
+// The user record of FirebaseAuth: reading it from the answers of the Identity Toolkit API, and the format it is
 // stored in. Not exported.
 
 import 'dart:convert';

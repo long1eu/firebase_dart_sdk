@@ -22,7 +22,7 @@ class AuthEmulatorOptions {
   String toString() => 'AuthEmulatorOptions(disableWarnings: $disableWarnings)';
 }
 
-/// The Auth emulator a `FirebaseUserAuth` talks to, like `auth.emulatorConfig` of the JS SDK
+/// The Auth emulator a `FirebaseAuth` talks to, like `auth.emulatorConfig` of the JS SDK
 /// (`packages/auth/src/core/auth/emulator.ts:65-70`).
 @immutable
 class AuthEmulatorConfig {

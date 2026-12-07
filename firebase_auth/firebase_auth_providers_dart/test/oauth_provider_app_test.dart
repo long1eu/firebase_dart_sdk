@@ -88,7 +88,7 @@ void main() {
     'tokens of a provider app go to signInWithIdp with the raw nonce; the ID token holds its hash',
     () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       final _FakeProviderApp app = _FakeProviderApp(
         <String>{'oidc.fake'},
@@ -137,7 +137,7 @@ void main() {
     'facebook(): the Limited Login ID token goes to signInWithIdp with the raw nonce',
     () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       final _FakeProviderApp app = _FakeProviderApp(
         <String>{'facebook.com'},
@@ -179,7 +179,7 @@ void main() {
     'facebook(acceptAccessTokenOnly: true): the Android access token goes alone',
     () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       Map<String, String>? post;
       backend.on('accounts:signInWithIdp', (Map<String, Object?> body) {
@@ -210,7 +210,7 @@ void main() {
     'facebook() without acceptAccessTokenOnly refuses the Android access token',
     () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       await expectLater(
         auth.signInWithOAuthLoopback(
@@ -229,7 +229,7 @@ void main() {
     'facebook(): a Limited Login ID token without the nonce of the request is refused',
     () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       for (final Object? nonce in <Object?>[null, 'f' * 64]) {
         await expectLater(
@@ -252,7 +252,7 @@ void main() {
     'an ID token is refused when the raw nonce for Firebase is missing (fail closed)',
     () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       // A provider that sends the nonce to Firebase but makes none: no raw nonce exists.
       final OAuthLoopbackProvider provider = OAuthLoopbackProvider(
@@ -386,7 +386,7 @@ void main() {
 
         // Still refused without a provider app: the mark survived the copy.
         final FakeBackend backend = FakeBackend();
-        final FirebaseUserAuth auth = backend.create();
+        final FirebaseAuth auth = backend.create();
         addTearDown(auth.dispose);
         final List<Uri> opened = <Uri>[];
         await expectLater(
@@ -407,7 +407,7 @@ void main() {
       'no presenter and none registered: operation-not-allowed before anything is shown',
       () async {
         final FakeBackend backend = FakeBackend();
-        final FirebaseUserAuth auth = backend.create();
+        final FirebaseAuth auth = backend.create();
         addTearDown(auth.dispose);
         // The environment offers a browser that only records: a regression must not open a real one.
         final List<Uri> opened = <Uri>[];
@@ -433,7 +433,7 @@ void main() {
       'a browser presenter, or a provider app for another provider: refused, nothing opened',
       () async {
         final FakeBackend backend = FakeBackend();
-        final FirebaseUserAuth auth = backend.create();
+        final FirebaseAuth auth = backend.create();
         addTearDown(auth.dispose);
         final List<Uri> opened = <Uri>[];
         final _FakeProviderApp other = _FakeProviderApp(<String>{
@@ -461,7 +461,7 @@ void main() {
       'a provider app that returns a redirect: refused before any code exchange',
       () async {
         final FakeBackend backend = FakeBackend();
-        final FirebaseUserAuth auth = backend.create();
+        final FirebaseAuth auth = backend.create();
         addTearDown(auth.dispose);
         final List<http.BaseRequest> sent = <http.BaseRequest>[];
         final MockClient exchange = MockClient((http.Request request) async {
@@ -495,7 +495,7 @@ void main() {
 
     test('copyWith keeps the refusal', () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       final List<Uri> opened = <Uri>[];
       await expectLater(
@@ -512,7 +512,7 @@ void main() {
 
     test('a provider app registered in the environment is used', () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       backend.on('accounts:signInWithIdp', (Map<String, Object?> body) {
         return jsonResponse(<String, Object?>{
@@ -545,7 +545,7 @@ void main() {
     'an access token alone is refused unless the provider accepts it',
     () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       await expectLater(
         auth.signInWithOAuthLoopback(
@@ -568,7 +568,7 @@ void main() {
 
   test('with acceptAccessTokenOnly an access token alone is enough', () async {
     final FakeBackend backend = FakeBackend();
-    final FirebaseUserAuth auth = backend.create();
+    final FirebaseAuth auth = backend.create();
     addTearDown(auth.dispose);
     backend.on('accounts:signInWithIdp', (Map<String, Object?> body) {
       final Map<String, String> post = Uri.splitQueryString(
@@ -616,7 +616,7 @@ void main() {
     'token',
     () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       await expectLater(
         auth.signInWithOAuthLoopback(
@@ -660,7 +660,7 @@ void main() {
     "a provider app's failure is internal-error with its message, and a cancel is user-cancelled",
     () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       const _AppFailure failure = _AppFailure();
       await expectLater(
@@ -703,7 +703,7 @@ void main() {
     "a provider app's failure maps by its kind: nonce, request, other",
     () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       final Map<ProviderAppException, String> expected =
           <ProviderAppException, String>{
@@ -748,7 +748,7 @@ void main() {
     'an ID token with another nonce is refused by the client before Firebase is called',
     () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       await expectLater(
         auth.signInWithOAuthLoopback(
@@ -857,7 +857,7 @@ void main() {
     'SecureFlowNoPresenter as the cause',
     () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       await expectLater(
         auth.signInWithOAuthLoopback(

@@ -1,4 +1,4 @@
-// Cross-tab sync in a browser: two FirebaseUserAuth instances on one IndexedDB database (two
+// Cross-tab sync in a browser: two FirebaseAuth instances on one IndexedDB database (two
 // storage objects, as two tabs would have) or on localStorage (with the `storage` event another
 // tab would send), against a fake backend. Sign-out, another user, a rotated refresh token, no
 // write back, the life of the polls, and the fallback marker of BestWebAuthStorage. No emulator.
@@ -113,11 +113,11 @@ void _storageEventFromAnotherTab(String? fullKey, {web.Storage? area}) {
 
 void main() {
   late FakeBackend backend;
-  final List<FirebaseUserAuth> clients = <FirebaseUserAuth>[];
+  final List<FirebaseAuth> clients = <FirebaseAuth>[];
   final List<IndexedDbAuthStorage> storages = <IndexedDbAuthStorage>[];
 
-  FirebaseUserAuth client(AuthStorage storage) {
-    final FirebaseUserAuth auth = backend.create(storage: storage);
+  FirebaseAuth client(AuthStorage storage) {
+    final FirebaseAuth auth = backend.create(storage: storage);
     clients.add(auth);
     return auth;
   }
@@ -131,7 +131,7 @@ void main() {
   setUp(() => backend = FakeBackend());
 
   tearDown(() async {
-    for (final FirebaseUserAuth auth in clients) {
+    for (final FirebaseAuth auth in clients) {
       await auth.dispose();
     }
     clients.clear();
@@ -151,8 +151,8 @@ void main() {
   group('IndexedDB', () {
     late _CountingIndexedDb storageA;
     late _CountingIndexedDb storageB;
-    late FirebaseUserAuth tabA;
-    late FirebaseUserAuth tabB;
+    late FirebaseAuth tabA;
+    late FirebaseAuth tabB;
 
     setUp(() async {
       final String name = _newDatabase();
@@ -333,7 +333,7 @@ void main() {
         indexedDb: inner,
         indexedDbAvailable: () async => true,
       );
-      final FirebaseUserAuth auth = client(best);
+      final FirebaseAuth auth = client(best);
       await auth.restore();
       await _until(() => inner.isPolling, 'the polls to start');
       await best.close();
@@ -358,7 +358,7 @@ void main() {
                 indexedDb: indexedDb(name),
                 indexedDbAvailable: () async => true,
               );
-          final FirebaseUserAuth tabB = client(withIndexedDb);
+          final FirebaseAuth tabB = client(withIndexedDb);
           await tabB.restore();
           await tabB.signInAnonymously();
           expect(await withIndexedDb.kind, WebAuthStorageKind.indexedDb);
@@ -404,8 +404,8 @@ void main() {
           databaseName: name,
           indexedDbAvailable: () async => false,
         );
-        final FirebaseUserAuth tabA = client(onIndexedDb);
-        final FirebaseUserAuth tabB = client(onLocal);
+        final FirebaseAuth tabA = client(onIndexedDb);
+        final FirebaseAuth tabB = client(onLocal);
         await tabA.restore();
         await tabB.restore();
         expect(await onLocal.kind, WebAuthStorageKind.localStorage);
@@ -450,7 +450,7 @@ void main() {
 
   group('localStorage', () {
     late _CountingLocal storage;
-    late FirebaseUserAuth tab;
+    late FirebaseAuth tab;
 
     setUp(() async {
       storage = _CountingLocal();

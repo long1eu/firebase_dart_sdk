@@ -197,7 +197,7 @@ Future<void> functionsGuide_the_emulator_1() async {
 
 // ../../docs/guides/functions.md#signed-in-users-and-app-check/1
 Future<void> functionsGuide_signed_in_users_and_app_check_1() async {
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+  final FirebaseAuth auth = await FirebaseAuth.forApp(app);
   await auth.signInWithEmailAndPassword(
     email: 'user@example.com',
     password: 'a password',

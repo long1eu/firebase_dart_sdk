@@ -20,7 +20,7 @@ import 'dart:io';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:test/test.dart';
 
-final String? host = FirebaseUserAuth.emulatorHostFromEnvironment;
+final String? host = FirebaseAuth.emulatorHostFromEnvironment;
 final String project =
     Platform.environment['FIREBASE_AUTH_EMULATOR_PROJECT'] ?? 'demo-test';
 
@@ -92,10 +92,10 @@ void main() {
             'tool/start_auth_emulators.sh)'
       : null;
 
-  final List<FirebaseUserAuth> created = <FirebaseUserAuth>[];
+  final List<FirebaseAuth> created = <FirebaseAuth>[];
 
-  FirebaseUserAuth create() {
-    final FirebaseUserAuth auth = FirebaseUserAuth(
+  FirebaseAuth create() {
+    final FirebaseAuth auth = FirebaseAuth(
       apiKey: 'fake-api-key',
       emulatorHost: host,
       storage: InMemoryAuthStorage(),
@@ -105,14 +105,14 @@ void main() {
   }
 
   tearDown(() async {
-    for (final FirebaseUserAuth auth in created) {
+    for (final FirebaseAuth auth in created) {
       await auth.dispose();
     }
     created.clear();
   });
 
   Future<PhoneAuthCredential> credentialFor(
-    FirebaseUserAuth auth,
+    FirebaseAuth auth,
     String phone,
   ) async {
     final String verificationId = await auth.verifyPhoneNumber(
@@ -128,7 +128,7 @@ void main() {
   group('phone sign-in on the emulator', () {
     test('sign in, sign in again, reauthenticate', () async {
       final String phone = uniquePhone();
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final UserCredential first = await auth.signInWithCredential(
         await credentialFor(auth, phone),
       );
@@ -158,7 +158,7 @@ void main() {
     });
 
     test('a wrong code and a made-up verification id are refused', () async {
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final String verificationId = await auth.verifyPhoneNumber(
         uniquePhone(),
         appVerification: const AppVerification.none(),
@@ -195,7 +195,7 @@ void main() {
     });
 
     test('link to an email account, then update the number', () async {
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       await auth.createUserWithEmailAndPassword(
         email: uniqueEmail(),
         password: 'secret123',
@@ -218,10 +218,10 @@ void main() {
 
     test('a number of another account cannot be linked', () async {
       final String phone = uniquePhone();
-      final FirebaseUserAuth owner = create();
+      final FirebaseAuth owner = create();
       await owner.signInWithCredential(await credentialFor(owner, phone));
 
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       await auth.createUserWithEmailAndPassword(
         email: uniqueEmail(),
         password: 'secret123',
@@ -236,7 +236,7 @@ void main() {
   group('SMS second factor on the emulator', () {
     test('enrol, sign in with the resolver, unenrol', () async {
       final String email = uniqueEmail();
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final UserCredential created = await auth.createUserWithEmailAndPassword(
         email: email,
         password: 'secret123',
@@ -265,7 +265,7 @@ void main() {
       expect(factor.factorId, MultiFactorInfo.phoneFactorId);
       expect(factor.phoneNumber, phone);
 
-      final FirebaseUserAuth other = create();
+      final FirebaseAuth other = create();
       try {
         await other.signInWithEmailAndPassword(
           email: email,

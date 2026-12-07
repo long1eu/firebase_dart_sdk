@@ -47,7 +47,7 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:secure_flow/secure_flow.dart';
 import 'package:secure_flow_flutter/secure_flow_flutter.dart';
 
-Future<void> signInWithApple(FirebaseUserAuth auth) async {
+Future<void> signInWithApple(FirebaseAuth auth) async {
   final AppleSignInPresenter apple = await AppleSignInPresenter.create();
   if (!apple.canSignIn(AppleSignInPresenter.providerId)) {
     return; // not iOS 15+ or macOS 10.15+
@@ -154,7 +154,7 @@ Apple requires apps that offer Sign in with Apple and account creation to revoke
 their account. That is the only use of the authorization code (`tokens.details.authorizationCode`): a credential,
 single-use, that expires in about five minutes, so never store it. At account deletion, reauthenticate with Apple (the
 two-step path: run the `OAuthFlow` with `AppleSignInPresenter` again, then `reauthenticateWithCredential` with the
-new ID token and raw nonce) to get a fresh code, call `FirebaseUserAuth.revokeToken(code)` of
+new ID token and raw nonce) to get a fresh code, call `FirebaseAuth.revokeToken(code)` of
 `firebase_auth_providers_dart` at once, then delete the user. For a code from iOS or macOS, the app's bundle ID must
 be among the bundle IDs of the Apple provider in Firebase (Authentication, Sign-in method, Apple). Do not log or send
 the code elsewhere. `AppleSignInDetails.toString()`, `AppleOAuthTokens.toString()`
@@ -184,7 +184,7 @@ the web flow (and for Android). The ID token's audience is the bundle identifier
    server.
 2. Register an Apple app (iOS+) in the Firebase project for the bundle identifier, so that Firebase accepts ID
    tokens whose audience is that bundle identifier.
-3. The app needs the project's Web API key at run time (for `FirebaseUserAuth(apiKey:)`). Do not commit it with
+3. The app needs the project's Web API key at run time (for `FirebaseAuth(apiKey:)`). Do not commit it with
    the example; pass it with `--dart-define`.
 
 ## The example

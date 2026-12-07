@@ -23,10 +23,10 @@ If you want to keep the official `cloud_firestore` API instead and only run it o
 a `FlutterFireAuthTokenProvider` from this package.
 
 Without the bridge you would copy the options into a `FirebaseOptions` of `firebase_app_dart` by
-hand and either sign the user in a second time with `FirebaseUserAuth` or write a token provider
+hand and either sign the user in a second time with `FirebaseAuth` or write a token provider
 yourself, as [Coming from FlutterFire](migrating_from_flutterfire.md#using-both-in-one-app)
 describes. If the app does not use `firebase_auth`, you do not need the bridge: use
-`FirebaseUserAuth` of `firebase_auth_providers_dart` ([Authentication](authentication.md)).
+`FirebaseAuth` of `firebase_auth_providers_dart` ([Authentication](authentication.md)).
 
 ## The common case
 
@@ -62,7 +62,7 @@ The provider listens to `idTokenChanges()` of the plugin. When the uid changes i
 user over and emits on `onTokenChanged` in the same call. Firestore reads the uid when it handles
 that event, switches its local state to the new user (each user has its own queue of pending
 writes) and restarts its streams, which ask the provider for a token again. A refresh of the
-token of the same user is passed on as well, as `FirebaseUserAuth` does.
+token of the same user is passed on as well, as `FirebaseAuth` does.
 
 The plugin completes `signInWith...()` before its `idTokenChanges()` event arrives. The diagram
 follows a token request that Firestore makes in that gap:
@@ -98,7 +98,7 @@ await FlutterFireBridge.waitForCurrentUser();
 await firestore.doc('users/${FirebaseAuth.instance.currentUser!.uid}').set(data);
 ```
 
-The rest of the contract follows `FirebaseUserAuth`:
+The rest of the contract follows `FirebaseAuth`:
 
 | Situation | What the provider does |
 | --- | --- |

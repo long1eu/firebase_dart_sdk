@@ -296,7 +296,7 @@ an API changes; unpublished ones in a follow-up. Do not copy these shapes into n
 | Lifecycle | `firebase_database_dart`: `FirebaseDatabase` and its references and queries | after `close()` an async call fails with `FirebaseDatabaseException` `database-closed`, not `StateError`: released so in 0.1.0, and the Flutter adapter hands the code on to FlutterFire's `FirebaseException`, which callers match on | next breaking release |
 | Lifecycle | `firebase_analytics_dart`: `FirebaseAnalytics.flush`, `setAppActive` | do nothing after `close()` (documented), no `StateError`: the app-lifecycle hooks of the Flutter adapter call them | follow-up |
 | Emulators | `firebase_storage_dart`: `FirebaseStorage` | `emulatorHost: 'host:port'` and `emulatorHostFromEnvironment` | batch C |
-| Emulators | `firebase_auth_providers_dart`: `FirebaseUserAuth` | the same | batch C |
+| Emulators | `firebase_auth_providers_dart`: `FirebaseAuth` | the same | batch C |
 | Emulators | `cloud_firestore_dart`: `Settings` | `Settings().withEmulator(host, port)` | batch C |
 | Enum line not verbatim | `firebase_storage_dart`: `StorageErrorCode` | the line without the backticks | batch C |
 | Growing enum without the line | `secure_flow`: `SecurePresenterKind`, `OidcDiscoveryFailureReason` | no growth line | batch C |

@@ -7,7 +7,7 @@ events to the client, and shut it down when the app quits. The samples come from
 can run against the emulator, as it was before it moved to `firebase_flutter_dart`.
 
 > **Shorter setup.** [Setup: Flutter on the pure-Dart clients](setup_flutter_dart.md) does the app identity,
-> `FirebaseUserAuth` on the secure store, the SQLite cache and the shutdown in one call, with
+> `FirebaseAuth` on the secure store, the SQLite cache and the shutdown in one call, with
 > [`firebase_flutter_dart`](../../firebase_core/firebase_flutter_dart/) (not published yet). This guide shows
 > the steps by hand, with the plain-Dart packages only. `examples/flutter_notes` uses `firebase_flutter_dart`,
 > so it carries `flutter_secure_storage`, a native plugin; see the setup guide for the platform steps.

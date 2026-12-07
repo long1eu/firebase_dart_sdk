@@ -176,13 +176,13 @@ and macOS the native SDKs' caches are not imported.
 
 FlutterFire's `firebase_auth` signs the user in and the Firestore plugin picks the user up by
 itself. Here the token provider belongs to the `FirebaseApp` and is set **before** the Firestore
-instance is created. For end users, `FirebaseUserAuth` of `firebase_auth_providers_dart` signs in
+instance is created. For end users, `FirebaseAuth` of `firebase_auth_providers_dart` signs in
 over the Firebase Auth REST API:
 
 ```dart
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 
-final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+final FirebaseAuth auth = await FirebaseAuth.forApp(app);
 final FirebaseFirestore signedIn = FirebaseFirestore.instanceFor(app: app);
 await auth.signInWithEmailAndPassword(email: 'ada@example.com', password: password);
 ```
@@ -201,7 +201,7 @@ Credentials instead (these bypass the security rules).
 | maps `localhost` to `10.0.2.2` on the Android emulator (`automaticHostMapping`, on by default) | no mapping: on the Android emulator pass `10.0.2.2` yourself |
 | a mock user token for the rules: not in the plugin's API | `withEmulator(host, port, mockUserToken: {'sub': 'alice'})` |
 
-The Auth emulator: `FirebaseUserAuth.forApp(app, emulatorHost: '127.0.0.1:9099')`. See
+The Auth emulator: `FirebaseAuth.forApp(app, emulatorHost: '127.0.0.1:9099')`. See
 [The emulator and testing](emulator_and_testing.md).
 
 ## The API side by side
@@ -363,7 +363,7 @@ The picture shows what each side keeps for itself; only the database is shared.
 ```mermaid
 flowchart LR
   accTitle: FlutterFire and cloud_firestore_dart in one app
-  accDescr: The FlutterFire side has the FirebaseApp of firebase_core, a user signed in with firebase_auth and cloud_firestore with its own cache. The cloud_firestore_dart side has the FirebaseApp of firebase_app_dart, a FirebaseUserAuth or your own AuthTokenProvider, and cloud_firestore_dart with its own cache file. Each side has its own connection and listeners to the same Firestore database and security rules. Values and pending writes do not cross between the two sides.
+  accDescr: The FlutterFire side has the FirebaseApp of firebase_core, a user signed in with firebase_auth and cloud_firestore with its own cache. The cloud_firestore_dart side has the FirebaseApp of firebase_app_dart, a FirebaseAuth or your own AuthTokenProvider, and cloud_firestore_dart with its own cache file. Each side has its own connection and listeners to the same Firestore database and security rules. Values and pending writes do not cross between the two sides.
   subgraph flutterFireSide["FlutterFire"]
     ffApp["FirebaseApp of firebase_core"]
     ffAuth["firebase_auth: its own signed-in user"]
@@ -371,7 +371,7 @@ flowchart LR
   end
   subgraph dartSide["cloud_firestore_dart"]
     dartApp["FirebaseApp of firebase_app_dart"]
-    dartAuth["FirebaseUserAuth or your AuthTokenProvider:<br/>its own signed-in user"]
+    dartAuth["FirebaseAuth or your AuthTokenProvider:<br/>its own signed-in user"]
     dartStore["cloud_firestore_dart: its own cache file"]
   end
   database["The same Firestore database<br/>and the same security rules"]

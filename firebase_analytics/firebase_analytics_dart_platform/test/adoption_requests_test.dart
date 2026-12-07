@@ -28,7 +28,7 @@ import 'harness.dart' show FakeRelay, options, relayUri;
 import 'window_core.dart';
 
 /// A provider set up from outside that answers for whichever user is signed
-/// in now, as `FirebaseUserAuth.forApp` does: [token] is read at each call.
+/// in now, as `FirebaseAuth.forApp` does: [token] is read at each call.
 class _Current extends dart_app.AuthTokenProvider {
   _Current(this.token);
 

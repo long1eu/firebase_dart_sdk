@@ -28,7 +28,7 @@ tool/stop_auth_emulators.sh                 # from the repository root
 | `custom_token.dart` | `signInWithCustomToken` and the custom claims in the ID token. The emulator accepts an unsigned token; a real one comes from your server. |
 | `persistent_session.dart` | `FileAuthStorage` (an owner-only file on macOS and Linux): a second run finds the user signed in. |
 | `linking_and_email_link.dart` | `authStateChanges()`, an anonymous user that links a Google credential (a fake ID token the emulator accepts), email link sign-in (`sendSignInLinkToEmail`, `isSignInWithEmailLink`, `signInWithEmailLink`) and `unlink`. |
-| `firestore_wiring.dart` | `FirebaseUserAuth.forApp` before `FirebaseFirestore.instanceFor`: a write refused while signed out, accepted for the signed-in user, and a read of another user's document refused. |
+| `firestore_wiring.dart` | `FirebaseAuth.forApp` before `FirebaseFirestore.instanceFor`: a write refused while signed out, accepted for the signed-in user, and a read of another user's document refused. |
 
 ## With a real project
 

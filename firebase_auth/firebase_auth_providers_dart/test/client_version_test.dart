@@ -16,7 +16,7 @@ void main() {
     ).firstMatch(File('pubspec.yaml').readAsStringSync());
     expect(version, isNotNull);
     expect(
-      FirebaseUserAuth.clientVersion,
+      FirebaseAuth.clientVersion,
       'Dart/DartCore/${version!.group(1)}/FirebaseCore-dart',
     );
   });

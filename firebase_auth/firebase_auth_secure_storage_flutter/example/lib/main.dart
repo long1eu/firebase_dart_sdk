@@ -1,4 +1,4 @@
-// Keeps the session of a FirebaseUserAuth in the secure store of the platform.
+// Keeps the session of a FirebaseAuth in the secure store of the platform.
 //
 // With firebase_auth_dart_platform (the official firebase_auth API), pass the
 // same storage to FirebaseAuthDart.use instead:
@@ -20,7 +20,7 @@ Future<void> main() async {
 }
 
 Future<String> _signIn() async {
-  final FirebaseUserAuth auth = FirebaseUserAuth(
+  final FirebaseAuth auth = FirebaseAuth(
     apiKey: 'demo-api-key',
     storage: SecureAuthStorage(),
     emulatorHost: '127.0.0.1:9099',

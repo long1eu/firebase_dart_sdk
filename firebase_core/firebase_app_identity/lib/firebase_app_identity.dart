@@ -27,7 +27,7 @@ abstract final class AppIdentity {
   }
 
   /// The headers that name the running app to the API key, for a client that takes headers
-  /// rather than [FirebaseOptions] (such as `FirebaseUserAuth(apiKeyHeaders:)`).
+  /// rather than [FirebaseOptions] (such as `FirebaseAuth(apiKeyHeaders:)`).
   static Future<Map<String, String>> apiKeyHeaders() async => (await apply(
     const FirebaseOptions(apiKey: '', appId: '-'),
   )).apiKeyHeaders;

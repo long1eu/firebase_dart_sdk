@@ -20,7 +20,7 @@ final FirebaseOptions options = await AppIdentity.apply(
 );
 
 // A client that takes headers:
-final FirebaseUserAuth auth = FirebaseUserAuth(
+final FirebaseAuth auth = FirebaseAuth(
   apiKey: apiKey,
   apiKeyHeaders: await AppIdentity.apiKeyHeaders(),
 );

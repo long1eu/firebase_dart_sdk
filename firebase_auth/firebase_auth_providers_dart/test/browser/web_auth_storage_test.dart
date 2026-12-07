@@ -70,14 +70,11 @@ void main() {
     });
   }
 
-  test('a FirebaseUserAuth keeps its session in sessionStorage', () async {
+  test('a FirebaseAuth keeps its session in sessionStorage', () async {
     final InMemoryAuthStorage unused = InMemoryAuthStorage();
     expect(unused.read('x'), isNull);
     final WebAuthStorage storage = WebAuthStorage.session(prefix: _p);
-    final FirebaseUserAuth auth = FirebaseUserAuth(
-      apiKey: 'key',
-      storage: storage,
-    );
+    final FirebaseAuth auth = FirebaseAuth(apiKey: 'key', storage: storage);
     await auth.restore();
     expect(auth.currentUser, isNull);
     storage.write(
@@ -92,7 +89,7 @@ void main() {
   });
 
   test('the device language is the browser language', () {
-    final FirebaseUserAuth auth = FirebaseUserAuth(apiKey: 'key');
+    final FirebaseAuth auth = FirebaseAuth(apiKey: 'key');
     auth.useDeviceLanguage();
     final List<JSString> languages = web.window.navigator.languages.toDart;
     final String expected = languages.isNotEmpty

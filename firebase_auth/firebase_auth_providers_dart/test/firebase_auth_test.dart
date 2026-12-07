@@ -1,4 +1,4 @@
-// Unit tests of FirebaseUserAuth with a fake HTTP client, a fake clock and fake timers.
+// Unit tests of FirebaseAuth with a fake HTTP client, a fake clock and fake timers.
 
 import 'dart:async';
 import 'dart:convert';
@@ -30,11 +30,11 @@ void main() {
   late InMemoryAuthStorage storage;
   late List<http.Request> requests;
   late Future<http.Response> Function(http.Request request) handler;
-  late FirebaseUserAuth auth;
+  late FirebaseAuth auth;
   int refreshes = 0;
 
-  FirebaseUserAuth create({String? emulatorHost, AuthStorage? withStorage}) {
-    return FirebaseUserAuth(
+  FirebaseAuth create({String? emulatorHost, AuthStorage? withStorage}) {
+    return FirebaseAuth(
       apiKey: apiKey,
       storage: withStorage ?? storage,
       emulatorHost: emulatorHost,
@@ -259,7 +259,7 @@ void main() {
         name: 'identity',
       );
       addTearDown(app.delete);
-      final FirebaseUserAuth ofApp = await FirebaseUserAuth.forApp(
+      final FirebaseAuth ofApp = await FirebaseAuth.forApp(
         app,
         httpClient: MockClient((http.Request request) {
           requests.add(request);
@@ -1847,7 +1847,7 @@ void main() {
           requests.add(request);
           return backend(request);
         });
-        final FirebaseUserAuth first = await FirebaseUserAuth.forApp(
+        final FirebaseAuth first = await FirebaseAuth.forApp(
           app,
           storage: storage,
           httpClient: client,
@@ -1861,7 +1861,7 @@ void main() {
         );
         await first.dispose();
 
-        final FirebaseUserAuth second = await FirebaseUserAuth.forApp(
+        final FirebaseAuth second = await FirebaseAuth.forApp(
           app,
           storage: storage,
           httpClient: client,
@@ -1885,7 +1885,7 @@ void main() {
       app.appCheckProvider = _AppCheck(
         () async => const AppCheckTokenResult('app-check-token'),
       );
-      final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(
+      final FirebaseAuth auth = await FirebaseAuth.forApp(
         app,
         storage: storage,
         httpClient: MockClient((http.Request request) {
@@ -1900,17 +1900,14 @@ void main() {
       for (final http.Request request in requests) {
         expect(request.headers['X-Firebase-gmpid'], '1:1:web:1');
         expect(request.headers['X-Firebase-AppCheck'], 'app-check-token');
-        expect(
-          request.headers['X-Client-Version'],
-          FirebaseUserAuth.clientVersion,
-        );
+        expect(request.headers['X-Client-Version'], FirebaseAuth.clientVersion);
       }
     });
   });
 
   group('the headers of the JS SDK', () {
-    FirebaseUserAuth withAppCheck(AppCheckTokenProvider? appCheck) {
-      final FirebaseUserAuth created = FirebaseUserAuth(
+    FirebaseAuth withAppCheck(AppCheckTokenProvider? appCheck) {
+      final FirebaseAuth created = FirebaseAuth(
         apiKey: apiKey,
         appId: '1:2:web:3',
         appCheck: appCheck,
@@ -1927,16 +1924,13 @@ void main() {
     }
 
     test('every request: client version and app id; content types', () async {
-      final FirebaseUserAuth auth = withAppCheck(null);
+      final FirebaseAuth auth = withAppCheck(null);
       expect(auth.app, isNull, reason: 'made with the constructor');
       await auth.signInAnonymously();
       await auth.getAccessToken(forceRefresh: true);
       expect(requests, hasLength(3));
       for (final http.Request request in requests) {
-        expect(
-          request.headers['X-Client-Version'],
-          FirebaseUserAuth.clientVersion,
-        );
+        expect(request.headers['X-Client-Version'], FirebaseAuth.clientVersion);
         expect(request.headers['X-Firebase-gmpid'], '1:2:web:3');
         expect(request.headers.containsKey('X-Firebase-AppCheck'), isFalse);
       }
@@ -1959,7 +1953,7 @@ void main() {
       expect(requests.first.headers.containsKey('X-Firebase-gmpid'), isFalse);
       expect(
         requests.first.headers['X-Client-Version'],
-        FirebaseUserAuth.clientVersion,
+        FirebaseAuth.clientVersion,
       );
     });
 

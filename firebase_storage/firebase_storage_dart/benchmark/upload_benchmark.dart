@@ -251,7 +251,7 @@ class Target {
   final String bucket;
   final String? emulatorHost;
   final String apiKey;
-  FirebaseUserAuth? userAuth;
+  FirebaseAuth? userAuth;
 }
 
 class Bench {
@@ -281,7 +281,7 @@ class Bench {
       ),
       name: 'storage-bench-$runId-${_apps++}',
     );
-    final FirebaseUserAuth? auth = target.userAuth;
+    final FirebaseAuth? auth = target.userAuth;
     if (auth != null) {
       app.authProvider = auth;
     }
@@ -690,7 +690,7 @@ Future<int> run(List<String> arguments) async {
   }
   print('');
 
-  FirebaseUserAuth? auth;
+  FirebaseAuth? auth;
   String? uid;
   final Target target = Target(
     production: production,
@@ -714,7 +714,7 @@ Future<int> run(List<String> arguments) async {
         ),
         name: 'storage-bench-auth-$runId',
       );
-      auth = await FirebaseUserAuth.forApp(
+      auth = await FirebaseAuth.forApp(
         authApp,
         emulatorHost: production ? null : setting(authEmulatorHostVariable),
       );

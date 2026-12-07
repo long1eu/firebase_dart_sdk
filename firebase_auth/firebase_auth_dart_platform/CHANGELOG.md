@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Renamed `FirebaseUserAuth` to `FirebaseAuth` (matching FlutterFire).
 - Security: no change in this package; the fixes are in `firebase_auth_providers_dart` (see its CHANGELOG:
   a refused write of `setPersistence`, a sign-out after a refused write, what is known of each storage,
   `User.delete()` in flight at `FirebaseApp.delete()`). Their cases are tested here behind `FallbackStorage`.

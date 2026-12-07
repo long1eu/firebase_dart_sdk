@@ -3,7 +3,7 @@
 /// Flutter: the login keychain on macOS, the Secret Service (libsecret) on
 /// Linux, files encrypted with DPAPI on Windows, all through `dart:ffi`.
 ///
-/// `SecureAuthStorage` is an `AuthStorage`: pass it to `FirebaseUserAuth`
+/// `SecureAuthStorage` is an `AuthStorage`: pass it to `FirebaseAuth`
 /// (`storage:`, or `setStorage`).
 ///
 /// ```dart
@@ -13,7 +13,7 @@
 ///   // instead: a session, or a sign-out not done yet, may be in the store.
 ///   throw StateError('no secure store in this run');
 /// }
-/// final FirebaseUserAuth auth = FirebaseUserAuth(apiKey: apiKey, storage: storage);
+/// final FirebaseAuth auth = FirebaseAuth(apiKey: apiKey, storage: storage);
 /// await auth.restore();
 /// ```
 ///

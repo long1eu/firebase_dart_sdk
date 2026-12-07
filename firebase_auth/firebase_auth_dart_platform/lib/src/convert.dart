@@ -47,7 +47,7 @@ Future<T> guard<T>(DartFirebaseAuth auth, Future<T> Function() body) async {
       FirebaseAuthException(code: 'argument-error', message: '${e.message}'),
       stackTrace,
     );
-  } on dart_auth.FirebaseUserAuthDisposedError catch (e, stackTrace) {
+  } on dart_auth.FirebaseAuthDisposedError catch (e, stackTrace) {
     Error.throwWithStackTrace(
       FirebaseAuthException(code: 'app-deleted', message: e.message),
       stackTrace,

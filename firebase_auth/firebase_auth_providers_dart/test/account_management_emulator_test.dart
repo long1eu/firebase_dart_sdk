@@ -1,4 +1,4 @@
-// The account operations of FirebaseUserAuth against the Firebase Auth emulator: password reset, email
+// The account operations of FirebaseAuth against the Firebase Auth emulator: password reset, email
 // verification and action codes, email, password and profile updates, reauthentication, deletion and the sign-in
 // methods of an email address. The action codes come from the emulator's oobCodes endpoint.
 //
@@ -32,17 +32,17 @@ Matcher throwsAuth(Object code) => throwsA(
 );
 
 void main() {
-  final String? host = FirebaseUserAuth.emulatorHostFromEnvironment;
+  final String? host = FirebaseAuth.emulatorHostFromEnvironment;
   final String project =
       Platform.environment['FIREBASE_AUTH_EMULATOR_PROJECT'] ?? 'demo-test';
   final String? skip = host == null
       ? 'FIREBASE_AUTH_EMULATOR_HOST is not set (start the emulators with tool/start_auth_emulators.sh)'
       : null;
 
-  final List<FirebaseUserAuth> created = <FirebaseUserAuth>[];
+  final List<FirebaseAuth> created = <FirebaseAuth>[];
 
-  FirebaseUserAuth create() {
-    final FirebaseUserAuth auth = FirebaseUserAuth(
+  FirebaseAuth create() {
+    final FirebaseAuth auth = FirebaseAuth(
       apiKey: 'fake-api-key',
       emulatorHost: host,
     );
@@ -51,7 +51,7 @@ void main() {
   }
 
   tearDown(() async {
-    for (final FirebaseUserAuth auth in created) {
+    for (final FirebaseAuth auth in created) {
       await auth.dispose();
     }
     created.clear();
@@ -86,7 +86,7 @@ void main() {
 
   group('Account management on the Auth emulator', () {
     test('password reset: send, check, confirm', () async {
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final String email = uniqueEmail('reset');
       await auth.createUserWithEmailAndPassword(
         email: email,
@@ -148,7 +148,7 @@ void main() {
     });
 
     test('email verification: send, apply, reload', () async {
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final String email = uniqueEmail('verify');
       await auth.createUserWithEmailAndPassword(
         email: email,
@@ -188,7 +188,7 @@ void main() {
     });
 
     test('update email and password; the session continues', () async {
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final String email = uniqueEmail('before');
       final AuthUser user = await auth.createUserWithEmailAndPassword(
         email: email,
@@ -244,7 +244,7 @@ void main() {
     });
 
     test('verifyBeforeUpdateEmail changes the email when applied', () async {
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final String email = uniqueEmail('old');
       await auth.createUserWithEmailAndPassword(
         email: email,
@@ -274,7 +274,7 @@ void main() {
     });
 
     test('updateProfile sets and removes the name and the photo', () async {
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       await auth.createUserWithEmailAndPassword(
         email: uniqueEmail('profile'),
         password: 'pw1234',
@@ -303,7 +303,7 @@ void main() {
     });
 
     test('reauthentication with a password', () async {
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final String email = uniqueEmail('reauth');
       final AuthUser user = await auth.createUserWithEmailAndPassword(
         email: email,
@@ -355,7 +355,7 @@ void main() {
     });
 
     test('delete, and the operations without a user', () async {
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final String email = uniqueEmail('delete');
       await auth.createUserWithEmailAndPassword(
         email: email,
@@ -376,13 +376,13 @@ void main() {
     });
 
     test('an account deleted elsewhere signs the user out on reload', () async {
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final String email = uniqueEmail('gone');
       await auth.createUserWithEmailAndPassword(
         email: email,
         password: 'password',
       );
-      final FirebaseUserAuth other = create();
+      final FirebaseAuth other = create();
       await other.signInWithEmailAndPassword(
         email: email,
         password: 'password',
@@ -394,7 +394,7 @@ void main() {
     });
 
     test('fetchSignInMethodsForEmail', () async {
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final String email = uniqueEmail('methods');
       await auth.createUserWithEmailAndPassword(
         email: email,
@@ -415,7 +415,7 @@ void main() {
 
     test('an anonymous user with an email and a password is no longer '
         'anonymous', () async {
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final AuthUser user = await auth.signInAnonymously();
       expect(user.isAnonymous, isTrue);
       final String email = uniqueEmail('upgrade');

@@ -11,7 +11,8 @@ library;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
-    show FirebaseUserAuth;
+    as dart_auth
+    show FirebaseAuth;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:firebase_core_platform_interface/test.dart';
@@ -80,7 +81,7 @@ void main() {
     );
     final FirebaseAuth auth = fa(app);
     await signIn(auth, 'u1');
-    final FirebaseUserAuth raw = FirebaseAuthDart.userAuthFor(app);
+    final dart_auth.FirebaseAuth raw = FirebaseAuthDart.userAuthFor(app);
     expect(raw.uid, uidFor('u1'));
 
     final FirebaseApp again = await Firebase.initializeApp(

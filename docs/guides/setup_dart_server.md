@@ -52,7 +52,7 @@ Future<void> main() async {
 Run it with `dart run`.
 
 - Application Default Credentials bypass the security rules. For a server that must follow the rules, use
-  `FirebaseUserAuth` instead ([Authentication](authentication.md)).
+  `FirebaseAuth` instead ([Authentication](authentication.md)).
 - The cache is in memory. For a disk cache add `cloud_firestore_dart_sqlite` and pass `openDatabase:`
   ([Offline persistence](offline_persistence.md)).
 - Against the emulator, drop the credentials line and pass `Settings().withEmulator(host, port)` to `instanceFor`.

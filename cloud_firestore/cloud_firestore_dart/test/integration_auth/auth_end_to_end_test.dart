@@ -171,9 +171,9 @@ void main() {
     return app;
   }
 
-  Future<FirebaseUserAuth> newAuth(FirebaseApp app) async {
-    final FirebaseUserAuth auth =
-        await FirebaseUserAuth.forApp(app, emulatorHost: _env(authHostVariable));
+  Future<FirebaseAuth> newAuth(FirebaseApp app) async {
+    final FirebaseAuth auth =
+        await FirebaseAuth.forApp(app, emulatorHost: _env(authHostVariable));
     cleanups.add(auth.dispose);
     return auth;
   }
@@ -209,7 +209,7 @@ void main() {
     group('Firestore over $transport', () {
       test('the security rules see the signed-in user', () async {
         final FirebaseApp app = newApp();
-        final FirebaseUserAuth auth = await newAuth(app);
+        final FirebaseAuth auth = await newAuth(app);
         final FirebaseFirestore db = await newFirestore(app, web: web);
         final String run = unique('run');
 
@@ -243,7 +243,7 @@ void main() {
       test('a user switch restarts the listeners with the new identity',
           () async {
         final FirebaseApp app = newApp();
-        final FirebaseUserAuth auth = await newAuth(app);
+        final FirebaseAuth auth = await newAuth(app);
         final FirebaseFirestore db = await newFirestore(app, web: web);
         final String run = unique('run');
         final String emailA = '${unique('a')}@example.com';
@@ -297,7 +297,7 @@ void main() {
 
       test('pending writes stay with the user who made them', () async {
         final FirebaseApp app = newApp();
-        final FirebaseUserAuth auth = await newAuth(app);
+        final FirebaseAuth auth = await newAuth(app);
         final FirebaseFirestore db = await newFirestore(app, web: web);
         final String run = unique('run');
         final String emailA = '${unique('a')}@example.com';
@@ -343,7 +343,7 @@ void main() {
 
       test('a refreshed token keeps the listeners going', () async {
         final FirebaseApp app = newApp();
-        final FirebaseUserAuth auth = await newAuth(app);
+        final FirebaseAuth auth = await newAuth(app);
         final FirebaseFirestore db = await newFirestore(app, web: web);
         final String run = unique('run');
         final AuthUser user = await auth.signInAnonymously();
@@ -371,7 +371,7 @@ void main() {
 
       test('sign-out drops access', () async {
         final FirebaseApp app = newApp();
-        final FirebaseUserAuth auth = await newAuth(app);
+        final FirebaseAuth auth = await newAuth(app);
         final FirebaseFirestore db = await newFirestore(app, web: web);
         final String run = unique('run');
         final AuthUser user = await auth.signInAnonymously();
@@ -404,7 +404,7 @@ void main() {
     test('Firestore Lite over $transport sends the token of the current user',
         () async {
       final FirebaseApp app = newApp();
-      final FirebaseUserAuth auth = await newAuth(app);
+      final FirebaseAuth auth = await newAuth(app);
       final List<IoWebHttpClient> httpClients = <IoWebHttpClient>[];
       liteTransportOverride = rest
           ? (DatabaseInfo databaseInfo, ChannelOptionsProvider options) {

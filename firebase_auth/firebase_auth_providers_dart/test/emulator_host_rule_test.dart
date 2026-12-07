@@ -1,4 +1,4 @@
-// The emulator host of FirebaseUserAuth goes through the one emulator host rule (EmulatorHost of
+// The emulator host of FirebaseAuth goes through the one emulator host rule (EmulatorHost of
 // _firebase_transport_dart): the shared table of the design note of 2026-12-06 and of its review,
 // through the public entry points (the constructor, useEmulator, emulatorOrigin and the
 // environment variable). Nothing here replaces the parser: the HTTP client only records.
@@ -196,8 +196,8 @@ void main() {
 
   setUp(() => requests = <http.Request>[]);
 
-  FirebaseUserAuth create(String? emulatorHost) {
-    final FirebaseUserAuth auth = FirebaseUserAuth(
+  FirebaseAuth create(String? emulatorHost) {
+    final FirebaseAuth auth = FirebaseAuth(
       apiKey: apiKey,
       emulatorHost: emulatorHost,
       httpClient: MockClient((http.Request request) async {
@@ -249,7 +249,7 @@ void main() {
       for (final (String given, String origin, bool warns)
           in <(String, String, bool)>[..._accepted, ..._acceptedUrls]) {
         requests.clear();
-        late FirebaseUserAuth auth;
+        late FirebaseAuth auth;
         final List<String> printed = printedBy(() => auth = create(given));
         expect(printed, hasLength(warns ? 1 : 0), reason: '"$given"');
         if (warns) {
@@ -259,7 +259,7 @@ void main() {
         expect(
           printedBy(
             () => expect(
-              FirebaseUserAuth.emulatorOrigin(given),
+              FirebaseAuth.emulatorOrigin(given),
               origin,
               reason: '"$given"',
             ),
@@ -292,7 +292,7 @@ void main() {
   test('disableWarnings leaves the warning out', () {
     expect(
       printedBy(
-        () => FirebaseUserAuth(
+        () => FirebaseAuth(
           apiKey: apiKey,
           emulatorHost: 'my-mac.local:9099',
           emulatorOptions: const AuthEmulatorOptions(disableWarnings: true),
@@ -349,7 +349,7 @@ void main() {
             const AuthEmulatorConfig(protocol: 'https', host: '[::1]'),
           ),
         ]) {
-      final FirebaseUserAuth auth = FirebaseUserAuth(
+      final FirebaseAuth auth = FirebaseAuth(
         apiKey: apiKey,
         emulatorHost: given,
         emulatorOptions: const AuthEmulatorOptions(disableWarnings: true),
@@ -371,12 +371,12 @@ void main() {
   test(
     'refused values: an ArgumentError without the input, from every entry point, and no request',
     () async {
-      final FirebaseUserAuth auth = create(null);
+      final FirebaseAuth auth = create(null);
       final List<String> printed = printedBy(() {
         for (final String input in <String>[..._refused, ..._refusedUrls]) {
           expectRefused(input, () => create(input));
           expectRefused(input, () => auth.useEmulator(input));
-          expectRefused(input, () => FirebaseUserAuth.emulatorOrigin(input));
+          expectRefused(input, () => FirebaseAuth.emulatorOrigin(input));
           expect(auth.emulatorHost, isNull, reason: '"$input"');
           expect(auth.emulatorConfig, isNull, reason: '"$input"');
         }
@@ -390,7 +390,7 @@ void main() {
   test(
     'useEmulator with a refused value after a good one changes nothing: the password still goes to the first',
     () async {
-      final FirebaseUserAuth auth = create('127.0.0.1:9099');
+      final FirebaseAuth auth = create('127.0.0.1:9099');
       final AuthEmulatorConfig? before = auth.emulatorConfig;
       for (final String input in <String>[
         'identitytoolkit.googleapis.com:443',
@@ -417,7 +417,7 @@ void main() {
   test("the scheme message is Auth's own, the others are the rule's", () {
     String messageOf(String input) {
       try {
-        FirebaseUserAuth.emulatorOrigin(input);
+        FirebaseAuth.emulatorOrigin(input);
       } on ArgumentError catch (e) {
         return '${e.message}';
       }

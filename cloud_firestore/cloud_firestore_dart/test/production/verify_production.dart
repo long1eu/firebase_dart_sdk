@@ -1712,8 +1712,8 @@ Future<CheckResult> _userToken(Kit kit) async {
         '$authEmulatorHostVariable is not set (the Firebase Auth emulator, see tool/start_auth_emulators.sh).');
   }
 
-  final FirebaseUserAuth auth =
-      FirebaseUserAuth(apiKey: apiKey!, emulatorHost: emulatorHost);
+  final FirebaseAuth auth =
+      FirebaseAuth(apiKey: apiKey!, emulatorHost: emulatorHost);
   try {
     final AuthUser user;
     try {

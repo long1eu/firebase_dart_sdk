@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'firebase_user_auth.dart';
+import 'firebase_auth.dart';
 
-/// Where [FirebaseUserAuth] keeps the session of the signed-in user (its refresh token and the user record), so
+/// Where [FirebaseAuth] keeps the session of the signed-in user (its refresh token and the user record), so
 /// that the user is still signed in after a restart.
 ///
 /// The package has [InMemoryAuthStorage] (the default; forgets the session when the process ends),
@@ -24,23 +24,23 @@ import 'firebase_user_auth.dart';
 ///   flaw gives the session away; prefer [InMemoryAuthStorage] (sign in again on every visit) or
 ///   `WebAuthStorage.session`, and keep a strict Content Security Policy.
 ///
-/// Delete the value ([write] with null) when the user signs out; [FirebaseUserAuth] does that itself.
+/// Delete the value ([write] with null) when the user signs out; [FirebaseAuth] does that itself.
 ///
-/// [FirebaseUserAuth] calls [read] in [FirebaseUserAuth.restore] (and, for an
+/// [FirebaseAuth] calls [read] in [FirebaseAuth.restore] (and, for an
 /// [ObservableAuthStorage], after a change made elsewhere and before it stores an update of the
 /// signed-in user's session), and [write] after every sign-in, sign-out and change of the user or
 /// of the refresh token, and waits for both. An exception they throw reaches the caller of the
 /// operation. The value is a JSON object with a `version` (2 since 0.3; 0.2 wrote no version);
 /// treat it as opaque.
 ///
-/// To [FirebaseUserAuth] the instance is the storage (for a `FileAuthStorage`, the file): what it knows about
+/// To [FirebaseAuth] the instance is the storage (for a `FileAuthStorage`, the file): what it knows about
 /// one storage object (whose session it holds, a delete it still owes there) it does not apply to another
 /// object, also not to one that is `==` to it. Two instances over one store are not known to be the same; give
 /// the clients that share a store the same object where you can.
 ///
 /// ```dart
 /// // Dart VM: a command line tool keeps its session in the user's configuration directory.
-/// final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(
+/// final FirebaseAuth auth = await FirebaseAuth.forApp(
 ///   app,
 ///   storage: FileAuthStorage('${Platform.environment['HOME']}/.config/my_tool/session.json'),
 /// );
@@ -56,11 +56,11 @@ abstract class AuthStorage {
   FutureOr<void> write(String key, String? value);
 }
 
-/// Where [FirebaseUserAuth] keeps the session, by name: the `Persistence` of the JS SDK and of FlutterFire, for
-/// [FirebaseUserAuth.setPersistence].
+/// Where [FirebaseAuth] keeps the session, by name: the `Persistence` of the JS SDK and of FlutterFire, for
+/// [FirebaseAuth.setPersistence].
 ///
 /// Each value names one of the storages of the instance: [local] the storage given to the constructor (or to
-/// `FirebaseUserAuth.forApp`), [session] its `sessionStorage`, and [none] memory that the instance owns. The JS SDK's
+/// `FirebaseAuth.forApp`), [session] its `sessionStorage`, and [none] memory that the instance owns. The JS SDK's
 /// `INDEXED_DB` is not a separate value: IndexedDB is one of the storages an application gives as [local]
 /// (`IndexedDbAuthStorage`, or `BestWebAuthStorage`, which tries it first). There is no cookie persistence.
 enum AuthPersistence {
@@ -90,7 +90,7 @@ enum AuthPersistence {
 /// window of the browser (the JS SDK's `_addListener` and `_removeListener` of a persistence).
 ///
 /// `WebAuthStorage`, `IndexedDbAuthStorage` and `BestWebAuthStorage` implement it.
-/// [FirebaseUserAuth] listens to [changes] of its key while it uses the storage: when another tab
+/// [FirebaseAuth] listens to [changes] of its key while it uses the storage: when another tab
 /// signs out, signs in another user or stores new tokens, it reads the stored session and takes it
 /// over without writing it back, so that a sign-out in one tab is not undone by the next write of
 /// another.
@@ -108,19 +108,19 @@ abstract interface class ObservableAuthStorage implements AuthStorage {
   Stream<void> changes(String key);
 }
 
-/// An [AuthStorage] that lives as long as the object: the default of [FirebaseUserAuth]. The user has to sign in
+/// An [AuthStorage] that lives as long as the object: the default of [FirebaseAuth]. The user has to sign in
 /// again after a restart.
 ///
-/// One instance can be shared by several [FirebaseUserAuth]s in a process, so that a new instance restores the
+/// One instance can be shared by several [FirebaseAuth]s in a process, so that a new instance restores the
 /// session of an earlier one:
 ///
 /// ```dart
 /// final InMemoryAuthStorage storage = InMemoryAuthStorage();
-/// final FirebaseUserAuth first = FirebaseUserAuth(apiKey: apiKey, storage: storage);
+/// final FirebaseAuth first = FirebaseAuth(apiKey: apiKey, storage: storage);
 /// await first.signInAnonymously();
 /// await first.dispose();
 ///
-/// final FirebaseUserAuth second = FirebaseUserAuth(apiKey: apiKey, storage: storage);
+/// final FirebaseAuth second = FirebaseAuth(apiKey: apiKey, storage: storage);
 /// await second.restore();
 /// print(second.uid == first.uid); // true
 /// ```

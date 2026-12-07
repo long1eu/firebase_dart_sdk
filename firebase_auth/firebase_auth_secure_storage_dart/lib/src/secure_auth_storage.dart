@@ -18,7 +18,7 @@ typedef MigrationIssueHandler =
 /// [SecretStore.platform].
 ///
 /// Each value is stored under `<namespace>/<key>` ([storageKeyFor]). The key
-/// that `FirebaseUserAuth` passes already names the project (its API key),
+/// that `FirebaseAuth` passes already names the project (its API key),
 /// so one instance can serve every app of the program. The namespace names
 /// the program: the secure store is shared by every program of the user, and
 /// without it two programs on this library would read and overwrite each
@@ -65,7 +65,7 @@ typedef MigrationIssueHandler =
 /// No stored value is ever printed or put in an exception.
 ///
 /// ```dart
-/// final FirebaseUserAuth auth = FirebaseUserAuth(
+/// final FirebaseAuth auth = FirebaseAuth(
 ///   apiKey: apiKey,
 ///   storage: SecureAuthStorage(namespace: 'com.example.tool'),
 /// );

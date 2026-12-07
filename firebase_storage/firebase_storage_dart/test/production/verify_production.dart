@@ -8,7 +8,7 @@
 // the report.
 //
 // The kit never reads, creates or prints credentials. A test user signs in with the email and password of the
-// environment (FirebaseUserAuth), the tokens are only handed to the requests, and a session URI of a resumable
+// environment (FirebaseAuth), the tokens are only handed to the requests, and a session URI of a resumable
 // upload (a bearer capability) is never printed. It writes only below one prefix that is unique to the run,
 // counts the bytes it uploads against a cap, and deletes what it wrote.
 
@@ -263,7 +263,7 @@ class Kit {
   final Map<String, String> environment;
 
   /// The signed-in test user, or null for requests without a user.
-  final FirebaseUserAuth? userAuth;
+  final FirebaseAuth? userAuth;
 
   /// The only place the kit writes: `verify_storage_kit/run_<utc>_<suffix>`.
   final String prefix;
@@ -354,7 +354,7 @@ class Kit {
 
   /// The `Authorization` header of the test user, or nothing without one. Never printed.
   Future<Map<String, String>> authHeaders() async {
-    final FirebaseUserAuth? auth = userAuth;
+    final FirebaseAuth? auth = userAuth;
     if (auth == null) {
       return const <String, String>{};
     }
@@ -1411,7 +1411,7 @@ Future<CheckResult> _gmpid(Kit kit) async {
 }
 
 Future<CheckResult> _refresh401(Kit kit) async {
-  final FirebaseUserAuth? user = kit.userAuth;
+  final FirebaseAuth? user = kit.userAuth;
   if (user == null) {
     return CheckResult(
       Status.skipped,
@@ -2682,7 +2682,7 @@ Future<KitRun> runKit(
   }
   sink.writeln('');
 
-  FirebaseUserAuth? auth;
+  FirebaseAuth? auth;
   String? uid;
   if (createUser) {
     final FirebaseApp authApp = FirebaseApp.withOptions(
@@ -2694,7 +2694,7 @@ Future<KitRun> runKit(
       ),
       name: 'verify-storage-auth-$runId',
     );
-    auth = await FirebaseUserAuth.forApp(
+    auth = await FirebaseAuth.forApp(
       authApp,
       emulatorHost: backend.production
           ? null

@@ -7,7 +7,7 @@ import 'dart:async';
 
 import 'package:firebase_auth_dart_platform/src/storage.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
-    show AuthStorage, FirebaseUserAuth;
+    show AuthStorage, FirebaseAuth;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_backend.dart';
@@ -72,7 +72,7 @@ class _HeldStore implements AuthStorage {
 void main() {
   late FakeBackend backend;
   late _HeldStore store;
-  final List<FirebaseUserAuth> clients = <FirebaseUserAuth>[];
+  final List<FirebaseAuth> clients = <FirebaseAuth>[];
 
   setUp(() {
     backend = FakeBackend();
@@ -80,15 +80,15 @@ void main() {
   });
 
   tearDown(() async {
-    for (final FirebaseUserAuth client in clients) {
+    for (final FirebaseAuth client in clients) {
       await client.dispose();
     }
     clients.clear();
   });
 
   /// A client as forApp builds it: a new FallbackStorage over the stored item.
-  FirebaseUserAuth client() {
-    final FirebaseUserAuth auth = FirebaseUserAuth(
+  FirebaseAuth client() {
+    final FirebaseAuth auth = FirebaseAuth(
       apiKey: 'test-key',
       storage: FallbackStorage(store),
       storageKey: _key,
@@ -99,12 +99,12 @@ void main() {
   }
 
   Future<void> nextClientSignsInB(
-    FirebaseUserAuth one,
+    FirebaseAuth one,
     Completer<void> release,
   ) async {
     await store.enteredLast();
     await one.dispose();
-    final FirebaseUserAuth two = client();
+    final FirebaseAuth two = client();
     final Future<void> restoring = two.restore()..ignore();
     final Future<Object?> signIn = two.signInWithEmailAndPassword(
       email: 'b@example.com',
@@ -116,7 +116,7 @@ void main() {
     await signIn;
     expect(two.uid, _uidB);
     expect(store.storedUid, _uidB);
-    final FirebaseUserAuth three = client();
+    final FirebaseAuth three = client();
     await three.restore();
     expect(three.uid, _uidB);
   }
@@ -132,7 +132,7 @@ void main() {
   });
 
   test('the sign-in write of A in flight at dispose', () async {
-    final FirebaseUserAuth one = client();
+    final FirebaseAuth one = client();
     final Completer<void> release = store.holdNext();
     final Future<Object?> signIn = one.signInAnonymously()..ignore();
     await nextClientSignsInB(one, release);
@@ -141,7 +141,7 @@ void main() {
   });
 
   test('the sign-out delete of A in flight at dispose', () async {
-    final FirebaseUserAuth one = client();
+    final FirebaseAuth one = client();
     await one.signInAnonymously();
     final Completer<void> release = store.holdNext();
     final Future<void> signOut = one.signOut()..ignore();

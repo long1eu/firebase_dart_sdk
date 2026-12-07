@@ -109,7 +109,7 @@ Future<ProcessResult> _runExample(
 }
 
 void main() {
-  final String? host = FirebaseUserAuth.emulatorHostFromEnvironment;
+  final String? host = FirebaseAuth.emulatorHostFromEnvironment;
   final String? rulesHost =
       Platform.environment['FIRESTORE_AUTH_RULES_EMULATOR_HOST'];
 

@@ -31,7 +31,7 @@ Matcher throwsAuth(Object code) => throwsA(
   ),
 );
 
-final String? host = FirebaseUserAuth.emulatorHostFromEnvironment;
+final String? host = FirebaseAuth.emulatorHostFromEnvironment;
 final String project =
     Platform.environment['FIREBASE_AUTH_EMULATOR_PROJECT'] ?? 'demo-test';
 
@@ -88,10 +88,10 @@ void main() {
       : null;
 
   late InMemoryAuthStorage storage;
-  final List<FirebaseUserAuth> created = <FirebaseUserAuth>[];
+  final List<FirebaseAuth> created = <FirebaseAuth>[];
 
-  FirebaseUserAuth create({AuthStorage? withStorage}) {
-    final FirebaseUserAuth auth = FirebaseUserAuth(
+  FirebaseAuth create({AuthStorage? withStorage}) {
+    final FirebaseAuth auth = FirebaseAuth(
       apiKey: 'fake-api-key',
       emulatorHost: host,
       storage: withStorage ?? storage,
@@ -103,7 +103,7 @@ void main() {
   setUp(() => storage = InMemoryAuthStorage());
 
   tearDown(() async {
-    for (final FirebaseUserAuth auth in created) {
+    for (final FirebaseAuth auth in created) {
       await auth.dispose();
     }
     created.clear();
@@ -113,7 +113,7 @@ void main() {
     test(
       'sign-up and sign-in read metadata, providers and AdditionalUserInfo',
       () async {
-        final FirebaseUserAuth auth = create();
+        final FirebaseAuth auth = create();
         final String email = uniqueEmail();
         final DateTime before = DateTime.now().toUtc().subtract(
           const Duration(seconds: 5),
@@ -152,13 +152,13 @@ void main() {
     );
 
     test('the stored record is restored by a new instance', () async {
-      final FirebaseUserAuth first = create();
+      final FirebaseAuth first = create();
       final UserCredential signUp = await first.createUserWithEmailAndPassword(
         email: uniqueEmail(),
         password: 'correct horse',
       );
       await first.updateProfile(displayName: 'Ada');
-      final FirebaseUserAuth second = create();
+      final FirebaseAuth second = create();
       await second.restore();
       expect(second.currentUser!.metadata, signUp.metadata);
       expect(second.currentUser!.providerData, signUp.providerData);
@@ -174,10 +174,8 @@ void main() {
     test(
       'authStateChanges, idTokenChanges and updateCurrentUser with real tokens',
       () async {
-        final FirebaseUserAuth first = create();
-        final FirebaseUserAuth second = create(
-          withStorage: InMemoryAuthStorage(),
-        );
+        final FirebaseAuth first = create();
+        final FirebaseAuth second = create(withStorage: InMemoryAuthStorage());
         final List<String?> states = <String?>[];
         final List<String?> tokens = <String?>[];
         second.authStateChanges().listen((AuthUser? u) => states.add(u?.uid));
@@ -230,7 +228,7 @@ void main() {
     });
 
     test('sign-up, sign-in and password reset in a tenant', () async {
-      final FirebaseUserAuth auth = create()..tenantId = tenant;
+      final FirebaseAuth auth = create()..tenantId = tenant;
       auth.languageCode = 'fr';
       final String email = uniqueEmail('tenant');
       final UserCredential signUp = await auth.createUserWithEmailAndPassword(
@@ -256,7 +254,7 @@ void main() {
       expect((await auth.signInAnonymously()).tenantId, tenant);
 
       // The user does not exist for the project itself.
-      final FirebaseUserAuth projectAuth = create();
+      final FirebaseAuth projectAuth = create();
       await expectLater(
         projectAuth.signInWithEmailAndPassword(
           email: email,
@@ -289,9 +287,9 @@ void main() {
     }, skip: skip);
 
     test('updateCurrentUser across tenants is a tenant-id-mismatch', () async {
-      final FirebaseUserAuth tenantAuth = create()..tenantId = tenant;
+      final FirebaseAuth tenantAuth = create()..tenantId = tenant;
       await tenantAuth.signInAnonymously();
-      final FirebaseUserAuth projectAuth = create(
+      final FirebaseAuth projectAuth = create(
         withStorage: InMemoryAuthStorage(),
       );
       await expectLater(
@@ -307,7 +305,7 @@ void main() {
       handleCodeInApp: true,
     );
 
-    Future<String> sendLink(FirebaseUserAuth auth, String email) async {
+    Future<String> sendLink(FirebaseAuth auth, String email) async {
       await auth.sendSignInLinkToEmail(
         email: email,
         actionCodeSettings: settings,
@@ -316,7 +314,7 @@ void main() {
     }
 
     test('send, check and sign in with a link', () async {
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final String email = uniqueEmail('link');
       final String emailLink = await sendLink(auth, email);
       expect(auth.isSignInWithEmailLink(emailLink), isTrue);
@@ -360,7 +358,7 @@ void main() {
     }, skip: skip);
 
     test('link an email link and a password to anonymous users', () async {
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final UserCredential anonymous = await auth.signInAnonymously();
       final String email = uniqueEmail('linked');
       final UserCredential linked = await auth.linkWithCredential(
@@ -421,7 +419,7 @@ void main() {
     String sub() => 'sub${DateTime.now().microsecondsSinceEpoch}x${_counter++}';
 
     test('every provider signs in, and again as the same user', () async {
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final Map<String, AuthCredential Function(String sub)> providers =
           <String, AuthCredential Function(String sub)>{
             'google.com': (String s) => GoogleAuthProvider.credential(
@@ -497,7 +495,7 @@ void main() {
     }, skip: skip);
 
     test('link, reauthenticate and unlink', () async {
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final UserCredential anonymous = await auth.signInAnonymously();
       final String s = sub();
       final UserCredential linked = await auth.linkWithCredential(
@@ -536,7 +534,7 @@ void main() {
       );
 
       // The Google account is free again; another user takes it, and this one cannot link it any more.
-      final FirebaseUserAuth other = create(withStorage: InMemoryAuthStorage());
+      final FirebaseAuth other = create(withStorage: InMemoryAuthStorage());
       await other.signInAnonymously();
       await other.linkWithCredential(
         GoogleAuthProvider.credential(
@@ -557,7 +555,7 @@ void main() {
     test(
       'account-exists-with-different-credential carries the email and the credential',
       () async {
-        final FirebaseUserAuth auth = create();
+        final FirebaseAuth auth = create();
         final String email = uniqueEmail('exists');
         await auth.createUserWithEmailAndPassword(
           email: email,
@@ -600,7 +598,7 @@ void main() {
   test(
     'the emulator does not implement v2/passwordPolicy (HTTP 501): validatePassword fails',
     () async {
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       await expectLater(
         auth.validatePassword('x'),
         throwsA(

@@ -67,7 +67,7 @@ import 'environment_stub.dart'
 ///     ),
 ///   );
 ///   // Before FirebaseFirestore.instanceFor: it becomes the token provider of the app.
-///   final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+///   final FirebaseAuth auth = await FirebaseAuth.forApp(app);
 ///   final FirebaseFirestore firestore = FirebaseFirestore.instanceFor(app: app);
 ///
 ///   final AuthUser user = await auth.signInAnonymously();
@@ -144,7 +144,7 @@ import 'environment_stub.dart'
 /// reauthentication of an account with a second factor throws a [FirebaseAuthMultiFactorException]
 /// (`multi-factor-auth-required`) whose [FirebaseAuthMultiFactorException.resolver] finishes it
 /// with a code of the app or of an SMS.
-class FirebaseUserAuth implements AuthTokenProvider {
+class FirebaseAuth implements AuthTokenProvider {
   /// Creates an instance for the project of [apiKey] (the Web API key of the Firebase project).
   ///
   /// Call [restore] before using it to pick up a stored session. [forApp] does both and registers the instance
@@ -188,10 +188,10 @@ class FirebaseUserAuth implements AuthTokenProvider {
   ///   client of a live app) wherever the instance checks that it is not disposed: by [getAccessToken], the
   ///   sign-ins and the account operations, by [currentUser], [uid] and [refreshToken], and before every event of
   ///   its streams. The first `false` (or a throw) starts [dispose]: from then on the instance is disposed, also for
-  ///   the call that asked, which gets null or a [FirebaseUserAuthDisposedError]. Without it, only [dispose] ends
+  ///   the call that asked, which gets null or a [FirebaseAuthDisposedError]. Without it, only [dispose] ends
   ///   the instance.
   /// * [clock] and [createTimer] are for tests.
-  FirebaseUserAuth({
+  FirebaseAuth({
     required this.apiKey,
     this.appId,
     this.recaptchaEnterprise,
@@ -253,16 +253,16 @@ class FirebaseUserAuth implements AuthTokenProvider {
   ///
   /// Throws an [ArgumentError] for an invalid [emulatorHost], and whatever the `read` of [storage] throws. In the
   /// second case the instance is the token provider of the app all the same, signed out, and the stored session is
-  /// kept: call [restore] on it (`app.authProvider as FirebaseUserAuth`) to try again.
+  /// kept: call [restore] on it (`app.authProvider as FirebaseAuth`) to try again.
   ///
   /// ```dart
-  /// final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(
+  /// final FirebaseAuth auth = await FirebaseAuth.forApp(
   ///   app,
-  ///   emulatorHost: FirebaseUserAuth.emulatorHostFromEnvironment,
+  ///   emulatorHost: FirebaseAuth.emulatorHostFromEnvironment,
   /// );
   /// print(auth.currentUser?.uid); // the restored user, or null
   /// ```
-  static Future<FirebaseUserAuth> forApp(
+  static Future<FirebaseAuth> forApp(
     FirebaseApp app, {
     AuthStorage? storage,
     AuthStorage? sessionStorage,
@@ -272,7 +272,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     http.Client? httpClient,
     RecaptchaEnterpriseVerification? recaptchaEnterprise,
   }) async {
-    final FirebaseUserAuth auth = FirebaseUserAuth(
+    final FirebaseAuth auth = FirebaseAuth(
       apiKey: app.options.apiKey,
       appId: app.options.appId,
       recaptchaEnterprise: recaptchaEnterprise,
@@ -310,7 +310,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// host of Google or Firebase, and logs a warning for a host off the loopback interface.
   ///
   /// ```dart
-  /// print(FirebaseUserAuth.emulatorOrigin('127.0.0.1:9099')); // http://127.0.0.1:9099
+  /// print(FirebaseAuth.emulatorOrigin('127.0.0.1:9099')); // http://127.0.0.1:9099
   /// ```
   static String emulatorOrigin(String emulatorHost) =>
       _originOf(_emulatorConfigOf(emulatorHost, const AuthEmulatorOptions()));
@@ -474,7 +474,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     );
     if (!emulator.isLoopback && !options.disableWarnings) {
       Log.w(
-        'FirebaseUserAuth',
+        'FirebaseAuth',
         'WARNING: You are using the Auth Emulator at ${_originOf(config)}, which is intended for local testing '
             'only. Do not use with production credentials.',
       );
@@ -588,7 +588,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// The session behind each user this class handed out (for [updateCurrentUser]), with the API key of its
   /// instance. Weak: it does not keep a user alive.
   static final Expando<(String, _Session)> _sessionOfUser =
-      Expando<(String, _Session)>('FirebaseUserAuth session');
+      Expando<(String, _Session)>('FirebaseAuth session');
 
   _Session? _session;
   Future<String?>? _refreshing;
@@ -701,7 +701,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   }
 
   /// Makes [user] the signed-in user of this instance (the JS SDK's `updateCurrentUser`), or signs out for null.
-  /// [user] must come from a [FirebaseUserAuth] with the same API key (its [currentUser], or the result of one of
+  /// [user] must come from a [FirebaseAuth] with the same API key (its [currentUser], or the result of one of
   /// its sign-ins): this instance continues that session with its own copy of the tokens, and stores it.
   ///
   /// Runs the [beforeAuthStateChanged] callbacks. Throws a [FirebaseAuthException] with the code
@@ -720,7 +720,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       throw const FirebaseAuthException(
         code: 'invalid-user-token',
         message:
-            "This user's credential isn't valid for this project: it does not come from a FirebaseUserAuth "
+            "This user's credential isn't valid for this project: it does not come from a FirebaseAuth "
             'with the same API key.',
       );
     }
@@ -861,8 +861,8 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// Deletes owed from earlier calls are tried again at the end.
   ///
   /// The calls of all instances on one storage key run one after the other, in the order they were issued (see
-  /// [FirebaseUserAuth.dispose]), so a sign-in during the move is stored in the old storage before the old storage is
-  /// emptied, then moved. Throws a [FirebaseUserAuthDisposedError], and writes nothing more, when the instance is
+  /// [FirebaseAuth.dispose]), so a sign-in during the move is stored in the old storage before the old storage is
+  /// emptied, then moved. Throws a [FirebaseAuthDisposedError], and writes nothing more, when the instance is
   /// disposed during the move: the session may then be in both storages, or in the old one only.
   ///
   /// ```dart
@@ -2975,7 +2975,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// signed out. Throws whatever the `write` of the storage throws when a new refresh token cannot be stored; the
   /// new token is in use all the same, and the write is tried again at the next refresh.
   ///
-  /// Throws a [FirebaseUserAuthDisposedError] after [dispose], also when the instance is disposed while the token
+  /// Throws a [FirebaseAuthDisposedError] after [dispose], also when the instance is disposed while the token
   /// is refreshed: a disposed instance gives no token, so a service that still holds it as its token provider
   /// fails its requests instead of sending them for a session nobody follows any more.
   @override
@@ -3013,7 +3013,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// land afterwards; the calls of all instances on one storage key run in the order they were issued, so it lands
   /// before anything a later instance on that key reads or writes. A session write still waiting for its turn is
   /// dropped (a delete goes ahead). A call of this instance that ends later issues nothing more ([setStorage] and a
-  /// sign-in throw a [FirebaseUserAuthDisposedError]), with one exception: a [deleteCurrentUser] that the backend
+  /// sign-in throw a [FirebaseAuthDisposedError]), with one exception: a [deleteCurrentUser] that the backend
   /// answers afterwards reads the storages of this instance and deletes the session of the deleted account from
   /// them (see there). That holds with an `httpClient` passed to the constructor. The client this instance
   /// created is closed here, which ends a request in flight with `network-request-failed`: the backend may have
@@ -3021,7 +3021,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
   /// its first token refresh fails.
   ///
   /// Afterwards the instance has no user and gives no token: [currentUser], [uid] and [refreshToken] are null,
-  /// and [getAccessToken], the sign-in and the account operations throw a [FirebaseUserAuthDisposedError] (a
+  /// and [getAccessToken], the sign-in and the account operations throw a [FirebaseAuthDisposedError] (a
   /// [StateError]). [onTokenChanged] emits a sign-out (an empty token) when a user was signed in, then ends. The
   /// instance stays the token provider of its app, and the Firestore instances that use it keep calling
   /// [getAccessToken], which fails their requests: terminate them (or delete the app) first.
@@ -3126,7 +3126,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
       return generation == _generation ? refreshed : null;
     } on FirebaseAuthException catch (e) {
       Log.w(
-        'FirebaseUserAuth',
+        'FirebaseAuth',
         'The ID token was rejected and the refresh that checks the session failed: ${e.code}',
       );
       return null;
@@ -3343,7 +3343,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
         final Object? error = result.error;
         if (error != null) {
           Log.w(
-            'FirebaseUserAuth',
+            'FirebaseAuth',
             'Error while retrieving App Check token: ${error.runtimeType}',
           );
         }
@@ -3352,7 +3352,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
         }
       } on Object catch (e) {
         Log.w(
-          'FirebaseUserAuth',
+          'FirebaseAuth',
           'Error while retrieving App Check token: ${e.runtimeType}',
         );
       }
@@ -4208,7 +4208,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
     } on Object catch (e) {
       // The type only: an error of a storage may quote what it holds.
       Log.w(
-        'FirebaseUserAuth',
+        'FirebaseAuth',
         'The storage failed to delete the session of a user the backend signed out: ${e.runtimeType}. The delete '
             'is tried again at the next signOut, setStorage or restore.',
       );
@@ -4249,7 +4249,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
 
   /// The type of [error] only: an error of a storage may quote what it read.
   static void _logFollowError(String step, Object error) => Log.w(
-    'FirebaseUserAuth',
+    'FirebaseAuth',
     'The storage failed to $step a change of the session made in another tab: ${error.runtimeType}',
   );
 
@@ -4649,7 +4649,7 @@ class FirebaseUserAuth implements AuthTokenProvider {
 
   void _checkNotDisposed() {
     if (_closed) {
-      throw FirebaseUserAuthDisposedError();
+      throw FirebaseAuthDisposedError();
     }
   }
 
@@ -4721,7 +4721,7 @@ class _Session {
   final AuthUser user;
   final String refreshToken;
 
-  /// Null after [FirebaseUserAuth.restore], until the first refresh.
+  /// Null after [FirebaseAuth.restore], until the first refresh.
   final String? idToken;
   final DateTime? expiry;
 }
@@ -4745,7 +4745,7 @@ class _Stored {
   final bool foreign;
 }
 
-/// The order of the storage calls of every [FirebaseUserAuth] in the process (an isolate) on one storage key:
+/// The order of the storage calls of every [FirebaseAuth] in the process (an isolate) on one storage key:
 /// first in, first out, whatever storage object they go through. So a write that an instance issued before its
 /// `dispose()` lands before anything a later instance on the same key reads or writes, also when each instance has
 /// its own wrapper over one stored item (the `FallbackStorage` of `firebase_auth_dart_platform`, a new object of a
@@ -4843,7 +4843,7 @@ class _Held {
   final bool written;
 }
 
-/// A delete of [FirebaseUserAuth]'s `_deleteIfOf` that failed: the user whose session was seen there (null when
+/// A delete of [FirebaseAuth]'s `_deleteIfOf` that failed: the user whose session was seen there (null when
 /// the storage could not be read) and the error of the storage.
 class _LeftBehind implements Exception {
   _LeftBehind(this.uid, this.error);
@@ -4852,7 +4852,7 @@ class _LeftBehind implements Exception {
   final Object error;
 }
 
-/// The error of the account read after a change of the account: [FirebaseUserAuth]'s `_forUser` rethrows it
+/// The error of the account read after a change of the account: [FirebaseAuth]'s `_forUser` rethrows it
 /// without sending the change again.
 class _ChangeDone implements Exception {
   _ChangeDone(this.error);

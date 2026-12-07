@@ -14,7 +14,7 @@
 /// ```
 ///
 /// This library also exports `firebase_app_dart` (`FirebaseApp`, `FirebaseOptions`) and
-/// `firebase_auth_providers_dart` (`FirebaseUserAuth` and its types). The products are in
+/// `firebase_auth_providers_dart` (`FirebaseAuth` and its types). The products are in
 /// their own libraries, `firestore.dart` and `database.dart`, because their names overlap
 /// (`Query`, `Transaction`).
 library;

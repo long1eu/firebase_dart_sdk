@@ -114,7 +114,7 @@ flowchart TD
   mock{"mockUserToken in the<br/>emulator settings?"}
   mockToken["The mock token: claims as an unsigned JWT,<br/>or the string as is. The rules see that user"]
   provider{"app.authProvider set?"}
-  providerToken["The provider's token<br/>(FirebaseUserAuth, OAuthTokenProvider, ...)"]
+  providerToken["The provider's token<br/>(FirebaseAuth, OAuthTokenProvider, ...)"]
   none["No token: the rules see no user"]
   create --> mock
   mock -- yes --> mockToken

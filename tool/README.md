@@ -189,7 +189,7 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     `## <version>` heading that no longer says `(unreleased)`, and its section does not hold bump.dart's placeholder
     `- TODO: describe this release.`; every `packageVersion`, `sdkVersion` or `clientVersion` constant of `lib/` (such as
     `lib/src/version.dart`, cloud_firestore_dart's `core/version.dart`, firebase_auth_providers_dart's
-    `firebase_user_auth.dart`) holds the pubspec version; no string literal in `lib/` still holds the previous version
+    `firebase_auth.dart`) holds the pubspec version; no string literal in `lib/` still holds the previous version
     (the latest on pub.dev) as a whole version (`'0.3.3'`, `'Dart/DartCore/0.3.3/...'`; not comments, not `0.3.31`
     or `0.3.3-dev.1`), with its file and line; a line that must keep it says `// release-round: ignore`; and the tag is
     not on the remote at another commit. A tag already on the remote at this commit (a round that stopped) is not

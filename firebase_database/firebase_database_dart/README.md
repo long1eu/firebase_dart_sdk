@@ -417,7 +417,7 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:firebase_database_dart/firebase_database_dart.dart';
 
 // Before the FirebaseDatabase is constructed: it reads the app's providers then.
-final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+final FirebaseAuth auth = await FirebaseAuth.forApp(app);
 await auth.signInAnonymously();
 final FirebaseDatabase signedIn = FirebaseDatabase(app);
 await signedIn.close();

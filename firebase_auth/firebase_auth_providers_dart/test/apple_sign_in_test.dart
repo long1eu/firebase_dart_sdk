@@ -167,7 +167,7 @@ void main() {
       'every entry point fails with operation-not-supported before anything is shown',
       () async {
         final FakeBackend backend = FakeBackend();
-        final FirebaseUserAuth auth = backend.create();
+        final FirebaseAuth auth = backend.create();
         addTearDown(auth.dispose);
         final List<Uri> opened = <Uri>[];
         final CallbackPresenter browser = _browser(opened: opened);
@@ -210,7 +210,7 @@ void main() {
 
     test('link and reauthenticate need a user first', () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       final List<Uri> opened = <Uri>[];
       await expectLater(
@@ -239,7 +239,7 @@ void main() {
         Future<PeerOwner> unknown(String _, int _, int _) async =>
             PeerOwner.unknown;
         final FakeBackend backend = FakeBackend();
-        final FirebaseUserAuth auth = backend.create();
+        final FirebaseAuth auth = backend.create();
         addTearDown(auth.dispose);
         await auth.signInAnonymously();
         final List<Uri> opened = <Uri>[];
@@ -318,7 +318,7 @@ void main() {
             PeerOwner.unknown;
         for (final bool sheet in <bool>[false, true]) {
           final FakeBackend backend = FakeBackend();
-          final FirebaseUserAuth auth = backend.create();
+          final FirebaseAuth auth = backend.create();
           addTearDown(auth.dispose);
           final AuthUser anonymous = (await auth.signInAnonymously()).user!;
           backend.on(
@@ -358,7 +358,7 @@ void main() {
 
     test('linkWithApple sends the ID token of the signed-in user', () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       final AuthUser user = (await auth.signInAnonymously()).user!;
       Map<String, Object?>? sent;
@@ -380,7 +380,7 @@ void main() {
     test('reauthenticateWithApple refuses another account', () async {
       for (final bool same in <bool>[true, false]) {
         final FakeBackend backend = FakeBackend();
-        final FirebaseUserAuth auth = backend.create();
+        final FirebaseAuth auth = backend.create();
         addTearDown(auth.dispose);
         final AuthUser user = (await auth.signInAnonymously()).user!;
         backend.on(
@@ -411,7 +411,7 @@ void main() {
       'the ID token and the raw nonce go to signInWithIdp; the token holds its hash',
       () async {
         final FakeBackend backend = FakeBackend();
-        final FirebaseUserAuth auth = backend.create();
+        final FirebaseAuth auth = backend.create();
         addTearDown(auth.dispose);
         Map<String, String>? post;
         backend.on('accounts:signInWithIdp', (Map<String, Object?> body) {
@@ -511,7 +511,7 @@ void main() {
         ]) {
       test('${c.name}: ${c.code}, and nothing goes to Firebase', () async {
         final FakeBackend backend = FakeBackend();
-        final FirebaseUserAuth auth = backend.create();
+        final FirebaseAuth auth = backend.create();
         addTearDown(auth.dispose);
         await expectLater(
           auth.signInWithApple(
@@ -546,7 +546,7 @@ void main() {
       'wins over the relay, and needs none; the raw nonce goes to Firebase',
       () async {
         final FakeBackend backend = FakeBackend();
-        final FirebaseUserAuth auth = backend.create();
+        final FirebaseAuth auth = backend.create();
         addTearDown(auth.dispose);
         Map<String, String>? post;
         backend.on('accounts:signInWithIdp', (Map<String, Object?> body) {

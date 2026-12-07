@@ -1,4 +1,4 @@
-// The residuals of the storage ordering of FirebaseUserAuth: what is left on a storage after a write of a move
+// The residuals of the storage ordering of FirebaseAuth: what is left on a storage after a write of a move
 // failed (G), what the lane knows of each storage and which users this instance may have left there (L), and a
 // deleteCurrentUser() in flight at dispose() (K). Every case of the design, of its two reviews and of their
 // probes.
@@ -228,7 +228,7 @@ String err(Object? error) => switch (error) {
 String? letter(String? uid) => uid?.substring(7, 8);
 
 void main() {
-  final List<FirebaseUserAuth> clients = <FirebaseUserAuth>[];
+  final List<FirebaseAuth> clients = <FirebaseAuth>[];
   late FakeBackend backend;
   late String key;
   late _SlowDelete slow;
@@ -255,18 +255,18 @@ void main() {
   });
 
   tearDown(() async {
-    for (final FirebaseUserAuth client in clients) {
+    for (final FirebaseAuth client in clients) {
       await client.dispose();
     }
     clients.clear();
   });
 
-  FirebaseUserAuth make(
+  FirebaseAuth make(
     AuthStorage storage, {
     AuthStorage? session,
     AuthPersistence persistence = AuthPersistence.local,
   }) {
-    final FirebaseUserAuth client = FirebaseUserAuth(
+    final FirebaseAuth client = FirebaseAuth(
       apiKey: apiKeyOfTests,
       storage: storage,
       sessionStorage: session,
@@ -280,7 +280,7 @@ void main() {
     return client;
   }
 
-  Future<void> signIn(FirebaseUserAuth client, String who) => client
+  Future<void> signIn(FirebaseAuth client, String who) => client
       .signInWithEmailAndPassword(email: '$who@example.com', password: 'pw');
 
   // The stores are used as they are; firebase_auth_dart_platform wraps them.
@@ -296,7 +296,7 @@ void main() {
     _Plain? session,
     AuthPersistence persistence = AuthPersistence.local,
   ]) async {
-    final FirebaseUserAuth next = make(
+    final FirebaseAuth next = make(
       local,
       session: session,
       persistence: persistence,
@@ -309,12 +309,12 @@ void main() {
 
   /// B on local; a move to the session storage; A signs in during the move; the second pass (the write of
   /// A) is refused, or lands and then fails.
-  Future<(FirebaseUserAuth, Object?)> failedSecondPass(
+  Future<(FirebaseAuth, Object?)> failedSecondPass(
     _Plain local,
     _Plain session, {
     bool lands = false,
   }) async {
-    final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+    final FirebaseAuth one = make(wrap(local), session: wrap(session));
     await signIn(one, 'b');
     final _Gate first = session.hold('write');
     final Future<Object?> moved = res(
@@ -350,7 +350,7 @@ void main() {
       test('G1: the write to the target: $how', () async {
         final _Plain local = _Plain();
         final _Plain session = _Plain();
-        final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+        final FirebaseAuth one = make(wrap(local), session: wrap(session));
         await signIn(one, 'b');
         session
           ..landThenFail = how.startsWith('lands')
@@ -411,14 +411,14 @@ void main() {
         'there; signOut here (plain: C stays)', () async {
       final _Plain local = _Plain();
       final _Plain session = _Plain();
-      final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+      final FirebaseAuth one = make(wrap(local), session: wrap(session));
       await signIn(one, 'b');
       session.landThenFail = true;
       final Object? moved = await res(
         one.setPersistence(AuthPersistence.session),
       );
       session.landThenFail = false;
-      final FirebaseUserAuth two = make(wrap(session));
+      final FirebaseAuth two = make(wrap(session));
       await signIn(two, 'c');
       final Object? out = await res(one.signOut());
       expectLine(
@@ -432,9 +432,9 @@ void main() {
         'refused (plain: the look leaves C)', () async {
       final _Plain local = _Plain();
       final _Plain session = _Plain();
-      final FirebaseUserAuth two = make(wrap(session));
+      final FirebaseAuth two = make(wrap(session));
       await signIn(two, 'c');
-      final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+      final FirebaseAuth one = make(wrap(local), session: wrap(session));
       await signIn(one, 'b');
       session.failWrites = true;
       final Object? moved = await res(
@@ -452,7 +452,7 @@ void main() {
     test('G4: a signOut issued while the failed first pass is looked at', () async {
       final _Plain local = _Plain();
       final _Plain session = _Plain();
-      final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+      final FirebaseAuth one = make(wrap(local), session: wrap(session));
       await signIn(one, 'b');
       session.landThenFail = true;
       final _Gate look = session.hold('read');
@@ -475,7 +475,7 @@ void main() {
     test('G5: the failed first pass, then the move again', () async {
       final _Plain local = _Plain();
       final _Plain session = _Plain();
-      final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+      final FirebaseAuth one = make(wrap(local), session: wrap(session));
       await signIn(one, 'b');
       session.landThenFail = true;
       final Object? moved = await res(
@@ -499,7 +499,7 @@ void main() {
         'move', () async {
       final _Plain local = _Plain();
       final _Plain session = _Plain();
-      final (FirebaseUserAuth one, Object? error) = await failedSecondPass(
+      final (FirebaseAuth one, Object? error) = await failedSecondPass(
         local,
         session,
         lands: true,
@@ -518,7 +518,7 @@ void main() {
         'delete, then a refused move back: the retry still deletes', () async {
       final _Plain local = _Plain();
       final _Plain session = _Plain();
-      final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+      final FirebaseAuth one = make(wrap(local), session: wrap(session));
       await signIn(one, 'a');
       await res(one.setPersistence(AuthPersistence.session));
       session.failWrites = true;
@@ -551,9 +551,9 @@ void main() {
       () async {
         final _Plain local = _Plain();
         final _Plain session = _Plain();
-        final FirebaseUserAuth two = make(wrap(session));
+        final FirebaseAuth two = make(wrap(session));
         await signIn(two, 'b');
-        final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+        final FirebaseAuth one = make(wrap(local), session: wrap(session));
         await signIn(one, 'b');
         session.failWrites = true;
         final Object? moved = await res(
@@ -576,9 +576,9 @@ void main() {
         'instance that follows the target is signed out', () async {
       final _Plain local = _Plain();
       final _Store session = _Store();
-      final FirebaseUserAuth two = make(wrap(session));
+      final FirebaseAuth two = make(wrap(session));
       await signIn(two, 'b');
-      final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+      final FirebaseAuth one = make(wrap(local), session: wrap(session));
       await signIn(one, 'b');
       session.failWrites = true;
       final Object? moved = await res(
@@ -601,9 +601,9 @@ void main() {
       () async {
         final _Plain local = _Plain();
         final _Plain session = _Plain();
-        final FirebaseUserAuth two = make(wrap(session));
+        final FirebaseAuth two = make(wrap(session));
         await signIn(two, 'c');
-        final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+        final FirebaseAuth one = make(wrap(local), session: wrap(session));
         await signIn(one, 'b');
         session
           ..failWrites = true
@@ -626,7 +626,7 @@ void main() {
         'delete for good: the calls that retry owed deletes throw', () async {
       final _Plain local = _Plain();
       final _Plain session = _Plain();
-      final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+      final FirebaseAuth one = make(wrap(local), session: wrap(session));
       await signIn(one, 'b');
       session
         ..failWrites = true
@@ -665,7 +665,7 @@ void main() {
         'user in on the target behind it (plain: that session stays)', () async {
       final _Plain local = _Plain();
       final _Plain session = _Plain();
-      final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+      final FirebaseAuth one = make(wrap(local), session: wrap(session));
       await signIn(one, 'b');
       session.landThenFail = true;
       final _Gate look = session.hold('read');
@@ -675,7 +675,7 @@ void main() {
       await Future.any(<Future<void>>[look.entered.future, _settle()]);
       session.landThenFail = false;
       await one.dispose();
-      final FirebaseUserAuth two = make(wrap(session));
+      final FirebaseAuth two = make(wrap(session));
       final Future<Object?> inB = res(signIn(two, 'b'));
       await _settle();
       look.release.complete();
@@ -691,7 +691,7 @@ void main() {
         'delete', () async {
       final _Plain local = _Plain();
       final _Plain session = _Plain();
-      final FirebaseUserAuth one = make(local, session: session);
+      final FirebaseAuth one = make(local, session: session);
       await signIn(one, 'b');
       session.landThenFail = true;
       final _Gate look = session.hold('read');
@@ -700,7 +700,7 @@ void main() {
       );
       await look.entered.future;
       session.landThenFail = false;
-      final FirebaseUserAuth two = make(session);
+      final FirebaseAuth two = make(session);
       final Future<Object?> inC = res(signIn(two, 'c'));
       await _settle();
       expect(session.calls, <String>[
@@ -721,7 +721,7 @@ void main() {
       final _Plain session = _Plain();
       // The clean-up delete is refused too, and stays owed.
       session.failDeletes = true;
-      final (FirebaseUserAuth one, Object? error) = await failedSecondPass(
+      final (FirebaseAuth one, Object? error) = await failedSecondPass(
         local,
         session,
       );
@@ -731,7 +731,7 @@ void main() {
       expect(session.user(key), 'b', reason: 'the first pass');
       expect(session.calls, <String>['write b', 'write a', 'read', 'delete']);
       // The same user B, signed in on the target by another instance: the lane knows "B, written".
-      final FirebaseUserAuth two = make(session);
+      final FirebaseAuth two = make(session);
       await signIn(two, 'b');
       session.calls.clear();
       // The owed delete is of B. Named as that of A, it would be dropped here ("the session of another
@@ -745,7 +745,7 @@ void main() {
         'read or deleted (the dispose contract)', () async {
       final _Plain local = _Plain();
       final _Plain session = _Plain();
-      final FirebaseUserAuth one = make(local, session: session);
+      final FirebaseAuth one = make(local, session: session);
       await signIn(one, 'b');
       final _Gate write = session.hold('write');
       final Future<Object?> moved = res(
@@ -766,7 +766,7 @@ void main() {
         'there leaves the session another tab stored since', () async {
       final _Plain local = _Plain();
       final _Plain session = _Plain();
-      final FirebaseUserAuth one = make(local, session: session);
+      final FirebaseAuth one = make(local, session: session);
       await signIn(one, 'b');
       await one.setPersistence(AuthPersistence.session);
       session.failDeletes = true;
@@ -806,7 +806,7 @@ void main() {
         final _Plain local = _Plain();
         final _Plain session = _Plain();
         session.failDeletes = true;
-        final (FirebaseUserAuth one, Object? error) = await failedSecondPass(
+        final (FirebaseAuth one, Object? error) = await failedSecondPass(
           local,
           session,
         );
@@ -822,7 +822,7 @@ void main() {
           },
           of: between,
         );
-        final FirebaseUserAuth two = make(wrap(session));
+        final FirebaseAuth two = make(wrap(session));
         await signIn(two, 'c');
         if (between != 'nothing') {
           await res(one.getAccessToken(forceRefresh: true));
@@ -845,14 +845,14 @@ void main() {
           'instance signs C in there; $between; signOut (plain: C stays)', () async {
         final _Plain local = _Plain();
         final _Plain session = _Plain();
-        final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+        final FirebaseAuth one = make(wrap(local), session: wrap(session));
         await signIn(one, 'b');
         local.failDeletes = true;
         final Object? moved = await res(
           one.setPersistence(AuthPersistence.session),
         );
         local.failDeletes = false;
-        final FirebaseUserAuth two = make(wrap(local));
+        final FirebaseAuth two = make(wrap(local));
         await signIn(two, 'c');
         if (between != 'nothing') {
           await res(one.getAccessToken(forceRefresh: true));
@@ -876,7 +876,7 @@ void main() {
         'made', () async {
       final _Plain local = _Plain();
       final _Plain session = _Plain();
-      final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+      final FirebaseAuth one = make(wrap(local), session: wrap(session));
       await signIn(one, 'b');
       local.failDeletes = true;
       final Object? moved = await res(
@@ -896,9 +896,9 @@ void main() {
         'moves away from (plain: the move leaves C there)', () async {
       final _Plain local = _Plain();
       final _Plain session = _Plain();
-      final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+      final FirebaseAuth one = make(wrap(local), session: wrap(session));
       await signIn(one, 'b');
-      final FirebaseUserAuth two = make(wrap(local));
+      final FirebaseAuth two = make(wrap(local));
       await signIn(two, 'c');
       final Object? moved = await res(
         one.setPersistence(AuthPersistence.session),
@@ -914,13 +914,13 @@ void main() {
         'signs the same B in; signOut of one (plain: that B is '
         'deleted)', () async {
       final _Plain local = _Plain();
-      final FirebaseUserAuth one = make(wrap(local));
+      final FirebaseAuth one = make(wrap(local));
       await signIn(one, 'b');
-      final FirebaseUserAuth two = make(wrap(local));
+      final FirebaseAuth two = make(wrap(local));
       await signIn(two, 'c');
       // One reads C, and stays B.
       await one.restore();
-      final FirebaseUserAuth three = make(wrap(local));
+      final FirebaseAuth three = make(wrap(local));
       await signIn(three, 'b');
       final Object? out = await res(one.signOut());
       expectLine(
@@ -944,12 +944,9 @@ void main() {
             '$leave: B is deleted', () async {
           final _Plain local = _Plain();
           final _Plain session = _Plain();
-          final FirebaseUserAuth two = make(wrap(local));
+          final FirebaseAuth two = make(wrap(local));
           await signIn(two, 'a');
-          final FirebaseUserAuth one = make(
-            wrap(local),
-            session: wrap(session),
-          );
+          final FirebaseAuth one = make(wrap(local), session: wrap(session));
           await signIn(one, 'b');
           local.failWrites = true;
           final Object? refused = await res(signIn(one, 'c'));
@@ -998,17 +995,17 @@ void main() {
         test('A1: own write of C refused, another instance signs D in; '
             '$reader; $act of one (plain: D stays)', () async {
           final _Plain local = _Plain();
-          final FirebaseUserAuth one = make(wrap(local));
+          final FirebaseAuth one = make(wrap(local));
           await signIn(one, 'b');
           local.failWrites = true;
           final Object? inC = await res(signIn(one, 'c'));
           local.failWrites = false;
-          final FirebaseUserAuth two = make(wrap(local));
+          final FirebaseAuth two = make(wrap(local));
           await signIn(two, 'd');
           if (reader == 'two.restore()') {
             await two.restore();
           } else if (reader == 'three.restore()') {
-            final FirebaseUserAuth three = make(wrap(local));
+            final FirebaseAuth three = make(wrap(local));
             await three.restore();
           }
           final Object? out = act == 'signOut'
@@ -1046,7 +1043,7 @@ void main() {
             'B stored, C refused; another process stores D and an instance '
             'restores it; $last of one: D stays', () async {
           final _Plain store = _Plain();
-          final FirebaseUserAuth one = make(store);
+          final FirebaseAuth one = make(store);
           if (wasD) {
             await signIn(one, 'd');
             await one.signOut();
@@ -1056,7 +1053,7 @@ void main() {
           expect(err(await res(signIn(one, 'c'))), 'refused write');
           store.failWrites = false;
           store.values[key] = _sessionOf('d');
-          final FirebaseUserAuth two = make(store);
+          final FirebaseAuth two = make(store);
           await two.restore();
           store.calls.clear();
           final Object? out = await res(
@@ -1077,7 +1074,7 @@ void main() {
           'B stored, C refused; two signs D in (a write); a read fails, a '
           'read works; signOut of one: D stays', () async {
         final _Plain store = _Plain();
-        final FirebaseUserAuth one = make(store);
+        final FirebaseAuth one = make(store);
         if (wasD) {
           await signIn(one, 'd');
           await one.signOut();
@@ -1086,9 +1083,9 @@ void main() {
         store.failWrites = true;
         expect(err(await res(signIn(one, 'c'))), 'refused write');
         store.failWrites = false;
-        final FirebaseUserAuth two = make(store);
+        final FirebaseAuth two = make(store);
         await signIn(two, 'd');
-        final FirebaseUserAuth three = make(store);
+        final FirebaseAuth three = make(store);
         store.failReads = true;
         expect(err(await res(three.restore())), 'refused read');
         store.failReads = false;
@@ -1107,14 +1104,14 @@ void main() {
         'stores D and an instance restores it; signOut of one: D '
         'stays', () async {
       final _Plain store = _Plain();
-      final FirebaseUserAuth one = make(store);
+      final FirebaseAuth one = make(store);
       await signIn(one, 'd');
       await one.signOut();
       store.failWrites = true;
       expect(err(await res(signIn(one, 'c'))), 'refused write');
       store.failWrites = false;
       store.values[key] = _sessionOf('d');
-      final FirebaseUserAuth two = make(store);
+      final FirebaseAuth two = make(store);
       await two.restore();
       store.calls.clear();
       expect(await res(one.signOut()), isNull);
@@ -1127,7 +1124,7 @@ void main() {
         'the write of D is refused; a read by another instance shows C; '
         'signOut: C is deleted', () async {
       final _Plain store = _Plain();
-      final FirebaseUserAuth one = make(store);
+      final FirebaseAuth one = make(store);
       await signIn(one, 'b');
       store.landThenFail = true;
       expect(
@@ -1140,7 +1137,7 @@ void main() {
       expect(err(await res(signIn(one, 'd'))), 'refused write');
       store.failWrites = false;
       expect(store.user(key), 'c');
-      final FirebaseUserAuth two = make(store);
+      final FirebaseAuth two = make(store);
       await two.restore();
       store.calls.clear();
       expect(await res(one.signOut()), isNull);
@@ -1153,12 +1150,12 @@ void main() {
     test('C3: B stored, C refused; two signs the same B in (a write); '
         'signOut of one: B stays', () async {
       final _Plain store = _Plain();
-      final FirebaseUserAuth one = make(store);
+      final FirebaseAuth one = make(store);
       await signIn(one, 'b');
       store.failWrites = true;
       await res(signIn(one, 'c'));
       store.failWrites = false;
-      final FirebaseUserAuth two = make(store);
+      final FirebaseAuth two = make(store);
       await signIn(two, 'b');
       store.calls.clear();
       expect(await res(one.signOut()), isNull);
@@ -1169,14 +1166,14 @@ void main() {
     test('ACCEPTED (C3): the same, and the lane forgot the write (a failed '
         'read) and read B again: signOut of one deletes B', () async {
       final _Plain store = _Plain();
-      final FirebaseUserAuth one = make(store);
+      final FirebaseAuth one = make(store);
       await signIn(one, 'b');
       store.failWrites = true;
       await res(signIn(one, 'c'));
       store.failWrites = false;
-      final FirebaseUserAuth two = make(store);
+      final FirebaseAuth two = make(store);
       await signIn(two, 'b');
-      final FirebaseUserAuth three = make(store);
+      final FirebaseAuth three = make(store);
       store.failReads = true;
       await res(three.restore());
       store.failReads = false;
@@ -1192,14 +1189,14 @@ void main() {
         'stored, C refused; two signs B in (a write); a third instance '
         'reads; signOut of one: B stays', () async {
       final _Plain store = _Plain();
-      final FirebaseUserAuth one = make(store);
+      final FirebaseAuth one = make(store);
       await signIn(one, 'b');
       store.failWrites = true;
       await res(signIn(one, 'c'));
       store.failWrites = false;
-      final FirebaseUserAuth two = make(store);
+      final FirebaseAuth two = make(store);
       await signIn(two, 'b');
-      final FirebaseUserAuth three = make(store);
+      final FirebaseAuth three = make(store);
       await three.restore();
       store.calls.clear();
       expect(await res(one.signOut()), isNull);
@@ -1212,13 +1209,13 @@ void main() {
         'deleted', () async {
       final _Plain store = _Plain();
       store.values[key] = _sessionOf('b');
-      final FirebaseUserAuth one = make(store);
+      final FirebaseAuth one = make(store);
       await one.restore();
       expect(letter(one.uid), 'b');
       store.failWrites = true;
       expect(err(await res(signIn(one, 'c'))), 'refused write');
       store.failWrites = false;
-      final FirebaseUserAuth two = make(store);
+      final FirebaseAuth two = make(store);
       await two.restore();
       store.calls.clear();
       expect(await res(one.signOut()), isNull);
@@ -1230,7 +1227,7 @@ void main() {
         'stored by another tab and taken over, C refused; a read by another '
         'instance; signOut: B is deleted', () async {
       final _Store store = _Store();
-      final FirebaseUserAuth one = make(store);
+      final FirebaseAuth one = make(store);
       await signIn(one, 'a');
       store.elsewhere(key, _sessionOf('b'));
       await _settle();
@@ -1239,7 +1236,7 @@ void main() {
       expect(err(await res(signIn(one, 'c'))), 'refused write');
       store.failWrites = false;
       expect(letter(one.uid), 'c');
-      final FirebaseUserAuth two = make(store);
+      final FirebaseAuth two = make(store);
       await two.restore();
       store.calls.clear();
       expect(await res(one.signOut()), isNull);
@@ -1251,14 +1248,14 @@ void main() {
         'from another tab after C; another tab stores C again; a read by '
         'another instance; signOut of one: C stays', () async {
       final _Store store = _Store();
-      final FirebaseUserAuth one = make(store);
+      final FirebaseAuth one = make(store);
       await signIn(one, 'c');
       store.elsewhere(key, _sessionOf('b'));
       await _settle();
       expect(letter(one.uid), 'b', reason: 'control: taken over');
       // Not reported yet: this instance still holds B.
       store.elsewhere(key, _sessionOf('c'), notify: false);
-      final FirebaseUserAuth two = make(store);
+      final FirebaseAuth two = make(store);
       await two.restore();
       expect(letter(one.uid), 'b');
       store.calls.clear();
@@ -1272,8 +1269,8 @@ void main() {
         'the move leaves the B another instance stored', () async {
       final _Plain local = _Plain();
       final _Plain session = _Plain();
-      final FirebaseUserAuth one = make(local, session: session);
-      final FirebaseUserAuth two = make(local, session: session);
+      final FirebaseAuth one = make(local, session: session);
+      final FirebaseAuth two = make(local, session: session);
       await one.restore();
       await signIn(two, 'b');
       expect(await res(one.setPersistence(AuthPersistence.none)), isNull);
@@ -1290,10 +1287,10 @@ void main() {
       addTearDown(() => dir.deleteSync(recursive: true));
       final String path = '${dir.path}/session.json';
       final _File first = _File(path);
-      final FirebaseUserAuth one = make(first);
+      final FirebaseAuth one = make(first);
       await signIn(one, 'b');
       // Another object over the same file: one item.
-      final FirebaseUserAuth two = make(_File(path));
+      final FirebaseAuth two = make(_File(path));
       await signIn(two, 'c');
       first.failReads = true;
       expect(await res(one.restore()), isA<FileSystemException>());
@@ -1312,9 +1309,9 @@ void main() {
       addTearDown(() => dir.deleteSync(recursive: true));
       final String path = '${dir.path}/session.json';
       final _File first = _File(path);
-      final FirebaseUserAuth one = make(first);
+      final FirebaseAuth one = make(first);
       await signIn(one, 'b');
-      final FirebaseUserAuth two = make(_File(path));
+      final FirebaseAuth two = make(_File(path));
       await signIn(two, 'c');
       expect(await res(one.signOut()), isNull);
       expect(await first.read(key), contains('uid-of-c@'));
@@ -1324,9 +1321,9 @@ void main() {
         'are two items: the signOut of one deletes the C of the '
         'other', () async {
       final _Plain store = _Plain();
-      final FirebaseUserAuth one = make(_Eq(store));
+      final FirebaseAuth one = make(_Eq(store));
       await signIn(one, 'b');
-      final FirebaseUserAuth two = make(_Eq(store));
+      final FirebaseAuth two = make(_Eq(store));
       await signIn(two, 'c');
       expect(await res(one.signOut()), isNull);
       expect(store.calls, <String>['write b', 'write c', 'delete']);
@@ -1340,7 +1337,7 @@ void main() {
       // Two stores whose objects compare equal (a storage class with value equality, same configuration).
       final _Plain localStore = _Plain();
       final _Plain sessionStore = _Plain();
-      final FirebaseUserAuth one = make(
+      final FirebaseAuth one = make(
         _Eq(localStore, equalToAll: true),
         session: _Eq(sessionStore, equalToAll: true),
       );
@@ -1368,8 +1365,8 @@ void main() {
         'sign-out forgets the item, and the sign-out deletes the session '
         'another instance wrote in between', () async {
       final _Plain local = _Plain();
-      final FirebaseUserAuth one = make(local);
-      final FirebaseUserAuth two = make(local);
+      final FirebaseAuth one = make(local);
+      final FirebaseAuth two = make(local);
       final _Gate gate = local.hold('write');
       final Future<Object?> inA = res(signIn(two, 'a'));
       await gate.entered.future;
@@ -1397,13 +1394,13 @@ void main() {
       test('X6d: disposed while accounts:delete is in flight; '
           '$then', () async {
         final _Plain local = _Plain();
-        final FirebaseUserAuth one = make(wrap(local));
+        final FirebaseAuth one = make(wrap(local));
         await signIn(one, 'b');
         slow.answer = Completer<void>();
         final Future<Object?> deleting = res(one.deleteCurrentUser());
         await slow.asked.future;
         await one.dispose();
-        FirebaseUserAuth? two;
+        FirebaseAuth? two;
         if (then != 'nothing') {
           two = make(wrap(local));
           await two.restore();
@@ -1439,7 +1436,7 @@ void main() {
         'dispose: the storage in use is cleaned', () async {
       final _Plain local = _Plain();
       final _Plain session = _Plain();
-      final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+      final FirebaseAuth one = make(wrap(local), session: wrap(session));
       await signIn(one, 'b');
       slow.answer = Completer<void>();
       final Future<Object?> deleting = res(one.deleteCurrentUser());
@@ -1465,7 +1462,7 @@ void main() {
     test('X6d control: answered before the dispose: the calls of a '
         'sign-out, nothing read', () async {
       final _Plain local = _Plain();
-      final FirebaseUserAuth one = make(wrap(local));
+      final FirebaseAuth one = make(wrap(local));
       await signIn(one, 'b');
       final Future<Object?> deleting = res(one.deleteCurrentUser());
       await _settle();
@@ -1478,7 +1475,7 @@ void main() {
     test('X6d control: not disposed at all: the calls of a sign-out, '
         'nothing read', () async {
       final _Plain local = _Plain();
-      final FirebaseUserAuth one = make(wrap(local));
+      final FirebaseAuth one = make(wrap(local));
       await signIn(one, 'b');
       expect(await res(one.deleteCurrentUser()), isNull);
       expect(local.calls, <String>['write b', 'delete']);
@@ -1489,7 +1486,7 @@ void main() {
     test('K2: the storage refuses the delete: deleteCurrentUser() throws '
         'the storage error', () async {
       final _Plain local = _Plain();
-      final FirebaseUserAuth one = make(wrap(local));
+      final FirebaseAuth one = make(wrap(local));
       await signIn(one, 'b');
       slow.answer = Completer<void>();
       final Future<Object?> deleting = res(one.deleteCurrentUser());
@@ -1516,13 +1513,13 @@ void main() {
                     'deleted, the read error is thrown' : 'the look reads'}',
           () async {
             final _Plain local = _Plain();
-            final FirebaseUserAuth one = make(wrap(local));
+            final FirebaseAuth one = make(wrap(local));
             await signIn(one, 'b');
             slow.answer = Completer<void>();
             final Future<Object?> deleting = res(one.deleteCurrentUser());
             await slow.asked.future;
             await one.dispose();
-            final FirebaseUserAuth two = make(wrap(local));
+            final FirebaseAuth two = make(wrap(local));
             await signIn(two, then.contains('C in') ? 'c' : 'b');
             local.failReads = failReads;
             slow.answer!.complete();
@@ -1565,7 +1562,7 @@ void main() {
         'before the switch: both storages are cleaned', () async {
       final _Plain local = _Plain();
       final _Plain session = _Plain();
-      final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+      final FirebaseAuth one = make(wrap(local), session: wrap(session));
       await signIn(one, 'b');
       slow.answer = Completer<void>();
       final Future<Object?> deleting = res(one.deleteCurrentUser());
@@ -1585,7 +1582,7 @@ void main() {
         'deleteCurrentUser: ${err(error)}; move: ${err(await moved)}; '
             'local=${local.user(key)} session=${session.user(key)} localCalls=${local.calls} '
             'sessionCalls=${session.calls}',
-        'deleteCurrentUser: ok; move: StateError(This FirebaseUserAuth was disposed.); local=null session=null localCalls=[write b, read, delete] sessionCalls=[write b, read, delete]',
+        'deleteCurrentUser: ok; move: StateError(This FirebaseAuth was disposed.); local=null session=null localCalls=[write b, read, delete] sessionCalls=[write b, read, delete]',
       );
       expect(
         await restart(local, session, AuthPersistence.session),
@@ -1602,13 +1599,13 @@ void main() {
             '$then in; ${failReads ? 'the look cannot read (F5: the error '
                       'comes after the completed sign-out)' : 'the look reads'}', () async {
           final _Plain local = _Plain();
-          final FirebaseUserAuth one = make(wrap(local));
+          final FirebaseAuth one = make(wrap(local));
           await signIn(one, 'b');
           final _Gate gate = local.hold('delete');
           final Future<Object?> deleting = res(one.deleteCurrentUser());
           await gate.entered.future;
           await one.dispose();
-          final FirebaseUserAuth two = make(wrap(local));
+          final FirebaseAuth two = make(wrap(local));
           Future<Object?>? signing;
           if (then != 'nobody') {
             signing = res(signIn(two, then));
@@ -1652,7 +1649,7 @@ void main() {
           '$then', () async {
         final _Plain local = _Plain();
         final _Plain session = _Plain();
-        final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+        final FirebaseAuth one = make(wrap(local), session: wrap(session));
         await signIn(one, 'b');
         await one.setPersistence(AuthPersistence.session);
         session.failDeletes = true;
@@ -1664,7 +1661,7 @@ void main() {
         final Future<Object?> deleting = res(one.deleteCurrentUser());
         await slow.asked.future;
         await one.dispose();
-        FirebaseUserAuth? two;
+        FirebaseAuth? two;
         if (then != 'nothing') {
           two = make(
             wrap(local),
@@ -1697,7 +1694,7 @@ void main() {
         'instance issued while the look reads is stored after the '
         'delete', () async {
       final _Plain local = _Plain();
-      final FirebaseUserAuth one = make(wrap(local));
+      final FirebaseAuth one = make(wrap(local));
       await signIn(one, 'b');
       slow.answer = Completer<void>();
       final Future<Object?> deleting = res(one.deleteCurrentUser());
@@ -1706,7 +1703,7 @@ void main() {
       final _Gate gate = local.hold('read');
       slow.answer!.complete();
       await gate.entered.future;
-      final FirebaseUserAuth two = make(wrap(local));
+      final FirebaseAuth two = make(wrap(local));
       final Future<Object?> signing = res(signIn(two, 'c'));
       await _settle();
       gate.release.complete();
@@ -1723,7 +1720,7 @@ void main() {
         'cleaned', () async {
       final _Plain local = _Plain();
       final _Plain session = _Plain();
-      final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+      final FirebaseAuth one = make(wrap(local), session: wrap(session));
       await signIn(one, 'b');
       slow.answer = Completer<void>();
       final Future<Object?> deleting = res(one.deleteCurrentUser());
@@ -1736,7 +1733,7 @@ void main() {
       await one.dispose();
       gate.release.complete();
       await _settle();
-      final FirebaseUserAuth two = make(
+      final FirebaseAuth two = make(
         wrap(local),
         session: wrap(session),
         persistence: AuthPersistence.session,
@@ -1749,7 +1746,7 @@ void main() {
         'move: ${err(await moving)}; deleteCurrentUser: ${err(error)}; '
             'two=${letter(two.uid)} local=${local.user(key)} session=${session.user(key)} '
             'L=${local.calls} S=${session.calls}',
-        'move: StateError(This FirebaseUserAuth was disposed.); deleteCurrentUser: ok; two=c local=null session=c L=[write b, read, delete] S=[write b, write c, read]',
+        'move: StateError(This FirebaseAuth was disposed.); deleteCurrentUser: ok; two=c local=null session=c L=[write b, read, delete] S=[write b, write c, read]',
       );
     });
 
@@ -1763,7 +1760,7 @@ void main() {
           'deleteCurrentUser(); $then', () async {
         final _Plain local = _Plain();
         final _Plain session = _Plain();
-        final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+        final FirebaseAuth one = make(wrap(local), session: wrap(session));
         await signIn(one, 'b');
         await one.setPersistence(AuthPersistence.session);
         session.failDeletes = true;
@@ -1800,7 +1797,7 @@ void main() {
         'then fails: the target is still looked at and cleaned', () async {
       final _Plain local = _Plain();
       final _Plain session = _Plain();
-      final FirebaseUserAuth one = make(local, session: session);
+      final FirebaseAuth one = make(local, session: session);
       await signIn(one, 'b');
       slow.answer = Completer<void>();
       final Future<Object?> deleting = res(one.deleteCurrentUser());
@@ -1830,7 +1827,7 @@ void main() {
         'cleaned', () async {
       final _Plain local = _Plain();
       final _Plain session = _Plain();
-      final FirebaseUserAuth one = make(local, session: session);
+      final FirebaseAuth one = make(local, session: session);
       await signIn(one, 'b');
       slow.answer = Completer<void>();
       final Future<Object?> deleting = res(one.deleteCurrentUser());
@@ -1842,10 +1839,7 @@ void main() {
       await gate.entered.future;
       await one.dispose();
       gate.release.complete();
-      expect(
-        err(await moved),
-        'StateError(This FirebaseUserAuth was disposed.)',
-      );
+      expect(err(await moved), 'StateError(This FirebaseAuth was disposed.)');
       local.failReads = true;
       slow.answer!.complete();
       expect(err(await deleting), 'refused read');
@@ -1897,7 +1891,7 @@ void main() {
         }
       });
       final _Plain local = _Plain();
-      final FirebaseUserAuth one = FirebaseUserAuth(
+      final FirebaseAuth one = FirebaseAuth(
         apiKey: apiKeyOfTests,
         storage: local,
         storageKey: key,
@@ -1937,7 +1931,7 @@ void main() {
         final _Plain local = _Plain();
         final _Plain session = _Plain();
         local.values[key] = _sessionOf('c');
-        final FirebaseUserAuth one = make(
+        final FirebaseAuth one = make(
           wrap(local),
           session: wrap(session),
           persistence: AuthPersistence.session,
@@ -1978,7 +1972,7 @@ void main() {
           'the session storage is looked at and cleaned', () async {
         final _Plain local = _Plain();
         final _Plain session = _Plain();
-        final FirebaseUserAuth one = make(wrap(local), session: wrap(session));
+        final FirebaseAuth one = make(wrap(local), session: wrap(session));
         await signIn(one, 'b');
         await one.setPersistence(AuthPersistence.session);
         session.failDeletes = true;
@@ -2021,8 +2015,8 @@ void main() {
         test('P1: $dropped; C refused; another process stores D and an '
             'instance restores it; $last of one: D stays', () async {
           final _Plain store = _Plain();
-          final FirebaseUserAuth one = make(store);
-          final FirebaseUserAuth two = make(store);
+          final FirebaseAuth one = make(store);
+          final FirebaseAuth two = make(store);
           if (wasD) {
             await signIn(one, 'd');
             await signIn(two, 'e');
@@ -2034,7 +2028,7 @@ void main() {
           expect(err(await res(signIn(one, 'c'))), 'refused write');
           store.failWrites = false;
           store.values[key] = _sessionOf('d');
-          final FirebaseUserAuth three = make(store);
+          final FirebaseAuth three = make(store);
           await three.restore();
           store.calls.clear();
           await res(
@@ -2052,8 +2046,8 @@ void main() {
       test('P1c: $dropped; C refused; two signs D in (a write); a read '
           'fails, a read works; signOut of one: D stays', () async {
         final _Plain store = _Plain();
-        final FirebaseUserAuth one = make(store);
-        final FirebaseUserAuth two = make(store);
+        final FirebaseAuth one = make(store);
+        final FirebaseAuth two = make(store);
         if (wasD) {
           await signIn(one, 'd');
           await signIn(two, 'e');
@@ -2064,7 +2058,7 @@ void main() {
         expect(err(await res(signIn(one, 'c'))), 'refused write');
         store.failWrites = false;
         await signIn(two, 'd');
-        final FirebaseUserAuth three = make(store);
+        final FirebaseAuth three = make(store);
         store.failReads = true;
         await res(three.restore());
         store.failReads = false;
@@ -2084,8 +2078,8 @@ void main() {
       test('P1d: $refreshed; C refused; another process stores D and an '
           'instance restores it; signOut of one: D stays', () async {
         final _Plain store = _Plain();
-        final FirebaseUserAuth one = make(store);
-        final FirebaseUserAuth two = make(store);
+        final FirebaseAuth one = make(store);
+        final FirebaseAuth two = make(store);
         if (wasD) {
           await signIn(one, 'd');
           await signIn(two, 'e');
@@ -2097,7 +2091,7 @@ void main() {
         expect(err(await res(signIn(one, 'c'))), 'refused write');
         store.failWrites = false;
         store.values[key] = _sessionOf('d');
-        final FirebaseUserAuth three = make(store);
+        final FirebaseAuth three = make(store);
         await three.restore();
         store.calls.clear();
         expect(await res(one.signOut()), isNull);
@@ -2113,7 +2107,7 @@ void main() {
       test('P2: $took; C refused; another tab stores D (not reported yet) '
           'and an instance restores it; signOut of one: D stays', () async {
         final _Store store = _Store();
-        final FirebaseUserAuth one = make(store);
+        final FirebaseAuth one = make(store);
         if (wasD) {
           await signIn(one, 'd');
         }
@@ -2124,7 +2118,7 @@ void main() {
         expect(err(await res(signIn(one, 'c'))), 'refused write');
         store.failWrites = false;
         store.elsewhere(key, _sessionOf('d'), notify: false);
-        final FirebaseUserAuth three = make(store);
+        final FirebaseAuth three = make(store);
         await three.restore();
         store.calls.clear();
         expect(await res(one.signOut()), isNull);

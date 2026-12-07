@@ -171,7 +171,7 @@ class FirebaseOptions {
   static const String _dataCollectionEnabled = 'data_collection_enabled';
 
   /// The Web API key of the project, for example `AIzaSy...`. It identifies the project to Google
-  /// servers; it is not a credential. `FirebaseUserAuth` of `package:firebase_auth_providers_dart`
+  /// servers; it is not a credential. `FirebaseAuth` of `package:firebase_auth_providers_dart`
   /// needs it, and Firestore sends it with each request when it is not empty.
   final String apiKey;
 

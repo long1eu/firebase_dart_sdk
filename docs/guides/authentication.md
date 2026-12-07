@@ -8,7 +8,7 @@ package:
 
 | Provider | For | Token | Security rules |
 | --- | --- | --- | --- |
-| `FirebaseUserAuth` | applications with end users (VM, Flutter, web) | Firebase Auth ID token of the signed-in user | apply (`request.auth` is the user) |
+| `FirebaseAuth` | applications with end users (VM, Flutter, web) | Firebase Auth ID token of the signed-in user | apply (`request.auth` is the user) |
 | `OAuthTokenProvider.serviceAccount` | servers | OAuth 2.0 access token of a service account | **bypassed** |
 | `applicationDefaultCredentials()` | servers, command line tools | OAuth 2.0 access token of the environment | **bypassed** |
 
@@ -17,15 +17,15 @@ To pick one, follow the questions from where your code runs; the last box names 
 ```mermaid
 flowchart TD
   accTitle: Which token provider to use
-  accDescr: Apps that end users run use FirebaseUserAuth, and the security rules apply. A server or tool that must be subject to the rules also uses FirebaseUserAuth, for example with a custom token. Other servers use applicationDefaultCredentials on Google Cloud or with gcloud, or OAuthTokenProvider.serviceAccount with a key file. Both bypass the rules. Tests against the emulators use FirebaseUserAuth with an emulator host, or a mock user token.
+  accDescr: Apps that end users run use FirebaseAuth, and the security rules apply. A server or tool that must be subject to the rules also uses FirebaseAuth, for example with a custom token. Other servers use applicationDefaultCredentials on Google Cloud or with gcloud, or OAuthTokenProvider.serviceAccount with a key file. Both bypass the rules. Tests against the emulators use FirebaseAuth with an emulator host, or a mock user token.
   where{"Where does the code run?"}
-  appUsers["FirebaseUserAuth<br/>ID token, security rules apply"]
+  appUsers["FirebaseAuth<br/>ID token, security rules apply"]
   rules{"Must the security rules<br/>apply to it?"}
-  serverUser["FirebaseUserAuth<br/>for example with a custom token"]
+  serverUser["FirebaseAuth<br/>for example with a custom token"]
   cloud{"On Google Cloud, or with<br/>gcloud on your machine?"}
   adc["applicationDefaultCredentials()<br/>bypasses security rules"]
   keyFile["OAuthTokenProvider.serviceAccount(json)<br/>bypasses security rules"]
-  emulators["FirebaseUserAuth with emulatorHost,<br/>or a mock user token"]
+  emulators["FirebaseAuth with emulatorHost,<br/>or a mock user token"]
   where -- "an app that end users run" --> appUsers
   where -- "a server or a tool on a machine you control" --> rules
   where -- "tests against the emulators" --> emulators
@@ -35,7 +35,7 @@ flowchart TD
   cloud -- "no, I have a key file" --> keyFile
 ```
 
-This is **not** a port of the whole Firebase Auth SDK. `FirebaseUserAuth` covers anonymous,
+This is **not** a port of the whole Firebase Auth SDK. `FirebaseAuth` covers anonymous,
 email/password, email link and custom-token sign-in, federated sign-in with a token the app already has
 (Google, Apple, Facebook, GitHub, Twitter, Microsoft, Yahoo, OIDC), linking and unlinking, the token refresh,
 sign-out, FlutterFire's auth streams, tenants, the language of the emails, the password policy, and the
@@ -53,7 +53,7 @@ In short:
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 
 // A signed-in Firebase Auth user: the security rules see request.auth.
-final auth = await FirebaseUserAuth.forApp(app);
+final auth = await FirebaseAuth.forApp(app);
 final firestore = FirebaseFirestore.instanceFor(app: app);
 await auth.signInWithEmailAndPassword(email: 'ada@example.com', password: 'the password'); // or signInAnonymously(), ...
 
@@ -84,7 +84,7 @@ final app = FirebaseApp.withOptions(const FirebaseOptions(
 ));
 
 // Before the Firestore instance is created: it becomes the token provider of the app.
-final auth = await FirebaseUserAuth.forApp(app);
+final auth = await FirebaseAuth.forApp(app);
 final firestore = FirebaseFirestore.instanceFor(app: app);
 
 await auth.signInWithEmailAndPassword(email: 'ada@example.com', password: password);
@@ -102,13 +102,13 @@ write issued right after it belongs to that user.
 ```mermaid
 sequenceDiagram
   accTitle: Sign-in of a user and what Firestore does with it
-  accDescr: FirebaseUserAuth.forApp makes the provider the app's authProvider before FirebaseFirestore.instanceFor. signInWithEmailAndPassword calls the Firebase Auth REST API, which returns an ID token and a refresh token. The provider announces the new user on onTokenChanged, Firestore restarts its streams as that user, then the sign-in call completes and requests carry the ID token.
+  accDescr: FirebaseAuth.forApp makes the provider the app's authProvider before FirebaseFirestore.instanceFor. signInWithEmailAndPassword calls the Firebase Auth REST API, which returns an ID token and a refresh token. The provider announces the new user on onTokenChanged, Firestore restarts its streams as that user, then the sign-in call completes and requests carry the ID token.
   participant code as Your code
-  participant auth as FirebaseUserAuth
+  participant auth as FirebaseAuth
   participant rest as Firebase Auth REST API
   participant fs as Firestore instance
   participant be as Firestore backend
-  code->>auth: FirebaseUserAuth.forApp(app), becomes app.authProvider
+  code->>auth: FirebaseAuth.forApp(app), becomes app.authProvider
   code->>fs: FirebaseFirestore.instanceFor(app: app)
   code->>auth: signInWithEmailAndPassword(email, password)
   auth->>rest: accounts:signInWithPassword
@@ -154,7 +154,7 @@ sequenceDiagram
   `auth.userChanges()` emits after every sign-in, sign-out and change of the user's data (it does not start with
   the current user). `auth.currentUser` and `auth.uid` are synchronous; `await auth.authStateReady()` waits for a
   `restore()` in progress. `beforeAuthStateChanged(callback)` can veto a sign-in or sign-out (`login-blocked`),
-  and `updateCurrentUser(user)` continues the session of a user of another `FirebaseUserAuth`.
+  and `updateCurrentUser(user)` continues the session of a user of another `FirebaseAuth`.
 - **The user** (`AuthUser`, FlutterFire's `User`): `uid`, `email`, `emailVerified`, `isAnonymous`,
   `displayName`, `photoURL`, `phoneNumber`, `tenantId`, `metadata` (creation and last sign-in time) and
   `providerData`. Like the JS SDK, every sign-in reads the account (`accounts:lookup`) before it completes. The
@@ -166,9 +166,9 @@ The two ways a refresh starts, and what follows; both end in the same request to
 ```mermaid
 sequenceDiagram
   accTitle: How the ID token is refreshed
-  accDescr: A refresh starts either when Firestore asks for a token and the ID token is within five minutes of its expiry, or ahead of time from a timer while Firestore listens to onTokenChanged. FirebaseUserAuth sends the refresh token to the token service and gets a new ID token, which it announces on onTokenChanged and returns to the request that asked. A failed refresh ahead of time is retried after 30 seconds, then up to 16 minutes. A session that ended on the backend signs the user out.
+  accDescr: A refresh starts either when Firestore asks for a token and the ID token is within five minutes of its expiry, or ahead of time from a timer while Firestore listens to onTokenChanged. FirebaseAuth sends the refresh token to the token service and gets a new ID token, which it announces on onTokenChanged and returns to the request that asked. A failed refresh ahead of time is retried after 30 seconds, then up to 16 minutes. A session that ended on the backend signs the user out.
   participant fs as Firestore instance
-  participant auth as FirebaseUserAuth
+  participant auth as FirebaseAuth
   participant st as Token service
   alt a request needs a token
     fs->>auth: getAccessToken()
@@ -192,7 +192,7 @@ continue URL on the web, a pasted link in a tool) and signs in with it. Enable "
 sign-in)" for the project first.
 
 ```dart
-final auth = await FirebaseUserAuth.forApp(app);
+final auth = await FirebaseAuth.forApp(app);
 const settings = ActionCodeSettings(
   url: 'https://my-project.web.app/finish-sign-in', // must be an authorized domain
   handleCodeInApp: true, // required for a sign-in link
@@ -218,7 +218,7 @@ the provider's sign-in package, on desktop or in a tool from a browser flow of i
 on a server from wherever it already has it) and exchanges it, as `signInWithCredential` of the JS SDK does:
 
 ```dart
-final auth = await FirebaseUserAuth.forApp(app);
+final auth = await FirebaseAuth.forApp(app);
 const googleIdToken = '<an ID token from Google Sign-In>';
 const appleIdToken = '<an ID token from Sign in with Apple>';
 const rawNonce = '<the nonce whose SHA-256 the app sent to Apple>';
@@ -243,7 +243,7 @@ and another method, it fails with `account-exists-with-different-credential`; th
 and the provider's `credential`, so the app can sign in with the existing method and link it:
 
 ```dart
-final auth = await FirebaseUserAuth.forApp(app);
+final auth = await FirebaseAuth.forApp(app);
 const googleIdToken = '<an ID token from Google Sign-In>';
 try {
   await auth.signInWithCredential(GoogleAuthProvider.credential(idToken: googleIdToken));
@@ -262,7 +262,7 @@ for Devices. The person opens Facebook's device page on any device and types the
 Facebook (never more often than every five seconds) and signs in to Firebase with the access token.
 
 ```dart
-final auth = await FirebaseUserAuth.forApp(app);
+final auth = await FirebaseAuth.forApp(app);
 final result = await auth.signInWithFacebookDevice(
   FacebookDeviceFlow(clientAccessToken: '<app id>|<client token>'),
 );
@@ -287,7 +287,7 @@ Firebase's `/__/auth/handler` hands its result only to the Firebase JavaScript S
 anything is shown.
 
 ```dart
-final auth = await FirebaseUserAuth.forApp(app);
+final auth = await FirebaseAuth.forApp(app);
 final relay = AppleRelay(
   servicesId: 'com.example.app.web',
   returnUrl: Uri.parse('https://apple-relay.example.com/apple'),
@@ -347,7 +347,7 @@ The session is the refresh token, kept with the user record in an `AuthStorage`.
 | `WebAuthStorage.local()` | browser | `localStorage`: until sign-out, shared by the tabs |
 
 ```dart
-final auth = await FirebaseUserAuth.forApp(app,
+final auth = await FirebaseAuth.forApp(app,
     storage: FileAuthStorage('${Platform.environment['HOME']}/.config/my_tool/session.json'));
 // auth.currentUser is the user of the last run, if there was one.
 ```
@@ -384,8 +384,8 @@ with the whole user record) and the sessions 0.2 stored are still restored.
 ## The Auth emulator
 
 ```dart
-final auth = await FirebaseUserAuth.forApp(app,
-    emulatorHost: FirebaseUserAuth.emulatorHostFromEnvironment); // FIREBASE_AUTH_EMULATOR_HOST
+final auth = await FirebaseAuth.forApp(app,
+    emulatorHost: FirebaseAuth.emulatorHostFromEnvironment); // FIREBASE_AUTH_EMULATOR_HOST
 // or emulatorHost: '127.0.0.1:9099'
 ```
 
@@ -506,7 +506,7 @@ pair generated by the test, and Application Default Credentials are not exercise
 are delegated to `package:googleapis_auth`).
 
 Platforms: the Dart VM (servers, command line tools, Flutter) and the web. On the web,
-`FirebaseUserAuth` was run in Chrome (dart2js and dart2wasm) against the Auth emulator: sign-in,
+`FirebaseAuth` was run in Chrome (dart2js and dart2wasm) against the Auth emulator: sign-in,
 token refresh, error mapping and account deletion; the requests go through the browser's
 `fetch`. `applicationDefaultCredentials()` (`adc.dart`) is VM only. The SDK floor is Dart 3.8.0,
 which is tested with the lowest versions of the dependencies.

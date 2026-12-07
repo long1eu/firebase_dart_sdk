@@ -1,4 +1,4 @@
-// FirebaseUserAuth.setStorage: moving the session to another storage (setPersistence of the JS SDK).
+// FirebaseAuth.setStorage: moving the session to another storage (setPersistence of the JS SDK).
 
 import 'dart:async';
 
@@ -10,7 +10,7 @@ import 'harness.dart';
 void main() {
   late FakeBackend backend;
   late InMemoryAuthStorage first;
-  late FirebaseUserAuth auth;
+  late FirebaseAuth auth;
   const String key = 'firebase_auth_providers_dart:$apiKey';
 
   setUp(() {
@@ -48,7 +48,7 @@ void main() {
     await auth.signInAnonymously();
     final InMemoryAuthStorage second = InMemoryAuthStorage();
     await auth.setStorage(second);
-    final FirebaseUserAuth again = backend.create(storage: second);
+    final FirebaseAuth again = backend.create(storage: second);
     addTearDown(again.dispose);
     await again.restore();
     expect(again.currentUser?.uid, auth.currentUser!.uid);
@@ -72,7 +72,7 @@ void main() {
       await auth.signInAnonymously();
       final String uid = auth.currentUser!.uid;
       final _SlowStorage slow = _SlowStorage(first.read(key));
-      final FirebaseUserAuth restored = backend.create(storage: slow);
+      final FirebaseAuth restored = backend.create(storage: slow);
       addTearDown(restored.dispose);
       final Future<void> restoring = restored.restore();
       final InMemoryAuthStorage second = InMemoryAuthStorage();
@@ -115,7 +115,7 @@ void main() {
     await auth.dispose();
     expect(
       () => auth.setStorage(InMemoryAuthStorage()),
-      throwsA(isA<FirebaseUserAuthDisposedError>()),
+      throwsA(isA<FirebaseAuthDisposedError>()),
     );
     expect(auth.signInAnonymously, throwsStateError);
   });
@@ -124,7 +124,7 @@ void main() {
     test('local, session and none name the storages of the instance', () async {
       final InMemoryAuthStorage local = InMemoryAuthStorage();
       final InMemoryAuthStorage tab = InMemoryAuthStorage();
-      final FirebaseUserAuth named = backend.create(
+      final FirebaseAuth named = backend.create(
         storage: local,
         sessionStorage: tab,
       );
@@ -151,7 +151,7 @@ void main() {
         'deletes the local one', () async {
       final _RecordingStorage local = _RecordingStorage();
       final _RecordingStorage tab = _RecordingStorage();
-      final FirebaseUserAuth named = backend.create(
+      final FirebaseAuth named = backend.create(
         storage: local,
         sessionStorage: tab,
         persistence: AuthPersistence.none,
@@ -170,12 +170,12 @@ void main() {
     test('starting on none deletes a session an earlier run left in the local '
         'storage', () async {
       final InMemoryAuthStorage local = InMemoryAuthStorage();
-      final FirebaseUserAuth earlier = backend.create(storage: local);
+      final FirebaseAuth earlier = backend.create(storage: local);
       await earlier.signInAnonymously();
       await earlier.dispose();
       expect(local.read(key), isNotNull);
 
-      final FirebaseUserAuth named = backend.create(
+      final FirebaseAuth named = backend.create(
         storage: local,
         persistence: AuthPersistence.none,
       );
@@ -190,11 +190,11 @@ void main() {
       () async {
         final InMemoryAuthStorage local = InMemoryAuthStorage();
         final InMemoryAuthStorage tab = InMemoryAuthStorage();
-        final FirebaseUserAuth earlier = backend.create(storage: local);
+        final FirebaseAuth earlier = backend.create(storage: local);
         await earlier.signInAnonymously();
         await earlier.dispose();
 
-        final FirebaseUserAuth named = backend.create(
+        final FirebaseAuth named = backend.create(
           storage: local,
           sessionStorage: tab,
           persistence: AuthPersistence.session,
@@ -214,7 +214,7 @@ void main() {
         'restore', () async {
       final _FlakyStorage local = _FlakyStorage()..failWrites = true;
       local.values[key] = 'left by an earlier run';
-      final FirebaseUserAuth named = backend.create(
+      final FirebaseAuth named = backend.create(
         storage: local,
         persistence: AuthPersistence.none,
       );
@@ -230,11 +230,11 @@ void main() {
         'fails to delete from the session storage', () async {
       final InMemoryAuthStorage local = InMemoryAuthStorage();
       final _FlakyStorage tab = _FlakyStorage();
-      final FirebaseUserAuth earlier = backend.create(storage: local);
+      final FirebaseAuth earlier = backend.create(storage: local);
       await earlier.signInAnonymously();
       await earlier.dispose();
 
-      final FirebaseUserAuth named = backend.create(
+      final FirebaseAuth named = backend.create(
         storage: local,
         sessionStorage: tab,
         persistence: AuthPersistence.session,
@@ -254,7 +254,7 @@ void main() {
         'owed', () async {
       final _FlakyStorage local = _FlakyStorage();
       final InMemoryAuthStorage tab = InMemoryAuthStorage();
-      final FirebaseUserAuth named = backend.create(
+      final FirebaseAuth named = backend.create(
         storage: local,
         sessionStorage: tab,
         persistence: AuthPersistence.session,
@@ -278,11 +278,11 @@ void main() {
         'session', () async {
       final InMemoryAuthStorage local = InMemoryAuthStorage();
       final _SlowStorage tab = _SlowStorage(null);
-      final FirebaseUserAuth earlier = backend.create(storage: local);
+      final FirebaseAuth earlier = backend.create(storage: local);
       await earlier.signInAnonymously();
       await earlier.dispose();
 
-      final FirebaseUserAuth named = backend.create(
+      final FirebaseAuth named = backend.create(
         storage: local,
         sessionStorage: tab,
         persistence: AuthPersistence.session,
@@ -298,7 +298,7 @@ void main() {
     });
 
     test('without a sessionStorage, session is memory', () async {
-      final FirebaseUserAuth named = backend.create(storage: first);
+      final FirebaseAuth named = backend.create(storage: first);
       addTearDown(named.dispose);
       await named.signInAnonymously();
       await named.setPersistence(AuthPersistence.session);
@@ -307,7 +307,7 @@ void main() {
       // session and none are the same memory: nothing moves.
       await named.setPersistence(AuthPersistence.none);
       expect(named.uid, 'anon-user');
-      final FirebaseUserAuth again = backend.create(storage: first);
+      final FirebaseAuth again = backend.create(storage: first);
       addTearDown(again.dispose);
       await again.restore();
       expect(again.uid, isNull);
@@ -317,7 +317,7 @@ void main() {
         'from', () async {
       final InMemoryAuthStorage local = InMemoryAuthStorage();
       final InMemoryAuthStorage tab = InMemoryAuthStorage();
-      final FirebaseUserAuth before = backend.create(
+      final FirebaseAuth before = backend.create(
         storage: local,
         sessionStorage: tab,
         persistence: AuthPersistence.session,
@@ -327,7 +327,7 @@ void main() {
       expect(tab.read(key), isNotNull);
       expect(local.read(key), isNull);
 
-      final FirebaseUserAuth reloaded = backend.create(
+      final FirebaseAuth reloaded = backend.create(
         storage: local,
         sessionStorage: tab,
         persistence: AuthPersistence.session,

@@ -36,7 +36,7 @@ Pieces of this repository that a client would reuse:
   structure as `cloud_firestore_dart/lib/src/database_collection` (`ImmutableSortedMap`, `LLRBNode`). About 1,150
   lines of the JS core need no new port.
 - **Tokens.** `FirebaseApp.authProvider` and `appCheckProvider` of `firebase_app_dart` are what the connection's
-  `auth` and `appcheck` requests need, and `FirebaseUserAuth` already feeds them.
+  `auth` and `appcheck` requests need, and `FirebaseAuth` already feeds them.
 - **Transport and platforms.** WebSockets on the VM (`dart:io`) and in the browser, the dart2js and dart2wasm
   builds, and the emulator CI jobs follow the patterns Firestore's web transport set up.
 - **The FlutterFire shim pattern.** `firebase_auth_dart_platform` and `cloud_firestore_dart_platform` show how to

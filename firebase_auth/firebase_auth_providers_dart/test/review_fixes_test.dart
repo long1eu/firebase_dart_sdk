@@ -117,7 +117,7 @@ void main() {
 
   group('a session another tab stored, taken over here', () {
     late Browser browser;
-    late FirebaseUserAuth one;
+    late FirebaseAuth one;
 
     /// Tab one signs in A; another tab (another isolate: its own lane) stores B, which tab one takes over.
     setUp(() async {
@@ -128,7 +128,7 @@ void main() {
       await settle();
       // The other tab's session, made by an instance under another key so that nothing of it is in this key's lane.
       final InMemoryAuthStorage scratch = InMemoryAuthStorage();
-      final FirebaseUserAuth maker = FirebaseUserAuth(
+      final FirebaseAuth maker = FirebaseAuth(
         apiKey: apiKey,
         storage: scratch,
         storageKey: 'other-tab',
@@ -184,7 +184,7 @@ void main() {
       () async {
         bool current = true;
         final Recording storage = Recording();
-        final FirebaseUserAuth auth = backend.create(
+        final FirebaseAuth auth = backend.create(
           storage: storage,
           isCurrent: () => current,
         );
@@ -201,10 +201,7 @@ void main() {
         await settle();
         current = false;
         lookup.complete();
-        await expectLater(
-          signIn,
-          throwsA(isA<FirebaseUserAuthDisposedError>()),
-        );
+        await expectLater(signIn, throwsA(isA<FirebaseAuthDisposedError>()));
         await settle();
         expect(
           storage.read(key),
@@ -218,7 +215,7 @@ void main() {
     test('a refresh that ends the session issues no delete', () async {
       bool current = true;
       final Recording storage = Recording();
-      final FirebaseUserAuth auth = backend.create(
+      final FirebaseAuth auth = backend.create(
         storage: storage,
         isCurrent: () => current,
       );
@@ -247,7 +244,7 @@ void main() {
       'inside a token listener that reads uid: the dispose finishes',
       () async {
         bool current = true;
-        final FirebaseUserAuth auth = backend.create(isCurrent: () => current);
+        final FirebaseAuth auth = backend.create(isCurrent: () => current);
         await auth.signInAnonymously();
         final List<String> tokens = <String>[];
         bool tokenDone = false;
@@ -267,7 +264,7 @@ void main() {
         arm = true;
         await expectLater(
           auth.getAccessToken(forceRefresh: true),
-          throwsA(isA<FirebaseUserAuthDisposedError>()),
+          throwsA(isA<FirebaseAuthDisposedError>()),
         );
         await settle();
         expect(seen, isNull);
@@ -285,11 +282,11 @@ void main() {
       bool current = true;
       final HeldNextRead storage = HeldNextRead();
       // Another instance on the same key holds the lane with a read.
-      final FirebaseUserAuth other = backend.create(storage: storage);
+      final FirebaseAuth other = backend.create(storage: storage);
       addTearDown(other.dispose);
       final Completer<void> release = storage.holdNextRead();
       final Future<void> restoring = other.restore();
-      final FirebaseUserAuth auth = backend.create(
+      final FirebaseAuth auth = backend.create(
         storage: storage,
         isCurrent: () => current,
       );
@@ -299,7 +296,7 @@ void main() {
       current = false;
       release.complete();
       await restoring;
-      await expectLater(signIn, throwsA(isA<FirebaseUserAuthDisposedError>()));
+      await expectLater(signIn, throwsA(isA<FirebaseAuthDisposedError>()));
       await settle();
       expect(
         storage.writes,
@@ -314,10 +311,10 @@ void main() {
       'a sign-in that fails during it does not drop the restored user',
       () async {
         final HeldReads storage = HeldReads();
-        final FirebaseUserAuth first = backend.create(storage: storage);
+        final FirebaseAuth first = backend.create(storage: storage);
         await first.signInAnonymously();
         await first.dispose();
-        final FirebaseUserAuth auth = backend.create(storage: storage);
+        final FirebaseAuth auth = backend.create(storage: storage);
         addTearDown(auth.dispose);
         storage.readGate = Completer<void>();
         final Future<void> restoring = auth.restore();
@@ -352,10 +349,10 @@ void main() {
       'a signOut after a restore whose read failed deletes the stored session',
       () async {
         final Recording storage = Recording();
-        final FirebaseUserAuth first = backend.create(storage: storage);
+        final FirebaseAuth first = backend.create(storage: storage);
         await first.signInAnonymously();
         await first.dispose();
-        final FirebaseUserAuth auth = backend.create(storage: storage);
+        final FirebaseAuth auth = backend.create(storage: storage);
         addTearDown(auth.dispose);
         storage.failRead = true;
         final Future<void> restoring = auth.restore();
@@ -375,7 +372,7 @@ void main() {
       'control: a signOut after a restore that read nothing deletes nothing',
       () async {
         final Recording storage = Recording();
-        final FirebaseUserAuth auth = backend.create(storage: storage);
+        final FirebaseAuth auth = backend.create(storage: storage);
         addTearDown(auth.dispose);
         await auth.restore();
         await auth.signOut();

@@ -123,7 +123,7 @@ void main() {
 
   group('an owed delete and the changes of other tabs', () {
     late _TabStore store;
-    late FirebaseUserAuth auth;
+    late FirebaseAuth auth;
 
     setUp(() {
       store = _TabStore();
@@ -363,7 +363,7 @@ void main() {
 
   group('two signOut calls at once, with a storage that refuses the delete', () {
     late _Store store;
-    late FirebaseUserAuth auth;
+    late FirebaseAuth auth;
 
     setUp(() async {
       store = _Store();
@@ -439,7 +439,7 @@ void main() {
 
   group('a sign-out the backend forced, with a storage that refuses the delete', () {
     late _Store store;
-    late FirebaseUserAuth auth;
+    late FirebaseAuth auth;
 
     setUp(() {
       store = _Store();

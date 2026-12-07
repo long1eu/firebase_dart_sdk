@@ -30,8 +30,10 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
         AuthStorage,
         AuthUser,
         FileAuthStorage,
-        FirebaseUserAuth,
         ObservableAuthStorage;
+import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
+    as dart_auth
+    show FirebaseAuth;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -387,7 +389,9 @@ void main() {
         store.failDeletes = true;
         await expectLater(auth.signOut(), _throwsRefusedDelete);
 
-        final FirebaseUserAuth client = FirebaseAuthDart.userAuthFor(auth.app);
+        final dart_auth.FirebaseAuth client = FirebaseAuthDart.userAuthFor(
+          auth.app,
+        );
         await expectLater(client.restore(), _throwsRefusedDelete);
         expect(auth.currentUser, isNull);
 
@@ -821,21 +825,21 @@ void main() {
 
   group('the tabs of a browser', () {
     const String key = 'firebase_auth_providers_dart:$_apiKey:tabs';
-    final List<FirebaseUserAuth> clients = <FirebaseUserAuth>[];
+    final List<dart_auth.FirebaseAuth> clients = <dart_auth.FirebaseAuth>[];
 
     tearDown(() async {
-      for (final FirebaseUserAuth client in clients) {
+      for (final dart_auth.FirebaseAuth client in clients) {
         await client.dispose();
       }
       clients.clear();
     });
 
     /// A tab as `forApp` builds its client: its own FallbackStorage over the storage of the browser.
-    Future<(FirebaseUserAuth, _Tab)> openTab(_BrowserStore store) async {
+    Future<(dart_auth.FirebaseAuth, _Tab)> openTab(_BrowserStore store) async {
       final _Tab tab = store.tab();
       final FallbackStorage storage = FallbackStorage(tab);
       expect(storage, isA<ObservableAuthStorage>());
-      final FirebaseUserAuth client = FirebaseUserAuth(
+      final dart_auth.FirebaseAuth client = dart_auth.FirebaseAuth(
         apiKey: _apiKey,
         storage: storage,
         storageKey: key,
@@ -854,7 +858,7 @@ void main() {
       'back',
       () async {
         final _BrowserStore store = _BrowserStore();
-        final (FirebaseUserAuth client, _Tab tab) = await openTab(store);
+        final (dart_auth.FirebaseAuth client, _Tab tab) = await openTab(store);
         await client.signInAnonymously();
         store.failDeletes = true;
         await expectLater(client.signOut(), _throwsRefusedDelete);
@@ -896,12 +900,12 @@ void main() {
       'both',
       () async {
         final _BrowserStore store = _BrowserStore();
-        final (FirebaseUserAuth one, _) = await openTab(store);
+        final (dart_auth.FirebaseAuth one, _) = await openTab(store);
         await one.signInWithEmailAndPassword(
           email: 'a@example.com',
           password: 'pw',
         );
-        final (FirebaseUserAuth two, _) = await openTab(store);
+        final (dart_auth.FirebaseAuth two, _) = await openTab(store);
         expect(two.uid, _uidA);
 
         store.failDeletes = true;
@@ -936,7 +940,7 @@ void main() {
     test('a change let through just before memory is in use, then a refused sign-out: the read of the empty '
         'memory does not settle the owed delete', () async {
       final _BrowserStore store = _BrowserStore();
-      final (FirebaseUserAuth client, _Tab tab) = await openTab(store);
+      final (dart_auth.FirebaseAuth client, _Tab tab) = await openTab(store);
       await client.signInWithEmailAndPassword(
         email: 'a@example.com',
         password: 'pw',
@@ -993,7 +997,7 @@ void main() {
     test('memory is in use, the sign-out is refused, then another tab reports a change: it is not passed on, '
         'and the next signOut still sends the delete', () async {
       final _BrowserStore store = _BrowserStore();
-      final (FirebaseUserAuth client, _) = await openTab(store);
+      final (dart_auth.FirebaseAuth client, _) = await openTab(store);
       await client.signInWithEmailAndPassword(
         email: 'a@example.com',
         password: 'pw',
@@ -1030,9 +1034,9 @@ void main() {
       'a token-refresh write that fails in one tab does not sign out the others',
       () async {
         final _BrowserStore store = _BrowserStore();
-        final (FirebaseUserAuth one, _) = await openTab(store);
+        final (dart_auth.FirebaseAuth one, _) = await openTab(store);
         await one.signInAnonymously();
-        final (FirebaseUserAuth two, _Tab tabTwo) = await openTab(store);
+        final (dart_auth.FirebaseAuth two, _Tab tabTwo) = await openTab(store);
         expect(two.uid, _uidAnon);
         final String stored = store.values[key]!;
 
@@ -1062,12 +1066,12 @@ void main() {
       'other tab',
       () async {
         final _BrowserStore store = _BrowserStore();
-        final (FirebaseUserAuth one, _) = await openTab(store);
+        final (dart_auth.FirebaseAuth one, _) = await openTab(store);
         await one.signInWithEmailAndPassword(
           email: 'a@example.com',
           password: 'pw',
         );
-        final (FirebaseUserAuth two, _) = await openTab(store);
+        final (dart_auth.FirebaseAuth two, _) = await openTab(store);
         expect(two.uid, _uidA);
 
         store.failWrites = true;
@@ -1093,7 +1097,7 @@ void main() {
           customStorage: false,
           sessionStorage: () => tab,
         )!;
-        final FirebaseUserAuth client = FirebaseUserAuth(
+        final dart_auth.FirebaseAuth client = dart_auth.FirebaseAuth(
           apiKey: _apiKey,
           storage: FallbackStorage(local),
           sessionStorage: session,
@@ -1123,17 +1127,17 @@ void main() {
   // move of the session, that overtakes a write of the same client deletes what the store holds, or throws.
   group('a sign-out that overtakes a write of this client', () {
     const String key = 'firebase_auth_providers_dart:$_apiKey:overtaken';
-    final List<FirebaseUserAuth> clients = <FirebaseUserAuth>[];
+    final List<dart_auth.FirebaseAuth> clients = <dart_auth.FirebaseAuth>[];
 
     tearDown(() async {
-      for (final FirebaseUserAuth client in clients) {
+      for (final dart_auth.FirebaseAuth client in clients) {
         await client.dispose();
       }
       clients.clear();
     });
 
-    FirebaseUserAuth open(AuthStorage storage, {AuthStorage? session}) {
-      final FirebaseUserAuth client = FirebaseUserAuth(
+    dart_auth.FirebaseAuth open(AuthStorage storage, {AuthStorage? session}) {
+      final dart_auth.FirebaseAuth client = dart_auth.FirebaseAuth(
         apiKey: _apiKey,
         storage: FallbackStorage(storage),
         sessionStorage: session,
@@ -1144,7 +1148,7 @@ void main() {
       return client;
     }
 
-    Future<void> signIn(FirebaseUserAuth client, String who) => client
+    Future<void> signIn(dart_auth.FirebaseAuth client, String who) => client
         .signInWithEmailAndPassword(email: '$who@example.com', password: 'pw');
 
     Future<void> until(bool Function() test) async {
@@ -1157,7 +1161,7 @@ void main() {
     /// B signed in and stored, a token-refresh write of B held inside [store], and A signed in: the write of A
     /// waits its turn behind the held one. Returns the release.
     Future<Completer<void>> writeOfAWaits(
-      FirebaseUserAuth client,
+      dart_auth.FirebaseAuth client,
       _Store store,
     ) async {
       await client.restore();
@@ -1176,7 +1180,7 @@ void main() {
       'P1: signOut before the write of the sign-in has its turn deletes the earlier session',
       () async {
         final _Store store = _Store();
-        final FirebaseUserAuth client = open(store);
+        final dart_auth.FirebaseAuth client = open(store);
         final Completer<void> release = await writeOfAWaits(client, store);
         final Future<void> signOut = client.signOut();
         await _settle();
@@ -1187,7 +1191,7 @@ void main() {
         expect(store.uidOf(key), isNull);
         expect(store.calls.last, 'delete');
         // The next start: a new client and a new FallbackStorage over the same store.
-        final FirebaseUserAuth next = open(store);
+        final dart_auth.FirebaseAuth next = open(store);
         await next.restore();
         expect(next.uid, isNull);
       },
@@ -1197,7 +1201,7 @@ void main() {
       'P1, then dispose() after signOut has issued its delete: the delete still goes ahead',
       () async {
         final _Store store = _Store();
-        final FirebaseUserAuth client = open(store);
+        final dart_auth.FirebaseAuth client = open(store);
         final Completer<void> release = await writeOfAWaits(client, store);
         final Future<void> signOut = client.signOut();
         await _settle();
@@ -1214,7 +1218,7 @@ void main() {
       'P1 with the delete refused: signOut throws, and a second signOut deletes',
       () async {
         final _Store store = _Store();
-        final FirebaseUserAuth client = open(store);
+        final dart_auth.FirebaseAuth client = open(store);
         final Completer<void> release = await writeOfAWaits(client, store);
         store.failDeletes = true;
         final Future<void> thrown = expectLater(
@@ -1236,7 +1240,7 @@ void main() {
     test('P1 with the delete refused, then another tab reports a change while the earlier session is '
         'still stored: the next signOut deletes it', () async {
       final _BrowserStore store = _BrowserStore();
-      final FirebaseUserAuth client = open(store.tab());
+      final dart_auth.FirebaseAuth client = open(store.tab());
       final Completer<void> release = await writeOfAWaits(client, store);
       store.failDeletes = true;
       final Future<void> thrown = expectLater(
@@ -1265,7 +1269,7 @@ void main() {
       'P1 through the delete of the account (a sign-out the client makes itself)',
       () async {
         final _Store store = _Store();
-        final FirebaseUserAuth client = open(store);
+        final dart_auth.FirebaseAuth client = open(store);
         final Completer<void> release = await writeOfAWaits(client, store);
         final http.Response? Function(http.Request)? rotate = _backend.override;
         _backend.override = (http.Request request) =>
@@ -1286,11 +1290,11 @@ void main() {
     group('setPersistence(session) while another tab signs out', () {
       /// B signed in on the local storage of the browser, and the move to the sessionStorage of the tab held
       /// at its write there. Then another tab signs out, and this client follows.
-      Future<(FirebaseUserAuth, _Store, Future<void>, Completer<void>)>
+      Future<(dart_auth.FirebaseAuth, _Store, Future<void>, Completer<void>)>
       movedWhileSignedOutElsewhere() async {
         final _BrowserStore local = _BrowserStore();
         final _Store tab = _Store();
-        final FirebaseUserAuth client = open(
+        final dart_auth.FirebaseAuth client = open(
           local.tab(),
           session: sessionStorageFor(
             web: true,
@@ -1315,7 +1319,7 @@ void main() {
         'P2: the sessionStorage is empty when setPersistence returns',
         () async {
           final (
-            FirebaseUserAuth client,
+            dart_auth.FirebaseAuth client,
             _Store tab,
             Future<void> moved,
             Completer<void> release,
@@ -1336,7 +1340,7 @@ void main() {
         'P2 with the delete refused: setPersistence throws, and the next signOut deletes',
         () async {
           final (
-            FirebaseUserAuth client,
+            dart_auth.FirebaseAuth client,
             _Store tab,
             Future<void> moved,
             Completer<void> release,

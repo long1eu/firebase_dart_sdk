@@ -15,7 +15,7 @@ import 'harness.dart';
 
 void main() {
   late FakeBackend backend;
-  late FirebaseUserAuth auth;
+  late FirebaseAuth auth;
 
   setUp(() {
     backend = FakeBackend();
@@ -217,9 +217,8 @@ void main() {
     });
 
     test('updateCurrentUser checks the tenant', () async {
-      final FirebaseUserAuth other = backend.create(
-        storage: InMemoryAuthStorage(),
-      )..tenantId = 'tenant-1';
+      final FirebaseAuth other = backend.create(storage: InMemoryAuthStorage())
+        ..tenantId = 'tenant-1';
       addTearDown(other.dispose);
       await other.signInAnonymously();
       await expectLater(

@@ -7,10 +7,10 @@ import 'auth_constants.dart';
 import 'action_code.dart';
 import 'auth_exception.dart';
 import 'auth_user.dart';
-import 'firebase_user_auth.dart';
+import 'firebase_auth.dart';
 
-/// Proof of an identity that [FirebaseUserAuth.signInWithCredential], [FirebaseUserAuth.linkWithCredential] and
-/// [FirebaseUserAuth.reauthenticateWithCredential] take (`AuthCredential` of FlutterFire and of the JS SDK). Make one
+/// Proof of an identity that [FirebaseAuth.signInWithCredential], [FirebaseAuth.linkWithCredential] and
+/// [FirebaseAuth.reauthenticateWithCredential] take (`AuthCredential` of FlutterFire and of the JS SDK). Make one
 /// with a provider: [EmailAuthProvider].
 ///
 /// A credential holds a secret (a password, an email link, a token): [toString] shows only the provider and the
@@ -183,7 +183,7 @@ abstract final class EmailAuthProvider {
     password: password,
   );
 
-  /// The credential of [email] and the sign-in link of the email [FirebaseUserAuth.sendSignInLinkToEmail] sent
+  /// The credential of [email] and the sign-in link of the email [FirebaseAuth.sendSignInLinkToEmail] sent
   /// to it ([emailLink], the whole link, as the app received it).
   ///
   /// The link is checked when the credential is used: one that is not a sign-in link
@@ -204,7 +204,7 @@ abstract final class EmailAuthProvider {
 /// [AppleAuthProvider], [FacebookAuthProvider], [GithubAuthProvider], [TwitterAuthProvider],
 /// [MicrosoftAuthProvider], [YahooAuthProvider], or [OAuthProvider] for any other provider id (`oidc.<name>`, ...).
 ///
-/// [FirebaseUserAuth.signInWithCredential] exchanges it through `accounts:signInWithIdp`, as the JS SDK does; the
+/// [FirebaseAuth.signInWithCredential] exchanges it through `accounts:signInWithIdp`, as the JS SDK does; the
 /// backend checks the token with the provider and against the provider's configuration in the project (for an ID
 /// token, its audience must be a client id configured for the provider).
 ///

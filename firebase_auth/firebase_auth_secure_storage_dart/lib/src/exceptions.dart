@@ -101,7 +101,7 @@ class SecureAuthStorageMigrationIssue {
     required this.error,
   });
 
-  /// The key of the session, as `FirebaseUserAuth` passes it (without the
+  /// The key of the session, as `FirebaseAuth` passes it (without the
   /// namespace).
   final String key;
 
@@ -137,7 +137,7 @@ class SecureAuthStorageMigrationException implements Exception {
   /// copy, if any.
   SecureAuthStorageMigrationException({required this.key, this.cleanupError});
 
-  /// The key of the session, as `FirebaseUserAuth` passes it (without the
+  /// The key of the session, as `FirebaseAuth` passes it (without the
   /// namespace).
   final String key;
 

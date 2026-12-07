@@ -155,7 +155,7 @@ Future<void> clientReadme_connection_state_1() async {
 // ../firebase_database_dart/README.md#authentication-and-app-check/1
 Future<void> clientReadme_authentication_and_app_check_1() async {
   // Before the FirebaseDatabase is constructed: it reads the app's providers then.
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+  final FirebaseAuth auth = await FirebaseAuth.forApp(app);
   await auth.signInAnonymously();
   final FirebaseDatabase signedIn = FirebaseDatabase(app);
   await signedIn.close();

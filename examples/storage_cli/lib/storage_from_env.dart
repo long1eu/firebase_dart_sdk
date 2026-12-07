@@ -64,7 +64,7 @@ class StorageSession {
   StorageSession._(this.storage, this._auth);
 
   final FirebaseStorage storage;
-  final FirebaseUserAuth? _auth;
+  final FirebaseAuth? _auth;
 
   Future<void> close() async {
     storage.close();
@@ -108,11 +108,11 @@ Future<StorageSession> openStorage(StorageConfig config) async {
     name: 'storage_cli',
   );
 
-  FirebaseUserAuth? auth;
+  FirebaseAuth? auth;
   if (email != null && password != null) {
     // Registers itself as the token provider of the app, which Storage reads
     // for every request.
-    auth = await FirebaseUserAuth.forApp(app, emulatorHost: authEmulator);
+    auth = await FirebaseAuth.forApp(app, emulatorHost: authEmulator);
     if (config.createAccount) {
       try {
         await auth.createUserWithEmailAndPassword(

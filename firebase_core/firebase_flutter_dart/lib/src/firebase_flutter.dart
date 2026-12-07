@@ -34,7 +34,7 @@ class FirebaseFlutter {
   ///    (iOS, macOS), for an API key limited to the app (`firebase_app_identity`);
   /// 2. creates the [FirebaseApp] named [name] (the default app by default) with [dependencies]
   ///    (a new [FlutterPlatformDependencies] when null);
-  /// 3. creates its [FirebaseUserAuth] and restores the session. A probe first writes, reads back
+  /// 3. creates its [FirebaseAuth] and restores the session. A probe first writes, reads back
   ///    and deletes a test entry in the platform's secure store (`SecureAuthStorage`). When it
   ///    passes, the session is kept there. When a step fails because the store cannot be used in
   ///    this run (no Secret Service on Linux, no Keychain entitlement on macOS, no interactive
@@ -62,7 +62,7 @@ class FirebaseFlutter {
       dependencies: deps,
     );
     try {
-      final FirebaseUserAuth auth = await _createAuth(app, authEmulatorHost);
+      final FirebaseAuth auth = await _createAuth(app, authEmulatorHost);
       final String? directory = kIsWeb
           ? null
           : (await getApplicationSupportDirectory()).path;
@@ -84,12 +84,12 @@ class FirebaseFlutter {
   }
 
   /// Creates the Auth instance of [app] (its token provider) on [_secureOrMemoryStorage].
-  static Future<FirebaseUserAuth> _createAuth(
+  static Future<FirebaseAuth> _createAuth(
     FirebaseApp app,
     String? emulatorHost,
   ) async {
     try {
-      return await FirebaseUserAuth.forApp(
+      return await FirebaseAuth.forApp(
         app,
         storage: await _secureOrMemoryStorage(),
         emulatorHost: emulatorHost,
@@ -99,7 +99,7 @@ class FirebaseFlutter {
       // made a signed-out instance on the secure store the token provider; it is used as it is,
       // and `restore()` can be called on it later.
       debugPrint('firebase_flutter_dart: the stored session was not read: $e');
-      return app.authProvider as FirebaseUserAuth;
+      return app.authProvider as FirebaseAuth;
     }
   }
 
@@ -139,7 +139,7 @@ class FirebaseFlutter {
 
   /// The Auth instance of [app], its token provider: Firestore and the Realtime Database send its
   /// user's token.
-  final FirebaseUserAuth auth;
+  final FirebaseAuth auth;
 
   /// The lifecycle and connectivity of the app.
   final FlutterPlatformDependencies dependencies;

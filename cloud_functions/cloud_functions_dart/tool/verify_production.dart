@@ -284,7 +284,7 @@ class Kit {
   final FirebaseApp app;
 
   /// The throwaway user's session in production mode; null in emulator mode.
-  final FirebaseUserAuth? userAuth;
+  final FirebaseAuth? userAuth;
 
   /// The uid `context` must report.
   final String? expectedUid;
@@ -632,7 +632,7 @@ Future<CheckResult> _appCheck(Kit kit) async {
 /// K12: what the backend answers to an ID token whose signature is wrong. It measures whether a
 /// front end refuses the token with a bare 401 or the callable layer with an error body.
 Future<CheckResult> _forgedToken(Kit kit) async {
-  final FirebaseUserAuth? real = kit.userAuth;
+  final FirebaseAuth? real = kit.userAuth;
   if (real == null) {
     return const CheckResult(
       Status.inconclusive,
@@ -958,7 +958,7 @@ Future<Kit?> _startKit(Settings settings, String runId, StringSink sink) async {
     app.authProvider = EmulatorUser(settings.projectId);
     return Kit(settings, runId, app, null, emulatorUid);
   }
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+  final FirebaseAuth auth = await FirebaseAuth.forApp(app);
   String? uid;
   try {
     final UserCredential created = await auth.createUserWithEmailAndPassword(
@@ -993,7 +993,7 @@ Future<Kit?> _startKit(Settings settings, String runId, StringSink sink) async {
 /// Deletes the signed-in throwaway user, or says how to do it by hand. Never throws. Nothing is
 /// written before the deletion was tried. False when the user could not be deleted.
 Future<bool> _deleteUser(
-  FirebaseUserAuth auth,
+  FirebaseAuth auth,
   String? uid,
   StringSink sink,
 ) async {
@@ -1033,7 +1033,7 @@ class CleanUp {
 
   Future<void> _run() async {
     // The deletion comes first, before any write: the output may be a closed pipe.
-    final FirebaseUserAuth? auth = _kit.userAuth;
+    final FirebaseAuth? auth = _kit.userAuth;
     if (auth != null) {
       userLeft = !await _deleteUser(auth, _kit.expectedUid, _sink);
     }

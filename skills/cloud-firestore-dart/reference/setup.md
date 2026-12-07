@@ -129,7 +129,7 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 
 Future<void> signedIn(FirebaseApp app, String email, String password) async {
   // Before instanceFor: it becomes the token provider of the app.
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+  final FirebaseAuth auth = await FirebaseAuth.forApp(app);
   final FirebaseFirestore firestore = FirebaseFirestore.instanceFor(app: app);
   await auth.signInWithEmailAndPassword(email, password); // or signInAnonymously()
   await firestore.doc('users/${auth.uid}/notes/first').set(<String, Object?>{'text': 'hi'});
@@ -144,7 +144,7 @@ Future<void> signedIn(FirebaseApp app, String email, String password) async {
   `FirebaseAuthException` with codes such as `wrong-password`.
 - The session is forgotten when the process ends unless you pass `storage:` (an `AuthStorage`);
   it stores the refresh token, a credential: keep it in secure storage.
-- Auth emulator: `FirebaseUserAuth.forApp(app, emulatorHost: '127.0.0.1:9099')`.
+- Auth emulator: `FirebaseAuth.forApp(app, emulatorHost: '127.0.0.1:9099')`.
 
 ## Flutter with the SQLite cache
 

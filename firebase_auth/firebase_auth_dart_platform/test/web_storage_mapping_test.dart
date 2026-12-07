@@ -12,7 +12,7 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     show
         AuthPersistence,
         AuthStorage,
-        FirebaseUserAuth,
+        FirebaseAuth,
         InMemoryAuthStorage,
         ObservableAuthStorage;
 import 'package:flutter_test/flutter_test.dart';
@@ -78,7 +78,7 @@ void main() {
 
     test('without one (elsewhere, or storageFor): SESSION is memory', () async {
       final InMemoryAuthStorage app = InMemoryAuthStorage()..write(key, stored);
-      final FirebaseUserAuth auth = FirebaseUserAuth(
+      final FirebaseAuth auth = FirebaseAuth(
         apiKey: 'key',
         storage: FallbackStorage(app),
         storageKey: key,
@@ -180,7 +180,7 @@ void main() {
     test('the client follows a sign-out made in another tab', () async {
       final _Observable app = _Observable();
       app.write(key, '{"version":2,"uid":"u1","refreshToken":"r"}');
-      final FirebaseUserAuth auth = FirebaseUserAuth(
+      final FirebaseAuth auth = FirebaseAuth(
         apiKey: 'key',
         storage: FallbackStorage(app),
         storageKey: key,
@@ -295,7 +295,7 @@ class _Load {
         customStorage: false,
         sessionStorage: () => tab,
       ) {
-    auth = FirebaseUserAuth(
+    auth = FirebaseAuth(
       apiKey: 'key',
       storage: _persistent,
       sessionStorage: _session,
@@ -306,7 +306,7 @@ class _Load {
 
   final FallbackStorage _persistent;
   final FallbackStorage? _session;
-  late final FirebaseUserAuth auth;
+  late final FirebaseAuth auth;
 
   Future<void> setPersistence(Persistence persistence) =>
       auth.setPersistence(persistenceOf(persistence));

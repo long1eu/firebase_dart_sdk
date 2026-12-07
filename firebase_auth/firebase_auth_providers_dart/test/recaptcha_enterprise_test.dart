@@ -166,7 +166,7 @@ void main() {
   group('initializeRecaptchaConfig', () {
     test('GET v2/recaptchaConfig with the client type and version', () async {
       backend.on('recaptchaConfig', (_) => _config(email: 'ENFORCE'));
-      final FirebaseUserAuth auth = backend.create(
+      final FirebaseAuth auth = backend.create(
         recaptchaEnterprise: _Tokens().source(
           clientType: RecaptchaClientType.ios,
         ),
@@ -189,7 +189,7 @@ void main() {
       'web is the client type without a source; a tenant has its own',
       () async {
         backend.on('recaptchaConfig', (_) => _config(phone: 'AUDIT'));
-        final FirebaseUserAuth auth = backend.create()..tenantId = 'tenant-1';
+        final FirebaseAuth auth = backend.create()..tenantId = 'tenant-1';
         await auth.initializeRecaptchaConfig();
         expect(_configQueries(backend).single, <String, String>{
           'clientType': 'CLIENT_TYPE_WEB',
@@ -239,7 +239,7 @@ void main() {
     test('ENFORCE: the sign-in carries a token for its action', () async {
       backend.on('recaptchaConfig', (_) => _config(email: 'ENFORCE'));
       final _Tokens tokens = _Tokens();
-      final FirebaseUserAuth auth = backend.create(
+      final FirebaseAuth auth = backend.create(
         recaptchaEnterprise: tokens.source(),
       );
       await auth.initializeRecaptchaConfig();
@@ -261,9 +261,7 @@ void main() {
 
     test('AUDIT attaches too; OFF sends none and asks for none', () async {
       final _Tokens tokens = _Tokens();
-      FirebaseUserAuth auth = backend.create(
-        recaptchaEnterprise: tokens.source(),
-      );
+      FirebaseAuth auth = backend.create(recaptchaEnterprise: tokens.source());
       backend.on('recaptchaConfig', (_) => _config(email: 'AUDIT'));
       await auth.initializeRecaptchaConfig();
       await auth.signInWithEmailAndPassword(email: 'a@b.c', password: 'pw');
@@ -292,7 +290,7 @@ void main() {
       () async {
         backend.on('recaptchaConfig', (_) => _config(email: 'ENFORCE'));
         final _Tokens tokens = _Tokens();
-        final FirebaseUserAuth auth = backend.create(
+        final FirebaseAuth auth = backend.create(
           recaptchaEnterprise: tokens.source(),
         );
         await auth.initializeRecaptchaConfig();
@@ -354,7 +352,7 @@ void main() {
     test('an email verification carries no token, as in the JS SDK', () async {
       backend.on('recaptchaConfig', (_) => _config(email: 'ENFORCE'));
       final _Tokens tokens = _Tokens();
-      final FirebaseUserAuth auth = backend.create(
+      final FirebaseAuth auth = backend.create(
         recaptchaEnterprise: tokens.source(),
       );
       await auth.initializeRecaptchaConfig();
@@ -378,7 +376,7 @@ void main() {
         );
         final _Tokens tokens = _Tokens();
         final List<String> printed = <String>[];
-        final FirebaseUserAuth auth = backend.create(
+        final FirebaseAuth auth = backend.create(
           recaptchaEnterprise: tokens.source(),
         );
         final InternalLogLevel level = Log.level;
@@ -443,7 +441,7 @@ void main() {
       'protected but no source: the request goes out without a token',
       () async {
         backend.on('recaptchaConfig', (_) => _config(email: 'AUDIT'));
-        final FirebaseUserAuth auth = backend.create();
+        final FirebaseAuth auth = backend.create();
         await auth.initializeRecaptchaConfig();
         await auth.signInWithEmailAndPassword(email: 'a@b.c', password: 'pw');
         expect(
@@ -465,7 +463,7 @@ void main() {
                 )
               : 'second',
         );
-        final FirebaseUserAuth auth = backend.create(
+        final FirebaseAuth auth = backend.create(
           recaptchaEnterprise: tokens.source(),
         );
         await auth.initializeRecaptchaConfig();
@@ -484,7 +482,7 @@ void main() {
       'a source failing twice: its failure as a FirebaseAuthException',
       () async {
         backend.on('recaptchaConfig', (_) => _config(email: 'ENFORCE'));
-        final FirebaseUserAuth auth = backend.create(
+        final FirebaseAuth auth = backend.create(
           recaptchaEnterprise: _Tokens(
             answer: (_) => throw const RecaptchaFailure(
               RecaptchaFailureReason.widget,
@@ -519,7 +517,7 @@ void main() {
         answer: (_) =>
             throw const FirebaseAuthException(code: 'timeout', message: 'late'),
       );
-      final FirebaseUserAuth auth = backend.create(
+      final FirebaseAuth auth = backend.create(
         recaptchaEnterprise: tokens.source(),
       );
       await auth.initializeRecaptchaConfig();
@@ -536,7 +534,7 @@ void main() {
         (_) => _config(email: 'ENFORCE', key: null),
       );
       final _Tokens tokens = _Tokens();
-      final FirebaseUserAuth auth = backend.create(
+      final FirebaseAuth auth = backend.create(
         recaptchaEnterprise: tokens.source(),
       );
       await auth.initializeRecaptchaConfig();
@@ -549,7 +547,7 @@ void main() {
 
     test('an empty token: missing-recaptcha-token, nothing sent', () async {
       backend.on('recaptchaConfig', (_) => _config(email: 'ENFORCE'));
-      final FirebaseUserAuth auth = backend.create(
+      final FirebaseAuth auth = backend.create(
         recaptchaEnterprise: _Tokens(answer: (_) => '').source(),
       );
       await auth.initializeRecaptchaConfig();
@@ -580,7 +578,7 @@ void main() {
         backend.on('recaptchaConfig', (_) => _config(phone: 'ENFORCE'));
         final _Tokens tokens = _Tokens();
         final _V2Tokens v2 = _V2Tokens();
-        final FirebaseUserAuth auth = backend.create(
+        final FirebaseAuth auth = backend.create(
           recaptchaEnterprise: tokens.source(),
         );
         expect(
@@ -636,7 +634,7 @@ void main() {
                 : jsonResponse(<String, Object?>{'sessionInfo': 'session-2'});
           });
           final _V2Tokens v2 = _V2Tokens();
-          final FirebaseUserAuth auth = backend.create(
+          final FirebaseAuth auth = backend.create(
             recaptchaEnterprise: _Tokens().source(),
           );
           expect(
@@ -744,7 +742,7 @@ void main() {
       );
 
       backend.requests.clear();
-      final FirebaseUserAuth auth = backend.create(
+      final FirebaseAuth auth = backend.create(
         recaptchaEnterprise: _Tokens().source(),
       );
       await auth.verifyPhoneNumber(
@@ -763,7 +761,7 @@ void main() {
       () async {
         backend.on('recaptchaConfig', (_) => _config(phone: 'ENFORCE'));
         final _Tokens explicit = _Tokens();
-        final FirebaseUserAuth auth = backend.create()..languageCode = 'ro';
+        final FirebaseAuth auth = backend.create()..languageCode = 'ro';
         await auth.verifyPhoneNumber(
           _phone,
           appVerification: explicit.source(clientType: RecaptchaClientType.ios),
@@ -819,7 +817,7 @@ void main() {
             }),
           );
         final _Tokens tokens = _Tokens();
-        final FirebaseUserAuth auth = backend.create(
+        final FirebaseAuth auth = backend.create(
           recaptchaEnterprise: tokens.source(),
         );
         await auth.signInWithEmailAndPassword(email: 'a@b.c', password: 'pw');
@@ -845,7 +843,7 @@ void main() {
 
     test('a tenant reads its own configuration', () async {
       backend.on('recaptchaConfig', (_) => _config(phone: 'ENFORCE'));
-      final FirebaseUserAuth auth = backend.create(
+      final FirebaseAuth auth = backend.create(
         recaptchaEnterprise: _Tokens().source(),
       )..tenantId = 'tenant-2';
       await auth.verifyPhoneNumber(
@@ -884,7 +882,7 @@ void main() {
     test('AUDIT, password: the request goes with NO_RECAPTCHA', () async {
       backend.on('recaptchaConfig', (_) => _config(email: 'AUDIT'));
       final _Tokens tokens = failing(blocked);
-      final FirebaseUserAuth auth = backend.create(
+      final FirebaseAuth auth = backend.create(
         recaptchaEnterprise: tokens.source(),
       );
       await auth.initializeRecaptchaConfig();
@@ -906,7 +904,7 @@ void main() {
 
     test('ENFORCE, password: the failure is thrown, nothing is sent', () async {
       backend.on('recaptchaConfig', (_) => _config(email: 'ENFORCE'));
-      final FirebaseUserAuth auth = backend.create(
+      final FirebaseAuth auth = backend.create(
         recaptchaEnterprise: failing(blocked).source(),
       );
       await auth.initializeRecaptchaConfig();
@@ -976,7 +974,7 @@ void main() {
               (_) => _config(email: 'AUDIT', phone: 'AUDIT'),
             );
           final _Tokens tokens = failing(error);
-          final FirebaseUserAuth auth = backend.create(
+          final FirebaseAuth auth = backend.create(
             recaptchaEnterprise: tokens.source(),
           );
           await auth.initializeRecaptchaConfig();
@@ -1025,7 +1023,7 @@ void main() {
           (Map<String, Object?> body) =>
               errorResponse('INVALID_RECAPTCHA_TOKEN : ${body['captchaResp']}'),
         );
-      final FirebaseUserAuth auth = backend.create(
+      final FirebaseAuth auth = backend.create(
         recaptchaEnterprise: _Tokens().source(),
       );
       await auth.initializeRecaptchaConfig();

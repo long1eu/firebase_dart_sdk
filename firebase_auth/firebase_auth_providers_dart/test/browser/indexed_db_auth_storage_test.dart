@@ -803,13 +803,13 @@ void _choiceTests(_NewStorage newStorage) {
     expect(checks, 1);
   });
 
-  test('a FirebaseUserAuth restores its session from it', () async {
+  test('a FirebaseAuth restores its session from it', () async {
     final String name = _newDatabase();
     await newStorage(name).write(
       'firebase_auth_providers_dart:key',
       '{"version":2,"uid":"u1","refreshToken":"r"}',
     );
-    final FirebaseUserAuth auth = FirebaseUserAuth(
+    final FirebaseAuth auth = FirebaseAuth(
       apiKey: 'key',
       storage: BestWebAuthStorage(localStoragePrefix: _p, databaseName: name),
     );

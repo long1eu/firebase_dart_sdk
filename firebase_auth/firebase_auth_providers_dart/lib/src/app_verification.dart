@@ -15,7 +15,7 @@ import 'secure_flow_errors.dart';
 ///   browser, or the widget in the app's own page on the web) or from a source of yours
 ///   ([AppVerification.recaptchaV2]: a WebView, a backend step).
 /// * [RecaptchaEnterpriseVerification]: a reCAPTCHA Enterprise token from a source of yours. The
-///   same type is the Enterprise token source of a whole client (`FirebaseUserAuth`'s
+///   same type is the Enterprise token source of a whole client (`FirebaseAuth`'s
 ///   `recaptchaEnterprise`), used where the project's reCAPTCHA configuration asks for a token.
 /// * [NoAppVerification]: no proof, for the Auth emulator and the test phone numbers of a project.
 ///
@@ -99,10 +99,10 @@ final class RecaptchaV2Verification extends AppVerification {
 ///
 /// As the proof of a phone request, [token] is called once for each request that needs one, with
 /// the action the token is for and the Enterprise site key when the client has read the project's
-/// configuration (`FirebaseUserAuth.initializeRecaptchaConfig`); the token is sent as it is,
+/// configuration (`FirebaseAuth.initializeRecaptchaConfig`); the token is sent as it is,
 /// without a fallback to v2.
 ///
-/// As the `recaptchaEnterprise` of a `FirebaseUserAuth`, it is the token source of the requests
+/// As the `recaptchaEnterprise` of a `FirebaseAuth`, it is the token source of the requests
 /// that the project's reCAPTCHA configuration protects (password sign-in and sign-up, the emails
 /// of a password reset and of an email link sign-in, the SMS requests), called with the site key
 /// of that configuration.
@@ -191,7 +191,7 @@ final class RecaptchaV2Request {
   /// The request the token is for.
   final RecaptchaAction action;
 
-  /// The language of the client (`FirebaseUserAuth.languageCode`), for the widget's `hl`.
+  /// The language of the client (`FirebaseAuth.languageCode`), for the widget's `hl`.
   final String? languageCode;
 
   @override
@@ -217,7 +217,7 @@ final class RecaptchaEnterpriseRequest {
   /// `initializeRecaptchaConfig`. The client's own `recaptchaEnterprise` source always gets one.
   final String? siteKey;
 
-  /// The language of the client (`FirebaseUserAuth.languageCode`), for the widget's `hl`.
+  /// The language of the client (`FirebaseAuth.languageCode`), for the widget's `hl`.
   final String? languageCode;
 
   @override
