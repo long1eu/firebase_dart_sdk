@@ -37,6 +37,8 @@ dev_dependencies:
 dependency_overrides:
   _firebase_transport_dart:
     path: ../../firebase_core/_firebase_transport_dart
+  _firebase_transport_grpc_dart:
+    path: ../../firebase_core/_firebase_transport_grpc_dart
   cloud_firestore_dart:
     path: ../../cloud_firestore/cloud_firestore_dart
   cloud_firestore_dart_platform:
