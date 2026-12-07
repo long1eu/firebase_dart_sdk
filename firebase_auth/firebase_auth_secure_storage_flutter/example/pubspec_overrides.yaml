@@ -10,3 +10,6 @@ dependency_overrides:
     path: ../../../firebase_core/firebase_app_dart
   secure_flow:
     path: ../../../secure_flow/secure_flow
+  # A dependency of firebase_auth_secure_storage_flutter (its keyring gate on Linux).
+  secure_flow_store:
+    path: ../../../secure_flow/secure_flow_store

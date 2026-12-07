@@ -306,7 +306,7 @@ preferences in your backup rules.
 
 The plugin calls libsecret on the platform thread, where the root isolate runs: while a keyring prompt is open (a
 keyring to create, or a locked one to unlock) no timer, frame or channel reply runs, and a prompt nobody answers
-(Xvfb, a kiosk) froze the app for ever. So before the first plugin call of the process a gate asks the keyring the
+(Xvfb, a kiosk) froze the app for ever. So before the first plugin call of the isolate a gate asks the keyring the
 same question from a helper isolate, through `secure_flow_store`, and waits at most 60 s: it stores, reads back and
 deletes an item `<namespace>/.gate-<pid>-<random>` of the service `firebase_auth_secure_storage` (never a session)
 in the default collection, where the plugin stores. A prompt then opens in the helper, and the app keeps running.
@@ -322,11 +322,13 @@ in the default collection, where the plugin stores. A prompt then opens in the h
 
 Whenever a Secret Service is on the bus and the gate did not pass, the plugin may prompt, so it is not called. Every
 refusal is `isUnavailable` (not for a delete), and nothing is read from or written to the keyring: the stored session
-is not touched. One gate per process, for every instance: after any refusal the next call starts a new gate, except
+is not touched. One gate per isolate (a background isolate runs its own), for every instance: after any refusal the next call starts a new gate, except
 while a gate that timed out still waits for its prompt (it cannot be cancelled), when calls fail at once. A gate that
 passes late lets later calls through. Read, write and delete wait for it alike, so an app whose own
 `SecureAuthStorage` starts with a read gets the prompt (or the 60 s wait and a `KeyringTimeout`) at that read; the
-plugin alone prompted only at the first write. The gate does not run under `flutter test`.
+plugin alone prompted only at the first write. The gate does not run under `flutter test`: a process with
+`FLUTTER_TEST` in its environment calls the plugin without it (`flutter_tools` sets it for the unit tests, not for
+an app run by `flutter test integration_test -d linux`).
 
 Not covered:
 

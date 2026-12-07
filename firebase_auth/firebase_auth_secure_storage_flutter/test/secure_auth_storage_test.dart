@@ -12,6 +12,10 @@ import 'package:firebase_auth_secure_storage_flutter/firebase_auth_secure_storag
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:firebase_auth_secure_storage_flutter/src/keyring_gate.dart'
+    show keyringGateFor;
+import 'package:firebase_auth_secure_storage_flutter/src/keyring_gate_io.dart'
+    show runningUnderFlutterTest;
 import 'package:secure_flow_store/secure_flow_store.dart'
     show SecretStoreProbeException;
 
@@ -783,6 +787,31 @@ void main() {
       }
       expect(gateCalls, isEmpty);
       expect(store.methods, hasLength(4));
+    });
+
+    test('the gate chosen: the override, else none under flutter test, '
+        'else the real one', () {
+      Future<KeyringGateResult> real(String _) async =>
+          KeyringGateResult.passed;
+      Future<KeyringGateResult> fake(String _) async =>
+          KeyringGateResult.locked;
+      expect(runningUnderFlutterTest(), isTrue);
+      expect(
+        keyringGateFor(override: null, underFlutterTest: true, real: real),
+        isNull,
+      );
+      expect(
+        keyringGateFor(override: null, underFlutterTest: false, real: real),
+        same(real),
+      );
+      expect(
+        keyringGateFor(override: fake, underFlutterTest: true, real: real),
+        same(fake),
+      );
+      expect(
+        keyringGateFor(override: fake, underFlutterTest: false, real: real),
+        same(fake),
+      );
     });
 
     test('no real gate under flutter test: on Linux without an override the '

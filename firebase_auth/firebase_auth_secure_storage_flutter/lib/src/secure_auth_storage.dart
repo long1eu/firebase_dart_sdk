@@ -62,8 +62,8 @@ typedef MigrationIssueHandler =
 /// On Linux the plugin calls libsecret on the platform thread, where the root
 /// isolate runs: a keyring prompt nobody answers (no keyring yet, or a locked
 /// one) would freeze the app, timers and all. So before the first plugin call
-/// of the process, a gate asks the keyring the same question from a helper
-/// isolate ([keyringGateTimeout] at most; one gate per process, for every
+/// of the isolate, a gate asks the keyring the same question from a helper
+/// isolate ([keyringGateTimeout] at most; one gate per isolate, for every
 /// instance): it stores, reads back and deletes an item
 /// `<namespace>/.gate-<pid>-<random>`, never a session. The plugin is called
 /// only after the gate passed, or found no D-Bus session bus (the plugin then
@@ -167,7 +167,7 @@ class SecureAuthStorage implements AuthStorage {
         ),
       );
 
-  /// How long the first storage call of the process waits for the keyring
+  /// How long the first storage call of the isolate waits for the keyring
   /// gate of Linux. Tests shorten it.
   @visibleForTesting
   static Duration keyringGateTimeout = const Duration(seconds: 60);
@@ -179,7 +179,7 @@ class SecureAuthStorage implements AuthStorage {
   @visibleForTesting
   static KeyringGate? keyringGateOverride;
 
-  /// Forgets the answer and the run of the keyring gate of this process.
+  /// Forgets the answer and the run of the keyring gate of this isolate.
   @visibleForTesting
   static void resetKeyringGateForTesting() => resetKeyringGate();
 
@@ -328,9 +328,11 @@ class SecureAuthStorage implements AuthStorage {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.linux) {
       return Future<KeyringGateException?>.value();
     }
-    final KeyringGate? gate =
-        keyringGateOverride ??
-        (runningUnderFlutterTest() ? null : probeKeyring);
+    final KeyringGate? gate = keyringGateFor(
+      override: keyringGateOverride,
+      underFlutterTest: runningUnderFlutterTest(),
+      real: probeKeyring,
+    );
     if (gate == null) {
       return Future<KeyringGateException?>.value();
     }

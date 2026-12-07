@@ -3,7 +3,7 @@
 - **Linux: a keyring prompt nobody answers no longer freezes the app.** The plugin calls libsecret on the platform
   thread, where the root isolate runs, so a prompt for a new keyring or for a locked one stopped every timer, frame
   and channel reply until it was answered, for ever when nobody was there (Xvfb, a kiosk, a desktop left alone).
-  Before the first plugin call of the process, a gate now asks the keyring the same question from a helper isolate
+  Before the first plugin call of the isolate, a gate now asks the keyring the same question from a helper isolate
   (`probeSecretStore` of `secure_flow_store`, new dependency) and waits for it at most 60 s: it stores, reads back
   and deletes an item `<namespace>/.gate-<pid>-<random>` of the service `firebase_auth_secure_storage`, never a
   session. The plugin is called only after the gate passed, or found no D-Bus session bus (the plugin then fails at
@@ -13,7 +13,7 @@
   `KeyringUnreachable` (a dismissed "new keyring" prompt, no Secret Service on the bus) or `KeyringGateFailed` (any
   failure of the gate itself). A caller that falls back on `isUnavailable` (the default storage of
   `firebase_auth_dart_platform`, `FirebaseFlutter.initialize` of `firebase_flutter_dart`) then keeps the run's session
-  in memory; the session stored in the keyring is not touched. One gate per process, for every instance; after a
+  in memory; the session stored in the keyring is not touched. One gate per isolate, for every instance; after a
   pass later calls skip it, after any other end the next call starts a new one, and while a gate that timed out still
   waits for its prompt, calls fail at once. Not under `flutter test`.
 - Changes of behaviour on Linux: a dismissed "new keyring" prompt, and a Secret Service on the bus without a login

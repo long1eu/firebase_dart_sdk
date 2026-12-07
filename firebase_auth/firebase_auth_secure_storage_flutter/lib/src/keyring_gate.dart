@@ -76,13 +76,15 @@ class KeyringGateException implements Exception {
     KeyringGateRefusal.locked => '$code: the keyring is locked',
     KeyringGateRefusal.unreachable =>
       '$code: the Secret Service did not answer as asked',
-    KeyringGateRefusal.failed =>
-      '$code: the keyring check failed (${error.runtimeType})',
+    KeyringGateRefusal.failed => '$code: the keyring check failed ($error)',
   };
 }
 
-/// Whether a gate of this process found the plugin safe to call: it passed,
+/// Whether a gate of this isolate found the plugin safe to call: it passed,
 /// or there is no session bus. Later calls skip the gate.
+///
+/// The state below is per isolate (statics): a background isolate that uses
+/// `SecureAuthStorage` runs a gate of its own, which is just as safe.
 bool _settled = false;
 
 /// The answer of the gate in flight: null when none runs. After a timeout it
@@ -97,7 +99,7 @@ int _generation = 0;
 /// Waits for the keyring gate: null when the plugin may be called, else why
 /// not. Never throws.
 ///
-/// One gate per process: the first call starts [gate] and waits for it at
+/// One gate per isolate: the first call starts [gate] and waits for it at
 /// most [timeout]; calls made meanwhile wait for the same answer. When it
 /// passed (or found no session bus) every later call returns null at once.
 /// Any other end clears it, so the next call starts a new gate. While a gate
@@ -164,7 +166,16 @@ Future<KeyringGateException?> _start(
   return timed;
 }
 
-/// Forgets the gate of this process, for tests.
+/// The gate to wait for on Linux: [override] when a test set one, else none
+/// under `flutter test` ([underFlutterTest]: the unit tests must not touch the
+/// developer's keyring), else [real].
+KeyringGate? keyringGateFor({
+  required KeyringGate? override,
+  required bool underFlutterTest,
+  required KeyringGate real,
+}) => override ?? (underFlutterTest ? null : real);
+
+/// Forgets the gate of this isolate, for tests.
 void resetKeyringGate() {
   _generation++;
   _settled = false;

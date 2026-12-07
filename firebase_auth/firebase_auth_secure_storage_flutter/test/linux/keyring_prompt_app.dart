@@ -59,5 +59,7 @@ Future<void> main() async {
     Duration(seconds: int.tryParse(env['LINGER'] ?? '') ?? 0),
   );
   log('ticks=$ticks');
+  // exit() does not wait for stdout, which goes to a file.
+  await stdout.flush();
   exit(0);
 }

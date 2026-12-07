@@ -7,6 +7,13 @@ import 'keyring_gate.dart';
 
 /// Whether the program runs under `flutter test`, which sets `FLUTTER_TEST`:
 /// the gate must not touch the developer's keyring there.
+///
+/// The one way round the gate, so the one exception to "fail closed": any
+/// process with `FLUTTER_TEST` in its environment, whatever its value, calls
+/// the plugin without a gate. `flutter_tools` sets it only for
+/// `flutter_tester` (the unit tests), not for a desktop app run by
+/// `flutter test integration_test -d linux`, so real apps are gated; what is
+/// left is an app started as a child of a `flutter test` process.
 bool runningUnderFlutterTest() =>
     Platform.environment.containsKey('FLUTTER_TEST');
 

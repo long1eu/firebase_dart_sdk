@@ -66,6 +66,12 @@ keyring gate of `firebase_auth_secure_storage_flutter`, so an open keyring promp
 the app. Any other failure (a locked iOS device, for example) keeps the secure store, and the
 app starts signed out when the session cannot be read.
 
+Not covered: in a run that keeps the session in memory, the storage is a bare memory storage, with
+no sign-out mark (unlike the default storage of `firebase_auth_dart_platform`). A sign-out in such
+a run deletes nothing in the secure store and records nothing, so the session stored there before
+(by an earlier run) is restored at the next start that can open the store. On Linux such a run
+also comes from a keyring prompt that was dismissed, or answered later than 60 s.
+
 If a step fails, `initialize` deletes the app it created before it rethrows, so it can be called
 again.
 
