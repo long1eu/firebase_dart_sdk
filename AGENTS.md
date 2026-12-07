@@ -13,6 +13,7 @@ Maintained, tested and published (`cloud_firestore_dart` 0.4.0, Dart `^3.8.0`):
 | `firebase_app_dart` (0.2.6) | `firebase_core/firebase_app_dart` |
 | `firebase_app_identity` (0.1.2; Flutter plugin) | `firebase_core/firebase_app_identity` |
 | `firebase_flutter_dart` (0.1.2; Flutter, one-call setup of the pure-Dart clients) | `firebase_core/firebase_flutter_dart` |
+| `firebase_desktop_dart` (0.1.0; Flutter, one-call selection of the FlutterFire adapters on Linux, Windows and macOS) | `firebase_core/firebase_desktop_dart` |
 | `_firebase_transport_dart` (0.1.3; internal request helpers) | `firebase_core/_firebase_transport_dart` |
 | `_firebase_transport_grpc_dart` (0.1.1; internal gRPC transport of Firestore and Data Connect) | `firebase_core/_firebase_transport_grpc_dart` |
 | `firebase_auth_providers_dart` (0.5.0) | `firebase_auth/firebase_auth_providers_dart` |

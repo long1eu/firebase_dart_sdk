@@ -111,6 +111,7 @@ jobs:
             firebase_core/firebase_app_dart \
             firebase_core/firebase_app_identity \
             firebase_core/firebase_flutter_dart \
+            firebase_core/firebase_desktop_dart \
             firebase_core/_firebase_transport_dart \
             firebase_core/_firebase_transport_grpc_dart \
             firebase_auth/firebase_auth_providers_dart \

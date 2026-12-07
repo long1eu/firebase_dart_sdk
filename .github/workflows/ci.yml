@@ -2128,6 +2128,7 @@ jobs:
   # firebase_auth_dart_platform, firebase_storage_dart_platform, firebase_database_dart_platform,
   # firebase_remote_config_dart_platform (unit tests only, fakes of the two endpoints),
   # firebase_analytics_dart_platform (unit tests only, a MockClient relay),
+  # firebase_desktop_dart (unit tests only: which adapters its one call installs),
   # cloud_functions_dart_platform (unit tests against a fake server; its emulator tests skip here and
   # run in the job "functions") and
   # firebase_auth_secure_storage_flutter (unit tests only, against a fake of the plugin's
@@ -2196,7 +2197,7 @@ jobs:
             firebase_analytics_dart_platform cloud_functions_dart_platform \
             firebase_auth_secure_storage_flutter \
             secure_flow_flutter secure_flow_flutter_facebook google_sign_in_dartio \
-            firebase_app_identity firebase_flutter_dart \
+            firebase_app_identity firebase_flutter_dart firebase_desktop_dart \
             examples/flutter_notes examples/flutter_web_two_users \
             examples/flutterfire_on_linux \
             examples/flutterfire_on_windows \
