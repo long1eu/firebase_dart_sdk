@@ -11,5 +11,5 @@ class Version {
 
   /// The version of `package:grpc` this package is developed with: the one
   /// in `pubspec.lock` (checked by the same test).
-  static const String grpcVersion = '5.2.0';
+  static const String grpcVersion = '5.2.1';
 }

@@ -589,7 +589,7 @@ class KeepAliveTransportConnection implements ClientTransportConnection {
         _timeoutTimer = null;
         _cancelTimers();
         // The pending calls fail with the connection error.
-        _terminateInner(null).catchError((Object _) {});
+        _terminateInner(null, null).catchError((Object _) {});
       });
     });
   }
@@ -684,13 +684,16 @@ class KeepAliveTransportConnection implements ClientTransportConnection {
   }
 
   @override
-  Future<void> terminate([int? errorCode]) {
+  int? get peerMaxConcurrentStreams => _inner.peerMaxConcurrentStreams;
+
+  @override
+  Future<void> terminate([int? errorCode, String? message]) {
     closedByClient = true;
     _terminated = true;
     _cancelTimers();
     _endFinish();
     _frames.cancel();
-    return _terminateInner(errorCode);
+    return _terminateInner(errorCode, message);
   }
 
   /// Terminates the HTTP/2 connection, and destroys the socket when that does
@@ -700,14 +703,14 @@ class KeepAliveTransportConnection implements ClientTransportConnection {
   /// When a request is still on its way out to a peer that stopped reading
   /// (or dropped the connection without the client noticing), that write
   /// never completes, the close never happens, and the socket stays open.
-  Future<void> _terminateInner(int? errorCode) {
+  Future<void> _terminateInner(int? errorCode, String? message) {
     // The future of package:http2 is not a Future<void> at runtime. After
     // http2's finish() completed, terminate is a no-op. In between, a
     // finishing connection whose writer already closed but whose socket is
     // not done yet throws synchronously when its GOAWAY cannot be written
     // ("Cannot add event after closing"): only its socket is destroyed then.
     final Future<void> terminated = Future<void>.sync(
-      () => _inner.terminate(errorCode),
+      () => _inner.terminate(errorCode, message),
     ).then<void>((_) {}, onError: (Object _) => _destroySocket());
     return terminated.timeout(
       gracefulTerminateTimeout,

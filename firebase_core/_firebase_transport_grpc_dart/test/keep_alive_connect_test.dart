@@ -850,7 +850,10 @@ class _ControllableTransport implements ClientTransportConnection {
   }
 
   @override
-  Future<void> terminate([int? errorCode]) {
+  int? get peerMaxConcurrentStreams => null;
+
+  @override
+  Future<void> terminate([int? errorCode, String? message]) {
     if (terminateThrows) {
       throw StateError('Cannot add event after closing');
     }

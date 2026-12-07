@@ -23,3 +23,6 @@ dependency_overrides:
   # firebase_auth_dart_platform depends on it.
   firebase_app_identity:
     path: ../../firebase_core/firebase_app_identity
+  # cloud_firestore_dart depends on it.
+  _firebase_transport_grpc_dart:
+    path: ../../firebase_core/_firebase_transport_grpc_dart

@@ -1,23 +1,17 @@
-// Characterisation test of a package:http2 behaviour that the client has to
-// work around (seen with http2 2.3.1 and grpc 4.1.0, and unchanged with grpc
-// 5.2.0, which still resolves http2 2.3.1).
+// Characterisation test of a package:http2 behaviour that the client used to
+// work around.
 //
-// When a client resets a stream (RST_STREAM, which is what cancelling a gRPC
-// call or the subscription of its responses does) while the server's trailers
-// for that stream are on their way, package:http2 treats the late HEADERS
-// frame as a connection error ("HTTP/2 clients cannot receive HEADER_FRAMEs as
-// a connection attempt") and terminates the whole connection. Every other
-// call on the channel fails, including calls the server already executed.
+// Up to http2 2.3.1, when a client reset a stream (RST_STREAM, which is what
+// cancelling a gRPC call or the subscription of its responses does) while the
+// server's trailers for that stream were on their way, package:http2 treated
+// the late HEADERS frame as a connection error and terminated the whole
+// connection: every other call on the channel failed.
 //
-// This is why the client never cancels a call that the server may be
-// finishing (see call_release.dart). If this test starts failing because the
-// other call survives, package:http2 was fixed and the workaround can go.
-//
-// package:http2 3.1.0 fixes it ("Gracefully handle receiving headers on a
-// stream that the client has canceled"): with that version forced through a
-// dependency override the first test below fails because the other call
-// survives. grpc 5.2.0 still requires http2 ^2.3.1, so the fix cannot be
-// resolved yet and the workaround stays.
+// http2 3.1.0 fixed it ("Gracefully handle receiving headers on a stream that
+// the client has canceled"), and grpc 5.2.1 requires http2 ^3.2.0. The first
+// test pins the fix: the other call survives. The client still never cancels a
+// call that the server may be finishing (call_release.dart); that workaround
+// is now belt and braces and can go in a separate change.
 
 import 'dart:async';
 import 'dart:io';
@@ -230,23 +224,17 @@ void main() {
   }
 
   test(
-      'cancelling a call whose trailers are on their way terminates the '
-      'connection and fails the other calls', () async {
+      'cancelling a call whose trailers are on their way does not affect '
+      'other calls', () async {
     final Completer<Object> inFlight = await startCallInFlight();
 
     // Take the only message and cancel, as `stream.first` does.
     final ResponseStream<int> call = client.one();
     expect(await call.first, 7);
 
-    final Object error =
-        await inFlight.future.timeout(const Duration(seconds: 5));
+    await Future<void>.delayed(const Duration(milliseconds: 800));
     expect(proxy.delayedTrailers, 1);
-    expect(
-        error,
-        isA<GrpcError>()
-            .having((GrpcError e) => e.code, 'code', StatusCode.unknown)
-            .having((GrpcError e) => e.message, 'message',
-                contains('Connection is being forcefully terminated')));
+    expect(inFlight.isCompleted, isFalse);
   });
 
   test(

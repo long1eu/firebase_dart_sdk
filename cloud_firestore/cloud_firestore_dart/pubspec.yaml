@@ -44,7 +44,7 @@ dependencies:
   fixnum: ^1.1.0
   # Held to 5.2.x, as in _firebase_transport_grpc_dart: its channel overrides createCall with a copy
   # of grpc 5.2.0's (without the TimelineTask that records the tokens). Widen the two together.
-  grpc: ^5.2.1
+  grpc: '>=5.2.1 <5.3.0'
   # grpc 5.2 requires http2 ^2.3.1; move to 3.x together with grpc and _firebase_transport_grpc_dart
   # (its keepalive transport implements ClientTransportConnection, which gains a member in 3.1).
   http2: ^3.2.0

@@ -30,3 +30,6 @@ dependency_overrides:
   # cloud_firestore_dart_flutterfire depends on it.
   cloud_firestore_dart:
     path: ../../cloud_firestore/cloud_firestore_dart
+  # cloud_firestore_dart depends on it.
+  _firebase_transport_grpc_dart:
+    path: ../../firebase_core/_firebase_transport_grpc_dart

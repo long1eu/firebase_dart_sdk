@@ -1,3 +1,8 @@
+## Unreleased
+
+- Requires grpc 5.2.1 and http2 3. `KeepAliveTransportConnection` implements http2 3's `peerMaxConcurrentStreams` and
+  `terminate(errorCode, message)`.
+
 ## 0.1.1
 
 - No code change. `cloud_firestore_dart` now builds its channel on this package instead of keeping copies of its

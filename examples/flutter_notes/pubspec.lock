@@ -9,13 +9,12 @@ packages:
     source: path
     version: "0.1.3"
   _firebase_transport_grpc_dart:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: _firebase_transport_grpc_dart
-      sha256: "873a27d2b292922a3840b98c023de6a9b226e5bf2f587f2199c93d3ae012c72f"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.1.0"
+      path: "../../firebase_core/_firebase_transport_grpc_dart"
+      relative: true
+    source: path
+    version: "0.1.1"
   args:
     dependency: transitive
     description:
@@ -54,7 +53,7 @@ packages:
       path: "../../cloud_firestore/cloud_firestore_dart"
       relative: true
     source: path
-    version: "0.4.0"
+    version: "0.4.1"
   cloud_firestore_dart_sqlite:
     dependency: "direct overridden"
     description:
@@ -130,7 +129,7 @@ packages:
       path: "../../firebase_auth/firebase_auth_providers_dart"
       relative: true
     source: path
-    version: "0.5.0"
+    version: "0.5.4"
   firebase_auth_secure_storage_flutter:
     dependency: "direct overridden"
     description:
@@ -277,10 +276,10 @@ packages:
     dependency: transitive
     description:
       name: grpc
-      sha256: "0cde49bc17f6b1e96c374ad1b5d389816cc8ade2015f24294eaa76193de87090"
+      sha256: b33a44dec7c764b83a0a797ab07515800e5262b33bd13f2688cc03defbda07f8
       url: "https://pub.dev"
     source: hosted
-    version: "5.2.0"
+    version: "5.2.1"
   hooks:
     dependency: transitive
     description:
@@ -301,10 +300,10 @@ packages:
     dependency: transitive
     description:
       name: http2
-      sha256: "382d3aefc5bd6dc68c6b892d7664f29b5beb3251611ae946a98d35158a82bbfa"
+      sha256: "27348caf6edf1a0dc12cf328fdbec5656ffd61ba8fbd0ebb1473edb04b1f0336"
       url: "https://pub.dev"
     source: hosted
-    version: "2.3.1"
+    version: "3.2.0"
   http_parser:
     dependency: transitive
     description:
@@ -345,14 +344,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.1.0"
-  listen:
-    dependency: transitive
-    description:
-      name: listen
-      sha256: "47501a08016a43fcad79252439d723f50f14f88fa7bfd8a177e0a417e5c9e1f2"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.1"
   logging:
     dependency: transitive
     description:
@@ -373,10 +364,10 @@ packages:
     dependency: transitive
     description:
       name: meta
-      sha256: "307249ce4ff29d58a18e97f6345f539382eb9c9c29ecda628900f31de0443dd9"
+      sha256: "1741988757a65eb6b36abe716829688cf01910bbf91c34354ff7ec1c3de2b349"
       url: "https://pub.dev"
     source: hosted
-    version: "1.19.0"
+    version: "1.18.0"
   native_toolchain_c:
     dependency: transitive
     description:
@@ -473,6 +464,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.8"
+  pool:
+    dependency: transitive
+    description:
+      name: pool
+      sha256: "4177f68c237ea2128d1bee66ac17b2ce05ba3dbaafcbdd54c5d40a39d0b6b11c"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.5.3"
   protobuf:
     dependency: transitive
     description:
@@ -577,10 +576,10 @@ packages:
     dependency: transitive
     description:
       name: vector_math
-      sha256: fa49e1674cb84acb900141714e6c6e1f9ae099827c24d141430ff6819db4e1bc
+      sha256: d530bd74fea330e6e364cda7a85019c434070188383e1cd8d9777ee586914c5b
       url: "https://pub.dev"
     source: hosted
-    version: "2.4.4"
+    version: "2.2.0"
   web:
     dependency: transitive
     description:
@@ -614,5 +613,5 @@ packages:
     source: hosted
     version: "3.1.4"
 sdks:
-  dart: ">=3.13.0-0 <4.0.0"
+  dart: ">=3.12.0 <4.0.0"
   flutter: ">=3.44.0"
