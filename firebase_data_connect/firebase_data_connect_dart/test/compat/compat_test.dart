@@ -18,15 +18,16 @@ import 'package:firebase_data_connect_dart/src/compat/errors.dart'
     show compatErrorOf;
 import 'package:firebase_data_connect_dart/src/errors.dart' as core;
 import 'package:firebase_data_connect_dart/src/transport/transport.dart';
+import 'package:firebase_data_connect_dart/src/version.dart';
 import 'package:test/test.dart';
 
 import '../support/fake_tokens.dart';
 import '../support/fake_transport.dart';
 
 const String _subscribeWarning =
-    'server push is not supported in 0.1.0; this stream shows results this app fetches';
+    'server push is not supported in $packageVersion; this stream shows results this app fetches';
 const String _cacheWarning =
-    'cache not supported in 0.1.0; queries go to the server';
+    'cache not supported in $packageVersion; queries go to the server';
 
 /// True when compiled to JavaScript.
 const bool _onWeb = bool.fromEnvironment('dart.library.js_interop');

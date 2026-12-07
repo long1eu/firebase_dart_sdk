@@ -2,7 +2,7 @@ name: firebase_remote_config_dart_platform
 description: >-
   FlutterFire Remote Config on the pure-Dart client: realtime updates and
   persistence on Linux, Windows and macOS.
-version: 0.2.3
+version: 0.2.4
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_remote_config/firebase_remote_config_dart_platform
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -40,7 +40,7 @@ dependencies:
   # Local development resolves firebase_app_dart, firebase_installations_dart
   # and firebase_remote_config_dart from the sibling packages through
   # pubspec_overrides.yaml (not published).
-  firebase_app_dart: ^0.2.4
+  firebase_app_dart: ^0.3.0
   # Reads the app's package name and signing SHA-1 on Android for an API key
   # limited to the app (readAppIdentityAtInitializeApp, flutterfire.dart).
   # Resolved from the sibling directory through pubspec_overrides.yaml.
@@ -48,7 +48,7 @@ dependencies:
   firebase_core: ^5.1.0
   firebase_core_platform_interface: ^8.1.1
   firebase_installations_dart: ^0.1.0
-  firebase_remote_config_dart: ^0.1.0
+  firebase_remote_config_dart: ^0.2.0
   firebase_remote_config_platform_interface: ^3.1.0
   flutter:
     sdk: flutter

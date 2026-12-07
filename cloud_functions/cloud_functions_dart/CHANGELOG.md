@@ -1,3 +1,9 @@
+## 0.1.2
+
+- No change in the API. The README, the example and the tests use the new names of `firebase_auth_providers_dart`
+  0.6.0 and `firebase_app_dart` 0.3.0 (`FirebaseAuth`, `IdTokenResult`).
+- Requires firebase_app_dart ^0.3.0.
+
 ## 0.1.1
 
 - Accepts `firebase_auth_providers_dart` 0.5.x (`^0.5.0`); 0.4.x is no longer allowed.

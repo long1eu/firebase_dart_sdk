@@ -1,3 +1,9 @@
+## 0.1.6
+
+- No change in the API. The documentation, README and example name `FirebaseAuth`, the new name of
+  `FirebaseUserAuth` in `firebase_auth_providers_dart` 0.6.0.
+- Requires firebase_auth_providers_dart ^0.6.0.
+
 ## 0.1.5
 
 - Requires firebase_auth_providers_dart ^0.5.0.

@@ -1,7 +1,8 @@
-## Unreleased
+## 0.4.0
 
 - Renamed `Reference.downloadUrl()` to `getDownloadUrl()`, `metadata()` to `getMetadata()`, `getBytes` to `getData` and
   `putBytes` to `putData` (matching FlutterFire).
+- Requires firebase_app_dart ^0.3.0.
 
 ## 0.3.0
 

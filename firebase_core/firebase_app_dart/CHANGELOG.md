@@ -1,6 +1,8 @@
-## Unreleased
+## 0.3.0
 
 - Renamed `GetTokenResult` to `IdTokenResult` (matching FlutterFire).
+- `AuthTokenProvider.getAccessToken` returns an `IdTokenResult`: an Auth provider of your own changes its
+  return type.
 
 ## 0.2.6
 

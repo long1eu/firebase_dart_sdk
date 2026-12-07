@@ -1,3 +1,8 @@
+## 0.1.1
+
+- No change in the API: `setUserId` passes the id to the named `setUserId(id:)` of `firebase_analytics_dart` 0.2.0.
+- Requires firebase_analytics_dart ^0.2.0 and firebase_app_dart ^0.3.0.
+
 ## 0.1.0
 
 First release: the official `firebase_analytics` API on Windows and Linux, where `firebase_analytics` has no

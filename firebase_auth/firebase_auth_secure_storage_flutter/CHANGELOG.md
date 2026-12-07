@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.6
 
 - **Linux: a keyring prompt nobody answers no longer freezes the app.** The plugin calls libsecret on the platform
   thread, where the root isolate runs, so a prompt for a new keyring or for a locked one stopped every timer, frame
@@ -26,6 +26,7 @@
   `SecureAuthStorage.keyringGateTimeout` and `SecureAuthStorage.resetKeyringGateForTesting()`, all
   `@visibleForTesting`. `test/linux/keyring_prompt_test.sh` runs the gate against a real gnome-keyring prompt in Xvfb
   (answered, answered late, dismissed).
+- Requires firebase_auth_providers_dart >=0.6.0 <0.7.0.
 
 ## 0.1.5
 

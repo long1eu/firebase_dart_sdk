@@ -1,3 +1,7 @@
+## 0.1.2
+
+- Requires firebase_app_dart ^0.3.0.
+
 ## 0.1.1
 
 - README: the status line no longer names a version; the CHANGELOG lists what each version changed.

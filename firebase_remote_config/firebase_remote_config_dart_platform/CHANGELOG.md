@@ -1,3 +1,9 @@
+## 0.2.4
+
+- No change in the API: the adapter maps the renamed `RemoteConfigFetchStatus.throttle` and
+  `ValueSource.valueRemote` of `firebase_remote_config_dart` 0.2.0.
+- Requires firebase_app_dart ^0.3.0 and firebase_remote_config_dart ^0.2.0.
+
 ## 0.2.3
 
 - A/B Testing: `use(analyticsFor: ...)` gives each app a `RemoteConfigAnalytics` connector (now exported), passed to

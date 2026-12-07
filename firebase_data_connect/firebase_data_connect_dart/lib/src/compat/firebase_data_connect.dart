@@ -15,12 +15,13 @@ import 'package:firebase_data_connect_dart/src/environment_stub.dart'
     as environment;
 import 'package:firebase_data_connect_dart/src/errors.dart' as core;
 import 'package:firebase_data_connect_dart/src/transport/transport.dart';
+import 'package:firebase_data_connect_dart/src/version.dart';
 import 'package:meta/meta.dart';
 
 const String _subscribeWarning =
-    'server push is not supported in 0.1.0; this stream shows results this app fetches';
+    'server push is not supported in $packageVersion; this stream shows results this app fetches';
 const String _cacheWarning =
-    'cache not supported in 0.1.0; queries go to the server';
+    'cache not supported in $packageVersion; queries go to the server';
 
 /// Builds the transport of a core client; for tests.
 typedef TransportFactory = OperationTransport Function(TransportConfig config);

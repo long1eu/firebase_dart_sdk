@@ -1,3 +1,9 @@
+## 0.1.5
+
+- No change in the API: the relay transport reads the `IdTokenResult` of `firebase_app_dart` 0.3.0 (was
+  `GetTokenResult`).
+- Requires firebase_app_dart ^0.3.0.
+
 ## 0.1.4
 
 - Accepts `firebase_auth_providers_dart` 0.5.x (`^0.5.0`); 0.4.x is no longer allowed.

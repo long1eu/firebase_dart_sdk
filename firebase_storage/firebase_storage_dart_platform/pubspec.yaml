@@ -3,7 +3,7 @@ description: >-
   Unofficial pure-Dart implementation of the FlutterFire Cloud Storage platform
   interface: the official firebase_storage API on Linux, or on any platform you
   choose.
-version: 0.3.2
+version: 0.3.3
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_storage/firebase_storage_dart_platform
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -40,10 +40,10 @@ flutter:
 dependencies:
   # Local development resolves firebase_storage_dart and firebase_app_dart from
   # the sibling packages through pubspec_overrides.yaml (not published).
-  firebase_app_dart: ^0.2.5
+  firebase_app_dart: ^0.3.0
   firebase_core: ^5.1.0
   firebase_core_platform_interface: ^8.1.1
-  firebase_storage_dart: ^0.3.0
+  firebase_storage_dart: ^0.4.0
   firebase_storage_platform_interface: ^6.1.0
   flutter:
     sdk: flutter
@@ -62,11 +62,11 @@ dev_dependencies:
   # again. Resolved from the sibling directories through
   # pubspec_overrides.yaml.
   firebase_auth: ^7.0.1
-  firebase_auth_dart_platform: ^0.3.1
+  firebase_auth_dart_platform: ^0.4.0
   # test/default_user_replaced_auth_test.dart registers another
   # FirebaseAuthPlatform.
   firebase_auth_platform_interface: ^9.1.2
-  firebase_auth_providers_dart: ^0.5.0
+  firebase_auth_providers_dart: ^0.6.0
   # The app-facing package the tests drive, as an app would.
   firebase_storage: ^14.1.0
   flutter_test:

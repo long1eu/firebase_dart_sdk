@@ -1,3 +1,9 @@
+## 0.2.3
+
+- No change in the API: `onDisconnect()` and `keepSynced` call the new methods of `firebase_database_dart` 0.3.0
+  (`onDisconnect()`, `keepSynced(bool)`).
+- Requires firebase_app_dart ^0.3.0 and firebase_database_dart ^0.3.0.
+
 ## 0.2.2
 
 - The rule for `useDartCore` is unchanged here (only the method-channel `firebase_core` is replaced, also with

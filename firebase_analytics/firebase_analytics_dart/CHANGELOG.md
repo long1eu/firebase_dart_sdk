@@ -1,6 +1,7 @@
-## Unreleased
+## 0.2.0
 
 - `setUserId` takes the id as a named argument, `setUserId(id: ...)`; `setUserId()` clears it (matching FlutterFire).
+- Requires firebase_app_dart ^0.3.0.
 
 ## 0.1.0
 

@@ -3,7 +3,7 @@ description: >-
   Unofficial secure storage for the Firebase Auth session of
   firebase_auth_providers_dart in command line tools and servers: Keychain,
   libsecret and DPAPI through dart:ffi.
-version: 0.1.5
+version: 0.1.6
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_auth/firebase_auth_secure_storage_dart
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -31,7 +31,7 @@ dependencies:
   # firebase_app_dart and secure_flow) from the sibling packages through
   # pubspec_overrides.yaml (not published). AuthStorage is the interface this
   # package implements.
-  firebase_auth_providers_dart: ^0.5.0
+  firebase_auth_providers_dart: ^0.6.0
   # The secret store of the system (Keychain, libsecret, DPAPI) and its
   # failure split; SecretStore and SecretStoreError are re-exported. Resolved
   # from the sibling package through pubspec_overrides.yaml until it is

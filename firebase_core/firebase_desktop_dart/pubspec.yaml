@@ -26,7 +26,7 @@ dependencies:
   cloud_firestore_dart_platform: ^0.3.0
   cloud_functions_dart_platform: ^0.1.1
   firebase_analytics_dart_platform: ^0.1.0
-  firebase_auth_dart_platform: ^0.3.3
+  firebase_auth_dart_platform: ^0.4.0
   firebase_database_dart_platform: ^0.2.2
   firebase_remote_config_dart_platform: ^0.2.3
   firebase_storage_dart_platform: ^0.3.2

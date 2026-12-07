@@ -2,7 +2,7 @@ name: firebase_analytics_dart_platform
 description: >-
   FlutterFire Analytics on the pure-Dart Measurement Protocol client, for
   Windows and Linux, where firebase_analytics has no implementation.
-version: 0.1.0
+version: 0.1.1
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_analytics/firebase_analytics_dart_platform
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -36,9 +36,9 @@ flutter:
 dependencies:
   # Local development resolves firebase_analytics_dart and firebase_app_dart
   # from the sibling packages through pubspec_overrides.yaml .
-  firebase_analytics_dart: ^0.1.0
+  firebase_analytics_dart: ^0.2.0
   firebase_analytics_platform_interface: ^6.1.0
-  firebase_app_dart: ^0.2.4
+  firebase_app_dart: ^0.3.0
   firebase_core: ^5.1.0
   firebase_core_platform_interface: ^8.1.1
   flutter:
