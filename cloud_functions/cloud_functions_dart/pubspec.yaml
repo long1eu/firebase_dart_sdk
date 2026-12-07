@@ -2,7 +2,7 @@ name: cloud_functions_dart
 description: >-
   Firebase callable Cloud Functions for pure Dart: calls and streaming calls on
   the VM and the web.
-version: 0.1.1
+version: 0.1.2
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/cloud_functions/cloud_functions_dart
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -29,7 +29,7 @@ dependencies:
   _firebase_transport_dart: ^0.1.2
   # Resolved from ../../firebase_core/firebase_app_dart through
   # pubspec_overrides.yaml while it is not published yet.
-  firebase_app_dart: ^0.2.4
+  firebase_app_dart: ^0.3.0
   # 1.6.0: AbortableRequest, and BrowserClient streams response bodies.
   http: ^1.6.0
   meta: ^1.11.0
@@ -38,6 +38,6 @@ dev_dependencies:
   args: ^2.5.0
   fake_async: ^1.3.0
   # The production verification kit signs a test user in.
-  firebase_auth_providers_dart: ^0.5.0
+  firebase_auth_providers_dart: ^0.6.0
   lints: ^6.1.0
   test: ^1.25.0

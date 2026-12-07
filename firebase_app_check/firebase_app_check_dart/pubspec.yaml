@@ -2,7 +2,7 @@ name: firebase_app_check_dart
 description: >-
   Firebase App Check for pure Dart: debug and custom providers, token caching
   and refresh, on the VM and the web.
-version: 0.1.1
+version: 0.2.0
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_app_check/firebase_app_check_dart
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -25,7 +25,7 @@ resolution: workspace
 
 dependencies:
   _firebase_transport_dart: ^0.1.0
-  firebase_app_dart: ^0.2.4
+  firebase_app_dart: ^0.3.0
   firebase_installations_dart: ^0.1.0
   http: ^1.6.0
   meta: ^1.11.0

@@ -1,7 +1,8 @@
-## Unreleased
+## 0.2.0
 
 - Renamed `RemoteConfigFetchStatus.throttled` to `throttle` and the `ValueSource` values `none`, `defaults` and `remote`
   to `valueStatic`, `valueDefault` and `valueRemote` (matching FlutterFire).
+- Requires firebase_app_dart ^0.3.0.
 
 ## 0.1.2
 

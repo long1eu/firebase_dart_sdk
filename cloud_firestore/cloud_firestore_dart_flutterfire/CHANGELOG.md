@@ -1,3 +1,9 @@
+## 0.1.9
+
+- `FlutterFireAuthTokenProvider.getAccessToken` returns an `IdTokenResult`, the new name of `GetTokenResult` in
+  `firebase_app_dart` 0.3.0.
+- Requires firebase_app_dart ^0.3.0.
+
 ## 0.1.8
 
 - Requires cloud_firestore_dart >=0.4.0 <0.5.0.

@@ -1,6 +1,7 @@
-## Unreleased
+## 0.2.0
 
 - Renamed `FirebaseAppCheck.onTokenChanged` to `onTokenChange` (matching FlutterFire).
+- Requires firebase_app_dart ^0.3.0.
 
 ## 0.1.1
 

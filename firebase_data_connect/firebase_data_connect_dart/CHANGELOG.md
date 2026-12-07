@@ -1,6 +1,8 @@
-## Unreleased
+## 0.1.1
 
 - Requires grpc 5.2.1 and http2 3 (through `_firebase_transport_grpc_dart`).
+- The warnings of `subscribe()` and of the cache settings name the package version in use; they always said 0.1.0.
+- Requires firebase_app_dart ^0.3.0.
 
 ## 0.1.0
 

@@ -1,3 +1,9 @@
+## 0.1.4
+
+- No change in the API: the token source reads the `IdTokenResult` of `firebase_app_dart` 0.3.0 (was
+  `GetTokenResult`).
+- Requires firebase_app_dart ^0.3.0.
+
 ## 0.1.3
 
 - Security: rule E (`EmulatorHost`) refuses more production hosts: `googleusercontent.com`, `hosted.app`,

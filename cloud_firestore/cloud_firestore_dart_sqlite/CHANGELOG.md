@@ -1,3 +1,7 @@
+## 0.1.8
+
+- Requires firebase_app_dart ^0.3.0.
+
 ## 0.1.7
 
 - Requires cloud_firestore_dart >=0.4.0 <0.5.0.

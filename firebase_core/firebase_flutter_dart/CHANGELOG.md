@@ -1,13 +1,17 @@
-## Unreleased
+## 0.2.0
 
 - Linux: `initialize` no longer freezes the app on a keyring prompt nobody answers. Its probe of the secure store
   goes through the keyring gate of `firebase_auth_secure_storage_flutter` (see its CHANGELOG): a prompt not answered
   within 60 s, a dismissed prompt, a locked keyring or a failure of the gate is an unavailable store, and the session
   is kept in memory with the printed line (code `KeyringTimeout`, `KeyringLocked`, `KeyringUnreachable` or
   `KeyringGateFailed`); the session stored in the keyring is not touched. While the prompt is open the app keeps
-  running. Needs the next version of `firebase_auth_secure_storage_flutter`; the constraint is raised when it is
-  released.
+  running. Requires firebase_auth_secure_storage_flutter
+  ^0.1.6.
 - Renamed `FirebaseUserAuth` to `FirebaseAuth` (matching FlutterFire).
+- `FirebaseFlutter.auth` is a `FirebaseAuth`. The library re-exports `firebase_app_dart` 0.3.0,
+  `firebase_auth_providers_dart` 0.6.0 and `firebase_database_dart` 0.3.0 with their renames (see their
+  CHANGELOGs).
+- Requires firebase_app_dart ^0.3.0, firebase_auth_providers_dart ^0.6.0 and firebase_database_dart ^0.3.0.
 
 ## 0.1.2
 

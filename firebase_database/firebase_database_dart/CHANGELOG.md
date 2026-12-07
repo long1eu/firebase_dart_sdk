@@ -1,7 +1,8 @@
-## Unreleased
+## 0.3.0
 
 - Matching FlutterFire: `DatabaseReference.onDisconnect` is a method (`onDisconnect()`), `Query.startKeepingSynced()`
   and `stopKeepingSynced()` are one `keepSynced(bool value)`, and `goOnline()` and `goOffline()` return a `Future<void>`.
+- Requires firebase_app_dart ^0.3.0.
 
 ## 0.2.3
 

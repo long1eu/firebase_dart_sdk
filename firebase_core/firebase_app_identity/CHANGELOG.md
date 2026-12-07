@@ -1,3 +1,9 @@
+## 0.1.3
+
+- No change in the API. The documentation names `FirebaseAuth`, the new name of `FirebaseUserAuth` in
+  `firebase_auth_providers_dart` 0.6.0.
+- Requires firebase_app_dart ^0.3.0.
+
 ## 0.1.2
 
 - The wrapper that `readAppIdentityAtInitializeApp` installs on Android is a `MethodChannelFirebase`, so it still

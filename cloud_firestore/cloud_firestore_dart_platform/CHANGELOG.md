@@ -1,4 +1,4 @@
-## Unreleased
+## 0.3.1
 
 - 0.3.0 left out of its CHANGELOG: the `settings` setter refuses every setting `cloud_firestore_dart` refuses (a
   `cacheSizeBytes` below the minimum, for example) at the call also before the first operation. Before, with no
@@ -7,6 +7,9 @@
   `sslEnabled: true`: the adapter does not apply the emulator host rule to that call, and connects to the host as a
   plain TLS host, as `Settings(host: 'host:port')` does. An emulator behind TLS under a suffix the rule refuses (on
   Cloud Run, `*.run.app`) therefore keeps working here.
+- The documentation names `FirebaseAuth`, the new name of `FirebaseUserAuth` in `firebase_auth_providers_dart`
+  0.6.0.
+- Requires firebase_app_dart ^0.3.0.
 
 ## 0.3.0
 

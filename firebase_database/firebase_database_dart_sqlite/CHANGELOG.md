@@ -1,3 +1,9 @@
+## 0.2.4
+
+- No change in the API. The example uses the new names of `firebase_database_dart` 0.3.0
+  (`keepSynced(true)`, `await goOffline()`).
+- Requires firebase_database_dart ^0.3.0.
+
 ## 0.2.3
 
 - NOTICE: attribution of the ported Firebase SDK code.

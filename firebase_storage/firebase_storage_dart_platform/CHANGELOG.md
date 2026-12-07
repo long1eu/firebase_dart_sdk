@@ -1,3 +1,9 @@
+## 0.3.3
+
+- No change in the API: `getDownloadURL`, `getMetadata` and `getData` call the renamed methods of
+  `firebase_storage_dart` 0.4.0 (`getDownloadUrl`, `getMetadata`, `getData`).
+- Requires firebase_app_dart ^0.3.0 and firebase_storage_dart ^0.4.0.
+
 ## 0.3.2
 
 - `useDartCore: true` no longer replaces a `firebase_core` implementation that is already in place: like the

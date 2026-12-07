@@ -1,7 +1,8 @@
-## Unreleased
+## 0.4.2
 
 - Requires grpc 5.2.1 and http2 3 (through `_firebase_transport_grpc_dart`). http2 3.1 fixed the reset race that
   terminated a connection when a call was cancelled while its trailers were on their way; a test now pins the fix.
+- Requires firebase_app_dart ^0.3.0.
 
 ## 0.4.1
 

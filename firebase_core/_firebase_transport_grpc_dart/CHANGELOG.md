@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.2
 
 - Requires grpc 5.2.1 and http2 3. `KeepAliveTransportConnection` implements http2 3's `peerMaxConcurrentStreams` and
   `terminate(errorCode, message)`.

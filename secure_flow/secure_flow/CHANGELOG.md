@@ -1,3 +1,9 @@
+## 0.4.3
+
+- No change in the API. The documentation of `AppleWebResult.authorizationCode` names
+  `FirebaseAuth.revokeTokenWithAuthorizationCode` of `firebase_auth_providers_dart` 0.6.0 (was
+  `FirebaseUserAuth.revokeToken`).
+
 ## 0.4.2
 
 - **New library `package:secure_flow/crypto.dart`**: `randomUnreservedString`, `constantTimeEquals` and

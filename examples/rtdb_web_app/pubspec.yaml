@@ -10,8 +10,8 @@ environment:
 resolution: workspace
 
 dependencies:
-  firebase_app_dart: ^0.2.4
-  firebase_database_dart: ^0.2.0
+  firebase_app_dart: ^0.3.0
+  firebase_database_dart: ^0.3.0
   web: ^1.1.0
 
 dev_dependencies:
