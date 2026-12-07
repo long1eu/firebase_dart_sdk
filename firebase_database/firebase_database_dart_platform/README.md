@@ -335,7 +335,7 @@ that same object. With `applyLocally: false`, listeners see no local event befor
 | --- | --- | --- |
 | Linux | automatic (`dartPluginClass`) | `firebase_core` is installed too, unless another package did it first. FlutterFire has no Linux plugin for `firebase_database`. Run on Linux x64 (Debian 13 container): the example app builds and passes its 4 integration tests under a virtual display |
 | Windows | automatic when a direct dependency (`dartPluginClass`) | replaces FlutterFire's native plugin (C++ SDK); `firebase_core` stays native. Run on Windows 11 x64, Flutter 3.47.8, debug: the example app passes its 4 integration tests against the emulator |
-| macOS | automatic when a direct dependency (`dartPluginClass`) | replaces FlutterFire's native plugin, which should leave the build (proven on Windows only); `firebase_core` stays native; not run yet |
+| macOS | automatic when a direct dependency (`dartPluginClass`) | replaces FlutterFire's native plugin, which stays in the build (proven on Windows only); `firebase_core` stays native; not run yet |
 | Android, iOS | `FirebaseDatabaseDart.use()` | `firebase_core` and the native SDK stay in the build |
 | Web | not supported | use the official plugin |
 

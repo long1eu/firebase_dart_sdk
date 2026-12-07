@@ -100,7 +100,7 @@ written anywhere else instead. Common cases:
 
 | Platform | Cause | Remedy in the message |
 | --- | --- | --- |
-| Linux | no Secret Service or no D-Bus session bus (SSH, CI, containers) | install `libsecret-1-0`, run GNOME Keyring or KDE Wallet (headless: `dbus-run-session`, then `gnome-keyring-daemon --unlock`), or pass a `FileAuthStorage` |
+| Linux | no Secret Service or no D-Bus session bus (SSH, CI, containers) | install `libsecret-1-0`, run GNOME Keyring or KDE Wallet (headless: `dbus-run-session`, then `gnome-keyring-daemon --unlock` with a non-empty password; an empty one still opens a prompt nobody can answer: `dbus-run-session -- sh -c 'printf "%s" "$KEYRING_PASSWORD" | gnome-keyring-daemon --unlock --components=secrets; ./your_app'`), or pass a `FileAuthStorage` |
 | Linux | `KeyringLocked` | unlock the login keyring |
 | macOS | `errSecMissingEntitlement` (-34018) | add the entitlement below and sign the app, or use the legacy keychain |
 | iOS, macOS | `errSecInteractionNotAllowed` (-25308) | the device is locked; use `KeychainAccessibility.first_unlock` |

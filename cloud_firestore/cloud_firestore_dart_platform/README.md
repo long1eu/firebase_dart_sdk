@@ -24,8 +24,8 @@ an opt-in through `CloudFirestoreDart.use()`, for one Dart implementation everyw
 - **Linux desktop.** Neither `cloud_firestore` nor `firebase_core` has a Linux implementation. With this package
   they work there: it registers itself on Linux, and also installs a small Dart implementation of `firebase_core`.
 - **Windows and macOS desktop.** Listed as a direct dependency, it replaces the native `cloud_firestore` plugin,
-  whose Firebase SDK should then leave the build (the C++ SDK on Windows; proven on Windows only, not yet run on
-  macOS), with no code.
+  whose Firebase SDK stays in the build (the C++ SDK is linked on Windows), with no code. Proven on Windows;
+  run on macOS on 2026-12-07 through `firebase_desktop_dart`. With `firebase_desktop_dart`, `useFirebaseDart()` installs the adapter at run time; no direct dependency needed.
 - **One implementation everywhere.** On Android, iOS and the web you can choose to run Firestore through
   `cloud_firestore_dart` instead of the native SDK, for example to get the same behaviour on every platform.
 
@@ -50,9 +50,10 @@ await FirebaseFirestore.instance.doc('cities/SF').set({'name': 'San Francisco'})
 
 **On Windows and macOS** nothing else is needed either, as long as the app lists this package as a direct
 dependency (as above): the Flutter tool then prefers it over the native implementation inside `cloud_firestore` (which
-should then leave the build) and calls `CloudFirestoreDart.registerWith()` before `main()`.
+stays in the build) and calls `CloudFirestoreDart.registerWith()` before `main()`.
 `firebase_core` stays native, so `flutterfire configure` options work as they are. (Proven on Windows 11 with the
-Realtime Database package of this repository, which declares Windows the same way; not run on macOS yet.)
+Realtime Database package of this repository, which declares Windows the same way; run on macOS on 2026-12-07 through
+`firebase_desktop_dart`.) With `firebase_desktop_dart`, `useFirebaseDart()` installs the adapter at run time; no direct dependency needed.
 
 **On Android, iOS and the web**, call `CloudFirestoreDart.use()` at the start of `main()`, before the first use of
 `Firebase` or `FirebaseFirestore`:
@@ -182,7 +183,7 @@ How the plugin tooling resolves implementations, and what `dependency_overrides`
   is used even as a transitive dependency. On Windows and macOS `cloud_firestore` has its own native
   implementation, and a **direct** dependency on this package wins over it (the Flutter tool prefers a direct
   dependency that `implements` the plugin over the app-facing package's own implementation); as a transitive
-  dependency it loses, and the app calls `use()`. Two direct dependencies that both implement it are a build
+  dependency it loses, and the app calls `use()`. With `firebase_desktop_dart`, `useFirebaseDart()` installs the adapter at run time; no direct dependency needed. Two direct dependencies that both implement it are a build
   error, and the fix is to remove one.
 - `dependency_overrides` cannot remove a plugin or change which one registers. Use it only to force a version, for
   example when a newer `cloud_firestore` needs a `cloud_firestore_platform_interface` outside this package's range
@@ -258,8 +259,8 @@ What `cloud_firestore` can ask of a platform implementation, and what this one d
 | Platform | Selected by | Notes |
 | --- | --- | --- |
 | Linux | automatic (`dartPluginClass`) | `DartFirebaseCore` is installed too; tried in a debug build on Debian 13 x86_64 with Flutter 3.44.9 and in a release build on Ubuntu 24.04 arm64 (a container) with Flutter 3.50.1 (`examples/flutterfire_on_linux`) |
-| Windows | automatic when a direct dependency (`dartPluginClass`) | Replaces the native plugin (C++ SDK), which should leave the build (proven with the Database adapter); `firebase_core` stays native. Run with `use()` on Windows 11 x64 (Flutter 3.47.8, against the emulator): `examples/flutterfire_on_windows` passed its integration tests, sum and average aggregations included, and the disk cache across a restart; the automatic registration is not run yet |
-| macOS | automatic when a direct dependency (`dartPluginClass`) | Replaces the native plugin, which should leave the build (not yet run on macOS); `firebase_core` stays native; not run yet |
+| Windows | automatic when a direct dependency (`dartPluginClass`) | Replaces the native plugin (C++ SDK), which stays in the build (linked); `firebase_core` stays native. Run with `use()` on Windows 11 x64 (Flutter 3.47.8, against the emulator): `examples/flutterfire_on_windows` passed its integration tests, sum and average aggregations included, and the disk cache across a restart; the automatic registration is not run yet |
+| macOS | automatic when a direct dependency (`dartPluginClass`) | Replaces the native plugin, which stays in the build; `firebase_core` stays native; ran on 2026-12-07 through `firebase_desktop_dart` (Firestore and Auth only) |
 | Android, iOS | `CloudFirestoreDart.use()` | `firebase_core` and the native Firestore SDK stay in the build; not run on these platforms yet |
 | Web | `CloudFirestoreDart.use()` | `cloud_firestore_dart` on the web is supported in Chrome; not run through this package |
 

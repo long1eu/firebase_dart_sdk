@@ -204,6 +204,6 @@ the cancel never reaches this package (nor the native plugins). To end the reque
 | --- | --- | --- |
 | Linux | automatic (`dartPluginClass`) | `firebase_core` is installed too, unless another package did it first |
 | Windows | automatic (`dartPluginClass`) | `cloud_functions` has no Windows implementation; `firebase_core` stays native |
-| macOS | automatic when a direct dependency (`dartPluginClass`) | replaces the native plugin, which should leave the build (not yet run on macOS); `firebase_core` stays native |
+| macOS | automatic when a direct dependency (`dartPluginClass`) | replaces the native plugin, which stays in the build (not yet run on macOS); `firebase_core` stays native |
 | Android, iOS | `FirebaseFunctionsDart.use()` | `firebase_core` stays native |
 | Web | not supported | use the official plugin |
