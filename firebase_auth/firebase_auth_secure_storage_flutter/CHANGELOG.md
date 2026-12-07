@@ -1,3 +1,32 @@
+## Unreleased
+
+- **Linux: a keyring prompt nobody answers no longer freezes the app.** The plugin calls libsecret on the platform
+  thread, where the root isolate runs, so a prompt for a new keyring or for a locked one stopped every timer, frame
+  and channel reply until it was answered, for ever when nobody was there (Xvfb, a kiosk, a desktop left alone).
+  Before the first plugin call of the isolate, a gate now asks the keyring the same question from a helper isolate
+  (`probeSecretStore` of `secure_flow_store`, new dependency) and waits for it at most 60 s: it stores, reads back
+  and deletes an item `<namespace>/.gate-<pid>-<random>` of the service `firebase_auth_secure_storage`, never a
+  session. The plugin is called only after the gate passed, or found no D-Bus session bus (the plugin then fails at
+  once with its own error, as before). Every other answer fails the call without a plugin call, with a
+  `SecureAuthStorageException` whose `isUnavailable` is true (false for a delete, as before) and whose `code` is
+  `KeyringTimeout` (no answer within 60 s, a prompt may be waiting), `KeyringLocked` (a dismissed unlock prompt),
+  `KeyringUnreachable` (a dismissed "new keyring" prompt, no Secret Service on the bus) or `KeyringGateFailed` (any
+  failure of the gate itself). A caller that falls back on `isUnavailable` (the default storage of
+  `firebase_auth_dart_platform`, `FirebaseFlutter.initialize` of `firebase_flutter_dart`) then keeps the run's session
+  in memory; the session stored in the keyring is not touched. One gate per isolate, for every instance; after a
+  pass later calls skip it, after any other end the next call starts a new one, and while a gate that timed out still
+  waits for its prompt, calls fail at once. Not under `flutter test`.
+- Changes of behaviour on Linux: a dismissed "new keyring" prompt, and a Secret Service on the bus without a login
+  keyring and without a display, are now unavailable (memory at once, one prompt) instead of a `Libsecret error` that
+  was not; no Secret Service on the bus is `KeyringUnreachable` instead of `Libsecret error` (still unavailable). An
+  app whose own `SecureAuthStorage` starts with a read now gets the keyring prompt (or, with nobody there, the 60 s
+  wait and then a `KeyringTimeout`) at that read, where the plugin's read used to return null at once on a profile
+  without a keyring and only the first write prompted.
+- For tests: `SecureAuthStorage.keyringGateOverride` (a `KeyringGate` that answers a `KeyringGateResult`),
+  `SecureAuthStorage.keyringGateTimeout` and `SecureAuthStorage.resetKeyringGateForTesting()`, all
+  `@visibleForTesting`. `test/linux/keyring_prompt_test.sh` runs the gate against a real gnome-keyring prompt in Xvfb
+  (answered, answered late, dismissed).
+
 ## 0.1.5
 
 - A failed `delete` (a sign-out) is never `isUnavailable`, and its `remedy` never suggests another storage, as in

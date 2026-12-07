@@ -28,6 +28,9 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_secure_storage: ^11.2.0
+  # The keyring gate of Linux: probeSecretStore in a helper isolate, through
+  # libsecret over dart:ffi. Pure Dart; imported only where dart:io is.
+  secure_flow_store: ^0.1.2
 
 dev_dependencies:
   flutter_test:

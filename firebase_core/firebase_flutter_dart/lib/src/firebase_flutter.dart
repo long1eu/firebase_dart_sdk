@@ -37,9 +37,11 @@ class FirebaseFlutter {
   /// 3. creates its [FirebaseAuth] and restores the session. A probe first writes, reads back
   ///    and deletes a test entry in the platform's secure store (`SecureAuthStorage`). When it
   ///    passes, the session is kept there. When a step fails because the store cannot be used in
-  ///    this run (no Secret Service on Linux, no Keychain entitlement on macOS, no interactive
-  ///    logon on Windows), the session is kept in memory only and the user signs in again at the
-  ///    next start; it is never written to a plain file. [authEmulatorHost] (`host:port`) sends
+  ///    this run (no Secret Service on Linux, a Linux keyring prompt not answered within 60 s or
+  ///    dismissed, no Keychain entitlement on macOS, no interactive logon on Windows), the session
+  ///    is kept in memory only and the user signs in again at the next start; it is never written
+  ///    to a plain file. On Linux the probe waits for the keyring gate of
+  ///    `firebase_auth_secure_storage_flutter`, so an open keyring prompt does not freeze the app. [authEmulatorHost] (`host:port`) sends
   ///    Auth to the emulator;
   /// 4. finds the application support directory, where [firestore] and [database] keep their
   ///    SQLite caches (none on the web: memory caches there).

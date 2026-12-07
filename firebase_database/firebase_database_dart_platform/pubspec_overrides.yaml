@@ -33,3 +33,6 @@ dependency_overrides:
   # cloud_firestore_dart depends on it.
   _firebase_transport_grpc_dart:
     path: ../../firebase_core/_firebase_transport_grpc_dart
+  # A dependency of firebase_auth_secure_storage_flutter (its keyring gate on Linux).
+  secure_flow_store:
+    path: ../../secure_flow/secure_flow_store

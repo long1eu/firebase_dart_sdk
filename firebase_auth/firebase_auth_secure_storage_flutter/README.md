@@ -102,6 +102,8 @@ written anywhere else instead. Common cases:
 | --- | --- | --- |
 | Linux | no Secret Service or no D-Bus session bus (SSH, CI, containers) | install `libsecret-1-0`, run GNOME Keyring or KDE Wallet (headless: `dbus-run-session`, then `gnome-keyring-daemon --unlock` with a non-empty password; an empty one still opens a prompt nobody can answer: `dbus-run-session -- sh -c 'printf "%s" "$KEYRING_PASSWORD" | gnome-keyring-daemon --unlock --components=secrets; ./your_app'`), or pass a `FileAuthStorage` |
 | Linux | `KeyringLocked` | unlock the login keyring |
+| Linux | `KeyringTimeout`: the keyring did not answer the [gate](#linux) within 60 s, a prompt may be waiting | unlock the keyring and start the app again, or pass a `FileAuthStorage`; for a delete, answer the prompt and sign out again |
+| Linux | `KeyringUnreachable` (no Secret Service on the bus, a dismissed "new keyring" prompt) or `KeyringGateFailed` | as for no Secret Service above |
 | macOS | `errSecMissingEntitlement` (-34018) | add the entitlement below and sign the app, or use the legacy keychain |
 | iOS, macOS | `errSecInteractionNotAllowed` (-25308) | the device is locked; use `KeychainAccessibility.first_unlock` |
 | Android | Keystore failure, for example "Failed to unwrap key" | see [Android](#android) |
@@ -110,7 +112,7 @@ written anywhere else instead. Common cases:
 
 This package does not fall back on its own, so an app never believes it has secure storage when it has a file.
 `SecureAuthStorageException.isUnavailable` tells a store that cannot be used at all in this run (no plugin, a Linux
-session without a Secret Service or with a locked keyring, `errSecMissingEntitlement`, `errSecNotAvailable` or
+session without a Secret Service or with a locked keyring, any refusal of the Linux keyring gate, `errSecMissingEntitlement`, `errSecNotAvailable` or
 `errSecNoDefaultKeychain` on iOS and macOS, `CryptProtectData` or `CryptUnprotectData` refused with `E_ACCESSDENIED` on Windows) from a failure that may concern a stored value (one that cannot be parsed
 or decrypted, an iOS device locked for now). A caller that uses another storage when the store is unavailable must
 do it only for the first kind: for the second, the stored session would look signed out. A failed `delete` (a
@@ -182,7 +184,7 @@ While the user is signed out, every start reads `migrateFrom` once per key (a mi
 | iOS | Keychain, accessible while unlocked (the plugin's default) | nothing; see below for background use |
 | macOS | data-protection keychain | the entitlement below, in a signed app |
 | Android | AES-GCM values, key wrapped by an RSA-OAEP Keystore key (`AndroidOptions()`, API 23+) | exclude it from Auto Backup |
-| Linux | one libsecret secret per `APPLICATION_ID` | `libsecret-1-dev` to build, `libsecret-1-0` and a running Secret Service to run |
+| Linux | one libsecret secret per `APPLICATION_ID`, behind a [keyring gate](#linux) | `libsecret-1-dev` to build, `libsecret-1-0` and a running Secret Service to run |
 | Windows | one DPAPI-encrypted map of all values in `flutter_secure_storage.dat` in the application support directory (DPAPI CurrentUser) | the C++ ATL libraries of Visual Studio Build Tools to build; an interactive logon to use it |
 | Web | the plugin's experimental WebCrypto wrapping in `localStorage` | not recommended; see below |
 
@@ -300,6 +302,45 @@ deletes the app's own `flutter_secure_storage` values too). Keep the values out 
 says: set `android:allowBackup="false"` in `AndroidManifest.xml`, or exclude the `FlutterSecureStorage` shared
 preferences in your backup rules.
 
+### Linux
+
+The plugin calls libsecret on the platform thread, where the root isolate runs: while a keyring prompt is open (a
+keyring to create, or a locked one to unlock) no timer, frame or channel reply runs, and a prompt nobody answers
+(Xvfb, a kiosk) froze the app for ever. So before the first plugin call of the isolate a gate asks the keyring the
+same question from a helper isolate, through `secure_flow_store`, and waits at most 60 s: it stores, reads back and
+deletes an item `<namespace>/.gate-<pid>-<random>` of the service `firebase_auth_secure_storage` (never a session)
+in the default collection, where the plugin stores. A prompt then opens in the helper, and the app keeps running.
+
+| The gate | Then |
+| --- | --- |
+| passed (the keyring exists and is unlocked) | the plugin is called; later calls skip the gate |
+| no D-Bus session bus (or no libsecret) | the plugin is called and fails at once with its own error, as before |
+| no answer within 60 s | `KeyringTimeout`, no plugin call |
+| locked (an unlock prompt dismissed) | `KeyringLocked`, no plugin call |
+| unreachable (a "new keyring" prompt dismissed, no Secret Service on the bus, no prompter) | `KeyringUnreachable`, no plugin call |
+| any failure of the gate itself | `KeyringGateFailed`, no plugin call |
+
+Whenever a Secret Service is on the bus and the gate did not pass, the plugin may prompt, so it is not called. Every
+refusal is `isUnavailable` (not for a delete), and nothing is read from or written to the keyring: the stored session
+is not touched. One gate per isolate (a background isolate runs its own), for every instance: after any refusal the next call starts a new gate, except
+while a gate that timed out still waits for its prompt (it cannot be cancelled), when calls fail at once. A gate that
+passes late lets later calls through. Read, write and delete wait for it alike, so an app whose own
+`SecureAuthStorage` starts with a read gets the prompt (or the 60 s wait and a `KeyringTimeout`) at that read; the
+plugin alone prompted only at the first write. The gate does not run under `flutter test`: a process with
+`FLUTTER_TEST` in its environment calls the plugin without it (`flutter_tools` sets it for the unit tests, not for
+an app run by `flutter test integration_test -d linux`).
+
+Not covered:
+
+- A keyring locked again later in the run (Seahorse, lock on idle): the plugin's next call prompts on the platform
+  thread, as before.
+- A provider that asks per item (KeePassXC "confirm access"), and a plugin item in a locked collection other than the
+  default one (the plugin's lookup unlocks it): the gate's item is not the plugin's.
+- The app's own `flutter_secure_storage` calls and other libsecret users in the process are not gated. A gate asks
+  libsecret also when the app passed a `FlutterSecureStorage` whose Linux implementation is not the plugin's.
+- A process killed between the gate's store and its delete leaves one `.gate-` item; it is never cleaned up.
+- `firebase_auth_secure_storage_dart` (command line) blocks the same way on a prompt; its documentation says so.
+
 ### Windows
 
 `flutter_secure_storage_windows` keeps every value in one map, encrypted with DPAPI for the current user, in
@@ -324,6 +365,11 @@ options per platform, each error remedy, and every migration path. The Windows i
 channel: it keeps one DPAPI-encrypted map in `flutter_secure_storage.dat` and calls the legacy C++ Credential Manager
 path over the channel on every read and write. Its errors are tested by shape only, with an exception whose
 `toString()` is that of `WindowsException` of `package:win32` 6.x; DPAPI itself never runs in the tests.
+
+The keyring gate of Linux is unit tested with a fake gate (`SecureAuthStorage.keyringGateOverride`): each answer,
+the timeout, a late pass or failure, and that the plugin is not called after a refusal. `test/linux/keyring_prompt_test.sh`
+runs it against a real gnome-keyring prompt in Xvfb, answered with `xdotool` in time, late or dismissed; the script
+says what it needs.
 
 The integration tests of `example/` are for the real macOS keychain, in a signed build; see
 [Signed integration tests](#signed-integration-tests).

@@ -390,7 +390,10 @@ class MarkingFileStorage implements AuthStorage {
 /// What is not covered: a session stored by an earlier run comes back at the
 /// next start when a run without the store ended without a delete (also when
 /// another user signed in during it), and when both the delete and the mark
-/// of a sign-out failed.
+/// of a sign-out failed. On Linux such a run also comes from a keyring prompt
+/// answered later than the timeout of the keyring gate of
+/// `firebase_auth_secure_storage_flutter` (60 s): that user is signed out for
+/// the run although the keyring holds his session.
 ///
 /// The probe entry is deleted in every case where it may have been written.
 /// Operations started while the probe runs wait for it. Without a services
