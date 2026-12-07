@@ -431,39 +431,37 @@ AdditionalUserInfo? additionalUserInfoOf(dart_auth.AdditionalUserInfo? info) =>
       );
 
 /// [user] in the shape the interface's `UserPlatform` reads.
-InternalUserDetails userDetailsOf(dart_auth.AuthUser user) =>
-    InternalUserDetails(
-      userInfo: InternalUserInfo(
-        uid: user.uid,
-        email: user.email,
-        displayName: user.displayName,
-        photoUrl: user.photoUrl,
-        phoneNumber: user.phoneNumber,
-        isAnonymous: user.isAnonymous,
-        isEmailVerified: user.emailVerified,
-        providerId: 'firebase',
-        tenantId: user.tenantId,
-        creationTimestamp: user.metadata.creationTime?.millisecondsSinceEpoch,
-        lastSignInTimestamp:
-            user.metadata.lastSignInTime?.millisecondsSinceEpoch,
-      ),
-      providerData: <Map<Object?, Object?>?>[
-        for (final dart_auth.UserInfo info in user.providerData)
-          <Object?, Object?>{
-            'uid': info.uid,
-            'email': info.email,
-            'displayName': info.displayName,
-            'photoUrl': info.photoUrl,
-            'phoneNumber': info.phoneNumber,
-            'providerId': info.providerId,
-            'isAnonymous': false,
-            'isEmailVerified': false,
-          },
-      ],
-    );
+InternalUserDetails userDetailsOf(dart_auth.User user) => InternalUserDetails(
+  userInfo: InternalUserInfo(
+    uid: user.uid,
+    email: user.email,
+    displayName: user.displayName,
+    photoUrl: user.photoUrl,
+    phoneNumber: user.phoneNumber,
+    isAnonymous: user.isAnonymous,
+    isEmailVerified: user.emailVerified,
+    providerId: 'firebase',
+    tenantId: user.tenantId,
+    creationTimestamp: user.metadata.creationTime?.millisecondsSinceEpoch,
+    lastSignInTimestamp: user.metadata.lastSignInTime?.millisecondsSinceEpoch,
+  ),
+  providerData: <Map<Object?, Object?>?>[
+    for (final dart_auth.UserInfo info in user.providerData)
+      <Object?, Object?>{
+        'uid': info.uid,
+        'email': info.email,
+        'displayName': info.displayName,
+        'photoUrl': info.photoUrl,
+        'phoneNumber': info.phoneNumber,
+        'providerId': info.providerId,
+        'isAnonymous': false,
+        'isEmailVerified': false,
+      },
+  ],
+);
 
 /// The claims of an ID token as the interface returns them.
-IdTokenResult idTokenResultOf(dart_app.GetTokenResult token) {
+IdTokenResult idTokenResultOf(dart_app.IdTokenResult token) {
   final Map<String, dynamic> claims = token.claims;
   int? millis(String claim) {
     final Object? seconds = claims[claim];

@@ -1,3 +1,8 @@
+## Unreleased
+
+- Renamed `RemoteConfigFetchStatus.throttled` to `throttle` and the `ValueSource` values `none`, `defaults` and `remote`
+  to `valueStatic`, `valueDefault` and `valueRemote` (matching FlutterFire).
+
 ## 0.1.2
 
 - README: the status line no longer names a version; the CHANGELOG lists what each version changed.

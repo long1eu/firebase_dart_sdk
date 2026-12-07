@@ -13,7 +13,7 @@ Future<void> main() async {
   final Reference file = storage.ref(freshFolder('url')).child('hello.txt');
   await file.putString('shared by link');
 
-  final String url = await file.downloadUrl();
+  final String url = await file.getDownloadUrl();
   print(url.replaceAll(RegExp(r'token=[^&]+'), 'token=<token>'));
 
   // Any HTTP client can read it.
@@ -25,7 +25,7 @@ Future<void> main() async {
 
   // The token is part of the metadata. The emulator creates one when the
   // object has none.
-  print('tokens: ${(await file.metadata()).downloadTokens.length}');
+  print('tokens: ${(await file.getMetadata()).downloadTokens.length}');
 
   await file.delete();
   storage.close();

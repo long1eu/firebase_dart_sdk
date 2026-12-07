@@ -43,7 +43,7 @@ enum StorageErrorCode {
   /// The object has no download token.
   noDownloadUrl('no-download-url'),
 
-  /// The object is larger than the `maxSize` of `Reference.getBytes`.
+  /// The object is larger than the `maxSize` of `Reference.getData`.
   downloadSizeExceeded('download-size-exceeded'),
 
   /// The server reports a different size for an uploaded file than the client sent.
@@ -91,12 +91,12 @@ enum StorageErrorCode {
 /// | `quota-exceeded` | the quota of the bucket is used up (HTTP 402) |
 /// | `retry-limit-exceeded` | the operation kept failing with retryable errors for longer than the time of its [StorageRetryPolicy](see `FirebaseStorage`) |
 /// | `canceled` | the operation was canceled |
-/// | `invalid-argument` | an argument is out of range (`maxResults` of `Reference.list`, `maxSize` of `Reference.getBytes`) |
+/// | `invalid-argument` | an argument is out of range (`maxResults` of `Reference.list`, `maxSize` of `Reference.getData`) |
 /// | `invalid-format` | the string of `Reference.putString` does not match its format |
 /// | `invalid-url` | `FirebaseStorage.refFromUrl` was given something that is not a Cloud Storage URL |
 /// | `invalid-root-operation` | the operation needs an object and the reference is the root of the bucket |
 /// | `no-download-url` | the object has no download token |
-/// | `download-size-exceeded` | the object is larger than the `maxSize` of `Reference.getBytes` |
+/// | `download-size-exceeded` | the object is larger than the `maxSize` of `Reference.getData` |
 /// | `internal-error` | a state the client believes impossible, such as an upload session that reports bytes it was never sent; it points at a bug, worth reporting |
 /// | `object-changed` | the object got a new generation during a download of `startDownloadToFile` or `writeToFile` (`package:firebase_storage_dart/io.dart`), so its parts would come from two versions |
 /// | `unknown` | anything else, for example HTTP 400 or a response that cannot be read; see [httpStatus] and [serverResponse] |
@@ -106,7 +106,7 @@ enum StorageErrorCode {
 ///
 /// ```dart
 /// try {
-///   await storage.ref('avatars/me.png').metadata();
+///   await storage.ref('avatars/me.png').getMetadata();
 /// } on FirebaseStorageException catch (e) {
 ///   if (e.errorCode == StorageErrorCode.objectNotFound) {
 ///     print('No avatar yet.');

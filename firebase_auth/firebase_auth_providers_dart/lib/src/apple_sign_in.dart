@@ -78,7 +78,7 @@ final class AppleSignInResult {
 
   /// Apple's authorization code from the relay, or null (none sent, or the native sheet: read that
   /// one with `AppleOAuthTokens.details` of `providerAppTokens` in `secure_flow_flutter`). For
-  /// `FirebaseAuth.revokeToken(code, redirectUri: redirectUri)` right after a fresh sign-in;
+  /// `FirebaseAuth.revokeTokenWithAuthorizationCode(code, redirectUri: redirectUri)` right after a fresh sign-in;
   /// never store it. Secret.
   final String? authorizationCode;
 

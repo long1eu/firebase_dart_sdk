@@ -38,6 +38,6 @@ export 'src/internal/app_check.dart'
         AppCheckTokenResult,
         AppCheckTokenProvider,
         LimitedUseAppCheckTokenProvider;
-export 'src/internal/auth.dart' show GetTokenResult;
+export 'src/internal/auth.dart' show IdTokenResult;
 export 'src/internal/internal.dart' show AuthTokenProvider, AuthTokenChange;
 export 'src/platform_js.dart' if (dart.library.io) 'src/platform_io.dart';

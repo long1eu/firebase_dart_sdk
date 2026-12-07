@@ -440,8 +440,8 @@ void main() {
         expect(env.server.requests, isEmpty, reason: 'nothing is sent');
 
         async.elapse(const Duration(seconds: 30));
-        for (final Completer<GetTokenResult> waiting in auth.waiting) {
-          waiting.complete(GetTokenResult(fakeAuthToken));
+        for (final Completer<IdTokenResult> waiting in auth.waiting) {
+          waiting.complete(IdTokenResult(fakeAuthToken));
         }
         async.flushMicrotasks();
         expect(

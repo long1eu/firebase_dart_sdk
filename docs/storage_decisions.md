@@ -74,7 +74,7 @@ loopback"); `test/security/hosts_test.dart` (groups "token scope of the request 
 **Decision.** Where the JS SDK does something that looks like a bug, the client fixes it and says so: it sends
 `X-Firebase-GMPID`, reports the real HTTP status, reads the error body, lets `cancel()` work from `paused`,
 grows chunks to a cap of 16 MiB, resets the retry wait after a success, retries a 401 once with a refreshed
-token, and gives downloads their own retry time. `getBytes` is section 5, token scope is section 3.
+token, and gives downloads their own retry time. `getData` is section 5, token scope is section 3.
 
 **Why.** Each one is a behaviour the JS code or its own documentation contradicts, and Android or iOS already
 do it.
@@ -84,9 +84,9 @@ do it.
 **Pinned by.** The table "Deliberate differences from the JS SDK" in
 [storage_parity.md](storage_parity.md); its last column names the test of each row.
 
-## 5. `getBytes` fails past `maxSize`
+## 5. `getData` fails past `maxSize`
 
-**Decision.** `getBytes(maxSize:)` asks for `maxSize + 1` bytes with a `Range` header and throws
+**Decision.** `getData(maxSize:)` asks for `maxSize + 1` bytes with a `Range` header and throws
 `download-size-exceeded` when it gets more than `maxSize`, including from a server that ignores `Range`.
 
 **Why.** The JS SDK truncates silently at the limit, which turns a too-large object into valid-looking, wrong
@@ -96,7 +96,7 @@ data. Android, iOS and C++ fail. One extra byte proves the overflow without read
 
 **Pinned by.** `test/reference_operations_test.dart` ("an object larger than maxSize is
 download-size-exceeded"); `test/security/limits_test.dart` ("asks for maxSize + 1 bytes with a Range header",
-"stops reading when a server ignores Range and sends more"); `test/hardening_test.dart` ("getBytes stops
+"stops reading when a server ignores Range and sends more"); `test/hardening_test.dart` ("getData stops
 reading once the body passes maxSize").
 
 ## 6. Upload strategy (0.1.1)
@@ -196,7 +196,7 @@ paused one").
 ## 9. Security hardening
 
 **Decision.** Redirects are not followed. Sizes are capped before a body is read: a server response in an
-exception is cut at 16 KiB, `getBytes` stops at `maxSize + 1`, `listAll` stops when a page token repeats, and
+exception is cut at 16 KiB, `getData` stops at `maxSize + 1`, `listAll` stops when a page token repeats, and
 a stalled body ends at `requestTimeout`. Tokens, download tokens, upload ids and the query of a URL stay out of
 exception messages (a failing provider's message is kept as the `cause`). CR and LF are refused in header and
 multipart values. The names `.` and `..` are refused as objects and buckets, and object names, prefixes and

@@ -46,7 +46,7 @@ class UnsignedUserProvider extends AuthTokenProvider {
   final String uid;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async {
     String encode(Object value) =>
         base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
     final String header = encode(<String, Object?>{
@@ -58,7 +58,7 @@ class UnsignedUserProvider extends AuthTokenProvider {
       'user_id': uid,
       'firebase': <String, Object?>{'sign_in_provider': 'password'},
     });
-    return GetTokenResult('$header.$payload.');
+    return IdTokenResult('$header.$payload.');
   }
 
   @override

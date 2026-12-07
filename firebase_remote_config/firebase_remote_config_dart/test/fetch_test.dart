@@ -632,7 +632,7 @@ void main() {
           expect(env.backend.requests, hasLength(sent), reason: 'failure $n');
           expect(
             env.remoteConfig.info.lastFetchStatus,
-            RemoteConfigFetchStatus.throttled,
+            RemoteConfigFetchStatus.throttle,
           );
 
           async.elapse(const Duration(milliseconds: 1));
@@ -682,7 +682,7 @@ void main() {
         if (status == 429) {
           expect(
             env.remoteConfig.info.lastFetchStatus,
-            RemoteConfigFetchStatus.throttled,
+            RemoteConfigFetchStatus.throttle,
           );
         }
 

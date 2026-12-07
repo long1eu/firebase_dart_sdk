@@ -140,7 +140,7 @@ void main() {
     () {
       const RemoteConfigValue value = RemoteConfigValue(
         'maybe',
-        ValueSource.remote,
+        ValueSource.valueRemote,
       );
       expect(value.asBool(), isNull);
       expect(value.asInt(), isNull);

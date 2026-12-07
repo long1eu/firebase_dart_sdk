@@ -37,9 +37,9 @@ void main() {
     idTokens = <String?>[];
     users = <String?>[];
     auth.onTokenChanged.listen((AuthTokenChange c) => tokens.add(c.token));
-    auth.authStateChanges().listen((AuthUser? u) => states.add(u?.uid));
-    auth.idTokenChanges().listen((AuthUser? u) => idTokens.add(u?.uid));
-    auth.userChanges().listen((AuthUser? u) => users.add(u?.uid));
+    auth.authStateChanges().listen((User? u) => states.add(u?.uid));
+    auth.idTokenChanges().listen((User? u) => idTokens.add(u?.uid));
+    auth.userChanges().listen((User? u) => users.add(u?.uid));
     await auth.signInAnonymously();
     await pump();
     expect(auth.uid, 'anon-user');

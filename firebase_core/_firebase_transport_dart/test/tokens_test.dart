@@ -403,7 +403,7 @@ void _providerTests() {
     );
     async.flushMicrotasks();
     expect(probe.isDone, isFalse);
-    auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
+    auth.waiting.single.complete(IdTokenResult(fakeAuthToken));
     async.flushMicrotasks();
     expect(headersOf(probe.value), _both());
 
@@ -520,7 +520,7 @@ void _providerTests() {
     final Probe<RequestTokens> probe = rig.ask();
     expect(probe.isDone, isFalse);
     unawaited(rig.app.delete());
-    auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
+    auth.waiting.single.complete(IdTokenResult(fakeAuthToken));
     async.flushMicrotasks();
     expect(probe.error, isStateError);
   });
@@ -637,7 +637,7 @@ void _deadlineTests() {
     final Probe<RequestTokens> next = rig.ask();
     expect(auth.calls, hasLength(2));
     auth.waiting.first.completeError(StateError('late failure'));
-    auth.waiting.last.complete(GetTokenResult(fakeAuthToken));
+    auth.waiting.last.complete(IdTokenResult(fakeAuthToken));
     async.flushMicrotasks();
     expect(headersOf(next.value), _both());
   });
@@ -752,8 +752,8 @@ void _sharingTests() {
     final Probe<RequestTokens> second = rig.ask();
     expect(auth.calls, <bool>[false, false]);
 
-    auth.waiting.first.complete(GetTokenResult('FAKE-TOKEN-OF-USER-ONE'));
-    auth.waiting.last.complete(GetTokenResult('FAKE-TOKEN-OF-USER-TWO'));
+    auth.waiting.first.complete(IdTokenResult('FAKE-TOKEN-OF-USER-ONE'));
+    auth.waiting.last.complete(IdTokenResult('FAKE-TOKEN-OF-USER-TWO'));
     async.flushMicrotasks();
     expect(first.value.sameTokensAs(second.value), isFalse);
     expect(headersOf(first.value), _authOnly('FAKE-TOKEN-OF-USER-ONE'));
@@ -1045,9 +1045,9 @@ void _stuckProviderTests() {
     expect(async.pendingTimers, isEmpty);
 
     // A late answer ends the Auth pause too.
-    auth.waiting.single.complete(GetTokenResult('LATE-TOKEN'));
+    auth.waiting.single.complete(IdTokenResult('LATE-TOKEN'));
     async.flushMicrotasks();
-    auth.answer = (bool _) async => GetTokenResult(fakeAuthToken);
+    auth.answer = (bool _) async => IdTokenResult(fakeAuthToken);
     expect(headersOf(rig.ask().value), _both());
   });
 
@@ -1447,7 +1447,7 @@ void _requestTokensTests() {
     expect(first.sameTokensAs(second), isTrue);
     expect(second.sameTokensAs(first), isTrue);
 
-    auth.answer = (bool _) async => GetTokenResult('FAKE-TOKEN-OF-USER-TWO');
+    auth.answer = (bool _) async => IdTokenResult('FAKE-TOKEN-OF-USER-TWO');
     final RequestTokens otherUser = rig.ask().value;
     expect(first.sameTokensAs(otherUser), isFalse);
     expect(otherUser.sameTokensAs(first), isFalse);

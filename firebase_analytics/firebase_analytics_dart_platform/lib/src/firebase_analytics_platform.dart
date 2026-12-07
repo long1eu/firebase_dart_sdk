@@ -567,7 +567,7 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
   /// [callOptions] (web only) is ignored.
   @override
   Future<void> setUserId({String? id, AnalyticsCallOptions? callOptions}) =>
-      guard(() => _use((fa.FirebaseAnalytics c, _) => c.setUserId(id)));
+      guard(() => _use((fa.FirebaseAnalytics c, _) => c.setUserId(id: id)));
 
   /// [callOptions] (web only) is ignored.
   @override
@@ -690,11 +690,10 @@ class DartFirebaseAnalytics extends FirebaseAnalyticsPlatform {
 /// which another platform package may have set to the signed-in user.
 class _NoUser implements dart_app.AuthTokenProvider {
   @override
-  Future<dart_app.GetTokenResult> getAccessToken({
-    required bool forceRefresh,
-  }) => Future<dart_app.GetTokenResult>.error(
-    dart_app.FirebaseNoSignedInUserException('No user is signed in.'),
-  );
+  Future<dart_app.IdTokenResult> getAccessToken({required bool forceRefresh}) =>
+      Future<dart_app.IdTokenResult>.error(
+        dart_app.FirebaseNoSignedInUserException('No user is signed in.'),
+      );
 
   @override
   String? get uid => null;

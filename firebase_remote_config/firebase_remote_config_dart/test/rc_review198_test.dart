@@ -71,7 +71,7 @@ void main() {
         expect(rc.info.activeTemplateVersion, isNull);
         expect(rc.info.fetchedTemplateVersion, isNull);
         expect(rc.getString('a'), 'default');
-        expect(rc.getValue('a').source, ValueSource.defaults);
+        expect(rc.getValue('a').source, ValueSource.valueDefault);
         expect(activated.count, 0);
       },
     );
@@ -345,7 +345,7 @@ void main() {
 
         expect(activated.count, 1);
         expect(rc.getString('a'), 'remote');
-        expect(rc.getValue('a').source, ValueSource.remote);
+        expect(rc.getValue('a').source, ValueSource.valueRemote);
         expect(rc.info.activeTemplateVersion, 5);
         expect(rig.raw('active'), isNotNull);
       },

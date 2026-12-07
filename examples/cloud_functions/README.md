@@ -57,7 +57,7 @@ to another account, so guard its deploy rights like those of the app.
    and the return URL `https://apple-relay.example.com/apple` (exactly; no trailing `/`). No file is uploaded to the
    domain.
 3. **Firebase Authentication** (when the app signs in to Firebase): Sign-in method, **Apple**, with that Services ID.
-   `revokeToken` also needs the OAuth code flow configuration (team ID, key ID, private key). Apple's key goes only
+   `revokeTokenWithAuthorizationCode` also needs the OAuth code flow configuration (team ID, key ID, private key). Apple's key goes only
    there, never into the relay or the app.
 4. **Check it:** `curl -i -X POST https://apple-relay.example.com/apple` answers 400, and a `GET` 405.
    `tool/verify_production_secure_flow` (check `apple-web`) runs a real sign-in.

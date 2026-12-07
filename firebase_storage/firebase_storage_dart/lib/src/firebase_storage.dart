@@ -39,7 +39,7 @@ import 'upload/upload_slots.dart';
 ///   final FirebaseStorage storage = FirebaseStorage(app);
 ///   final Reference ref = storage.ref('notes/hello.txt');
 ///   await ref.putString('Hello!');
-///   print(utf8.decode(await ref.getBytes()));
+///   print(utf8.decode(await ref.getData()));
 ///   storage.close();
 /// }
 /// ```
@@ -73,7 +73,7 @@ class FirebaseStorage {
   ///   request body is sent for that long, when no response arrives that long after the body was sent, or
   ///   when a response body pauses that long. A long upload or download never times out while bytes flow. On
   ///   the web it bounds the time from the start of a request to its response.
-  /// * [maxConcurrentUploads] is how many uploads of this instance run at once (`putBytes`, `putString` and
+  /// * [maxConcurrentUploads] is how many uploads of this instance run at once (`putData`, `putString` and
   ///   upload tasks); the others wait in a first-in, first-out queue. At least 1, else an [ArgumentError].
   /// * [maxUploadChunkSize] caps the size of the requests of a resumable upload. Null (the default) sends the
   ///   rest of an upload of bytes or of a file in one request on the VM, and chunks of up to 16 MiB on the web

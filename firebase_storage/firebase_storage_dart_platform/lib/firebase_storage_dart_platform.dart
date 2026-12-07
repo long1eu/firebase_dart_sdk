@@ -161,7 +161,7 @@ abstract final class FirebaseStorageDart {
   /// The `firebase_storage_dart` client behind
   /// `FirebaseStorage.instanceFor(app: app, bucket: bucket)` with its current
   /// settings, for what the official API does not have: `openRead` (a
-  /// streamed, ranged download), `listPages`, `putBytes` without a task, or
+  /// streamed, ranged download), `listPages`, `putData` without a task, or
   /// `httpStatus` and `serverResponse` on the errors. [bucket] is the default
   /// bucket of the app by default. Only for an app whose `FirebaseStorage`
   /// this package implements. Throws `firebase_core`'s `no-app`

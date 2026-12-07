@@ -94,7 +94,7 @@ class _Auth extends AuthTokenProvider {
   String? uid;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) =>
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) =>
       throw UnimplementedError();
 
   @override

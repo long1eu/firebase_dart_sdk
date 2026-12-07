@@ -48,7 +48,7 @@ Future<void> _other((String, String, SendPort, int, bool) message) async {
   if (message.$5) {
     // After the reset of the main isolate: writes B's old state back, and a late event.
     await b.logEvent(name: 'late_of_b');
-    await b.setUserId('b-user');
+    await b.setUserId(id: 'b-user');
     await Future<void>.delayed(const Duration(milliseconds: 1300));
   }
   Isolate.exit();

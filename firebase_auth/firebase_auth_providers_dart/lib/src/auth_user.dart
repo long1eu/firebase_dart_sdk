@@ -13,13 +13,13 @@ import 'multi_factor.dart';
 /// [FirebaseAuth.reload].
 ///
 /// ```dart
-/// final AuthUser user = await auth.signInAnonymously();
+/// final User user = await auth.signInAnonymously();
 /// print('${user.uid} anonymous: ${user.isAnonymous}'); // anonymous: true
-/// auth.userChanges().listen((AuthUser? user) => print(user?.email ?? 'signed out'));
+/// auth.userChanges().listen((User? user) => print(user?.email ?? 'signed out'));
 /// ```
-class AuthUser {
+class User {
   /// Creates a user. [FirebaseAuth] creates them; you need this only for tests.
-  const AuthUser({
+  const User({
     required this.uid,
     this.email,
     this.isAnonymous = false,
@@ -117,7 +117,7 @@ class AuthUser {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is AuthUser &&
+      other is User &&
           uid == other.uid &&
           email == other.email &&
           isAnonymous == other.isAnonymous &&
@@ -146,7 +146,7 @@ class AuthUser {
   );
 
   @override
-  String toString() => 'AuthUser(uid: $uid, isAnonymous: $isAnonymous)';
+  String toString() => 'User(uid: $uid, isAnonymous: $isAnonymous)';
 }
 
 bool _listEquals(List<Object> a, List<Object> b) {
@@ -161,7 +161,7 @@ bool _listEquals(List<Object> a, List<Object> b) {
   return true;
 }
 
-/// One sign-in method linked to an account: an entry of [AuthUser.providerData] (`UserInfo` of FlutterFire and of
+/// One sign-in method linked to an account: an entry of [User.providerData] (`UserInfo` of FlutterFire and of
 /// the JS SDK).
 class UserInfo {
   /// Creates the information. [FirebaseAuth] creates them; you need this only for tests.
@@ -214,7 +214,7 @@ class UserInfo {
   String toString() => 'UserInfo($providerId)';
 }
 
-/// When an account was created and when its user last signed in ([AuthUser.metadata]; `UserMetadata` of
+/// When an account was created and when its user last signed in ([User.metadata]; `UserMetadata` of
 /// FlutterFire and of the JS SDK). Both are UTC, or null when the backend did not say (and for a session stored by
 /// 0.2 until the first [FirebaseAuth.reload]).
 class UserMetadata {
@@ -289,19 +289,19 @@ enum OperationType {
 
 /// The result of a sign-in, a link or a reauthentication (FlutterFire's `UserCredential`).
 ///
-/// For compatibility with 0.2, whose sign-in methods returned an [AuthUser], it is also the signed-in user: the
-/// fields of [AuthUser] are those of [user], and `final AuthUser user = await auth.signInAnonymously();` still
-/// works. Equality is that of [AuthUser] (the extra fields do not count).
+/// For compatibility with 0.2, whose sign-in methods returned a [User], it is also the signed-in user: the
+/// fields of [User] are those of [user], and `final User user = await auth.signInAnonymously();` still
+/// works. Equality is that of [User] (the extra fields do not count).
 ///
 /// ```dart
 /// final UserCredential result = await auth.signInAnonymously();
 /// print(result.user?.uid);
 /// print(result.additionalUserInfo?.isNewUser); // true
 /// ```
-class UserCredential extends AuthUser {
+class UserCredential extends User {
   /// Creates the result for [user]. [FirebaseAuth] creates them; you need this only for tests.
   UserCredential(
-    AuthUser user, {
+    User user, {
     this.additionalUserInfo,
     this.credential,
     this.operationType = OperationType.signIn,
@@ -320,10 +320,10 @@ class UserCredential extends AuthUser {
          enrolledFactors: user.enrolledFactors,
        );
 
-  final AuthUser _user;
+  final User _user;
 
   /// The signed-in user. Never null; typed as in FlutterFire (`userCredential.user!.uid` compiles).
-  AuthUser? get user => _user;
+  User? get user => _user;
 
   /// What the sign-in told beyond the user: whether the account is new, the provider and its profile.
   final AdditionalUserInfo? additionalUserInfo;

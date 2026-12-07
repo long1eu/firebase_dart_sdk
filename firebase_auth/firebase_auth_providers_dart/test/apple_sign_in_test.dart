@@ -320,7 +320,7 @@ void main() {
           final FakeBackend backend = FakeBackend();
           final FirebaseAuth auth = backend.create();
           addTearDown(auth.dispose);
-          final AuthUser anonymous = (await auth.signInAnonymously()).user!;
+          final User anonymous = (await auth.signInAnonymously()).user!;
           backend.on(
             'accounts:signInWithIdp',
             (Map<String, Object?> body) => jsonResponse(<String, Object?>{
@@ -360,7 +360,7 @@ void main() {
       final FakeBackend backend = FakeBackend();
       final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
-      final AuthUser user = (await auth.signInAnonymously()).user!;
+      final User user = (await auth.signInAnonymously()).user!;
       Map<String, Object?>? sent;
       backend.on('accounts:signInWithIdp', (Map<String, Object?> body) {
         sent = body;
@@ -382,7 +382,7 @@ void main() {
         final FakeBackend backend = FakeBackend();
         final FirebaseAuth auth = backend.create();
         addTearDown(auth.dispose);
-        final AuthUser user = (await auth.signInAnonymously()).user!;
+        final User user = (await auth.signInAnonymously()).user!;
         backend.on(
           'accounts:signInWithIdp',
           (Map<String, Object?> _) => jsonResponse(<String, Object?>{

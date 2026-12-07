@@ -485,7 +485,7 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     with `start_storage_emulator.sh` if none answers and stops it again at the end, and writes the port to
     `test/browser/emulator_port.txt` (git-ignored) for the tests, as `test_browser.sh` does. The tests
     (`@TestOn('browser')`, tag `browser`, see the package's `dart_test.yaml`) use the client over `package:http`'s
-    `BrowserClient` (fetch): putBytes, getBytes, metadata, list, delete, and `storage_cors_test.dart`, which checks that
+    `BrowserClient` (fetch): putData, getData, getMetadata, list, delete, and `storage_cors_test.dart`, which checks that
     `X-Goog-Upload-Status`, `-URL` and `-Size-Received` of the resumable start and query answers are readable from JS
     (the emulator lists the `x-goog-upload-*` headers in `Access-Control-Expose-Headers`; the JS SDK reads exactly those
     three, and production's firebasestorage.googleapis.com exposes them too, so a client that works here works there;

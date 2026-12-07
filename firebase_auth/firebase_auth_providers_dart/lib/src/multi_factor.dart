@@ -10,7 +10,7 @@ import 'auth_exception.dart';
 import 'auth_user.dart';
 import 'firebase_auth.dart';
 
-/// A second factor enrolled on an account: an entry of [AuthUser.enrolledFactors] and of
+/// A second factor enrolled on an account: an entry of [User.enrolledFactors] and of
 /// [FirebaseAuthMultiFactorException.hints] (`MultiFactorInfo` of the JS SDK and of FlutterFire, with the phone
 /// number of `PhoneMultiFactorInfo`).
 class MultiFactorInfo {
@@ -79,7 +79,7 @@ class MultiFactorInfo {
   /// The name the user gave the factor, if any.
   final String? displayName;
 
-  /// For a [phoneFactorId] factor, the phone number: in full in [AuthUser.enrolledFactors], masked (for example
+  /// For a [phoneFactorId] factor, the phone number: in full in [User.enrolledFactors], masked (for example
   /// `+*******1234`) in [FirebaseAuthMultiFactorException.hints]. Null for other factors.
   final String? phoneNumber;
 

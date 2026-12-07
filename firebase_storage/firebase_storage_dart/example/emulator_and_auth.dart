@@ -32,7 +32,7 @@ Future<void> main() async {
     return bob.ref('users/alice/other.txt').putString('x');
   });
   await _try('anonymous reads users/alice', () {
-    return anonymous.ref('users/alice/note.txt').getBytes();
+    return anonymous.ref('users/alice/note.txt').getData();
   });
   await bob.ref('shared/bob.txt').putString('for everybody');
   print('bob writes shared/: ok');

@@ -331,7 +331,7 @@ final presence = database.onConnected.listen((bool connected) async {
   if (!connected) {
     return;
   }
-  await status.onDisconnect.set(<String, Object?>{'state': 'offline', 'at': ServerValue.timestamp});
+  await status.onDisconnect().set(<String, Object?>{'state': 'offline', 'at': ServerValue.timestamp});
   await status.set(<String, Object?>{'state': 'online', 'at': ServerValue.timestamp});
 });
 // ... later, to stop:
@@ -375,9 +375,9 @@ import 'package:firebase_database_dart/firebase_database_dart.dart';
 database.onConnected.listen((bool connected) => print('connected: $connected'));
 await database.onConnected.firstWhere((bool connected) => connected);
 
-database.goOffline(); // synchronous; listeners keep their data, writes wait in a queue
+await database.goOffline(); // at once; listeners keep their data, writes wait in a queue
 final Future<void> queued = database.ref('queued').set('written offline');
-database.goOnline(); // sends the queue in order
+await database.goOnline(); // sends the queue in order
 await queued;
 ```
 
@@ -389,7 +389,7 @@ operation the server has registered is not undone by it, and neither is a transa
 that one completes as committed with the server's value.
 
 A new instance does not connect: the first read, listener (also on `.info`), write, transaction, `get`, onDisconnect
-call, `startKeepingSynced()` or `goOnline()` does. `goOffline()` before that is kept: the first operation is offline.
+call, `keepSynced(true)` or `goOnline()` does. `goOffline()` before that is kept: the first operation is offline.
 A database that is created and closed without use opens no socket; persistence, when given, opens at construction.
 A message from the server that the client cannot accept (malformed, a non-finite number, an invalid key in an answer it
 must check, or an `ok` answer whose data is refused) closes the connection, logs once, and reconnects with the delay

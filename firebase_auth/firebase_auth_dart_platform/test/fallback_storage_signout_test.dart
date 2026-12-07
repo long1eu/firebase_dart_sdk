@@ -25,15 +25,10 @@ import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';
 import 'package:firebase_auth_dart_platform/src/secure_default_storage.dart';
 import 'package:firebase_auth_dart_platform/src/storage.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
-    show
-        AuthPersistence,
-        AuthStorage,
-        AuthUser,
-        FileAuthStorage,
-        ObservableAuthStorage;
+    show AuthPersistence, AuthStorage, FileAuthStorage, ObservableAuthStorage;
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     as dart_auth
-    show FirebaseAuth;
+    show FirebaseAuth, User;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -863,8 +858,8 @@ void main() {
         store.failDeletes = true;
         await expectLater(client.signOut(), _throwsRefusedDelete);
         expect(client.currentUser, isNull);
-        final List<AuthUser?> states = <AuthUser?>[];
-        final StreamSubscription<AuthUser?> s = client
+        final List<dart_auth.User?> states = <dart_auth.User?>[];
+        final StreamSubscription<dart_auth.User?> s = client
             .authStateChanges()
             .skip(1)
             .listen(states.add);

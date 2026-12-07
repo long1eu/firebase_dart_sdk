@@ -47,7 +47,7 @@ Future<void> main() async {
   // Sign up. A new address per run, so that the program can run again.
   final String email =
       'ada${DateTime.now().microsecondsSinceEpoch}@example.com';
-  final AuthUser user = await auth.createUserWithEmailAndPassword(
+  final User user = await auth.createUserWithEmailAndPassword(
     email: email,
     password: 'first password',
   );
@@ -84,7 +84,7 @@ Future<void> main() async {
   } on FirebaseAuthException catch (e) {
     print('old password refused: ${e.code}');
   }
-  final AuthUser again = await auth.signInWithEmailAndPassword(
+  final User again = await auth.signInWithEmailAndPassword(
     email: email,
     password: 'second password',
   );

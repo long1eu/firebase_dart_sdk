@@ -251,8 +251,8 @@ void main() {
 
   group('sign-in', () {
     test('signs in with the verification id and the code', () async {
-      final List<AuthUser?> users = <AuthUser?>[];
-      final StreamSubscription<AuthUser?> sub = auth.authStateChanges().listen(
+      final List<User?> users = <User?>[];
+      final StreamSubscription<User?> sub = auth.authStateChanges().listen(
         users.add,
       );
       final PhoneAuthCredential phoneCredential = await credential();
@@ -479,8 +479,8 @@ void main() {
     setUp(() => auth.signInWithEmailAndPassword(email: email, password: 'pw'));
 
     test('sets the number and emits the new user', () async {
-      final List<AuthUser?> changes = <AuthUser?>[];
-      final StreamSubscription<AuthUser?> sub = auth.userChanges().listen(
+      final List<User?> changes = <User?>[];
+      final StreamSubscription<User?> sub = auth.userChanges().listen(
         changes.add,
       );
       await auth.updatePhoneNumber(await credential());

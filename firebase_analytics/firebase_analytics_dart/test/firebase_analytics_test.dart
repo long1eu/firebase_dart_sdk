@@ -217,7 +217,7 @@ void main() {
           model: 'Test Box',
         ),
       );
-      env.wait(analytics.setUserId('user-1'));
+      env.wait(analytics.setUserId(id: 'user-1'));
       env.wait(analytics.setUserProperty(name: 'plan', value: 'pro'));
       env.wait(
         analytics.logEvent(
@@ -347,7 +347,7 @@ void main() {
       expect(env.error(analytics.logEvent(name: 'b')), isA<StateError>());
       env.wait(deleting);
       env.fa.flushMicrotasks();
-      expect(env.error(analytics.setUserId('u')), isA<StateError>());
+      expect(env.error(analytics.setUserId(id: 'u')), isA<StateError>());
       env.wait(analytics.close());
       expect(env.sent.expand((_Sent s) => s.names), <String>['a']);
     });
@@ -375,7 +375,7 @@ void main() {
       expect(env.sent.single.names, <String>['a']);
 
       expect(env.error(analytics.logEvent(name: 'b')), isA<StateError>());
-      expect(env.error(analytics.setUserId('u')), isA<StateError>());
+      expect(env.error(analytics.setUserId(id: 'u')), isA<StateError>());
       expect(
         env.error(analytics.setUserProperty(name: 'p', value: 'v')),
         isA<StateError>(),
@@ -452,10 +452,10 @@ void main() {
   ) {
     final FirebaseAnalytics analytics = env.create();
     env.wait(analytics.logEvent(name: 'anonymous'));
-    env.wait(analytics.setUserId('u1'));
+    env.wait(analytics.setUserId(id: 'u1'));
     env.wait(analytics.logEvent(name: 'signed_in_1'));
     env.wait(analytics.logEvent(name: 'signed_in_2'));
-    env.wait(analytics.setUserId('u2'));
+    env.wait(analytics.setUserId(id: 'u2'));
     env.wait(analytics.logEvent(name: 'other_user'));
     env.fa.elapse(const Duration(seconds: 6));
 
@@ -807,7 +807,7 @@ void main() {
       final AnalyticsStore store = AnalyticsStore.memory();
       env.status = 503;
       final FirebaseAnalytics first = env.create(store: store);
-      env.wait(first.setUserId('u1'));
+      env.wait(first.setUserId(id: 'u1'));
       env.wait(first.setUserProperty(name: 'plan', value: 'pro'));
       env.wait(
         first.setDefaultEventParameters(<String, Object?>{
@@ -887,7 +887,7 @@ void main() {
       final AnalyticsStore store = AnalyticsStore.memory();
       final FirebaseApp other = _newApp();
       final FirebaseAnalytics first = env.create(store: store);
-      env.wait(first.setUserId('u1'));
+      env.wait(first.setUserId(id: 'u1'));
       final String clientId = env.wait(first.appInstanceId)!;
 
       final FirebaseAnalytics second = env.create(
@@ -933,7 +933,7 @@ void main() {
         env.wait(store.write(key(stateKey, env.app), '{not json'));
         env.wait(store.write(key(queueKey, env.app), '[{'));
         final FirebaseAnalytics analytics = env.create(store: store);
-        env.wait(analytics.setUserId('u1'));
+        env.wait(analytics.setUserId(id: 'u1'));
         env.wait(analytics.logEvent(name: 'a'));
         env.wait(analytics.flush());
         expect(env.sent, isEmpty);
@@ -1074,7 +1074,7 @@ void main() {
       env.fa.elapse(const Duration(seconds: 5));
       expect(env.sent, isEmpty);
       env.wait(analytics.setAnalyticsCollectionEnabled(true));
-      env.wait(analytics.setUserId('u1'));
+      env.wait(analytics.setUserId(id: 'u1'));
       env.wait(analytics.logEvent(name: 'a'));
       env.fa.elapse(const Duration(seconds: 5));
       expect(env.sent.single.names, <String>['a']);
@@ -1091,7 +1091,7 @@ void main() {
   ) {
     env.status = 503;
     final FirebaseAnalytics analytics = env.create();
-    env.wait(analytics.setUserId('u1'));
+    env.wait(analytics.setUserId(id: 'u1'));
     env.wait(analytics.setUserProperty(name: 'plan', value: 'pro'));
     env.wait(
       analytics.setDefaultEventParameters(<String, Object?>{

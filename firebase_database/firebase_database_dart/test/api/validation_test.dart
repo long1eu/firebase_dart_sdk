@@ -182,7 +182,7 @@ void main() {
       test('onDisconnect.set refuses ${entry.key}', () {
         withDb((FirebaseDatabase db, FakeTime _) {
           expect(
-            () => db.ref('x').onDisconnect.set(entry.value),
+            () => db.ref('x').onDisconnect().set(entry.value),
             throwsArgumentError,
           );
         });
@@ -191,7 +191,7 @@ void main() {
       test('onDisconnect.update refuses ${entry.key}', () {
         withDb((FirebaseDatabase db, FakeTime _) {
           expect(
-            () => db.ref('x').onDisconnect.update(<String, Object?>{
+            () => db.ref('x').onDisconnect().update(<String, Object?>{
               'a': entry.value,
             }),
             throwsArgumentError,
@@ -387,7 +387,10 @@ void main() {
 
       test('onDisconnect.update refuses $name', () {
         withDb((FirebaseDatabase db, FakeTime _) {
-          expect(() => db.ref('x').onDisconnect.update(values), refusal(path));
+          expect(
+            () => db.ref('x').onDisconnect().update(values),
+            refusal(path),
+          );
         });
       });
     }
@@ -408,7 +411,7 @@ void main() {
         withDb((FirebaseDatabase db, FakeTime time) {
           expectAccepted(time, <Future<void> Function()>[
             () => db.ref('x').update(<String, Object?>{'n': entry.value}),
-            () => db.ref('x').onDisconnect.update(<String, Object?>{
+            () => db.ref('x').onDisconnect().update(<String, Object?>{
               'n': entry.value,
             }),
           ]);
@@ -457,14 +460,14 @@ void main() {
     test('onDisconnect accepts the forms the server answers', () {
       withDb((FirebaseDatabase db, FakeTime time) {
         expectAccepted(time, <Future<void> Function()>[
-          () => db.ref('x').onDisconnect.update(<String, Object?>{
+          () => db.ref('x').onDisconnect().update(<String, Object?>{
             '.priority': 5,
           }),
-          () => db.ref('x').onDisconnect.update(<String, Object?>{
+          () => db.ref('x').onDisconnect().update(<String, Object?>{
             'n': <String, Object?>{'.value': 1, '.priority': 5},
           }),
-          () => db.ref('x').onDisconnect.set(null, priority: 5),
-          () => db.ref('x').onDisconnect.set(<String, Object?>{
+          () => db.ref('x').onDisconnect().set(null, priority: 5),
+          () => db.ref('x').onDisconnect().set(<String, Object?>{
             'n': <String, Object?>{'.priority': 5},
           }),
         ]);
@@ -525,11 +528,11 @@ void main() {
           'push': (DatabaseReference r) => r.push(),
           'runTransaction': (DatabaseReference r) =>
               r.runTransaction((Object? v) => const Transaction.abort()),
-          'onDisconnect.set': (DatabaseReference r) => r.onDisconnect.set(1),
+          'onDisconnect.set': (DatabaseReference r) => r.onDisconnect().set(1),
           'onDisconnect.update': (DatabaseReference r) =>
-              r.onDisconnect.update(<String, Object?>{'a': 1}),
+              r.onDisconnect().update(<String, Object?>{'a': 1}),
           'onDisconnect.remove': (DatabaseReference r) =>
-              r.onDisconnect.remove(),
+              r.onDisconnect().remove(),
         };
     for (final MapEntry<String, FutureOr<Object?> Function(DatabaseReference)>
         entry

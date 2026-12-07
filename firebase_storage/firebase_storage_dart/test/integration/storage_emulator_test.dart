@@ -32,7 +32,7 @@ void main() {
     await app.delete();
   });
 
-  test('putString, metadata, getBytes and delete', () async {
+  test('putString, metadata, getData and delete', () async {
     final Reference ref = dir.child('a b/hello.txt');
     final FullMetadata uploaded = await ref.putString(
       'Hello, wörld',
@@ -49,12 +49,12 @@ void main() {
     expect(uploaded.customMetadata, <String, String>{'k': 'v'});
     expect(uploaded.timeCreated, isNotNull);
 
-    expect(await ref.metadata(), uploaded);
-    expect(utf8.decode(await ref.getBytes()), 'Hello, wörld');
+    expect(await ref.getMetadata(), uploaded);
+    expect(utf8.decode(await ref.getData()), 'Hello, wörld');
 
     await ref.delete();
     await expectLater(
-      ref.metadata(),
+      ref.getMetadata(),
       throwsA(
         isA<FirebaseStorageException>()
             .having(
@@ -72,14 +72,14 @@ void main() {
     await expectLater(ref.delete(), throwsStorageCode('object-not-found'));
   }, skip: skip);
 
-  test('putBytes of binary data and of a data URL', () async {
+  test('putData of binary data and of a data URL', () async {
     final Uint8List bytes = Uint8List.fromList(
       List<int>.generate(1000, (int i) => i % 256),
     );
     final Reference bin = dir.child('bin');
-    final FullMetadata metadata = await bin.putBytes(bytes);
+    final FullMetadata metadata = await bin.putData(bytes);
     expect(metadata.contentType, 'application/octet-stream');
-    expect(await bin.getBytes(), bytes);
+    expect(await bin.getData(), bytes);
 
     final Reference png = dir.child('pixel');
     final FullMetadata pngMetadata = await png.putString(
@@ -87,30 +87,34 @@ void main() {
       format: StringFormat.dataUrl,
     );
     expect(pngMetadata.contentType, 'image/png');
-    expect(await png.getBytes(), base64.decode('iVBORw0KGgo='));
+    expect(await png.getData(), base64.decode('iVBORw0KGgo='));
   }, skip: skip);
 
-  test('getBytes with maxSize', () async {
+  test('getData with maxSize', () async {
     final Reference ref = dir.child('ten');
     await ref.putString('0123456789');
-    expect(utf8.decode(await ref.getBytes(maxSize: 10)), '0123456789');
-    expect(utf8.decode(await ref.getBytes(maxSize: 100)), '0123456789');
+    expect(utf8.decode(await ref.getData(maxSize: 10)), '0123456789');
+    expect(utf8.decode(await ref.getData(maxSize: 100)), '0123456789');
     await expectLater(
-      ref.getBytes(maxSize: 4),
+      ref.getData(maxSize: 4),
       throwsStorageCode('download-size-exceeded'),
     );
   }, skip: skip);
 
-  test('downloadUrl downloads without credentials and parses back', () async {
-    final Reference ref = dir.child('dl/file.txt');
-    await ref.putString('content');
-    final String url = await ref.downloadUrl();
-    expect(url, startsWith('http://$host/v0/b/demo-test.appspot.com/o/'));
-    final http.Response response = await http.get(Uri.parse(url));
-    expect(response.statusCode, 200);
-    expect(response.body, 'content');
-    expect(storage.refFromUrl(url), ref);
-  }, skip: skip);
+  test(
+    'getDownloadUrl downloads without credentials and parses back',
+    () async {
+      final Reference ref = dir.child('dl/file.txt');
+      await ref.putString('content');
+      final String url = await ref.getDownloadUrl();
+      expect(url, startsWith('http://$host/v0/b/demo-test.appspot.com/o/'));
+      final http.Response response = await http.get(Uri.parse(url));
+      expect(response.statusCode, 200);
+      expect(response.body, 'content');
+      expect(storage.refFromUrl(url), ref);
+    },
+    skip: skip,
+  );
 
   test('updateMetadata sets and deletes fields', () async {
     final Reference ref = dir.child('meta');
@@ -153,7 +157,7 @@ void main() {
       ),
     );
     expect(updated.customMetadata, <String, String>{'b': '2', 'c': '3'});
-    expect((await ref.metadata()).customMetadata, <String, String>{
+    expect((await ref.getMetadata()).customMetadata, <String, String>{
       'b': '2',
       'c': '3',
     });
@@ -233,7 +237,7 @@ void main() {
         'users/u1/it-${DateTime.now().microsecondsSinceEpoch}',
       );
       await own.putString('mine');
-      expect(utf8.decode(await own.getBytes()), 'mine');
+      expect(utf8.decode(await own.getData()), 'mine');
       await expectLater(
         s.ref('users/u2/x').putString('x'),
         throwsStorageCode('unauthorized'),

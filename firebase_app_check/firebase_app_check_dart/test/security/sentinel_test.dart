@@ -324,8 +324,8 @@ void _collectObjects(
     ..text('seam', '${rig.appCheck.tokenProvider}');
   for (final AppCheckToken token in events) {
     exposure
-      ..text('onTokenChanged', '$token')
-      .._token('onTokenChanged token', token.token);
+      ..text('onTokenChange', '$token')
+      .._token('onTokenChange token', token.token);
   }
   for (final AppCheckTokenResult result in seamEvents) {
     exposure
@@ -349,7 +349,7 @@ void _scenario({
       final AppCheckRig rig = build(async);
       final List<AppCheckToken> events = <AppCheckToken>[];
       final List<AppCheckTokenResult> seamEvents = <AppCheckTokenResult>[];
-      rig.appCheck.onTokenChanged.listen(events.add);
+      rig.appCheck.onTokenChange.listen(events.add);
       rig.appCheck.tokenProvider.onTokenChanged.listen(seamEvents.add);
       final _Exposure exposure = _Exposure();
 

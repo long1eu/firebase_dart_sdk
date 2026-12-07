@@ -1715,7 +1715,7 @@ Future<CheckResult> _userToken(Kit kit) async {
   final FirebaseAuth auth =
       FirebaseAuth(apiKey: apiKey!, emulatorHost: emulatorHost);
   try {
-    final AuthUser user;
+    final User user;
     try {
       user = await auth.signInAnonymously();
     } on FirebaseAuthException catch (e) {
@@ -1727,7 +1727,7 @@ Future<CheckResult> _userToken(Kit kit) async {
           ],
           observed: <String, Object?>{'signIn': e.code});
     }
-    final GetTokenResult token = await auth.getAccessToken(forceRefresh: false);
+    final IdTokenResult token = await auth.getAccessToken(forceRefresh: false);
     final FirebaseFirestore db =
         await kit.client(credentials: FirebaseAuthCredentialsProvider(auth));
     String outcome;

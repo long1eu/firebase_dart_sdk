@@ -35,7 +35,7 @@ void main() {
       await expectLater(
         storage
             .ref('x')
-            .putBytes(
+            .putData(
               Uint8List.fromList(<int>[1]),
               metadata: const SettableMetadata(contentType: _injected),
             ),
@@ -67,7 +67,7 @@ void main() {
     () async {
       await storage
           .ref('x')
-          .putBytes(
+          .putData(
             Uint8List.fromList(<int>[1]),
             metadata: const SettableMetadata(
               cacheControl: 'no-cache\r\nX-Evil: 1',
@@ -101,7 +101,7 @@ void main() {
       // securityStorage injects random() == 0.5; a boundary that still varies comes from a secure source.
       final Set<String> boundaries = <String>{};
       for (int i = 0; i < 3; i++) {
-        await storage.ref('x').putBytes(Uint8List.fromList(<int>[1]));
+        await storage.ref('x').putData(Uint8List.fromList(<int>[1]));
       }
       for (final SentRequest sent in client.sent) {
         boundaries.add(sent.headers['Content-Type']!);

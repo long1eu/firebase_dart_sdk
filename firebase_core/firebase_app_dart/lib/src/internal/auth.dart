@@ -18,20 +18,20 @@ import 'util/to_string_helper.dart';
 /// import 'package:firebase_app_dart/firebase_app_dart.dart';
 ///
 /// void main() {
-///   final GetTokenResult result = GetTokenResult('an opaque access token');
+///   final IdTokenResult result = IdTokenResult('an opaque access token');
 ///   print(result.claims.isEmpty); // true
 ///   print(result.signInProvider); // null
 /// }
 /// ```
-class GetTokenResult {
+class IdTokenResult {
   /// Creates a result for [token], reading the claims from its payload when it is a JWT. Never
   /// throws: a token that cannot be parsed has no claims.
-  factory GetTokenResult(String token) {
+  factory IdTokenResult(String token) {
     final Map<String, dynamic> claims = _parseJwt(token);
-    return GetTokenResult._(token, claims);
+    return IdTokenResult._(token, claims);
   }
 
-  const GetTokenResult._(this.token, [this.claims = const <String, dynamic>{}]);
+  const IdTokenResult._(this.token, [this.claims = const <String, dynamic>{}]);
 
   static const String _expirationTimestamp = 'exp';
   static const String _authTimestamp = 'auth_time';
@@ -107,7 +107,7 @@ class GetTokenResult {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is GetTokenResult &&
+      other is IdTokenResult &&
           runtimeType == other.runtimeType &&
           token == other.token &&
           const MapEquality<String, dynamic>().equals(claims, other.claims);
@@ -121,7 +121,7 @@ class GetTokenResult {
     // The token is a credential and the claims are personal data (uid,
     // email): neither is part of the string form, which ends up in logs and
     // error messages.
-    return (ToStringHelper(GetTokenResult) //
+    return (ToStringHelper(IdTokenResult) //
           ..add('token', token.isEmpty ? '<empty>' : '<redacted>')
           ..add('claims', '<${claims.length} claims>')
           ..add('expirationTimestamp', expirationTimestamp))

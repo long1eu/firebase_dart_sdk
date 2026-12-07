@@ -29,7 +29,7 @@ void main() {
   });
 
   test('a resource round-trips through FullMetadata.toJson', () async {
-    final FullMetadata metadata = await storage.ref('x').metadata();
+    final FullMetadata metadata = await storage.ref('x').getMetadata();
     expect(metadata.toJson(), <String, Object?>{
       'bucket': 'b',
       'fullPath': 'foo/bar/baz.png',
@@ -63,7 +63,7 @@ void main() {
         'etag': 'xyz',
         'id': 'b/a/b.txt/1',
       };
-      final FullMetadata metadata = await storage.ref('x').metadata();
+      final FullMetadata metadata = await storage.ref('x').getMetadata();
       expect(metadata.toJson(), <String, Object?>{
         'bucket': 'b',
         'fullPath': 'a/b.txt',
@@ -78,9 +78,9 @@ void main() {
     'name is the last component; a one-character name stays (xformPath)',
     () async {
       resource = <String, Object?>{'name': 'a', 'bucket': 'b'};
-      expect((await storage.ref('x').metadata()).name, 'a');
+      expect((await storage.ref('x').getMetadata()).name, 'a');
       resource = <String, Object?>{'name': 'p/q/r', 'bucket': 'b'};
-      expect((await storage.ref('x').metadata()).name, 'r');
+      expect((await storage.ref('x').getMetadata()).name, 'r');
     },
   );
 
@@ -90,7 +90,7 @@ void main() {
       'timeCreated': 'This is a real time',
       'updated': 'Also a real time',
     };
-    final FullMetadata metadata = await storage.ref('x').metadata();
+    final FullMetadata metadata = await storage.ref('x').getMetadata();
     expect(metadata.timeCreated, isNull);
     expect(metadata.updated, isNull);
   });
@@ -102,12 +102,12 @@ void main() {
         ...serverResource,
         'downloadTokens': 't1,t2',
       };
-      expect((await storage.ref('x').metadata()).downloadTokens, <String>[
+      expect((await storage.ref('x').getMetadata()).downloadTokens, <String>[
         't1',
         't2',
       ]);
       expect(
-        await storage.ref('x').downloadUrl(),
+        await storage.ref('x').getDownloadUrl(),
         endsWith('?alt=media&token=t1'),
       );
     },
@@ -117,7 +117,7 @@ void main() {
     for (final Object? tokens in <Object?>['', null, 7]) {
       resource = <String, Object?>{...serverResource, 'downloadTokens': tokens};
       await expectLater(
-        storage.ref('x').downloadUrl(),
+        storage.ref('x').getDownloadUrl(),
         throwsStorageCode('no-download-url'),
       );
     }
@@ -246,6 +246,9 @@ void main() {
       (_) async => http.Response('', 200),
     );
     addTearDown(empty.close);
-    await expectLater(empty.ref('x').metadata(), throwsStorageCode('unknown'));
+    await expectLater(
+      empty.ref('x').getMetadata(),
+      throwsStorageCode('unknown'),
+    );
   });
 }

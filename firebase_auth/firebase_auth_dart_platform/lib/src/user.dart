@@ -20,7 +20,7 @@ class DartUser extends UserPlatform {
   final DartFirebaseAuth _auth;
 
   /// The user of `firebase_auth_providers_dart` this one shows.
-  final dart_auth.AuthUser source;
+  final dart_auth.User source;
 
   dart_auth.FirebaseAuth get _client => _auth.clientFor(uid);
 
@@ -36,18 +36,13 @@ class DartUser extends UserPlatform {
   Future<void> delete() => guard(_auth, () => _client.deleteCurrentUser());
 
   @override
-  Future<String?> getIdToken(bool forceRefresh) => guard(
-    _auth,
-    () async =>
-        (await _client.getAccessToken(forceRefresh: forceRefresh)).token,
-  );
+  Future<String?> getIdToken(bool forceRefresh) =>
+      guard(_auth, () => _client.getIdToken(forceRefresh));
 
   @override
   Future<IdTokenResult> getIdTokenResult(bool forceRefresh) => guard(
     _auth,
-    () async => idTokenResultOf(
-      await _client.getAccessToken(forceRefresh: forceRefresh),
-    ),
+    () async => idTokenResultOf(await _client.getIdTokenResult(forceRefresh)),
   );
 
   @override

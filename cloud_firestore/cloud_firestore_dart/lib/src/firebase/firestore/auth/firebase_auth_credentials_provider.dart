@@ -92,7 +92,7 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
     // can retry if there is a token change while the request is outstanding.
     final int savedCounter = _tokenCounter;
 
-    final GetTokenResult result = await authProvider.getAccessToken(
+    final IdTokenResult result = await authProvider.getAccessToken(
       forceRefresh: doForceRefresh,
     );
 

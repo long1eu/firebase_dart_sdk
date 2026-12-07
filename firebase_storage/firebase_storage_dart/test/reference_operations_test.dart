@@ -47,10 +47,10 @@ void main() {
     downloadTokens: const <String>['a', 'b', 'c'],
   );
 
-  group('metadata', () {
+  group('getMetadata', () {
     test('GET of the object URL, escaped', () async {
-      expect(await storage.ref('o').metadata(), expectedMetadata);
-      await storage.refFromUrl('gs://b/o?').metadata();
+      expect(await storage.ref('o').getMetadata(), expectedMetadata);
+      await storage.refFromUrl('gs://b/o?').getMetadata();
       expect(requests.map((Recorded r) => '${r.method} ${r.url}'), <String>[
         'GET $origin/v0/b/b/o/o',
         'GET $origin/v0/b/b/o/o%3F',
@@ -59,12 +59,12 @@ void main() {
     });
 
     test('a nested path is one escaped component', () async {
-      await storage.ref('a/b c.png').metadata();
+      await storage.ref('a/b c.png').getMetadata();
       expect(requests.single.url.toString(), '$origin/v0/b/b/o/a%2Fb%20c.png');
     });
 
     test('reads the fields with types', () async {
-      final FullMetadata metadata = await storage.ref('o').metadata();
+      final FullMetadata metadata = await storage.ref('o').getMetadata();
       expect(metadata.name, 'baz.png');
       expect(metadata.size, 10);
       expect(metadata.timeCreated, DateTime.utc(2026, 11, 20, 10));
@@ -91,7 +91,7 @@ void main() {
 
     test('a resource without optional fields', () async {
       respond = (_) => json(<String, Object?>{'name': 'x', 'size': 5});
-      final FullMetadata metadata = await storage.ref('x').metadata();
+      final FullMetadata metadata = await storage.ref('x').getMetadata();
       expect(metadata.bucket, 'b');
       expect(metadata.size, 5);
       expect(metadata.downloadTokens, isEmpty);
@@ -102,7 +102,7 @@ void main() {
       for (final String body in <String>['[]', 'not json', '']) {
         respond = (_) async => http.Response(body, 200);
         await expectLater(
-          storage.ref('o').metadata(),
+          storage.ref('o').getMetadata(),
           throwsStorageCode('unknown'),
           reason: body,
         );
@@ -167,7 +167,7 @@ void main() {
     test('an upload leaves out the custom keys with a null value', () async {
       await storage
           .ref('o')
-          .putBytes(
+          .putData(
             Uint8List(0),
             metadata: const SettableMetadata(
               customMetadata: <String, String?>{'gone': null, 'kept': 'v'},
@@ -222,12 +222,12 @@ void main() {
     });
   });
 
-  group('downloadUrl', () {
+  group('getDownloadUrl', () {
     test(
       'built from the first token, the bucket and the name of the response',
       () async {
         expect(
-          await storage.ref('o').downloadUrl(),
+          await storage.ref('o').getDownloadUrl(),
           '$origin/v0/b/b/o/foo%2Fbar%2Fbaz.png?alt=media&token=a',
         );
         expect(requests.single.method, 'GET');
@@ -242,7 +242,7 @@ void main() {
         'downloadTokens': 'a&b=c',
       });
       expect(
-        await storage.ref('x').downloadUrl(),
+        await storage.ref('x').getDownloadUrl(),
         '$origin/v0/b/b/o/x?alt=media&token=a%26b%3Dc',
       );
     });
@@ -258,7 +258,7 @@ void main() {
       );
       addTearDown(emulated.close);
       expect(
-        await emulated.ref('o').downloadUrl(),
+        await emulated.ref('o').getDownloadUrl(),
         'http://127.0.0.1:9199/v0/b/b/o/foo%2Fbar%2Fbaz.png?alt=media&token=a',
       );
       expect(
@@ -275,7 +275,7 @@ void main() {
           'downloadTokens': tokens,
         });
         await expectLater(
-          storage.ref('x').downloadUrl(),
+          storage.ref('x').getDownloadUrl(),
           throwsStorageCode('no-download-url'),
           reason: '$tokens',
         );
@@ -494,44 +494,44 @@ void main() {
     );
   });
 
-  group('getBytes', () {
+  group('getData', () {
     test('GET with alt=media and no Range', () async {
       respond = (_) async => http.Response.bytes(<int>[1, 128, 255], 200);
-      expect(await storage.ref('o').getBytes(), <int>[1, 128, 255]);
+      expect(await storage.ref('o').getData(), <int>[1, 128, 255]);
       expect(requests.single.url.toString(), '$origin/v0/b/b/o/o?alt=media');
       expect(requests.single.headers.containsKey('Range'), isFalse);
     });
 
     test('maxSize asks for one byte more and accepts 206', () async {
       respond = (_) async => http.Response.bytes(<int>[1, 2, 3], 206);
-      expect(await storage.ref('o').getBytes(maxSize: 3), <int>[1, 2, 3]);
+      expect(await storage.ref('o').getData(maxSize: 3), <int>[1, 2, 3]);
       expect(requests.single.headers['Range'], 'bytes=0-3');
     });
 
     test('an object larger than maxSize is download-size-exceeded', () async {
       respond = (_) async => http.Response.bytes(<int>[1, 2, 3, 4], 206);
       await expectLater(
-        storage.ref('o').getBytes(maxSize: 3),
+        storage.ref('o').getData(maxSize: 3),
         throwsStorageCode('download-size-exceeded'),
       );
     });
 
     test('a server that ignores Range for a small file', () async {
       respond = (_) async => http.Response.bytes(<int>[1, 2], 200);
-      expect(await storage.ref('o').getBytes(maxSize: 10), <int>[1, 2]);
+      expect(await storage.ref('o').getData(maxSize: 10), <int>[1, 2]);
     });
 
     test('206 without maxSize is not a success', () async {
       respond = (_) async => http.Response.bytes(<int>[1], 206);
       await expectLater(
-        storage.ref('o').getBytes(),
+        storage.ref('o').getData(),
         throwsStorageCode('unknown'),
       );
     });
 
     test('negative maxSize is invalid-argument', () async {
       await expectLater(
-        storage.ref('o').getBytes(maxSize: -1),
+        storage.ref('o').getData(maxSize: -1),
         throwsStorageCode('invalid-argument'),
       );
       expect(requests, isEmpty);
@@ -540,7 +540,7 @@ void main() {
     test('416 is unknown with the status', () async {
       respond = (_) async => http.Response('', 416);
       await expectLater(
-        storage.ref('o').getBytes(maxSize: 0),
+        storage.ref('o').getData(maxSize: 0),
         throwsA(
           isA<FirebaseStorageException>()
               .having((FirebaseStorageException e) => e.code, 'code', 'unknown')
@@ -556,13 +556,13 @@ void main() {
     test('404 is object-not-found', () async {
       respond = (_) async => http.Response('', 404);
       await expectLater(
-        storage.ref('o').getBytes(),
+        storage.ref('o').getData(),
         throwsStorageCode('object-not-found'),
       );
     });
   });
 
-  group('putBytes', () {
+  group('putData', () {
     final RegExp boundaryRegExp = RegExp(
       r'^multipart/related; boundary=([A-Za-z0-9]+)$',
     );
@@ -591,7 +591,7 @@ void main() {
         storage.refFromUrl('gs://b/o?'),
       ]) {
         expect(
-          await ref.putBytes(Uint8List.fromList(<int>[97]), metadata: metadata),
+          await ref.putData(Uint8List.fromList(<int>[97]), metadata: metadata),
           expectedMetadata,
         );
       }
@@ -623,7 +623,7 @@ void main() {
     });
 
     test('defaults the content type to application/octet-stream', () async {
-      await storage.ref('a/b').putBytes(Uint8List(0));
+      await storage.ref('a/b').putData(Uint8List(0));
       final Recorded request = requests.single;
       final String boundary = boundaryRegExp
           .firstMatch(request.headers['Content-Type']!)!
@@ -643,7 +643,7 @@ void main() {
     test('sends the binary content unchanged', () async {
       await storage
           .ref('bin')
-          .putBytes(Uint8List.fromList(<int>[0, 255, 13, 10]));
+          .putData(Uint8List.fromList(<int>[0, 255, 13, 10]));
       final List<int> body = requests.single.bodyBytes;
       final int start = body.indexOf(0);
       expect(body.sublist(start, start + 4), <int>[0, 255, 13, 10]);
@@ -652,7 +652,7 @@ void main() {
     test('sends every settable field', () async {
       await storage
           .ref('o')
-          .putBytes(
+          .putData(
             Uint8List(0),
             metadata: const SettableMetadata(
               cacheControl: 'cc',
@@ -674,7 +674,7 @@ void main() {
     test('404 stays unknown (shared error handler)', () async {
       respond = (_) async => http.Response('', 404);
       await expectLater(
-        storage.ref('o').putBytes(Uint8List(1)),
+        storage.ref('o').putData(Uint8List(1)),
         throwsStorageCode('unknown'),
       );
     });
@@ -749,13 +749,13 @@ void main() {
   group('root operations throw invalid-root-operation', () {
     final Map<String, Future<Object?> Function(Reference root)> operations =
         <String, Future<Object?> Function(Reference)>{
-          'metadata': (Reference r) => r.metadata(),
+          'getMetadata': (Reference r) => r.getMetadata(),
           'updateMetadata': (Reference r) =>
               r.updateMetadata(const SettableMetadata()),
-          'downloadUrl': (Reference r) => r.downloadUrl(),
+          'getDownloadUrl': (Reference r) => r.getDownloadUrl(),
           'delete': (Reference r) => r.delete(),
-          'getBytes': (Reference r) => r.getBytes(),
-          'putBytes': (Reference r) => r.putBytes(Uint8List(0)),
+          'getData': (Reference r) => r.getData(),
+          'putData': (Reference r) => r.putData(Uint8List(0)),
           'putString': (Reference r) => r.putString('raw'),
         };
     for (final MapEntry<String, Future<Object?> Function(Reference)> entry
@@ -791,7 +791,7 @@ void main() {
       respond = (_) async => http.Response(body, status);
       try {
         if (object) {
-          await storage.ref('dir/o').metadata();
+          await storage.ref('dir/o').getMetadata();
         } else {
           await storage.ref('dir').list();
         }

@@ -241,7 +241,7 @@ class FirebaseRemoteConfig {
   /// The deadline of a [fetch] call, unless a call gives its own.
   final Duration fetchTimeout;
 
-  /// The defaults, as values with source [ValueSource.defaults]. Unmodifiable.
+  /// The defaults, as values with source [ValueSource.valueDefault]. Unmodifiable.
   final Map<String, RemoteConfigValue> defaults;
 
   final bool _ownsClient;
@@ -564,13 +564,13 @@ class FirebaseRemoteConfig {
       _remote(key) ?? defaults[key] ?? staticValue;
 
   /// The value of [key] from one [source] only: the active
-  /// template's for [ValueSource.remote], the default for [ValueSource.defaults]. When that
-  /// source has no [key], and always for [ValueSource.none], the static value (`''`).
+  /// template's for [ValueSource.valueRemote], the default for [ValueSource.valueDefault]. When that
+  /// source has no [key], and always for [ValueSource.valueStatic], the static value (`''`).
   RemoteConfigValue getValueFrom(String key, ValueSource source) {
     final RemoteConfigValue? value = switch (source) {
-      ValueSource.remote => _remote(key),
-      ValueSource.defaults => defaults[key],
-      ValueSource.none => null,
+      ValueSource.valueRemote => _remote(key),
+      ValueSource.valueDefault => defaults[key],
+      ValueSource.valueStatic => null,
     };
     return value ?? staticValue;
   }
@@ -838,7 +838,7 @@ class FirebaseRemoteConfig {
       return FetchResult.cached;
     }
     if (Throttle.isThrottled(_throttle, now)) {
-      await _setStatus(RemoteConfigFetchStatus.throttled);
+      await _setStatus(RemoteConfigFetchStatus.throttle);
       throw remoteConfigError(
         RemoteConfigErrorCode.fetchThrottle,
         'Fetches are throttled after earlier failures.',
@@ -851,7 +851,7 @@ class FirebaseRemoteConfig {
       if (error.code != 'remote-config-closed') {
         await _setStatus(
           error.code == 'fetch-throttle'
-              ? RemoteConfigFetchStatus.throttled
+              ? RemoteConfigFetchStatus.throttle
               : RemoteConfigFetchStatus.failure,
         );
       }
@@ -1614,13 +1614,15 @@ class FirebaseRemoteConfig {
     final String? remote = _active?.entries[key];
     return remote == null
         ? null
-        : RemoteConfigValue(remote, ValueSource.remote);
+        : RemoteConfigValue(remote, ValueSource.valueRemote);
   }
 
   T? _convert<T>(String key, T? Function(RemoteConfigValue value) convert) {
     final String? remote = _active?.entries[key];
     if (remote != null) {
-      final T? value = convert(RemoteConfigValue(remote, ValueSource.remote));
+      final T? value = convert(
+        RemoteConfigValue(remote, ValueSource.valueRemote),
+      );
       if (value != null) {
         return value;
       }
@@ -1785,7 +1787,7 @@ class FirebaseRemoteConfig {
       }
       result[entry.key] = RemoteConfigValue(
         _defaultText(entry.value, position),
-        ValueSource.defaults,
+        ValueSource.valueDefault,
       );
       position++;
     }

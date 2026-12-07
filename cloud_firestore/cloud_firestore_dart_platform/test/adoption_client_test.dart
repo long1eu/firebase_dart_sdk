@@ -56,11 +56,11 @@ class _Token extends dart_app.AuthTokenProvider {
       );
 
   @override
-  Future<dart_app.GetTokenResult> getAccessToken({
+  Future<dart_app.IdTokenResult> getAccessToken({
     required bool forceRefresh,
   }) async {
     asked++;
-    return dart_app.GetTokenResult(token);
+    return dart_app.IdTokenResult(token);
   }
 
   @override

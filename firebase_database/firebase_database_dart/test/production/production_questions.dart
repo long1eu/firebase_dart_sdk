@@ -887,7 +887,7 @@ Future<String> _offlineTransaction(Kit kit) async {
   final KitDb a = kit.open();
   final KitDb b = kit.open();
   await a.connected();
-  a.db.goOffline();
+  await a.db.goOffline();
   await a.disconnected();
   await within(b.ref('tq/offline').set(5), 'the write of the second client');
   final List<Object?> seen = <Object?>[];
@@ -897,7 +897,7 @@ Future<String> _offlineTransaction(Kit kit) async {
         seen.add(c);
         return Transaction.success(((c as num?) ?? 0) + 1);
       });
-  a.db.goOnline();
+  await a.db.goOnline();
   final TransactionResult result = await within(
     transaction,
     'the offline transaction',

@@ -44,7 +44,7 @@ void main() {
             .refFromUrl(
               'http://firebasestorage.googleapis.com/v0/b/other/o/x?alt=media&token=t',
             )
-            .metadata();
+            .getMetadata();
         final Uri url = client.sent.single.url;
         expect(url.scheme, 'https');
         expect(url.host, 'firebasestorage.googleapis.com');
@@ -82,7 +82,7 @@ void main() {
       () async {
         final FirebaseStorage storage = securityStorage(securityApp(), client);
         addTearDown(storage.close);
-        await storage.ref('x').metadata();
+        await storage.ref('x').getMetadata();
         final SentRequest sent = client.sent.single;
         expect(sent.url.origin, 'https://firebasestorage.googleapis.com');
         expect(sent.headers['Authorization'], 'Firebase $secretIdToken');
@@ -95,7 +95,7 @@ void main() {
       () async {
         final FirebaseStorage storage = securityStorage(securityApp(), client);
         addTearDown(storage.close);
-        await storage.ref('x').metadata();
+        await storage.ref('x').getMetadata();
         expect(client.sent.single.request.followRedirects, isFalse);
       },
     );
@@ -112,7 +112,7 @@ void main() {
       final FirebaseStorage storage = securityStorage(securityApp(), client);
       addTearDown(storage.close);
       await expectLater(
-        storage.ref('x').metadata(),
+        storage.ref('x').getMetadata(),
         throwsA(isA<FirebaseStorageException>()),
       );
       expect(
@@ -164,7 +164,7 @@ void main() {
         mockUserToken: 'mock',
       );
       addTearDown(storage.close);
-      await storage.ref('x').metadata();
+      await storage.ref('x').getMetadata();
       final String printed = client.sent.single.headers.values.join('\n');
       expect(printed, isNot(contains(secretIdToken)));
     });
@@ -179,7 +179,7 @@ void main() {
           emulatorHost: '10.0.0.5:9199',
         );
         addTearDown(storage.close);
-        await storage.ref('x').metadata();
+        await storage.ref('x').getMetadata();
         final SentRequest sent = client.sent.single;
         expect(sent.url.origin, 'http://10.0.0.5:9199');
         expect(sent.headers['Authorization'], 'Firebase $secretIdToken');

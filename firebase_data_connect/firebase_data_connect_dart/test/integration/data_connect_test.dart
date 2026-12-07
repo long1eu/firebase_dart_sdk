@@ -59,11 +59,11 @@ final class _FixedAuth extends AuthTokenProvider {
   int forcedRefreshes = 0;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async {
     if (forceRefresh) {
       forcedRefreshes++;
     }
-    return GetTokenResult(token);
+    return IdTokenResult(token);
   }
 
   @override

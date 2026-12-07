@@ -1,6 +1,6 @@
 // Quick start: upload a string, read it back and delete it.
 //
-// Shows: a FirebaseStorage on the local emulator, putString, getBytes, delete.
+// Shows: a FirebaseStorage on the local emulator, putString, getData, delete.
 // Platform: Dart VM (the package itself also runs on the web).
 // Run: FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9199 dart run example/main.dart
 // Backend: Storage emulator, project demo-test (see common.dart for how to
@@ -27,7 +27,7 @@ Future<void> main() async {
     );
     print('${uploaded.fullPath}: ${uploaded.size} bytes');
 
-    final bytes = await object.getBytes();
+    final bytes = await object.getData();
     print('read back: ${utf8.decode(bytes)}');
   } finally {
     // Remove what this example wrote, and end the client.

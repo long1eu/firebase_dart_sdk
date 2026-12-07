@@ -86,7 +86,7 @@ void main() {
           throwsAuth('network-request-failed'),
         );
         backend.overrides.remove('token');
-        final GetTokenResult token = await auth.getAccessToken(
+        final IdTokenResult token = await auth.getAccessToken(
           forceRefresh: true,
         );
         expect(token.token, isNotEmpty);
@@ -194,7 +194,7 @@ void main() {
         // Still signed in, with the new tokens; the storage has the old session.
         expect(auth.uid, 'anon-user');
         expect(storage.read(key), before);
-        final GetTokenResult token = await auth.getAccessToken(
+        final IdTokenResult token = await auth.getAccessToken(
           forceRefresh: false,
         );
         expect(token.claims['tag'], 'rotation1');
@@ -269,8 +269,8 @@ void main() {
     Future<void> failedSignOut() async {
       await auth.signInAnonymously();
       storage.failWrites = true;
-      final List<AuthUser?> states = <AuthUser?>[];
-      final StreamSubscription<AuthUser?> sub = auth.authStateChanges().listen(
+      final List<User?> states = <User?>[];
+      final StreamSubscription<User?> sub = auth.authStateChanges().listen(
         states.add,
       );
       await expectLater(auth.signOut(), throwsStateError);

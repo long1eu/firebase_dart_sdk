@@ -54,7 +54,7 @@ void main() {
     final String text = jsonEncode(stored);
     expect(text, contains('refresh:$uidB'));
     expect(text, isNot(contains('anon-user')));
-    final GetTokenResult token = await auth.getAccessToken(forceRefresh: false);
+    final IdTokenResult token = await auth.getAccessToken(forceRefresh: false);
     expect(token.claims['user_id'], uidB);
     // And the refresh token in use is B's.
     backend.requests.clear();
@@ -81,7 +81,7 @@ void main() {
           .listen((AuthTokenChange change) {
             final String token = change.token;
             if (token.isNotEmpty) {
-              tokenUids.add(GetTokenResult(token).claims['user_id']! as String);
+              tokenUids.add(IdTokenResult(token).claims['user_id']! as String);
             }
           });
       addTearDown(sub.cancel);
@@ -92,7 +92,7 @@ void main() {
       );
       await pump();
       // A is still the user: the refresh is A's.
-      final Future<GetTokenResult> refreshing = auth.getAccessToken(
+      final Future<IdTokenResult> refreshing = auth.getAccessToken(
         forceRefresh: true,
       );
       // Not awaited yet: it may fail or give B's token, but never install A's.

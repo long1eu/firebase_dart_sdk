@@ -16,7 +16,7 @@ final Uri _relay = Uri.parse('https://r.example/c');
 
 int _n = 0;
 
-/// A Firebase ID token of [uid] in the form a JWT has: GetTokenResult reads its `sub` and `firebase`.
+/// A Firebase ID token of [uid] in the form a JWT has: IdTokenResult reads its `sub` and `firebase`.
 String _jwt(String uid) {
   String part(Map<String, Object> json) =>
       base64Url.encode(utf8.encode(jsonEncode(json))).replaceAll('=', '');
@@ -55,7 +55,7 @@ class _Auth extends AuthTokenProvider {
   }
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async {
     if (!asked.isCompleted) {
       asked.complete();
     }
@@ -64,7 +64,7 @@ class _Auth extends AuthTokenProvider {
     if (user == null) {
       throw FirebaseNoSignedInUserException('No user is signed in.');
     }
-    final GetTokenResult result = GetTokenResult(tokenFor(user));
+    final IdTokenResult result = IdTokenResult(tokenFor(user));
     return result;
   }
 

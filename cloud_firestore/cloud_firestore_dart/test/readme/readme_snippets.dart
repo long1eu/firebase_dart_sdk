@@ -202,7 +202,7 @@ Future<void> authProvidersReadme_quick_start_1() async {
 // ../../firebase_auth/firebase_auth_providers_dart/README.md#what-it-offers/1
 Future<void> authProvidersReadme_what_it_offers_1() async {
   final FirebaseAuth auth = await FirebaseAuth.forApp(app);
-  auth.authStateChanges().listen((AuthUser? user) => print(user?.uid ?? 'signed out'));
+  auth.authStateChanges().listen((User? user) => print(user?.uid ?? 'signed out'));
 
   // From Google Sign-In, or any other way your app signs the user in with Google.
   const String googleIdToken = '<a Google ID token>';
@@ -351,7 +351,7 @@ Future<void> authProvidersReadme_sign_in_with_apple_on_every_platform_2() async 
     await auth.reauthenticateWithCredential(apple.credential);
     final String? code = apple.authorizationCode;
     if (code != null) {
-      await auth.revokeToken(code, redirectUri: apple.redirectUri);
+      await auth.revokeTokenWithAuthorizationCode(code, redirectUri: apple.redirectUri);
     }
     await auth.deleteCurrentUser();
 }
@@ -1883,7 +1883,7 @@ Future<void> storageGuide_how_a_request_is_built_1() async {
 
     final FirebaseStorage storage = FirebaseStorage(app);
     final Reference mine = storage.ref('users/${auth.uid}/profile.json');
-    print(await mine.metadata());
+    print(await mine.getMetadata());
   }
 }
 
@@ -1891,7 +1891,7 @@ Future<void> storageGuide_how_a_request_is_built_1() async {
 Future<void> storageGuide_rules_and_errors_1() async {
   Future<bool> exists(Reference ref) async {
     try {
-      await ref.metadata();
+      await ref.getMetadata();
       return true;
     } on FirebaseStorageException catch (e) {
       if (e.code == 'object-not-found') {
@@ -2007,8 +2007,8 @@ Future<void> storageGuide_test_against_the_emulator_1() async {
     final FirebaseStorage storage = FirebaseStorage(app, emulatorHost: '127.0.0.1:9199');
     try {
       final Reference ref = storage.ref('test/hello.txt');
-      await ref.putBytes(Uint8List.fromList(utf8.encode('hello')));
-      print(utf8.decode(await ref.getBytes()));
+      await ref.putData(Uint8List.fromList(utf8.encode('hello')));
+      print(utf8.decode(await ref.getData()));
       await ref.delete();
     } finally {
       storage.close();

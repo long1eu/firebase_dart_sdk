@@ -210,8 +210,8 @@ FirebaseApp testApp({
 void installAuth(FirebaseApp app, FakeAuthProvider auth) {
   // Test fake: the tests set answer to positional closures, as in the other packages.
   // ignore: avoid_positional_boolean_parameters
-  final Future<GetTokenResult> Function(bool) answer = auth.answer;
-  auth.answer = (bool _) async => GetTokenResult('');
+  final Future<IdTokenResult> Function(bool) answer = auth.answer;
+  auth.answer = (bool _) async => IdTokenResult('');
   app.authProvider = auth;
   auth
     ..answer = answer
@@ -1147,14 +1147,14 @@ ThrowingClient markerClient(String marker, {bool afterHeaders = false}) =>
 base class FakeAuthProvider extends AuthTokenProvider {
   /// A provider that gives [token] at once.
   FakeAuthProvider([String token = fakeAuthToken])
-    : answer = ((bool _) async => GetTokenResult(token));
+    : answer = ((bool _) async => IdTokenResult(token));
 
   /// A provider that answers every call with [answer].
   FakeAuthProvider.answering(this.answer);
 
   /// A provider whose every call fails with [error] (asynchronously).
   FakeAuthProvider.throwing(Object error)
-    : answer = ((bool _) => Future<GetTokenResult>.error(error));
+    : answer = ((bool _) => Future<IdTokenResult>.error(error));
 
   /// A provider that never answers: every call waits on its entry of [waiting], which a test may
   /// complete or leave pending.
@@ -1162,12 +1162,12 @@ base class FakeAuthProvider extends AuthTokenProvider {
     holdCalls();
   }
 
-  static Future<GetTokenResult> _unset(bool _) => throw StateError('unset');
+  static Future<IdTokenResult> _unset(bool _) => throw StateError('unset');
 
   /// What a call returns; it may throw synchronously.
   // Test fake: the tests set answer to positional closures, as in the other packages.
   // ignore: avoid_positional_boolean_parameters
-  Future<GetTokenResult> Function(bool forceRefresh) answer;
+  Future<IdTokenResult> Function(bool forceRefresh) answer;
 
   /// The `uid` the provider reports.
   String? fakeUid;
@@ -1176,7 +1176,7 @@ base class FakeAuthProvider extends AuthTokenProvider {
   final List<bool> calls = <bool>[];
 
   /// The completers of the calls made after [holdCalls], in order.
-  final List<Completer<GetTokenResult>> waiting = <Completer<GetTokenResult>>[];
+  final List<Completer<IdTokenResult>> waiting = <Completer<IdTokenResult>>[];
 
   /// How many calls were made.
   int get callCount => calls.length;
@@ -1188,14 +1188,14 @@ base class FakeAuthProvider extends AuthTokenProvider {
   /// provider that hangs).
   void holdCalls() {
     answer = (bool _) {
-      final Completer<GetTokenResult> completer = Completer<GetTokenResult>();
+      final Completer<IdTokenResult> completer = Completer<IdTokenResult>();
       waiting.add(completer);
       return completer.future;
     };
   }
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) {
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) {
     calls.add(forceRefresh);
     return answer(forceRefresh);
   }

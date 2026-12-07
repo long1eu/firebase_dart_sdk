@@ -46,7 +46,10 @@ void main() {
         retry: const StorageRetryPolicy(operation: Duration.zero),
       );
       addTearDown(storage.close);
-      await expectLater(storage.ref('x').metadata(), throwsWithout(_secrets));
+      await expectLater(
+        storage.ref('x').getMetadata(),
+        throwsWithout(_secrets),
+      );
     });
   }
 
@@ -65,7 +68,7 @@ void main() {
       );
       addTearDown(storage.close);
       await expectLater(
-        storage.ref('x').metadata(),
+        storage.ref('x').getMetadata(),
         allOf(
           throwsStorageCode('retry-limit-exceeded'),
           throwsWithout(_secrets),
@@ -81,7 +84,7 @@ void main() {
     );
     addTearDown(storage.close);
     final Reference ref = storage.ref('x');
-    final FullMetadata metadata = await ref.metadata();
+    final FullMetadata metadata = await ref.getMetadata();
     expect(metadata.downloadTokens, <String>[secretDownloadToken]);
     expect(metadata.toString(), isNot(contains(secretDownloadToken)));
     expect(ref.toString(), isNot(contains(secretDownloadToken)));
@@ -100,7 +103,7 @@ void main() {
       addTearDown(storage.close);
       Object? error;
       try {
-        await storage.ref('x').metadata();
+        await storage.ref('x').getMetadata();
       } on FirebaseStorageException catch (e) {
         error = e;
       }
@@ -130,7 +133,7 @@ void main() {
       addTearDown(storage.close);
       Object? caught;
       try {
-        await storage.ref('x').metadata();
+        await storage.ref('x').getMetadata();
       } on Object catch (e) {
         caught = e;
       }
@@ -161,7 +164,7 @@ class _LeakyAuth extends AuthTokenProvider {
   _ProviderError? thrown;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async {
     final _ProviderError error = _ProviderError(
       'refresh with refresh_token=$secret failed',
     );

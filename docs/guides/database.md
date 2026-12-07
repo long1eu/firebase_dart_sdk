@@ -40,7 +40,7 @@ providers). The adapter's README has the registration details and the options of
 
 A `FirebaseDatabase` is one WebSocket to one database. There is no instance cache: two instances on one URL are two
 connections, and every setting is a constructor argument. A new instance opens no connection: the first read, listener
-(`.info/connected` included), write, transaction, `onDisconnect` call, `startKeepingSynced()` or `goOnline()` does, so a
+(`.info/connected` included), write, transaction, `onDisconnect` call, `keepSynced(true)` or `goOnline()` does, so a
 database that is created and closed without use opens no socket. The URL is the `databaseURL` of the app's options, else
 `https://<projectId>-default-rtdb.firebaseio.com`; another region or a second database needs its own `databaseUrl`. The
 constructor refuses, with an `ArgumentError` before any connection, a URL with a path, a custom domain without `?ns=`, a
@@ -207,7 +207,7 @@ await cached.close();
 `database.onConnected` is `.info/connected`. Its first event is the current state, and it is `false` until the first
 connection is up. `isConnected`, `serverTimeOffset` and `estimatedServerTime` are plain getters.
 
-`goOffline()` and `goOnline()` are synchronous. Offline, listeners keep their data and writes wait in a queue that
+`goOffline()` and `goOnline()` take effect at the call; their Futures are already complete. Offline, listeners keep their data and writes wait in a queue that
 `goOnline()` sends in order. `purgeOutstandingWrites()` rolls back every pending write and fails their Futures with
 `write-canceled`, aborts transactions and completes the `onDisconnect` operations still queued locally with
 `write-canceled`, as Android's does. An `onDisconnect` operation the server has registered is not undone by it, and

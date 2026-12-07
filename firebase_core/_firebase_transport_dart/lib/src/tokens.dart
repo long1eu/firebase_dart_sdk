@@ -305,7 +305,7 @@ final class TokenSource {
     final AuthTokenProvider authProvider = _app.authProvider;
     final AppCheckTokenProvider? appCheckProvider = _app.appCheckProvider;
 
-    final _ProviderCall<GetTokenResult>? authCall = _askAuth(authProvider);
+    final _ProviderCall<IdTokenResult>? authCall = _askAuth(authProvider);
     final _AppCheckAsk appCheckAsk = _askAppCheck(
       appCheckProvider,
       limitedUse: limitedUseAppCheck,
@@ -394,7 +394,7 @@ final class TokenSource {
   }
 
   /// Null when the app has no Auth provider: the app then answers as its own provider.
-  _ProviderCall<GetTokenResult>? _askAuth(AuthTokenProvider provider) {
+  _ProviderCall<IdTokenResult>? _askAuth(AuthTokenProvider provider) {
     if (identical(provider, _app)) {
       return null;
     }
@@ -424,13 +424,13 @@ final class TokenSource {
     return true;
   }
 
-  String? _authTokenOf(_Answer<GetTokenResult>? answer) {
+  String? _authTokenOf(_Answer<IdTokenResult>? answer) {
     switch (answer) {
       case null:
         return null;
-      case _TimedOut<GetTokenResult>():
+      case _TimedOut<IdTokenResult>():
         throw const TokenFetchException(TokenFailure.authTimedOut);
-      case _Threw<GetTokenResult>(:final Object error):
+      case _Threw<IdTokenResult>(:final Object error):
         if (error is FirebaseNoSignedInUserException ||
             error is FirebaseApiNotAvailableException) {
           return null;
@@ -439,7 +439,7 @@ final class TokenSource {
           TokenFailure.authProviderFailed,
           causeType: '${error.runtimeType}',
         );
-      case _Value<GetTokenResult>(:final GetTokenResult value):
+      case _Value<IdTokenResult>(:final IdTokenResult value):
         return _checkedAuthToken(value.token);
     }
   }

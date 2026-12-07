@@ -123,7 +123,7 @@ void main() {
         random: fixedRandom(0.1),
       );
       final List<String> secondSaw = <String>[];
-      second.onTokenChanged.listen(
+      second.onTokenChange.listen(
         (AppCheckToken token) => secondSaw.add(token.token),
       );
 

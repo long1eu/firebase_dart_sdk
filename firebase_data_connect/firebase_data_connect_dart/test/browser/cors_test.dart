@@ -50,8 +50,8 @@ final class _RecordingClient extends http.BaseClient {
 
 final class _Auth extends AuthTokenProvider {
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
-      GetTokenResult(_token);
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      IdTokenResult(_token);
 
   @override
   String? get uid => 'cors-user';

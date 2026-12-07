@@ -17,7 +17,7 @@ Future<void> main() async {
     'd.txt',
     'sub/e.txt',
   ]) {
-    await root.child(name).putBytes(Uint8List(1));
+    await root.child(name).putData(Uint8List(1));
   }
 
   // One level: objects in items, folders in prefixes.

@@ -53,7 +53,7 @@ void main() {
   /// The answer of `accounts:lookup` for the ID token in [body]: the uid and email of the token, the fields of
   /// [accounts], and a password provider for an account with an email address.
   http.Response lookupAnswer(Map<String, Object?> body) {
-    final GetTokenResult token = GetTokenResult(body['idToken']! as String);
+    final IdTokenResult token = IdTokenResult(body['idToken']! as String);
     final String uid = token.claims['sub'] as String;
     final String? email = token.claims['email'] as String?;
     return json(<String, Object?>{
@@ -139,8 +139,8 @@ void main() {
 
   group('requests', () {
     test('anonymous sign-in', () async {
-      final AuthUser user = await auth.signInAnonymously();
-      expect(user, const AuthUser(uid: 'anon-user', isAnonymous: true));
+      final User user = await auth.signInAnonymously();
+      expect(user, const User(uid: 'anon-user', isAnonymous: true));
       // Like the JS SDK, the account is read right after the sign-in.
       expect(requests, hasLength(2));
       expect(
@@ -163,13 +163,13 @@ void main() {
     });
 
     test('email and password sign-in and sign-up', () async {
-      final AuthUser user = await auth.signInWithEmailAndPassword(
+      final User user = await auth.signInWithEmailAndPassword(
         email: 'a@example.com',
         password: 'secret',
       );
       expect(
         user,
-        const AuthUser(
+        const User(
           uid: 'uid-of-a@example.com',
           email: 'a@example.com',
           providerData: <UserInfo>[
@@ -206,9 +206,7 @@ void main() {
     });
 
     test('custom token sign-in takes the uid from the ID token', () async {
-      final AuthUser user = await auth.signInWithCustomToken(
-        'minted.by.server',
-      );
+      final User user = await auth.signInWithCustomToken('minted.by.server');
       expect(user.uid, 'custom-user');
       expect(user.isAnonymous, isFalse);
       expect(requests.first.url.path, '/v1/accounts:signInWithCustomToken');
@@ -275,7 +273,7 @@ void main() {
         expect(request.followRedirects, isFalse);
       }
       requests.clear();
-      ofApp.useEmulator('127.0.0.1:9099');
+      ofApp.useAuthEmulator('127.0.0.1:9099');
       await ofApp.signInAnonymously();
       await auth.signInAnonymously(); // without apiKeyHeaders
       expect(requests, hasLength(4));
@@ -284,10 +282,10 @@ void main() {
       }
     }, testOn: 'vm');
 
-    test('useEmulator sends the later requests to the emulator', () async {
-      expect(() => auth.useEmulator('user@host:9099'), throwsArgumentError);
+    test('useAuthEmulator sends the later requests to the emulator', () async {
+      expect(() => auth.useAuthEmulator('user@host:9099'), throwsArgumentError);
       expect(auth.emulatorHost, isNull);
-      auth.useEmulator('127.0.0.1:9099');
+      auth.useAuthEmulator('127.0.0.1:9099');
       expect(auth.emulatorHost, '127.0.0.1:9099');
       await auth.signInAnonymously();
       expect(
@@ -448,7 +446,7 @@ void main() {
 
         // Within five minutes of the expiry: refreshed.
         clock.advance(const Duration(seconds: 2));
-        final GetTokenResult second = await auth.getAccessToken(
+        final IdTokenResult second = await auth.getAccessToken(
           forceRefresh: false,
         );
         expect(second.token, isNot(first));
@@ -473,22 +471,22 @@ void main() {
 
     test('concurrent requests share one refresh', () async {
       await auth.signInAnonymously();
-      final List<GetTokenResult> results =
-          await Future.wait(<Future<GetTokenResult>>[
+      final List<IdTokenResult> results =
+          await Future.wait(<Future<IdTokenResult>>[
             auth.getAccessToken(forceRefresh: true),
             auth.getAccessToken(forceRefresh: true),
             auth.getAccessToken(forceRefresh: true),
           ]);
       expect(refreshes, 1);
-      expect(results.map((GetTokenResult r) => r.token).toSet(), hasLength(1));
+      expect(results.map((IdTokenResult r) => r.token).toSet(), hasLength(1));
     });
 
     test('token and user changes are announced', () async {
       final List<String> tokens = <String>[];
-      final List<AuthUser?> users = <AuthUser?>[];
+      final List<User?> users = <User?>[];
       final StreamSubscription<AuthTokenChange> tokenSub = auth.onTokenChanged
           .listen((AuthTokenChange r) => tokens.add(r.token));
-      final StreamSubscription<AuthUser?> userSub = auth.userChanges().listen(
+      final StreamSubscription<User?> userSub = auth.userChanges().listen(
         users.add,
       );
 
@@ -501,16 +499,16 @@ void main() {
       await auth.signOut();
       await pump();
 
-      expect(users.map((AuthUser? u) => u?.uid), <String?>[
+      expect(users.map((User? u) => u?.uid), <String?>[
         'anon-user',
         'uid-of-a@example.com',
         null,
       ]);
       expect(tokens, hasLength(4));
-      expect(GetTokenResult(tokens[0]).claims['user_id'], 'anon-user');
-      expect(GetTokenResult(tokens[1]).claims['tag'], 'refresh1');
+      expect(IdTokenResult(tokens[0]).claims['user_id'], 'anon-user');
+      expect(IdTokenResult(tokens[1]).claims['tag'], 'refresh1');
       expect(
-        GetTokenResult(tokens[2]).claims['user_id'],
+        IdTokenResult(tokens[2]).claims['user_id'],
         'uid-of-a@example.com',
       );
       expect(tokens[3], isEmpty);
@@ -528,7 +526,7 @@ void main() {
         }
         return backend(request);
       };
-      final Future<GetTokenResult> pending = auth.getAccessToken(
+      final Future<IdTokenResult> pending = auth.getAccessToken(
         forceRefresh: true,
       );
       await pump();
@@ -538,7 +536,7 @@ void main() {
       );
       release.complete();
       // The answer is the token of the user who is signed in now, never the one of the previous user.
-      final GetTokenResult result = await pending;
+      final IdTokenResult result = await pending;
       expect(result.claims['user_id'], 'uid-of-a@example.com');
       expect(auth.uid, 'uid-of-a@example.com');
     });
@@ -552,7 +550,7 @@ void main() {
           await release.future;
           return backend(request);
         };
-        final Future<AuthUser> pending = auth.signInWithEmailAndPassword(
+        final Future<User> pending = auth.signInWithEmailAndPassword(
           email: 'a@example.com',
           password: 'secret',
         );
@@ -619,7 +617,7 @@ void main() {
     expect(storage.read('firebase_auth_providers_dart:$apiKey'), isNull);
   });
 
-  group('revokeToken', () {
+  group('revokeTokenWithAuthorizationCode', () {
     test('posts the Apple authorization code and keeps the user', () async {
       await auth.signInAnonymously();
       final String uid = auth.uid!;
@@ -628,7 +626,7 @@ void main() {
       )).token;
       requests.clear();
       handler = (http.Request request) async => json(<String, Object?>{});
-      await auth.revokeToken('apple-code');
+      await auth.revokeTokenWithAuthorizationCode('apple-code');
       expect(
         requests.single.url.toString(),
         'https://identitytoolkit.googleapis.com/v2/accounts:revokeToken'
@@ -652,7 +650,7 @@ void main() {
       )).token;
       requests.clear();
       handler = (http.Request request) async => json(<String, Object?>{});
-      await auth.revokeToken(
+      await auth.revokeTokenWithAuthorizationCode(
         'apple-code',
         redirectUri: Uri.parse('https://apple-relay.example.com/apple'),
       );
@@ -671,7 +669,7 @@ void main() {
       await auth.signInAnonymously();
       requests.clear();
       handler = (http.Request request) async => json(<String, Object?>{});
-      await auth.revokeToken('apple-code');
+      await auth.revokeTokenWithAuthorizationCode('apple-code');
       expect(
         requests.single.url.toString(),
         'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v2/'
@@ -681,7 +679,7 @@ void main() {
 
     test('throws null-user when nobody is signed in', () async {
       await expectLater(
-        auth.revokeToken('apple-code'),
+        auth.revokeTokenWithAuthorizationCode('apple-code'),
         throwsA(
           isA<FirebaseAuthException>().having(
             (FirebaseAuthException e) => e.code,
@@ -697,7 +695,7 @@ void main() {
       await auth.signInAnonymously();
       handler = (http.Request request) async => error('INVALID_IDP_RESPONSE');
       await expectLater(
-        auth.revokeToken('apple-code'),
+        auth.revokeTokenWithAuthorizationCode('apple-code'),
         throwsA(
           isA<FirebaseAuthException>().having(
             (FirebaseAuthException e) => e.code,
@@ -715,7 +713,7 @@ void main() {
       auth.tenantId = 'tenant-1';
       requests.clear();
       handler = (http.Request request) async => json(<String, Object?>{});
-      await auth.revokeToken('apple-code');
+      await auth.revokeTokenWithAuthorizationCode('apple-code');
       expect(
         (jsonDecode(requests.single.body) as Map<String, Object?>)['tenantId'],
         'tenant-1',
@@ -1168,7 +1166,7 @@ void main() {
     );
 
     test('a normal answer still signs in', () async {
-      final AuthUser user = await auth.signInWithEmailAndPassword(
+      final User user = await auth.signInWithEmailAndPassword(
         email: 'a@example.com',
         password: 'secret',
       );
@@ -1593,7 +1591,7 @@ void main() {
       await auth.restore();
       expect(
         auth.currentUser,
-        const AuthUser(
+        const User(
           uid: 'uid-of-a@example.com',
           email: 'a@example.com',
           displayName: 'Ada',
@@ -1662,7 +1660,7 @@ void main() {
         await auth.restore();
         expect(
           auth.currentUser,
-          const AuthUser(uid: 'anon-user', isAnonymous: true),
+          const User(uid: 'anon-user', isAnonymous: true),
         );
         expect(
           requests,
@@ -1670,7 +1668,7 @@ void main() {
           reason: 'restoring does not need the network',
         );
 
-        final GetTokenResult token = await auth.getAccessToken(
+        final IdTokenResult token = await auth.getAccessToken(
           forceRefresh: false,
         );
         expect(token.claims['user_id'], 'anon-user');
@@ -2005,11 +2003,11 @@ void main() {
       email: 'a@example.com',
       password: 'secret',
     );
-    final GetTokenResult token = await auth.getAccessToken(forceRefresh: false);
+    final IdTokenResult token = await auth.getAccessToken(forceRefresh: false);
     // The string form of the user has the uid, not the email address.
     expect(
       '${auth.currentUser}',
-      'AuthUser(uid: uid-of-a@example.com, isAnonymous: false)',
+      'User(uid: uid-of-a@example.com, isAnonymous: false)',
     );
     expect('$token', isNot(contains(token.token)));
     final String refreshToken = auth.refreshToken!;

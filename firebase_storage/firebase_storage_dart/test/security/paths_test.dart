@@ -32,9 +32,9 @@ void main() {
       'a;b=c',
     ];
     for (final String name in names) {
-      test('metadata() of "$name"', () async {
+      test('getMetadata() of "$name"', () async {
         final Reference ref = storage.ref(name);
-        await ref.metadata();
+        await ref.getMetadata();
         final Uri url = client.sent.single.url;
         expect(url.scheme, 'https');
         expect(url.host, 'firebasestorage.googleapis.com');
@@ -49,9 +49,9 @@ void main() {
       for (final String name in <String>['.', '..']) {
         for (final MapEntry<String, Future<Object?> Function(Reference)> op
             in <String, Future<Object?> Function(Reference)>{
-              'metadata': (Reference r) => r.metadata(),
+              'getMetadata': (Reference r) => r.getMetadata(),
               'delete': (Reference r) => r.delete(),
-              'getBytes': (Reference r) => r.getBytes(),
+              'getData': (Reference r) => r.getData(),
             }.entries) {
           test('${op.key}() of "$name" fails before any request', () async {
             await expectLater(
@@ -67,7 +67,7 @@ void main() {
         final Reference ref = storage.ref('users/u1').child('..');
         expect(ref.fullPath, isNot('users'));
         try {
-          await ref.metadata();
+          await ref.getMetadata();
         } on FirebaseStorageException {
           // Rejecting the name is fine.
         }
@@ -93,7 +93,7 @@ void main() {
             return;
           }
           try {
-            await ref.metadata();
+            await ref.getMetadata();
           } on FirebaseStorageException {
             // Rejecting at the operation is fine as long as nothing was sent.
           }

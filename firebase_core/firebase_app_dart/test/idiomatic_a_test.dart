@@ -84,13 +84,13 @@ void main() {
   test('a JWT payload whose length needs padding of one or two is parsed', () {
     for (final String name in <String>['a', 'ab', 'abc', 'abcd']) {
       final String token = '${_b64('{}')}.${_b64('{"name":"$name"}')}.sig';
-      expect(GetTokenResult(token).claims['name'], name);
+      expect(IdTokenResult(token).claims['name'], name);
     }
   });
 
   test('a malformed JWT payload gives no claims', () {
-    expect(GetTokenResult('a.b.c').claims, isEmpty);
-    expect(GetTokenResult('a.A.c').claims, isEmpty);
+    expect(IdTokenResult('a.b.c').claims, isEmpty);
+    expect(IdTokenResult('a.A.c').claims, isEmpty);
   });
 
   test('AppCheckTokenResult has value equality', () {

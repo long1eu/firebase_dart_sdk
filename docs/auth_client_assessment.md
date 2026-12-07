@@ -47,8 +47,8 @@ confirmed against a real project.
 
 API decisions, made additively:
 
-- The sign-in methods return `UserCredential`, which **extends `AuthUser`**: 0.2 code that reads the result as an
-  `AuthUser` compiles unchanged, and FlutterFire code that reads `result.user!.uid` and
+- The sign-in methods return `UserCredential`, which **extends `User`**: 0.2 code that reads the result as a
+  `User` compiles unchanged, and FlutterFire code that reads `result.user!.uid` and
   `result.additionalUserInfo` compiles too. Breaking only for code that implements or mocks `FirebaseAuth`.
 - `ActionCodeOperation.unknown` (FlutterFire's `ActionCodeInfoOperation.unknown`) is breaking for a `switch` over
   the enum without a default; it is what returning an unknown operation "as given" needs.
@@ -142,7 +142,7 @@ Gaps inside what exists:
 - **MFA users get `internal-error`.** When a user has a second factor, `signInWithPassword` returns 200 with
   `mfaPendingCredential` and no `idToken`. The JS SDK throws `multi-factor-auth-required`
   (`_performSignInRequest`); ours throws "did not return tokens". Cheap to fix, and needed before any MFA work.
-- `AuthUser` has six fields. Missing: `providerData`, `metadata` (creation and last sign-in time),
+- `User` has six fields. Missing: `providerData`, `metadata` (creation and last sign-in time),
   `phoneNumber`, `tenantId`, `refreshToken`, and `getAdditionalUserInfo` (`isNewUser`, profile).
 - One user stream (`userChanges`). No separate `authStateChanges` (sign-in/out only), no `idTokenChanges` as a
   user stream, no `beforeAuthStateChanged`, no `authStateReady`.
@@ -233,7 +233,7 @@ needs a browser page, a webview or a native SDK. Emulator column: what the Auth 
 | Password reset, action codes, `ActionCodeSettings` | yes | no `dynamicLinkDomain` (deprecated upstream) | yes |
 | Email verification, `verifyBeforeUpdateEmail` | yes | | yes |
 | `updateEmail`, `updatePassword`, `updateProfile` | yes | | yes |
-| `reload`, `getIdToken`, claims | yes | `getAccessToken` returns claims | yes |
+| `reload`, `getIdToken`, claims | yes | `getIdTokenResult` returns claims | yes |
 | `fetchSignInMethodsForEmail` | yes | deprecated upstream | yes |
 | Emulator | yes | `emulatorHost` | n/a |
 | App Check header | yes | provider supplied by the app; no attestation | not testable |
@@ -253,8 +253,8 @@ needs a browser page, a webview or a native SDK. Emulator column: what the Auth 
 | Same with access tokens (Facebook, GitHub, Twitter OAuth 1, Yahoo) | **yes (tier 1)** | `signInWithIdp` with `access_token` (+ `oauth_token_secret`) | yes (a JSON access token with `sub` is accepted) |
 | `linkWithCredential`, `unlink` | **yes (tier 1)** | `signInWithIdp` with `idToken`; `accounts:signUp` with an ID token for a password; `accounts:update` with `deleteProvider` | yes |
 | `account-exists-with-different-credential`, `credential-already-in-use` with recoverable credential | **yes (tier 1)** | `FirebaseAuthException.email` and `.credential` | yes |
-| TOTP multi-factor | **yes (unreleased)** | `startTotpEnrollment`, `finalizeTotpEnrollment`, `unenrollMultiFactor`, `AuthUser.enrolledFactors`, `FirebaseAuthMultiFactorException.resolver`; v2 `mfaEnrollment:start/finalize/withdraw` and `mfaSignIn:finalize` as JSON (the published protos lack the TOTP fields); needs Identity Platform; unit tests against a fake backend, not run against the real service | **no (SMS only)** |
-| `revokeAccessToken` (Apple) | **yes (unreleased)** | `revokeAccessToken(token)` and `revokeToken(authorizationCode)`, `v2/accounts:revokeToken` with `tenantId`; unit tests only, not run against a real project | **no (501)** |
+| TOTP multi-factor | **yes (unreleased)** | `startTotpEnrollment`, `finalizeTotpEnrollment`, `unenrollMultiFactor`, `User.enrolledFactors`, `FirebaseAuthMultiFactorException.resolver`; v2 `mfaEnrollment:start/finalize/withdraw` and `mfaSignIn:finalize` as JSON (the published protos lack the TOTP fields); needs Identity Platform; unit tests against a fake backend, not run against the real service | **no (SMS only)** |
+| `revokeAccessToken` (Apple) | **yes (unreleased)** | `revokeAccessToken(token)` and `revokeTokenWithAuthorizationCode(authorizationCode)`, `v2/accounts:revokeToken` with `tenantId`; unit tests only, not run against a real project | **no (501)** |
 | OAuth popup/redirect on the web | no | port the popup/redirect resolver with `package:web`: open `/__/auth/handler`, iframe messaging, event ids, authorized-domain check; 1,000+ lines of JS logic | yes (local handler) |
 | Google sign-in on desktop/CLI | no | browser via loopback redirect + PKCE with the app's own "Desktop" OAuth client (`googleapis_auth` already does this on VM), then `signInWithIdp` with the ID token | exchange part yes |
 | Microsoft, Yahoo, GitHub, generic OIDC on desktop/CLI | no | same loopback flow with the app's own registration at the provider; client id must match the Firebase provider config | exchange part yes |
@@ -304,7 +304,7 @@ against a throwaway real project (owner action: it needs a project and its Web A
 | --- | --- | --- |
 | TOTP multi-factor: enrol, sign in with the resolver, unenrol, list factors, QR URL (`openInOtpApp` stays in a Flutter adapter) | 2 days, 600 lines | unit; real project with Identity Platform (emulator TOTP not documented) |
 | Desktop/CLI OAuth helper (`lib/src/oauth_loopback/`, VM only): browser open, 127.0.0.1 redirect, PKCE, state, timeout; presets for Google and generic OIDC; then tier 1 credentials. **Done (unreleased)**: `signInWithOAuthLoopback`, `authorizeWithOAuthLoopback`, `OAuthLoopbackProvider.google` / `.oidc` / `.discover`; direct code exchange or through `google_sign_in_dart`'s exchange endpoint contract | about 870 lines, plus 550 of tests | unit with an in-process fake IdP (19 tests); not run with a real Google client or project |
-| `revokeAccessToken` (Apple). **Done (unreleased)**: `revokeAccessToken` and `revokeToken` | 2 h, 60 lines | unit |
+| `revokeAccessToken` (Apple). **Done (unreleased)**: `revokeAccessToken` and `revokeTokenWithAuthorizationCode` | 2 h, 60 lines | unit |
 | reCAPTCHA Enterprise token on the web for projects that enforce it | 2 days, 400 lines | Chrome with a real site key (owner) |
 | Web popup/redirect resolver with `package:web` | 5 to 8 days, 1,500 lines | Chrome against the emulator's handler; real project for authorized domains |
 

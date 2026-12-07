@@ -53,11 +53,11 @@ class DartReference extends ReferencePlatform {
 
   @override
   Future<String> getDownloadURL() =>
-      guard(() => _run((fs.Reference r) => r.downloadUrl()));
+      guard(() => _run((fs.Reference r) => r.getDownloadUrl()));
 
   @override
   Future<FullMetadata> getMetadata() => guard(
-    () async => fullMetadataOf(await _run((fs.Reference r) => r.metadata())),
+    () async => fullMetadataOf(await _run((fs.Reference r) => r.getMetadata())),
   );
 
   @override
@@ -92,7 +92,7 @@ class DartReference extends ReferencePlatform {
   /// `download-size-exceeded` when it is larger than [maxSize].
   @override
   Future<Uint8List?> getData(int maxSize) =>
-      guard(() => _run((fs.Reference r) => r.getBytes(maxSize: maxSize)));
+      guard(() => _run((fs.Reference r) => r.getData(maxSize: maxSize)));
 
   @override
   TaskPlatform putData(Uint8List data, [SettableMetadata? metadata]) =>

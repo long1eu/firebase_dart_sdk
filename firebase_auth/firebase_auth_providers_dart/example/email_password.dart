@@ -38,7 +38,7 @@ Future<void> main() async {
   // Sign up. A new address per run, so that the program can run again.
   final String email =
       'grace${DateTime.now().microsecondsSinceEpoch}@example.com';
-  final AuthUser created = await auth.createUserWithEmailAndPassword(
+  final User created = await auth.createUserWithEmailAndPassword(
     email: email,
     password: 'correct horse battery',
   );
@@ -50,7 +50,7 @@ Future<void> main() async {
   // Sign out and back in: the same account.
   await auth.signOut();
   print('signed out: ${auth.currentUser == null}');
-  final AuthUser signedIn = await auth.signInWithEmailAndPassword(
+  final User signedIn = await auth.signInWithEmailAndPassword(
     email: email,
     password: 'correct horse battery',
   );
@@ -97,7 +97,7 @@ Future<void> main() async {
 }
 
 /// Runs [signIn] and prints the code of the [FirebaseAuthException].
-Future<void> _show(String what, Future<AuthUser> Function() signIn) async {
+Future<void> _show(String what, Future<User> Function() signIn) async {
   try {
     await signIn();
     print('$what: no error');

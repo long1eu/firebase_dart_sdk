@@ -295,7 +295,7 @@ final class AppleSignInDetails {
   /// The authorization code: a credential, single-use, that expires in about five minutes, so never
   /// store it. For token revocation only: Firebase does not need it to sign in. At account deletion,
   /// reauthenticate with Apple (the two-step path: a new Sign in with Apple, then
-  /// `reauthenticateWithCredential`) to get a fresh code, call `FirebaseAuth.revokeToken(code)`
+  /// `reauthenticateWithCredential`) to get a fresh code, call `FirebaseAuth.revokeTokenWithAuthorizationCode(code)`
   /// of `firebase_auth_providers_dart` at once, then delete the user. For a code from iOS or macOS,
   /// the app's bundle ID must be among the bundle IDs of the Apple provider in Firebase. Do not log
   /// or send it elsewhere: [toString] and every error of this package leave it out.

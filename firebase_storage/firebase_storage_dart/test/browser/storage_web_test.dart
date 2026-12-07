@@ -47,30 +47,30 @@ void main() {
 
   Uint8List bytes(String text) => Uint8List.fromList(utf8.encode(text));
 
-  test('putBytes then getBytes round-trips the content', () async {
+  test('putData then getData round-trips the content', () async {
     final Reference ref = dir.child('hello.bin');
     final Uint8List data = Uint8List.fromList(
       List<int>.generate(1000, (int i) => i % 256),
     );
-    final FullMetadata metadata = await ref.putBytes(
+    final FullMetadata metadata = await ref.putData(
       data,
       metadata: const SettableMetadata(contentType: 'application/x-test'),
     );
     expect(metadata.size, 1000);
     expect(metadata.contentType, 'application/x-test');
-    expect(await ref.getBytes(), data);
+    expect(await ref.getData(), data);
   });
 
   test('metadata reads and updates custom metadata', () async {
     final Reference ref = dir.child('meta.txt');
-    await ref.putBytes(
+    await ref.putData(
       bytes('x'),
       metadata: const SettableMetadata(
         contentType: 'text/plain',
         customMetadata: <String, String>{'a': '1'},
       ),
     );
-    final FullMetadata read = await ref.metadata();
+    final FullMetadata read = await ref.getMetadata();
     expect(read.fullPath, ref.fullPath);
     expect(read.customMetadata, <String, String>{'a': '1'});
 
@@ -82,9 +82,9 @@ void main() {
   });
 
   test('list returns items and prefixes', () async {
-    await dir.child('a.txt').putBytes(bytes('a'));
-    await dir.child('b.txt').putBytes(bytes('b'));
-    await dir.child('sub/c.txt').putBytes(bytes('c'));
+    await dir.child('a.txt').putData(bytes('a'));
+    await dir.child('b.txt').putData(bytes('b'));
+    await dir.child('sub/c.txt').putData(bytes('c'));
     final ListResult result = await dir.list();
     expect(result.items.map((Reference r) => r.name), <String>[
       'a.txt',
@@ -98,10 +98,10 @@ void main() {
     'delete removes the object; getting it again is object-not-found',
     () async {
       final Reference ref = dir.child('gone.txt');
-      await ref.putBytes(bytes('x'));
+      await ref.putData(bytes('x'));
       await ref.delete();
       await expectLater(
-        ref.getBytes(),
+        ref.getData(),
         throwsA(
           isA<FirebaseStorageException>().having(
             (FirebaseStorageException e) => e.code,
@@ -115,8 +115,8 @@ void main() {
 
   test('a download URL of the emulator can be fetched', () async {
     final Reference ref = dir.child('url.txt');
-    await ref.putBytes(bytes('via url'));
-    final String url = await ref.downloadUrl();
+    await ref.putData(bytes('via url'));
+    final String url = await ref.getDownloadUrl();
     expect(url, startsWith('http://$emulatorHost/'));
   });
 }

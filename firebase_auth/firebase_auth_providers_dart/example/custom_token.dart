@@ -40,14 +40,14 @@ Future<void> main() async {
 
   // The uid is yours to choose: the id of the user in your own system.
   final String uid = 'customer-${DateTime.now().microsecondsSinceEpoch}';
-  final AuthUser user = await auth.signInWithCustomToken(
+  final User user = await auth.signInWithCustomToken(
     _unsignedEmulatorToken(uid, claims: <String, Object?>{'role': 'tester'}),
   );
   print('signed in with the uid of the token: ${user.uid == uid}');
 
   // The custom claims of the token are in the ID token, and so in
   // request.auth.token of the security rules.
-  final GetTokenResult token = await auth.getAccessToken(forceRefresh: false);
+  final IdTokenResult token = await auth.getIdTokenResult();
   print('sign-in provider: ${token.signInProvider}');
   print('role claim: ${token.claims['role']}');
 

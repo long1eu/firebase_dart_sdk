@@ -9,7 +9,7 @@ Two pages share one collection, `web_app_notes`; a third one uses Cloud Storage:
 | --- | --- |
 | `index.html` (`web/main.dart`) | The main library. A real-time listener on the 50 newest notes, a form that adds one, an online/offline indicator (`metadata.isFromCache`), a button that calls `disableNetwork()` / `enableNetwork()`, and a choice of cache: memory, SQLite in IndexedDB, or SQLite in OPFS. |
 | `lite.html` (`web/lite.dart`) | The same list and form with `package:cloud_firestore_dart/lite.dart`: no cache, no listener, a Refresh button. Compare the size of the two compiled programs below. |
-| `storage.html` (`web/storage.dart`) | Cloud Storage with `firebase_storage_dart`: a file picker, a resumable upload (`startUpload`) with a progress bar and Pause, Resume and Cancel buttons, the list of the `web_app/` folder (`listAll`), and the images of that folder shown by their `downloadUrl()`. See [The Storage page](#the-storage-page). |
+| `storage.html` (`web/storage.dart`) | Cloud Storage with `firebase_storage_dart`: a file picker, a resumable upload (`startUpload`) with a progress bar and Pause, Resume and Cancel buttons, the list of the `web_app/` folder (`listAll`), and the images of that folder shown by their `getDownloadUrl()`. See [The Storage page](#the-storage-page). |
 
 This is the main page in headless Chrome against a private emulator, after three notes were
 added. Look at the **Sync** line: the list comes from the backend.

@@ -20,8 +20,8 @@ Future<void> main() async {
   // ignore: avoid_print
   print(<Object?>[
     await ref.openRead(0, 10).length,
-    await ref.getBytes(maxSize: 10),
-    await ref.metadata(),
+    await ref.getData(maxSize: 10),
+    await ref.getMetadata(),
     ref.startStreamUpload,
   ]);
   storage.close();

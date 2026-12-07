@@ -129,7 +129,7 @@ void main() {
       await stored;
       expect((await tabs.second.getToken()).token, _first);
 
-      final Future<AppCheckToken> reached = tabs.second.onTokenChanged
+      final Future<AppCheckToken> reached = tabs.second.onTokenChange
           .firstWhere((AppCheckToken token) => token.token == _second);
       clocks.advance(const Duration(seconds: 31));
       expect((await tabs.first.getToken(forceRefresh: true)).token, _second);

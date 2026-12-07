@@ -26,8 +26,8 @@ DateTime? _millis(Object? value) {
 }
 
 /// [user] with the given fields replaced (null keeps a value).
-AuthUser copyUser(
-  AuthUser user, {
+User copyUser(
+  User user, {
   String? email,
   bool? isAnonymous,
   bool? emailVerified,
@@ -41,7 +41,7 @@ AuthUser copyUser(
   bool clearDisplayName = false,
   bool clearPhotoUrl = false,
   bool clearPhoneNumber = false,
-}) => AuthUser(
+}) => User(
   uid: user.uid,
   email: email ?? user.email,
   isAnonymous: isAnonymous ?? user.isAnonymous,
@@ -83,7 +83,7 @@ List<MultiFactorInfo> enrolledFactorsOf(Object? mfaInfo) =>
 /// The user of an account of `accounts:lookup`, like `_reloadWithoutSaving` of the JS SDK: [previous] is the user
 /// before (its provider data is merged with the new one, and a user that was not anonymous never becomes
 /// anonymous).
-AuthUser userFromAccount(Map<String, Object?> account, AuthUser previous) {
+User userFromAccount(Map<String, Object?> account, User previous) {
   final List<UserInfo> fresh = providerDataOf(account['providerUserInfo']);
   // mergeProviderData: the old entries of providers that the answer does not list stay.
   final List<UserInfo> providerData = List<UserInfo>.unmodifiable(<UserInfo>[
@@ -96,7 +96,7 @@ AuthUser userFromAccount(Map<String, Object?> account, AuthUser previous) {
   final bool newIsAnonymous =
       !(email != null && account['passwordHash'] != null) &&
       providerData.isEmpty;
-  return AuthUser(
+  return User(
     uid: previous.uid,
     email: email,
     isAnonymous: previous.isAnonymous && newIsAnonymous,
@@ -138,7 +138,7 @@ AdditionalUserInfo? additionalUserInfoOf(Map<String, Object?> response) {
     final String? idToken = _text(response['idToken']);
     final String? signInProvider = idToken == null
         ? null
-        : GetTokenResult(idToken).signInProvider;
+        : IdTokenResult(idToken).signInProvider;
     if (signInProvider == null) {
       return null;
     }
@@ -182,7 +182,7 @@ const int storageVersion = 2;
 
 /// The stored form of a session: the user and the refresh token.
 String encodeSession(
-  AuthUser user,
+  User user,
   String refreshToken,
 ) => jsonEncode(<String, Object?>{
   'version': storageVersion,
@@ -225,7 +225,7 @@ String encodeSession(
 
 /// Reads a stored session of any version: the fields a version does not have are left empty. Returns null for a
 /// value this package did not write (not JSON, no uid or refresh token).
-({AuthUser user, String refreshToken})? decodeSession(String stored) {
+({User user, String refreshToken})? decodeSession(String stored) {
   final Object? json;
   try {
     json = jsonDecode(stored);
@@ -238,7 +238,7 @@ String encodeSession(
     return null;
   }
   return (
-    user: AuthUser(
+    user: User(
       uid: json['uid']! as String,
       email: _text(json['email']),
       isAnonymous: json['isAnonymous'] == true,

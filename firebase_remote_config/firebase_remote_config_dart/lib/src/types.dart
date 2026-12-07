@@ -30,7 +30,7 @@ enum RemoteConfigFetchStatus {
   failure,
 
   /// The last fetch was refused by the throttle, locally or with a 429 from the server.
-  throttled,
+  throttle,
 }
 
 /// The state of the fetches and templates of a `FirebaseRemoteConfig`.

@@ -40,8 +40,8 @@ class _StaticAuth extends AuthTokenProvider {
   final String token;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
-      GetTokenResult(token);
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      IdTokenResult(token);
 
   @override
   String? get uid => 'u1';
@@ -53,8 +53,8 @@ class _StaticAuth extends AuthTokenProvider {
 
 class _FailingAuth extends AuthTokenProvider {
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) =>
-      Future<GetTokenResult>.error(StateError('refresh failed for $_idToken'));
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) =>
+      Future<IdTokenResult>.error(StateError('refresh failed for $_idToken'));
 
   @override
   String? get uid => 'u1';
@@ -79,8 +79,8 @@ class _FailingAppCheck extends AppCheckTokenProvider {
 /// Providers whose futures never complete.
 class _SilentAuth extends AuthTokenProvider {
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) =>
-      Completer<GetTokenResult>().future;
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) =>
+      Completer<IdTokenResult>().future;
 
   @override
   String? get uid => 'u1';

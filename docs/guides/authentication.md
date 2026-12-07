@@ -155,7 +155,7 @@ sequenceDiagram
   the current user). `auth.currentUser` and `auth.uid` are synchronous; `await auth.authStateReady()` waits for a
   `restore()` in progress. `beforeAuthStateChanged(callback)` can veto a sign-in or sign-out (`login-blocked`),
   and `updateCurrentUser(user)` continues the session of a user of another `FirebaseAuth`.
-- **The user** (`AuthUser`, FlutterFire's `User`): `uid`, `email`, `emailVerified`, `isAnonymous`,
+- **The user** (`User`, as in FlutterFire): `uid`, `email`, `emailVerified`, `isAnonymous`,
   `displayName`, `photoURL`, `phoneNumber`, `tenantId`, `metadata` (creation and last sign-in time) and
   `providerData`. Like the JS SDK, every sign-in reads the account (`accounts:lookup`) before it completes. The
   sign-in methods return a `UserCredential`, which is that user (as in 0.2) with `additionalUserInfo`
@@ -304,7 +304,7 @@ must follow and what it sees are in the
 person's ID token, code, name and email, never the raw nonce, so it cannot sign in as them.
 
 `authorizeWithApple(relay: relay)` returns Apple's tokens without signing in, for an app that sends them elsewhere.
-Before deleting an account, reauthenticate and pass the fresh code to `revokeToken(code, redirectUri:
+Before deleting an account, reauthenticate and pass the fresh code to `revokeTokenWithAuthorizationCode(code, redirectUri:
 result.redirectUri)`; never store the code.
 
 On a machine shared with other people, the browser flows (`signInWithOAuthLoopback`, `signInWithApple` with a relay, and

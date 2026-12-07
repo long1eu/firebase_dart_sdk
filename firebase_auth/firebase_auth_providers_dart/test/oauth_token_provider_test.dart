@@ -91,8 +91,8 @@ void main() {
     test('concurrent requests share one fetch', () async {
       final Completer<OAuthAccessToken> pending = Completer<OAuthAccessToken>();
       fetchOverride = () => pending.future;
-      final Future<List<GetTokenResult>> results =
-          Future.wait(<Future<GetTokenResult>>[
+      final Future<List<IdTokenResult>> results =
+          Future.wait(<Future<IdTokenResult>>[
             provider.getAccessToken(forceRefresh: false),
             provider.getAccessToken(forceRefresh: true),
           ]);
@@ -100,7 +100,7 @@ void main() {
       pending.complete(
         OAuthAccessToken('shared', clock.now.add(const Duration(hours: 1))),
       );
-      expect((await results).map((GetTokenResult r) => r.token), <String>[
+      expect((await results).map((IdTokenResult r) => r.token), <String>[
         'shared',
         'shared',
       ]);
@@ -201,7 +201,7 @@ void main() {
     test('exchanges a signed assertion for an access token', () async {
       final OAuthTokenProvider provider = create();
       expect(requests, isEmpty);
-      final GetTokenResult token = await provider.getAccessToken(
+      final IdTokenResult token = await provider.getAccessToken(
         forceRefresh: false,
       );
       expect(token.token, 'ya29.token-1');

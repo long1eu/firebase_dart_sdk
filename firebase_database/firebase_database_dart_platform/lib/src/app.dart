@@ -565,9 +565,8 @@ class TokenOnChangeProvider extends dart_app.AuthTokenProvider {
   final dart_app.AuthTokenProvider provider;
 
   @override
-  Future<dart_app.GetTokenResult> getAccessToken({
-    required bool forceRefresh,
-  }) => provider.getAccessToken(forceRefresh: forceRefresh);
+  Future<dart_app.IdTokenResult> getAccessToken({required bool forceRefresh}) =>
+      provider.getAccessToken(forceRefresh: forceRefresh);
 
   @override
   String? get uid => provider.uid;
@@ -586,7 +585,7 @@ class TokenOnChangeProvider extends dart_app.AuthTokenProvider {
       return;
     }
     try {
-      final dart_app.GetTokenResult result = await provider.getAccessToken(
+      final dart_app.IdTokenResult result = await provider.getAccessToken(
         forceRefresh: false,
       );
       yield dart_app.AuthTokenChange(result.token);

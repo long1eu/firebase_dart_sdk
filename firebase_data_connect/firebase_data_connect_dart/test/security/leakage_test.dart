@@ -288,7 +288,7 @@ void main() {
           final FakeAuthProvider auth = FakeAuthProvider.answering(
             synchronous
                 ? (bool _) => throw const _LeakyError()
-                : (bool _) => Future<GetTokenResult>.error(const _LeakyError()),
+                : (bool _) => Future<IdTokenResult>.error(const _LeakyError()),
           );
           final MockRestClient client = MockRestClient();
           final List<String> logs = <String>[];

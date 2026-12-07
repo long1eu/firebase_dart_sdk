@@ -1,3 +1,7 @@
+## Unreleased
+
+- Renamed `GetTokenResult` to `IdTokenResult` (matching FlutterFire).
+
 ## 0.2.6
 
 - Docs: Firestore reads `appCheckProvider` at each request (from `cloud_firestore_dart`'s next release); only

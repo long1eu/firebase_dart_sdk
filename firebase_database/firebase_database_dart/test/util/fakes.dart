@@ -34,7 +34,7 @@ final class FakeAuth extends AuthTokenProvider {
   }
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async {
     _calls.add(forceRefresh);
     final int index = _calls.length - 1;
     final Completer<void>? wait = gate;
@@ -49,7 +49,7 @@ final class FakeAuth extends AuthTokenProvider {
     if (token == null) {
       throw const FirebaseNoSignedInUserException('No user.');
     }
-    return GetTokenResult(token);
+    return IdTokenResult(token);
   }
 
   @override

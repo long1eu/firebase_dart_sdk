@@ -38,12 +38,12 @@ void main() {
   );
 
   test(
-    'getBytes asks for the identity encoding, with or without maxSize',
+    'getData asks for the identity encoding, with or without maxSize',
     () async {
       final StreamingClient client = StreamingClient.chunks(<String>['hello']);
       final Reference ref = storageOn(client).ref('f');
-      await ref.getBytes();
-      await ref.getBytes(maxSize: 10);
+      await ref.getData();
+      await ref.getData(maxSize: 10);
       expect(client.requests.map(encodingOf), <String>['identity', 'identity']);
     },
   );
@@ -67,7 +67,7 @@ void main() {
     final StreamingClient client = StreamingClient.chunks(<String>[
       '{"name":"f","bucket":"b","generation":"1","metageneration":"1","size":"5"}',
     ]);
-    await storageOn(client).ref('f').metadata();
+    await storageOn(client).ref('f').getMetadata();
     expect(encodingOf(client.requests.single), isNull);
   });
 }

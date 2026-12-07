@@ -158,7 +158,7 @@ FirebaseStorageException noDownloadUrl() {
   );
 }
 
-/// The object is larger than the `maxSize` of `getBytes`.
+/// The object is larger than the `maxSize` of `getData`.
 @internal
 FirebaseStorageException downloadSizeExceeded(String path, int maxSize) {
   return FirebaseStorageException(

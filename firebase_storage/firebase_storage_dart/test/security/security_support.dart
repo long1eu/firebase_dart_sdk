@@ -44,8 +44,8 @@ class _StaticAuth extends AuthTokenProvider {
   final String token;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
-      GetTokenResult(token);
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      IdTokenResult(token);
 
   @override
   String? get uid => 'u1';

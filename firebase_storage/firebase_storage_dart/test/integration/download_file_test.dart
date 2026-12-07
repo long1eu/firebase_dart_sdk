@@ -95,7 +95,7 @@ void main() {
           List<int>.generate(2 * 1024 * 1024, (int i) => i % 251),
         );
         final Reference big = folder.child('big.bin');
-        await big.putBytes(data);
+        await big.putData(data);
         final List<int> first = <int>[];
         await () async {
           await for (final List<int> chunk in big.openRead()) {
@@ -106,7 +106,7 @@ void main() {
         expect(first, isNotEmpty);
         expect(first.length, lessThanOrEqualTo(data.length));
         expect(first, data.sublist(0, first.length));
-        expect(await big.getBytes(), data);
+        expect(await big.getData(), data);
       });
     },
   );
@@ -166,7 +166,7 @@ void main() {
         );
         addTearDown(slow.close);
         final Reference ref = slow.ref(folder.child('paused.bin').fullPath);
-        await ref.putBytes(data);
+        await ref.putData(data);
 
         final File target = File('${dir.path}/paused.bin');
         final DownloadTask task = ref.startDownloadToFile(target);
@@ -208,7 +208,7 @@ void main() {
         );
         addTearDown(slow.close);
         final Reference ref = slow.ref(folder.child('changed.bin').fullPath);
-        await ref.putBytes(data);
+        await ref.putData(data);
 
         final File target = File('${dir.path}/changed.bin')
           ..writeAsStringSync('old');
@@ -221,7 +221,7 @@ void main() {
         await task.progress.firstWhere(
           (DownloadProgress p) => p.state == DownloadState.paused,
         );
-        await ref.putBytes(Uint8List(4 * 1024 * 1024)..fillRange(0, 10, 1));
+        await ref.putData(Uint8List(4 * 1024 * 1024)..fillRange(0, 10, 1));
 
         expect(task.resume(), isTrue);
         await expectLater(

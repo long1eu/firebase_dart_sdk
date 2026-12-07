@@ -527,13 +527,11 @@ void main() {
       gates['a']!.complete();
     });
 
-    test('putBytes and putString wait their turn too', () async {
+    test('putData and putString wait their turn too', () async {
       limited(1);
       final UploadTask a = upload('a');
       await pumpEventQueue();
-      final Future<FullMetadata> put = storage!
-          .ref('p')
-          .putBytes(Uint8List(10));
+      final Future<FullMetadata> put = storage!.ref('p').putData(Uint8List(10));
       final Future<FullMetadata> string = storage!
           .ref('s')
           .putString('0123456789');

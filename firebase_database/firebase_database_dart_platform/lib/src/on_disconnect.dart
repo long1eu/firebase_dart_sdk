@@ -8,7 +8,7 @@ import 'package:firebase_database_dart_platform/src/values.dart';
 import 'package:firebase_database_platform_interface/firebase_database_platform_interface.dart';
 
 /// The implementation of [OnDisconnectPlatform] over the client
-/// `DatabaseReference.onDisconnect` of [ref]. Making it creates no
+/// `DatabaseReference.onDisconnect()` of [ref]. Making it creates no
 /// client; each operation does (through [DartReference.clientRef]).
 ///
 /// `remove()` is inherited: `set(null)`. Every operation is a Future that
@@ -28,7 +28,7 @@ class DartOnDisconnect extends OnDisconnectPlatform {
   /// [transformValue] of [value], through [guard].
   @override
   Future<void> set(Object? value) async {
-    await guard(() => ref.clientRef.onDisconnect.set(transformValue(value)));
+    await guard(() => ref.clientRef.onDisconnect().set(transformValue(value)));
   }
 
   /// `OnDisconnectPlatform.setWithPriority`: client
@@ -37,7 +37,7 @@ class DartOnDisconnect extends OnDisconnectPlatform {
   @override
   Future<void> setWithPriority(Object? value, Object? priority) async {
     await guard(
-      () => ref.clientRef.onDisconnect.set(
+      () => ref.clientRef.onDisconnect().set(
         transformValue(value),
         priority: priority,
       ),
@@ -50,7 +50,7 @@ class DartOnDisconnect extends OnDisconnectPlatform {
   @override
   Future<void> update(Map<String, Object?> value) async {
     await guard(
-      () => ref.clientRef.onDisconnect.update(
+      () => ref.clientRef.onDisconnect().update(
         transformValue(value)! as Map<String, Object?>,
       ),
     );
@@ -60,6 +60,6 @@ class DartOnDisconnect extends OnDisconnectPlatform {
   /// [guard].
   @override
   Future<void> cancel() async {
-    await guard(() => ref.clientRef.onDisconnect.cancel());
+    await guard(() => ref.clientRef.onDisconnect().cancel());
   }
 }

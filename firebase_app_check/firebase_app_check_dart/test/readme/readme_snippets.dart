@@ -124,7 +124,7 @@ Future<void> appCheckGuide_limited_use_tokens_1() async {
 
 // ../../docs/guides/app_check.md#lifetime-and-close/1
 Future<void> appCheckGuide_lifetime_and_close_1() async {
-  final StreamSubscription<AppCheckToken> subscription = appCheck.onTokenChanged.listen(
+  final StreamSubscription<AppCheckToken> subscription = appCheck.onTokenChange.listen(
     (AppCheckToken token) => print('new token, expires ${token.expireTime}'),
   );
   await subscription.cancel();

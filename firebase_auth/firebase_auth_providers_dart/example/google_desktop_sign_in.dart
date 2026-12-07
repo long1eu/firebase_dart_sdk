@@ -48,7 +48,7 @@ Future<void> main() async {
         clientSecret: env['GOOGLE_DESKTOP_CLIENT_SECRET'],
       ),
     );
-    final AuthUser user = result.user!;
+    final User user = result.user!;
     print('signed in: ${user.uid} (${user.email ?? 'no email'})');
     print('new account: ${result.additionalUserInfo?.isNewUser}');
   } on FirebaseAuthException catch (e) {

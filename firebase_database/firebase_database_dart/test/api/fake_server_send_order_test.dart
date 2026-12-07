@@ -67,7 +67,7 @@ void main() {
     });
 
     scenario('onDisconnect requests are ordered with writes', (Harness h) {
-      h.track('O', h.ref('a').onDisconnect.set(0));
+      h.track('O', h.ref('a').onDisconnect().set(0));
       h.track('W', h.ref('b').set(2));
       h.settle();
       expect(h.server.ackLastWrite, outOfOrderError('p /b', 'o /a'));
@@ -95,7 +95,7 @@ void main() {
       'after a reconnect a set made offline leaves before an onDisconnect made offline',
       (Harness h) {
         h.goDown();
-        h.track('O', h.ref('a').onDisconnect.set(0));
+        h.track('O', h.ref('a').onDisconnect().set(0));
         h.track('W', h.ref('b').set(2));
         h.reconnect();
         final List<String> writes = <String>[
@@ -117,7 +117,7 @@ void main() {
         h.track('X', h.ref('x').set(1));
         h.settle();
         h.goDown();
-        h.track('O', h.ref('a').onDisconnect.set(0));
+        h.track('O', h.ref('a').onDisconnect().set(0));
         h.track('Y', h.ref('y').set(2));
         h.reconnect();
         h.server.ackNextWrite();

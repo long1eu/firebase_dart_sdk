@@ -395,7 +395,7 @@ final AppleWebResult result = await AppleWebFlow(
 
 A flow runs once (after a run that sent a browser to Apple's page, a second `run` throws a `StateError`). The `user` JSON comes through the browser unsigned: a field
 longer than 256 characters or with control characters is dropped. The code is single use and valid five minutes:
-pass it right away to whatever revokes it (`FirebaseAuth.revokeToken(code, redirectUri: result.redirectUri)`
+pass it right away to whatever revokes it (`FirebaseAuth.revokeTokenWithAuthorizationCode(code, redirectUri: result.redirectUri)`
 after a fresh sign-in, before deleting an account), and never store it. On macOS and iOS the native sheet's code is
 read from the `details` of the `AppleOAuthTokens` that `AppleSignInPresenter` returns, and revoked without a
 `redirectUri`; store that one neither.

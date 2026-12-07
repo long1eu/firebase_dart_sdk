@@ -92,13 +92,13 @@ void main() {
           final FirebaseDatabase worker = open();
           final FirebaseDatabase watcher = open();
           final DatabaseReference status = worker.ref('$root/status');
-          await status.onDisconnect.set('offline');
+          await status.onDisconnect().set('offline');
           await status.set('online');
           final Future<DatabaseEvent> offline = watcher
               .ref('$root/status')
               .onValue
               .firstWhere((DatabaseEvent e) => e.snapshot.value == 'offline');
-          worker.goOffline();
+          await worker.goOffline();
           expect((await offline).snapshot.value, 'offline');
         },
       );

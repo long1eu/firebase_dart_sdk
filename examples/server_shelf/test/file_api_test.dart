@@ -94,7 +94,7 @@ void main() {
         expect(await bytesOf(read), body);
 
         // The object is in the bucket, not only behind the API.
-        expect(await storage.ref('$folder/data.bin').getBytes(), body);
+        expect(await storage.ref('$folder/data.bin').getData(), body);
       });
 
       test('answers a range with 206', () async {

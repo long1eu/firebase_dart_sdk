@@ -367,7 +367,7 @@ final class RelayTransport extends BuiltInTransport {
       return (token: null, failure: null);
     }
     try {
-      final GetTokenResult result = await provider
+      final IdTokenResult result = await provider
           .getAccessToken(forceRefresh: false)
           .timeout(tokenTimeout);
       return _checked(result.token, 'ID');

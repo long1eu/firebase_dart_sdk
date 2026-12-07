@@ -15,14 +15,14 @@ Each program uses a folder of its own name plus a timestamp and deletes what it 
 
 | File | Shows |
 |---|---|
-| `upload_bytes_and_strings.dart` | `putBytes`, and `putString` with each `StringFormat` (`raw`, `base64`, `base64Url`, `dataUrl`), with metadata. |
+| `upload_bytes_and_strings.dart` | `putData`, and `putString` with each `StringFormat` (`raw`, `base64`, `base64Url`, `dataUrl`), with metadata. |
 | `resumable_upload.dart` | `startUpload`: the `progress` stream, `result`, `pause()` / `resume()` and `cancel()` with the `bool` they return. |
 | `resume_by_session_uri.dart` | Resuming after a restart: `UploadTask.sessionUri` saved, then `existingSessionUri` of `startUpload` with the same data; only the missing bytes are sent. |
-| `streamed_download.dart` | `openRead()` as a stream, `openRead(start, end)` for a range, `getBytes()` with `maxSize`. |
+| `streamed_download.dart` | `openRead()` as a stream, `openRead(start, end)` for a range, `getData()` with `maxSize`. |
 | `files.dart` | `putFile` and `writeToFile` of `package:firebase_storage_dart/io.dart`: a file streamed into a resumable upload, and an object streamed into a file. |
 | `list_and_paging.dart` | `list` with `maxResults` and `pageToken`, `listPages`, `listAll`; folders are `prefixes`. |
-| `metadata.dart` | `metadata()`, `updateMetadata` with `SettableMetadata`, custom keys, and `MetadataField` to remove fields. |
-| `download_url.dart` | `downloadUrl()`: the link with a token, read with a plain HTTP client. |
+| `metadata.dart` | `getMetadata()`, `updateMetadata` with `SettableMetadata`, custom keys, and `MetadataField` to remove fields. |
+| `download_url.dart` | `getDownloadUrl()`: the link with a token, read with a plain HTTP client. |
 | `error_handling.dart` | `FirebaseStorageException`: `code`, `httpStatus`, `serverResponse`; a missing object, a rule that refuses, a bad argument, a closed client. |
 | `emulator_and_auth.dart` | The bucket whose rules need a user, and `mockUserToken` to act as one; with a real project the token comes from `firebase_auth_providers_dart`. |
 

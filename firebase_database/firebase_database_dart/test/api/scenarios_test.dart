@@ -822,7 +822,7 @@ void main() {
     scenario('D42 onDisconnect applied locally', (Harness h) {
       h.db.onConnected.listen((bool c) => h.log.add('C:$c'));
       h.listenAnswered('S1', h.ref('p').onValue, 'p', 'on');
-      h.track('F', h.ref('p').onDisconnect.set('off'));
+      h.track('F', h.ref('p').onDisconnect().set('off'));
       h.settle();
       h.server.ackLastOnDisconnect();
       h.settle();
@@ -839,7 +839,7 @@ void main() {
     scenario('D42 an onDisconnect request sent and then dropped fails', (
       Harness h,
     ) {
-      h.track('F', h.ref('p').onDisconnect.set('off'));
+      h.track('F', h.ref('p').onDisconnect().set('off'));
       h.settle();
       expect(h.server.requests, contains('o /p'));
 

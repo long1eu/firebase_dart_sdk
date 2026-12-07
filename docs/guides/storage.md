@@ -33,7 +33,7 @@ Future<void> signedIn(FirebaseApp app) async {
 
   final FirebaseStorage storage = FirebaseStorage(app);
   final Reference mine = storage.ref('users/${auth.uid}/profile.json');
-  print(await mine.metadata());
+  print(await mine.getMetadata());
 }
 ```
 
@@ -53,7 +53,7 @@ import 'package:firebase_storage_dart/firebase_storage_dart.dart';
 
 Future<bool> exists(Reference ref) async {
   try {
-    await ref.metadata();
+    await ref.getMetadata();
     return true;
   } on FirebaseStorageException catch (e) {
     if (e.code == 'object-not-found') {
@@ -96,7 +96,7 @@ uploads and for downloads.
 
 `startUpload`, `startStreamUpload` and `putFile` use the resumable protocol: the client opens an upload
 session, sends the data in chunks and finalizes it. A chunk that fails is asked about (`query`) and sent
-again from the offset the server has, so a dropped connection costs one chunk. `putBytes` and `putString`
+again from the offset the server has, so a dropped connection costs one chunk. `putData` and `putString`
 send one multipart request whatever the size, with no session and no progress; use them for small objects.
 
 ```dart
@@ -263,8 +263,8 @@ Future<void> roundTrip() async {
   final FirebaseStorage storage = FirebaseStorage(app, emulatorHost: '127.0.0.1:9199');
   try {
     final Reference ref = storage.ref('test/hello.txt');
-    await ref.putBytes(Uint8List.fromList(utf8.encode('hello')));
-    print(utf8.decode(await ref.getBytes()));
+    await ref.putData(Uint8List.fromList(utf8.encode('hello')));
+    print(utf8.decode(await ref.getData()));
     await ref.delete();
   } finally {
     storage.close();
@@ -273,7 +273,7 @@ Future<void> roundTrip() async {
 ```
 
 Things the emulator does differently from production: it answers a missing object with a plain text body (production sends a JSON envelope), it does not enforce the 256 KiB multiple of resumable
-chunks, and it ignores the content type of a request that is not multipart, so use `putBytes` or the
+chunks, and it ignores the content type of a request that is not multipart, so use `putData` or the
 resumable calls with `SettableMetadata(contentType: ...)` when a test depends on it. Mock users
 (`mockUserToken`) are evaluated by the rules of the emulator; tests of the rules themselves are better run
 with the Firebase rules unit-testing library.

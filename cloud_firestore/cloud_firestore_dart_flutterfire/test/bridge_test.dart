@@ -142,7 +142,7 @@ void main() {
       final FakeAuth auth = FakeAuth();
       final FlutterFireAuthTokenProvider provider = auth.provider();
 
-      final Future<GetTokenResult> request = provider.getAccessToken(
+      final Future<IdTokenResult> request = provider.getAccessToken(
         forceRefresh: false,
       );
       // The stored session is restored: currentUser, then the first event.
@@ -156,7 +156,7 @@ void main() {
         'plugin reports nobody, or nothing within the timeout', () async {
       final FakeAuth auth = FakeAuth();
       final FlutterFireAuthTokenProvider provider = auth.provider();
-      final Future<GetTokenResult> request = provider.getAccessToken(
+      final Future<IdTokenResult> request = provider.getAccessToken(
         forceRefresh: false,
       );
       auth.changes.add(null);
@@ -194,7 +194,7 @@ void main() {
         final FakeAuth auth = FakeAuth(alice);
         final FlutterFireAuthTokenProvider provider = auth.provider();
 
-        final Future<GetTokenResult> request = provider.getAccessToken(
+        final Future<IdTokenResult> request = provider.getAccessToken(
           forceRefresh: false,
         );
         auth.switchTo(FakeUser('bob'));
@@ -215,7 +215,7 @@ void main() {
         // signInWith...() completed: currentUser is bob, the event is still on its way.
         auth.switchTo(bob, emit: false);
         expect(provider.uid, 'alice');
-        final Future<GetTokenResult> request = provider.getAccessToken(
+        final Future<IdTokenResult> request = provider.getAccessToken(
           forceRefresh: false,
         );
         final Future<void> settled = provider.waitForCurrentUser();

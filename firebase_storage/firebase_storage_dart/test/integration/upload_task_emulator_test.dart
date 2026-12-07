@@ -85,7 +85,7 @@ void main() {
       ]),
     );
     expect(transferred.last, data.length);
-    expect(await ref.getBytes(), data);
+    expect(await ref.getData(), data);
   });
 
   test('a stream upload stores every byte', () async {
@@ -101,7 +101,7 @@ void main() {
     }
 
     await ref.startStreamUpload(pieces(), length: data.length).result;
-    expect(await ref.getBytes(), data);
+    expect(await ref.getData(), data);
   });
 
   group('a stream of unknown length', () {
@@ -124,7 +124,7 @@ void main() {
       expect(metadata.size, data.length);
       expect(metadata.contentType, 'application/x-test');
       expect(task.totalBytes, data.length);
-      expect(await ref.getBytes(), data);
+      expect(await ref.getData(), data);
     });
 
     test('of a few bytes goes in a session', () async {
@@ -133,7 +133,7 @@ void main() {
       final UploadTask task = ref.startStreamUpload(pieces(data, 7));
       expect((await task.result).size, data.length);
       expect(task.sessionUri, isNotNull);
-      expect(await ref.getBytes(), data);
+      expect(await ref.getData(), data);
     });
 
     test('that is empty makes an empty object', () async {
@@ -142,7 +142,7 @@ void main() {
           .startStreamUpload(const Stream<List<int>>.empty())
           .result;
       expect(metadata.size, 0);
-      expect(await ref.getBytes(), isEmpty);
+      expect(await ref.getData(), isEmpty);
     });
 
     test('paused between chunks and resumed', () async {
@@ -168,7 +168,7 @@ void main() {
       task.resume();
 
       expect((await task.result).size, data.length);
-      expect(await ref.getBytes(), data);
+      expect(await ref.getData(), data);
     });
   });
 
@@ -195,7 +195,7 @@ void main() {
     expect(task.resume(), isTrue);
 
     expect((await task.result).size, data.length);
-    expect(await ref.getBytes(), data);
+    expect(await ref.getData(), data);
   });
 
   test('a new task resumes the session of a paused one', () async {
@@ -223,7 +223,7 @@ void main() {
       existingSessionUri: session,
     );
     expect((await second.result).size, data.length);
-    expect(await ref.getBytes(), data);
+    expect(await ref.getData(), data);
   });
 
   test('cancel leaves no object', () async {
@@ -243,7 +243,7 @@ void main() {
     expect(task.cancel(), isTrue);
     await expectLater(task.result, throwsStorageCode('canceled'));
     expect(task.state, UploadState.canceled);
-    await expectLater(ref.metadata(), throwsStorageCode('object-not-found'));
+    await expectLater(ref.getMetadata(), throwsStorageCode('object-not-found'));
   });
 
   test('20 MiB in one request, paused and resumed', () async {
@@ -280,7 +280,7 @@ void main() {
     expect(task.resume(), isTrue);
 
     expect((await task.result).size, data.length);
-    expect(await ref.getBytes(), data);
+    expect(await ref.getData(), data);
     // One data request before the pause and one after it (an empty finalize when the first had sent
     // everything): never a chunk sequence.
     final List<String> dataRequests = <String>[

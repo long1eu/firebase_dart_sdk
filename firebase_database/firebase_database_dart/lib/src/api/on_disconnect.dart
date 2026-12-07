@@ -13,7 +13,7 @@ import 'package:firebase_database_dart/src/core/util/validation.dart';
 import 'package:meta/meta.dart';
 
 /// Writes the server applies to one location when this client's connection ends, from
-/// `DatabaseReference.onDisconnect`.
+/// `DatabaseReference.onDisconnect()`.
 ///
 /// Each Future completes when the server has registered the write. Only registered writes count: when the
 /// connection is lost, the client also applies them locally, raising events after the `.info/connected`
@@ -32,12 +32,12 @@ import 'package:meta/meta.dart';
 /// db.onConnected.listen((bool connected) async {
 ///   if (!connected) return;
 ///   final DatabaseReference status = db.ref('status/$uid');
-///   await status.onDisconnect.set('offline');
+///   await status.onDisconnect().set('offline');
 ///   await status.set('online');
 /// });
 /// ```
 final class OnDisconnect {
-  /// Creates the onDisconnect handle of [reference]. Use `DatabaseReference.onDisconnect` instead.
+  /// Creates the onDisconnect handle of [reference]. Use `DatabaseReference.onDisconnect()` instead.
   @internal
   const OnDisconnect.internal(this.reference);
 

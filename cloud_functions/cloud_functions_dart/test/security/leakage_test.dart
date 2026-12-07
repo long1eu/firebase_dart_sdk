@@ -581,7 +581,7 @@ void main() {
         async.flushMicrotasks();
         unawaited(functions.app.delete());
         async.flushMicrotasks();
-        auth.waiting.single.complete(GetTokenResult(_authToken));
+        auth.waiting.single.complete(IdTokenResult(_authToken));
         async.elapse(const Duration(seconds: 1));
         expect((probe.error as FirebaseFunctionsException).code, 'cancelled');
         _expectClean('deleted app', probe.error);

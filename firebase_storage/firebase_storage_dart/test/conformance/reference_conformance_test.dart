@@ -156,7 +156,7 @@ void main() {
 
     test("Doesn't send Authorization on null auth token", () async {
       app.authProvider = FakeAuth(<String?>[null]);
-      await storage().ref('foo').metadata();
+      await storage().ref('foo').getMetadata();
       expect(headersOf(requests.single).containsKey('authorization'), isFalse);
     });
 
@@ -164,7 +164,7 @@ void main() {
       'Works if the user logs in before creating the storage reference',
       () async {
         app.authProvider = FakeAuth(<String?>['user-token']);
-        await storage().ref('foo').metadata();
+        await storage().ref('foo').getMetadata();
         expect(
           headersOf(requests.single)['authorization'],
           'Firebase user-token',
@@ -219,7 +219,7 @@ void main() {
       test('Uses metadata.contentType', () async {
         await storage()
             .ref('hello')
-            .putBytes(
+            .putData(
               Uint8List(0),
               metadata: const SettableMetadata(contentType: 'lol/wut'),
             );
@@ -232,7 +232,7 @@ void main() {
         // JS checks result.ref; Dart returns FullMetadata, whose path names the object of the response.
         final FullMetadata result = await storage()
             .ref('child')
-            .putBytes(Uint8List.fromList(<int>[97]));
+            .putData(Uint8List.fromList(<int>[97]));
         expect(result.fullPath, serverResource['name']);
       });
     });
@@ -263,13 +263,13 @@ void main() {
       final Map<String, Future<Object?> Function(Reference root)> operations =
           <String, Future<Object?> Function(Reference root)>{
             'uploadString': (Reference r) => r.putString('raw'),
-            'uploadBytes': (Reference r) => r.putBytes(Uint8List(0)),
+            'uploadBytes': (Reference r) => r.putData(Uint8List(0)),
             'deleteObject': (Reference r) => r.delete(),
-            'getMetadata': (Reference r) => r.metadata(),
+            'getMetadata': (Reference r) => r.getMetadata(),
             'updateMetadata': (Reference r) =>
                 r.updateMetadata(const SettableMetadata()),
-            'getDownloadURL': (Reference r) => r.downloadUrl(),
-            'getBytes': (Reference r) => r.getBytes(),
+            'getDownloadURL': (Reference r) => r.getDownloadUrl(),
+            'getData': (Reference r) => r.getData(),
           };
       for (final MapEntry<String, Future<Object?> Function(Reference root)>
           entry
@@ -426,7 +426,7 @@ void main() {
         final FirebaseStorage instance = storage(
           emulatorHost: 'test.host.org:1234',
         );
-        await instance.ref('test.png').metadata();
+        await instance.ref('test.png').getMetadata();
         expect(
           requests.single.url.toString(),
           'http://test.host.org:1234/v0/b/test-bucket/o/test.png',
@@ -438,7 +438,7 @@ void main() {
           emulatorHost: 'test.host.org:1234',
           mockUserToken: 'my-mock-user-token',
         );
-        await instance.ref('test.png').metadata();
+        await instance.ref('test.png').getMetadata();
         expect(
           headersOf(requests.single)['authorization'],
           'Firebase my-mock-user-token',
@@ -465,7 +465,9 @@ void main() {
       });
       test('the download URL uses the emulator origin', () async {
         expect(
-          await storage(emulatorHost: 'localhost:3001').ref('x').downloadUrl(),
+          await storage(
+            emulatorHost: 'localhost:3001',
+          ).ref('x').getDownloadUrl(),
           'http://localhost:3001/v0/b/b/o/${Uri.encodeComponent('foo/bar/baz.png')}?alt=media&token=a',
         );
       });
@@ -517,7 +519,10 @@ void main() {
       test('Requests fail when started after the service is closed', () async {
         final FirebaseStorage instance = storage();
         instance.close();
-        await expectLater(() => instance.ref('a').metadata(), throwsStateError);
+        await expectLater(
+          () => instance.ref('a').getMetadata(),
+          throwsStateError,
+        );
         expect(requests, isEmpty);
       });
     });
@@ -546,7 +551,7 @@ void main() {
       );
       instances.add(instance);
       await expectLater(
-        instance.ref('x').metadata(),
+        instance.ref('x').getMetadata(),
         throwsStorageCode('unknown'),
       );
     },

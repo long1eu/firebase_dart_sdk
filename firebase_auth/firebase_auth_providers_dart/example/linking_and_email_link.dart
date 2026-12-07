@@ -43,7 +43,7 @@ Future<void> main() async {
 
   // Starts with the current user (null), then each sign-in and sign-out.
   auth.authStateChanges().listen(
-    (AuthUser? user) => print(
+    (User? user) => print(
       user == null
           ? 'state: signed out'
           : 'state: signed in (anonymous: ${user.isAnonymous})',
@@ -90,7 +90,7 @@ Future<void> main() async {
       idToken: _fakeGoogleIdToken('google-$unique'),
     ),
   );
-  final AuthUser unlinked = await auth.unlink(ProviderId.google);
+  final User unlinked = await auth.unlink(ProviderId.google);
   print('unlinked Google, providers left: ${unlinked.providerData.length}');
 
   await auth.signOut();

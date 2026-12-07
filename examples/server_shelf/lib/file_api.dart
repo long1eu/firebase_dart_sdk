@@ -57,7 +57,7 @@ class FileApi {
 
   Future<Response> _download(Request request, String path) async {
     final Reference ref = _storage.ref(path);
-    final FullMetadata metadata = await ref.metadata();
+    final FullMetadata metadata = await ref.getMetadata();
     final int size = metadata.size ?? 0;
     final Map<String, Object> headers = <String, Object>{
       'content-type': metadata.contentType ?? 'application/octet-stream',

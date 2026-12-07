@@ -163,8 +163,8 @@ void main() {
         final FirebaseApp app = newTestApp();
         final FakeAuthProvider auth = FakeAuthProvider.answering(
           (bool force) => force
-              ? Completer<GetTokenResult>().future
-              : Future<GetTokenResult>.value(GetTokenResult(fakeAuthToken)),
+              ? Completer<IdTokenResult>().future
+              : Future<IdTokenResult>.value(IdTokenResult(fakeAuthToken)),
         );
         installAuth(app, auth);
         final FakeTransport transport = FakeTransport()
@@ -261,9 +261,9 @@ void main() {
         installAuth(
           app,
           FakeAuthProvider.answering(
-            (bool _) => Future<GetTokenResult>.delayed(
+            (bool _) => Future<IdTokenResult>.delayed(
               const Duration(seconds: 2),
-              () => GetTokenResult(fakeAuthToken),
+              () => IdTokenResult(fakeAuthToken),
             ),
           ),
         );
@@ -294,11 +294,11 @@ void main() {
           app,
           FakeAuthProvider.answering(
             (bool force) => force
-                ? Future<GetTokenResult>.delayed(
+                ? Future<IdTokenResult>.delayed(
                     const Duration(seconds: 1),
-                    () => GetTokenResult('FAKE-DC-AUTH-NEW'),
+                    () => IdTokenResult('FAKE-DC-AUTH-NEW'),
                   )
-                : Future<GetTokenResult>.value(GetTokenResult(fakeAuthToken)),
+                : Future<IdTokenResult>.value(IdTokenResult(fakeAuthToken)),
           ),
         );
         final FakeTransport transport = FakeTransport()
@@ -332,7 +332,7 @@ void main() {
     final FirebaseApp app = newTestApp();
     final FakeAuthProvider auth = FakeAuthProvider.answering(
       (bool force) async =>
-          GetTokenResult(force ? 'FAKE-DC-AUTH-NEW' : fakeAuthToken),
+          IdTokenResult(force ? 'FAKE-DC-AUTH-NEW' : fakeAuthToken),
     );
     installAuth(app, auth);
     final FakeTransport transport = FakeTransport()

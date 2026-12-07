@@ -90,7 +90,7 @@ asks for; second factors work with authenticator apps (TOTP) and SMS.
 
 ```dart
 final FirebaseAuth auth = await FirebaseAuth.forApp(app);
-auth.authStateChanges().listen((AuthUser? user) => print(user?.uid ?? 'signed out'));
+auth.authStateChanges().listen((User? user) => print(user?.uid ?? 'signed out'));
 
 // From Google Sign-In, or any other way your app signs the user in with Google.
 const String googleIdToken = '<a Google ID token>';
@@ -128,7 +128,7 @@ against the Firebase Auth emulator; nothing was run against the real service.
 | `tenantId` | `tenantId` (sent with the requests the JS SDK sends it with; `tenant-id-mismatch`) | emulator |
 | `validatePassword` | `validatePassword(password)` (`PasswordPolicy`, `PasswordValidationStatus`) | unit only (the emulator does not implement `v2/passwordPolicy`) |
 | `getAdditionalUserInfo` | `UserCredential.additionalUserInfo` (`isNewUser`, `providerId`, `profile`, `username`) | emulator |
-| `user.getIdToken(forceRefresh)` / `getIdTokenResult` | `getAccessToken(forceRefresh:)` (a `GetTokenResult` with the claims) | emulator |
+| `user.getIdToken(forceRefresh)` / `getIdTokenResult` | `getIdToken(forceRefresh)` / `getIdTokenResult(forceRefresh)` (an `IdTokenResult` with the claims) | emulator |
 | `sendPasswordResetEmail(auth, email, settings)` | `sendPasswordResetEmail(email:, actionCodeSettings:)` | emulator, Chrome |
 | `confirmPasswordReset(auth, code, password)` | `confirmPasswordReset(code:, newPassword:)` | emulator |
 | `verifyPasswordResetCode(auth, code)` | `verifyPasswordResetCode(code)` | emulator |
@@ -141,18 +141,18 @@ against the Firebase Auth emulator; nothing was run against the real service.
 | `updateProfile(user, {displayName, photoURL})` | `updateProfile(displayName:, photoUrl:)`; `''` removes a value (JS: `null`) | emulator, Chrome |
 | `user.reload()` | `reload()` | emulator, Chrome |
 | `user.delete()` / `deleteUser(user)` | `deleteCurrentUser()` | emulator, Chrome |
-| `revokeToken(withAuthorizationCode:)` of the iOS SDK (Sign in with Apple; no JS equivalent) | `revokeToken(authorizationCode, redirectUri:)` (`v2/accounts:revokeToken`; the user stays signed in; sends `tenantId` when set, and `redirectUri` for a code from a relay) | unit only |
+| `revokeToken(withAuthorizationCode:)` of the iOS SDK (Sign in with Apple; no JS equivalent) | `revokeTokenWithAuthorizationCode(authorizationCode, redirectUri:)` (`v2/accounts:revokeToken`; the user stays signed in; sends `tenantId` when set, and `redirectUri` for a code from a relay) | unit only |
 | `revokeAccessToken(auth, token)` (Sign in with Apple) | `revokeAccessToken(token)` (`v2/accounts:revokeToken`, token type `ACCESS_TOKEN`; the user stays signed in; throws `null-user` where JS does nothing) | unit only |
 | `fetchSignInMethodsForEmail(auth, email)` (deprecated upstream: empty with email enumeration protection) | `fetchSignInMethodsForEmail(email)` | emulator, Chrome |
 | `connectAuthEmulator(auth, url)` | the `emulatorHost` argument | emulator, Chrome |
-| `user.uid`, `email`, `emailVerified`, `isAnonymous`, `displayName`, `photoURL`, `phoneNumber`, `tenantId`, `metadata`, `providerData` | `currentUser` (`AuthUser`, read with `accounts:lookup` after every sign-in) | emulator |
+| `user.uid`, `email`, `emailVerified`, `isAnonymous`, `displayName`, `photoURL`, `phoneNumber`, `tenantId`, `metadata`, `providerData` | `currentUser` (`User`, read with `accounts:lookup` after every sign-in) | emulator |
 | `setPersistence` (`inMemory`, `browserSession`, `browserLocal`, `indexedDBLocal`) | an `AuthStorage`: `InMemoryAuthStorage` (default), `WebAuthStorage.session()`, `WebAuthStorage.local()`, `IndexedDbAuthStorage()` and `BestWebAuthStorage()` (IndexedDB, else `localStorage`, else memory, like `getAuth`; see [Sessions in the browser](#sessions-in-the-browser)), and `FileAuthStorage(path)` on the VM, given to the constructor or switched later with `setStorage`, which moves the session | unit, Chrome |
 | `ActionCodeSettings` (`url`, `handleCodeInApp`, `iOS`, `android`, `linkDomain`) | `ActionCodeSettings` (flattened; no `dynamicLinkDomain`) | unit |
 | Popup and redirect flows on desktop and command line (no JS SDK equivalent) | `signInWithOAuthLoopback(OAuthLoopbackProvider.google(...))` / `.github(...)` / `.oidc(...)` / `.discover(...)`, `linkWithOAuthLoopback`, `reauthenticateWithOAuthLoopback`, or `authorizeWithOAuthLoopback(...)` for the credential (VM only; see below) | unit (fake identity provider); Google with a Desktop client against a real project |
 | Facebook on desktop and command line (no JS SDK equivalent) | `signInWithFacebookDevice(FacebookDeviceFlow(clientAccessToken: '<app id>\|<client token>'))`: Facebook Login for Devices, a code typed on any device (see below) | unit (fake Graph API) |
 | Popup and redirect flows in a browser, `signInWithProvider`, SAML | – (use a token from elsewhere with `signInWithCredential`) | |
 | `multiFactor(user).getSession()` + `TotpMultiFactorGenerator.generateSecret`, `TotpSecret.generateQrCodeUrl` | `startTotpEnrollment()`, `TotpSecret.otpauthUri(issuer:)` and its parameters (see below) | unit (fake backend) |
-| `multiFactor(user).enroll(TotpMultiFactorGenerator.assertionForEnrollment(...))`, `unenroll`, `enrolledFactors` | `finalizeTotpEnrollment(secret, code:, displayName:)`, `unenrollMultiFactor(uid)`, `AuthUser.enrolledFactors` | unit; real project, 2026-11-20 |
+| `multiFactor(user).enroll(TotpMultiFactorGenerator.assertionForEnrollment(...))`, `unenroll`, `enrolledFactors` | `finalizeTotpEnrollment(secret, code:, displayName:)`, `unenrollMultiFactor(uid)`, `User.enrolledFactors` | unit; real project, 2026-11-20 |
 | `getMultiFactorResolver(auth, error).resolveSignIn(TotpMultiFactorGenerator.assertionForSignIn(...))` | `FirebaseAuthMultiFactorException.resolver.resolveSignInWithTotp(code)` | unit; real project, 2026-11-20 |
 | `RecaptchaVerifier` (a reCAPTCHA v2 token); `getRecaptchaParams` | `AppVerification.recaptchaV2Loopback()` (the `RecaptchaFlow` of `secure_flow`: a page on localhost on desktop and command line, the widget in the app's page on the web), `getRecaptchaSiteKey()`, and the `AppVerification` value the phone calls take (see below) | unit (simulated browser, fake backend); in-page widget against a fake `grecaptcha` in Chrome; not run against Google |
 | `initializeRecaptchaConfig`, reCAPTCHA Enterprise on password sign-in and sign-up, password reset and email link emails, SMS (ENFORCE and AUDIT) | `initializeRecaptchaConfig()`, `recaptchaConfig`, and a token source passed as `recaptchaEnterprise` (see below) | unit (fake backend); not run against a real project |
@@ -568,14 +568,14 @@ if (canSignInWithApple(relay: relay)) {
   await auth.reauthenticateWithCredential(apple.credential);
   final String? code = apple.authorizationCode;
   if (code != null) {
-    await auth.revokeToken(code, redirectUri: apple.redirectUri);
+    await auth.revokeTokenWithAuthorizationCode(code, redirectUri: apple.redirectUri);
   }
   await auth.deleteCurrentUser();
   ```
 
   With the native sheet the code is not in the result: read it with
   `(apple.providerAppTokens as AppleOAuthTokens).details.authorizationCode` of `secure_flow_flutter` and call
-  `revokeToken(code)` without a `redirectUri`.
+  `revokeTokenWithAuthorizationCode(code)` without a `redirectUri`.
 - **Shared machines.** Whoever has the authorization URL can deliver a token of their own Apple account to your
   listener: a sign-in then signs in to their account, and a link adds their Apple identity to the signed-in user.
   The URL is not in any process's arguments (the browser is opened with a launch address that redirects to it once),

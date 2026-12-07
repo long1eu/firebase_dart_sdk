@@ -128,8 +128,8 @@ void _firebaseDatabase(FirebaseApp app, FirebaseDatabase db) {
   final _Same<Uri> _ = db.databaseUrl.exact;
   final _Same<DatabaseReference Function([String])> _ = db.ref.exact;
   final _Same<DatabaseReference Function(String)> _ = db.refFromUrl.exact;
-  final _Same<void Function()> _ = db.goOffline.exact;
-  final _Same<void Function()> _ = db.goOnline.exact;
+  final _Same<Future<void> Function()> _ = db.goOffline.exact;
+  final _Same<Future<void> Function()> _ = db.goOnline.exact;
   final _Same<Future<void> Function()> _ = db.purgeOutstandingWrites.exact;
   final _Same<Stream<bool>> _ = db.onConnected.exact;
   final _Same<bool> _ = db.isConnected.exact;
@@ -189,7 +189,7 @@ void _databaseReference(DatabaseReference r) {
     Future<TransactionResult> Function(TransactionHandler, {bool applyLocally})
   >
   _ = r.runTransaction.exact;
-  final _Same<OnDisconnect> _ = r.onDisconnect.exact;
+  final _Same<OnDisconnect Function()> _ = r.onDisconnect.exact;
   Transaction handler(Object? current) => const Transaction.abort();
   final _Same<TransactionHandler> _ = handler.exact;
   final Future<TransactionResult> _ = r.runTransaction(handler);

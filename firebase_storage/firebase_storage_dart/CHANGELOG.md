@@ -1,3 +1,8 @@
+## Unreleased
+
+- Renamed `Reference.downloadUrl()` to `getDownloadUrl()`, `metadata()` to `getMetadata()`, `getBytes` to `getData` and
+  `putBytes` to `putData` (matching FlutterFire).
+
 ## 0.3.0
 
 ### Breaking changes

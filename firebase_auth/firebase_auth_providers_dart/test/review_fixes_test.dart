@@ -10,7 +10,7 @@
 import 'dart:async';
 
 import 'package:firebase_app_dart/firebase_app_dart.dart'
-    show AuthTokenChange, GetTokenResult;
+    show AuthTokenChange, IdTokenResult;
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -226,7 +226,7 @@ void main() {
         await refresh.future;
         return errorResponse('TOKEN_EXPIRED');
       });
-      final Future<GetTokenResult> token = auth.getAccessToken(
+      final Future<IdTokenResult> token = auth.getAccessToken(
         forceRefresh: true,
       );
       token.ignore();

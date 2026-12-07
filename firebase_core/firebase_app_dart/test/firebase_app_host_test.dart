@@ -37,13 +37,13 @@ class _Provider implements AuthTokenProvider {
   int calls = 0;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) {
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) {
     calls++;
     onAsked?.call();
     if (throwSync) {
       throw StateError('sync');
     }
-    return Future<GetTokenResult>.error(StateError('no token'));
+    return Future<IdTokenResult>.error(StateError('no token'));
   }
 
   @override
@@ -75,7 +75,7 @@ class _WrappingProvider implements AuthTokenProvider {
   final AuthTokenProvider inner;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) =>
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) =>
       inner.getAccessToken(forceRefresh: forceRefresh);
 
   @override

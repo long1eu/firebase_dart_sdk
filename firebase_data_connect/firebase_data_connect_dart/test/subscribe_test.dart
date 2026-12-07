@@ -94,8 +94,8 @@ final class _StreamAuth extends AuthTokenProvider {
   String? get uid => null;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
-      GetTokenResult(fakeAuthToken);
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      IdTokenResult(fakeAuthToken);
 }
 
 TypeMatcher<DataConnectException> _code(String code) =>
@@ -877,9 +877,9 @@ void main() {
           if (force) {
             // A real provider announces the token it refreshed.
             auth.changeUser('user-1', 'FAKE-DC-AUTH-REFRESHED');
-            return GetTokenResult('FAKE-DC-AUTH-REFRESHED');
+            return IdTokenResult('FAKE-DC-AUTH-REFRESHED');
           }
-          return GetTokenResult(fakeAuthToken);
+          return IdTokenResult(fakeAuthToken);
         };
         final FakeTransport transport = FakeTransport()
           ..fail(RpcStatus.unauthenticated)

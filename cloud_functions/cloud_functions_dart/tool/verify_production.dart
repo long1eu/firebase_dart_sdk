@@ -175,8 +175,8 @@ class EmulatorUser extends AuthTokenProvider {
   }
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
-    return GetTokenResult(_token);
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async {
+    return IdTokenResult(_token);
   }
 
   @override
@@ -207,15 +207,15 @@ class ForgedTokenUser extends AuthTokenProvider {
   }
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
-    final GetTokenResult real = await _real.getAccessToken(
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async {
+    final IdTokenResult real = await _real.getAccessToken(
       forceRefresh: forceRefresh,
     );
     final String? forged = forge(real.token);
     if (forged == null) {
       throw StateError('The ID token is not a signed token.');
     }
-    return GetTokenResult(forged);
+    return IdTokenResult(forged);
   }
 
   @override

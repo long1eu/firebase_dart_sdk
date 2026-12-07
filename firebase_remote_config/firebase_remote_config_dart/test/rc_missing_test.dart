@@ -114,7 +114,7 @@ void main() {
         h.settle(rc.reset());
 
         expect(rc.getString('a'), 'default');
-        expect(rc.getValue('a').source, ValueSource.defaults);
+        expect(rc.getValue('a').source, ValueSource.valueDefault);
         expect(rc.defaults['a']?.text, 'default');
         final RemoteConfigInfo info = rc.info;
         expect(info.lastFetchStatus, RemoteConfigFetchStatus.noFetchYet);
@@ -341,7 +341,7 @@ void main() {
 
         expect(h.settle(env.readRecord('active')), isNull);
         expect(rc.getString('a'), 'default');
-        expect(rc.getValue('a').source, ValueSource.defaults);
+        expect(rc.getValue('a').source, ValueSource.valueDefault);
         expect(rc.info.activeTemplateVersion, isNull);
         expect(activated.count, 0);
       },
@@ -372,7 +372,7 @@ void main() {
         expect(h.rcError(rc.reset()).code, 'storage-error');
 
         expect(rc.getString('a'), 'remote');
-        expect(rc.getValue('a').source, ValueSource.remote);
+        expect(rc.getValue('a').source, ValueSource.valueRemote);
         final RemoteConfigInfo info = rc.info;
         expect(info.activeTemplateVersion, 5);
         expect(info.fetchedTemplateVersion, 5);
@@ -968,7 +968,7 @@ void main() {
     );
 
     test('A41 asBytes is the UTF-8 encoding of the text', () {
-      expect(const RemoteConfigValue('é€😀', ValueSource.remote).asBytes(), <int>[
+      expect(const RemoteConfigValue('é€😀', ValueSource.valueRemote).asBytes(), <int>[
         0xC3,
         0xA9,
         0xE2,
@@ -980,10 +980,10 @@ void main() {
         0x80,
       ]);
       expect(
-        const RemoteConfigValue('plain', ValueSource.defaults).asBytes(),
+        const RemoteConfigValue('plain', ValueSource.valueDefault).asBytes(),
         utf8.encode('plain'),
       );
-      expect(const RemoteConfigValue('', ValueSource.none).asBytes(), isEmpty);
+      expect(const RemoteConfigValue('', ValueSource.valueStatic).asBytes(), isEmpty);
     });
 
     fakeTest('A41 asBytes of a fetched value with non-ASCII text', (
@@ -1022,8 +1022,8 @@ void main() {
     for (final MapEntry<String, (String, Object?)> entry in validJson.entries) {
       test('A41 asJson of ${entry.key} returns the decoded value', () {
         final (String text, Object? expected) = entry.value;
-        expect(RemoteConfigValue(text, ValueSource.remote).asJson(), expected);
-        expect(RemoteConfigValue(text, ValueSource.defaults).asJson(), expected);
+        expect(RemoteConfigValue(text, ValueSource.valueRemote).asJson(), expected);
+        expect(RemoteConfigValue(text, ValueSource.valueDefault).asJson(), expected);
       });
     }
 
@@ -1032,7 +1032,7 @@ void main() {
       () {
         final String text = '${'[' * 32}${']' * 32}';
         expect(
-          RemoteConfigValue(text, ValueSource.remote).asJson(),
+          RemoteConfigValue(text, ValueSource.valueRemote).asJson(),
           isA<List<Object?>>(),
         );
       },
@@ -1040,7 +1040,7 @@ void main() {
 
     test('A41 asJson of text exactly at the size bound returns the value', () {
       final String text = '"${'a' * (maxRecordBytes - 2)}"';
-      final Object? json = RemoteConfigValue(text, ValueSource.remote).asJson();
+      final Object? json = RemoteConfigValue(text, ValueSource.valueRemote).asJson();
       expect(json, isA<String>());
       expect((json! as String).length, maxRecordBytes - 2);
     });
@@ -1059,7 +1059,7 @@ void main() {
     for (final MapEntry<String, String> entry in nullJson.entries) {
       test('A41 asJson of ${entry.key} returns null without throwing', () {
         expect(
-          RemoteConfigValue(entry.value, ValueSource.remote).asJson(),
+          RemoteConfigValue(entry.value, ValueSource.valueRemote).asJson(),
           isNull,
         );
       });
@@ -1069,10 +1069,10 @@ void main() {
       'A41 asJson of a static value returns null, even for valid JSON text',
       () {
         expect(
-          const RemoteConfigValue('{"a":1}', ValueSource.none).asJson(),
+          const RemoteConfigValue('{"a":1}', ValueSource.valueStatic).asJson(),
           isNull,
         );
-        expect(const RemoteConfigValue('', ValueSource.none).asJson(), isNull);
+        expect(const RemoteConfigValue('', ValueSource.valueStatic).asJson(), isNull);
       },
     );
 
@@ -1171,15 +1171,15 @@ void main() {
           expect(value.source, expected, reason: '$key from ${source.name}');
         }
 
-        check('a', ValueSource.remote, 'remote-a', ValueSource.remote);
-        check('a', ValueSource.defaults, 'default-a', ValueSource.defaults);
-        check('a', ValueSource.none, '', ValueSource.none);
-        check('b', ValueSource.remote, '', ValueSource.none);
-        check('b', ValueSource.defaults, 'default-b', ValueSource.defaults);
-        check('c', ValueSource.remote, 'remote-c', ValueSource.remote);
-        check('c', ValueSource.defaults, '', ValueSource.none);
+        check('a', ValueSource.valueRemote, 'remote-a', ValueSource.valueRemote);
+        check('a', ValueSource.valueDefault, 'default-a', ValueSource.valueDefault);
+        check('a', ValueSource.valueStatic, '', ValueSource.valueStatic);
+        check('b', ValueSource.valueRemote, '', ValueSource.valueStatic);
+        check('b', ValueSource.valueDefault, 'default-b', ValueSource.valueDefault);
+        check('c', ValueSource.valueRemote, 'remote-c', ValueSource.valueRemote);
+        check('c', ValueSource.valueDefault, '', ValueSource.valueStatic);
         for (final ValueSource source in ValueSource.values) {
-          check('missing', source, '', ValueSource.none);
+          check('missing', source, '', ValueSource.valueStatic);
         }
       },
     );

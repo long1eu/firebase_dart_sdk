@@ -29,8 +29,8 @@ class _UnsignedUser extends AuthTokenProvider {
   final String _uid;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
-      GetTokenResult(unsignedJwt(_uid));
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      IdTokenResult(unsignedJwt(_uid));
 
   @override
   String? get uid => _uid;

@@ -318,7 +318,7 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
   ///   `user-token-expired`) are passed on: Firestore fails the request with `unauthenticated`. The plugin signs
   ///   the user out by itself when the session ended, and the provider follows its event.
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async {
     _checkSource();
     if (_user == null && !_firstEvent.isCompleted && !_firstEventTimedOut) {
       // The plugin has not reported its user yet (on the web a stored session is restored only then): a
@@ -360,7 +360,7 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
     if (token == null || token.isEmpty) {
       throw StateError('firebase_auth returned no ID token for the user.');
     }
-    final GetTokenResult result = GetTokenResult(token);
+    final IdTokenResult result = IdTokenResult(token);
     // The uid the token was fetched for. currentUser cannot stand in for it: the plugin fetches the token of
     // whoever is signed in natively, and its currentUser can show a user that is no longer that one.
     final String? tokenUid = _uidOf(result);
@@ -541,7 +541,7 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
   }
 
   /// The uid a JWT names (`sub`, the `user_id` of an ID token otherwise), or null for another kind of token.
-  static String? _uidOf(GetTokenResult result) {
+  static String? _uidOf(IdTokenResult result) {
     final Object? sub = result.claims['sub'];
     if (sub is String && sub.isNotEmpty) {
       return sub;

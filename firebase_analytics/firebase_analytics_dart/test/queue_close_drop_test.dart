@@ -163,7 +163,7 @@ void main() {
                 case 'sessionId':
                   call = x.sessionId;
                 case 'setUserId':
-                  call = x.setUserId('u');
+                  call = x.setUserId(id: 'u');
                 case 'setUserProperty':
                   call = x.setUserProperty(name: 'p', value: 'v');
               }

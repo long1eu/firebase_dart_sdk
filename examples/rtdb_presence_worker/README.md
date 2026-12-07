@@ -23,7 +23,7 @@ The record is `status/<id> = {state, lastChanged, heartbeat}`; the last two are 
 
 On every `.info/connected == true` (`FirebaseDatabase.onConnected`):
 
-1. `onDisconnect.update({state: offline, lastChanged: <server time>})`, and wait for the answer.
+1. `onDisconnect().update({state: offline, lastChanged: <server time>})`, and wait for the answer.
 2. Only then `update({state: online, lastChanged, heartbeat})`.
 
 Why: if `online` were written first and the link dropped before the onDisconnect was registered,

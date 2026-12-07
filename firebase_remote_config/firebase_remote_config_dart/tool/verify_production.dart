@@ -407,7 +407,7 @@ Future<CheckResult> _activateAndRead(_Kit kit) async {
       'activate() returned false after a successful fetch',
     );
   }
-  if (value.source != ValueSource.remote) {
+  if (value.source != ValueSource.valueRemote) {
     return CheckResult(
       Status.inconclusive,
       'activated, but the template has no parameter $probeKey: publish it (any value) and run the kit again',

@@ -93,7 +93,7 @@ Future<void> remoteConfigReadme_values_2() async {
   final List<String> themeKeys = remoteConfig.getKeysByPrefix('theme_');
   final RemoteConfigValue fromDefaults = remoteConfig.getValueFrom(
     'welcome_message',
-    ValueSource.defaults,
+    ValueSource.valueDefault,
   );
   final Object? layout = remoteConfig.getValue('layout').asJson();
   final List<int> bytes = remoteConfig.getValue('welcome_message').asBytes();
@@ -326,7 +326,7 @@ Future<void> remoteConfigGuide_values_2() async {
   void readMore(FirebaseRemoteConfig remoteConfig) {
     final List<String> themeKeys = remoteConfig.getKeysByPrefix('theme_');
     final RemoteConfigValue remoteOnly =
-        remoteConfig.getValueFrom('welcome_message', ValueSource.remote);
+        remoteConfig.getValueFrom('welcome_message', ValueSource.valueRemote);
     final Object? layout = remoteConfig.getValue('layout').asJson();
     final List<int> bytes = remoteConfig.getValue('welcome_message').asBytes();
     print('$themeKeys ${remoteOnly.source.name} $layout ${bytes.length}');

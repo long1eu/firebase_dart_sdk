@@ -307,7 +307,7 @@ class StatCommand extends _StorageCommand {
 
   @override
   Future<void> execute(FirebaseStorage storage, List<String> arguments) async {
-    final FullMetadata metadata = await storage.ref(arguments[0]).metadata();
+    final FullMetadata metadata = await storage.ref(arguments[0]).getMetadata();
     out.writeln(const JsonEncoder.withIndent('  ').convert(metadata.toJson()));
   }
 }
@@ -353,6 +353,6 @@ class UrlCommand extends _StorageCommand {
 
   @override
   Future<void> execute(FirebaseStorage storage, List<String> arguments) async {
-    out.writeln(await storage.ref(arguments[0]).downloadUrl());
+    out.writeln(await storage.ref(arguments[0]).getDownloadUrl());
   }
 }

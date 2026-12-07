@@ -46,11 +46,11 @@ class _PlainProvider implements dart_app.AuthTokenProvider {
       const Stream<dart_app.AuthTokenChange>.empty();
 
   @override
-  Future<dart_app.GetTokenResult> getAccessToken({
+  Future<dart_app.IdTokenResult> getAccessToken({
     required bool forceRefresh,
   }) async {
     tokenRequests++;
-    return dart_app.GetTokenResult(_token('user-1'));
+    return dart_app.IdTokenResult(_token('user-1'));
   }
 }
 

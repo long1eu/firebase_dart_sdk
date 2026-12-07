@@ -298,7 +298,7 @@ final class FirebaseAppCheck {
 
   /// A new limited-use token, for one request to a backend that consumes App Check tokens
   /// (replay protection). Every call fetches one; it is never cached, stored or announced on
-  /// [onTokenChanged].
+  /// [onTokenChange].
   ///
   /// Throws a [FirebaseAppCheckException], or a [StateError] after [close] as [getToken] does.
   Future<AppCheckToken> getLimitedUseToken() async {
@@ -313,7 +313,7 @@ final class FirebaseAppCheck {
   /// Emits each new session token: from a request, from the store, or from another instance on
   /// the same store. A broadcast stream: it does not replay the current token to a new listener,
   /// never emits an error, and is done after [close].
-  Stream<AppCheckToken> get onTokenChanged => _changes.stream;
+  Stream<AppCheckToken> get onTokenChange => _changes.stream;
 
   /// Whether the session token is refreshed before it stops being usable. Kept in memory only.
   ///
@@ -329,7 +329,7 @@ final class FirebaseAppCheck {
 
   /// Closes this instance: every waiting call is answered (with `app-check-closed`; a service's
   /// call with an empty token), the refresh timer and a request in flight are cancelled, and
-  /// [onTokenChanged] ends. A custom provider's callback that is running cannot be cancelled; its
+  /// [onTokenChange] ends. A custom provider's callback that is running cannot be cancelled; its
   /// answer is dropped.
   ///
   /// [tokenProvider] stays on the app, so that a later [FirebaseAppCheck] reaches the services

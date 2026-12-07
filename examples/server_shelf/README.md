@@ -161,7 +161,7 @@ flowchart LR
   client["HTTP client"] -- "PUT body, Content-Length" --> put["FileApi PUT"]
   put -- "request.read() into startStreamUpload" --> storage["FirebaseStorage"]
   client -- "GET, Range" --> get["FileApi GET"]
-  get -- "metadata(), then openRead(start, end)" --> storage
+  get -- "getMetadata(), then openRead(start, end)" --> storage
   storage -- "HTTPS" --> bucket["Storage emulator or bucket"]
 ```
 

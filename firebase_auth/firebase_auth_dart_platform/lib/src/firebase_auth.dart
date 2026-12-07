@@ -318,12 +318,12 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
 
   /// The user of the interface for [user], the same object for the same
   /// snapshot of the client.
-  DartUser? userOf(dart_auth.AuthUser? user) {
+  DartUser? userOf(dart_auth.User? user) {
     if (user == null) {
       return null;
     }
     // A UserCredential of the client is a copy of its user; use the user.
-    final dart_auth.AuthUser source = user is dart_auth.UserCredential
+    final dart_auth.User source = user is dart_auth.UserCredential
         ? user.user!
         : user;
     return _users[source] ??= DartUser(this, source);
@@ -482,7 +482,7 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
     final String authority = host.contains(':') && !host.startsWith('[')
         ? '[$host]:$port'
         : '$host:$port';
-    client.useEmulator(authority);
+    client.useAuthEmulator(authority);
   }
 
   /// [Persistence.NONE] keeps the session in memory only (until the process
@@ -546,21 +546,21 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
     // Not paused with the listener: this controller buffers instead, so that
     // the two events of one change still arrive together.
     late final StreamController<UserPlatform?> controller;
-    final List<StreamSubscription<dart_auth.AuthUser?>> subscriptions =
-        <StreamSubscription<dart_auth.AuthUser?>>[];
+    final List<StreamSubscription<dart_auth.User?>> subscriptions =
+        <StreamSubscription<dart_auth.User?>>[];
     // The events each stream delivered in the current turn, not yet matched
     // by the other stream.
-    final List<dart_auth.AuthUser?> fromTokens = <dart_auth.AuthUser?>[];
-    final List<dart_auth.AuthUser?> fromUsers = <dart_auth.AuthUser?>[];
+    final List<dart_auth.User?> fromTokens = <dart_auth.User?>[];
+    final List<dart_auth.User?> fromUsers = <dart_auth.User?>[];
     Timer? endOfTurn;
 
     void on(
-      dart_auth.AuthUser? user,
-      List<dart_auth.AuthUser?> mine,
-      List<dart_auth.AuthUser?> other,
+      dart_auth.User? user,
+      List<dart_auth.User?> mine,
+      List<dart_auth.User?> other,
     ) {
       final int match = other.indexWhere(
-        (dart_auth.AuthUser? u) => identical(u, user),
+        (dart_auth.User? u) => identical(u, user),
       );
       if (match >= 0) {
         other.removeAt(match);
@@ -581,13 +581,13 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
         subscriptions
           ..add(
             userAuth.idTokenChanges().listen(
-              (dart_auth.AuthUser? user) => on(user, fromTokens, fromUsers),
+              (dart_auth.User? user) => on(user, fromTokens, fromUsers),
               onError: controller.addError,
             ),
           )
           ..add(
             userAuth.userChanges().listen(
-              (dart_auth.AuthUser? user) => on(user, fromUsers, fromTokens),
+              (dart_auth.User? user) => on(user, fromUsers, fromTokens),
               onError: controller.addError,
             ),
           );
@@ -595,7 +595,7 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
       onCancel: () async {
         endOfTurn?.cancel();
         await Future.wait(<Future<void>>[
-          for (final StreamSubscription<dart_auth.AuthUser?> s in subscriptions)
+          for (final StreamSubscription<dart_auth.User?> s in subscriptions)
             s.cancel(),
         ]);
       },
@@ -863,8 +863,11 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
       guard(this, () => client.revokeAccessToken(accessToken));
 
   /// Revokes the tokens of a Sign in with Apple authorization code
-  /// (`revokeToken` of the client).
+  /// (`revokeTokenWithAuthorizationCode` of the client).
   @override
   Future<void> revokeTokenWithAuthorizationCode(String authorizationCode) =>
-      guard(this, () => client.revokeToken(authorizationCode));
+      guard(
+        this,
+        () => client.revokeTokenWithAuthorizationCode(authorizationCode),
+      );
 }

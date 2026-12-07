@@ -35,9 +35,9 @@ class _Current extends dart_app.AuthTokenProvider {
   final String Function() token;
 
   @override
-  Future<dart_app.GetTokenResult> getAccessToken({
+  Future<dart_app.IdTokenResult> getAccessToken({
     required bool forceRefresh,
-  }) async => dart_app.GetTokenResult(token());
+  }) async => dart_app.IdTokenResult(token());
 
   @override
   String? get uid => token();
@@ -53,9 +53,9 @@ class _Token extends dart_app.AuthTokenProvider {
   final String token;
 
   @override
-  Future<dart_app.GetTokenResult> getAccessToken({
+  Future<dart_app.IdTokenResult> getAccessToken({
     required bool forceRefresh,
-  }) async => dart_app.GetTokenResult(token);
+  }) async => dart_app.IdTokenResult(token);
 
   @override
   String? get uid => token;

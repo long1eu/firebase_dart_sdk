@@ -18,8 +18,8 @@ class _Auth extends AuthTokenProvider {
   String? get uid => 'alice';
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
-      GetTokenResult('token');
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      IdTokenResult('token');
 
   @override
   Stream<AuthTokenChange> get onTokenChanged => const Stream.empty();
@@ -285,7 +285,7 @@ void main() {
 
   test('a call made before the delete is saved after it', () async {
     final _Run run = _Run('drop-${_n++}', _Store());
-    final Future<void> set = run.analytics.setUserId('u1');
+    final Future<void> set = run.analytics.setUserId(id: 'u1');
     unawaited(run.app.delete());
     await run.analytics.close();
     await set;

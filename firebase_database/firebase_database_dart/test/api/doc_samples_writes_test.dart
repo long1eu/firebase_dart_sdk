@@ -204,7 +204,7 @@ void main() {
         // ignore: always_put_control_body_on_new_line, copied from the doc comment as it is.
         if (!connected) return;
         final DatabaseReference status = db.ref('status/$uid');
-        await status.onDisconnect.set('offline');
+        await status.onDisconnect().set('offline');
         await status.set('online');
       });
       // End of sample.

@@ -147,7 +147,7 @@ void main() {
     );
     addTearDown(storage.close);
     await expectLater(
-      storage.ref('o').metadata(),
+      storage.ref('o').getMetadata(),
       throwsA(
         isA<FirebaseStorageException>()
             .having((FirebaseStorageException e) => e.code, 'code', 'unknown')
@@ -161,7 +161,7 @@ void main() {
     expect(follow, <bool>[false]);
   });
 
-  test('getBytes stops reading once the body passes maxSize', () async {
+  test('getData stops reading once the body passes maxSize', () async {
     bool canceled = false;
     int sent = 0;
     final StreamController<List<int>> body = StreamController<List<int>>(
@@ -185,7 +185,7 @@ void main() {
     );
     addTearDown(storage.close);
     await expectLater(
-      storage.ref('o').getBytes(maxSize: 2048),
+      storage.ref('o').getData(maxSize: 2048),
       throwsStorageCode('download-size-exceeded'),
     );
     expect(canceled, isTrue);
@@ -210,11 +210,11 @@ void main() {
             reason: '$ref',
           );
           await expectLater(
-            ref.metadata(),
+            ref.getMetadata(),
             throwsStorageCode('invalid-argument'),
           );
           await expectLater(
-            ref.putBytes(Uint8List(0)),
+            ref.putData(Uint8List(0)),
             throwsStorageCode('invalid-argument'),
           );
         }
@@ -331,7 +331,7 @@ void main() {
         md5Hash: 'XUFAKrxLKna5cZ2REBfFkg==',
         contentType: 't/p',
       );
-      await storage.ref('o').putBytes(Uint8List(1), metadata: metadata);
+      await storage.ref('o').putData(Uint8List(1), metadata: metadata);
       await storage.ref('o').updateMetadata(metadata);
       expect(
         requests.first.body,
@@ -355,7 +355,7 @@ void main() {
           await expectLater(
             storage
                 .ref('o')
-                .putBytes(
+                .putData(
                   Uint8List(1),
                   metadata: SettableMetadata(contentType: type),
                 ),
@@ -375,8 +375,8 @@ void main() {
 
     test('multipart boundaries are random and long', () async {
       final FirebaseStorage storage = storageOf((_) => json(serverResource));
-      await storage.ref('a').putBytes(Uint8List(0));
-      await storage.ref('b').putBytes(Uint8List(0));
+      await storage.ref('a').putData(Uint8List(0));
+      await storage.ref('b').putData(Uint8List(0));
       final List<String> boundaries = <String>[
         for (final Recorded r in requests)
           r.headers['Content-Type']!.split('boundary=').last,

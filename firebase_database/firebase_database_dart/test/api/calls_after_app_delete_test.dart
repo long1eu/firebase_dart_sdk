@@ -37,9 +37,9 @@ void main() {
               .ref('a')
               .runTransaction(h.handler((Object? v) => Transaction.success(1))),
         )
-        ..track('keep', h.ref('k').startKeepingSynced())
-        ..track('unkeep', h.ref('k').stopKeepingSynced())
-        ..track('onDisconnect', h.ref('d').onDisconnect.set(1))
+        ..track('keep', h.ref('k').keepSynced(true))
+        ..track('unkeep', h.ref('k').keepSynced(false))
+        ..track('onDisconnect', h.ref('d').onDisconnect().set(1))
         ..listen('value', h.ref('v').onValue);
       h.settle();
 

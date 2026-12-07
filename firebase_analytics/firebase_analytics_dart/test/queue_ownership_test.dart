@@ -140,7 +140,7 @@ void main() {
           <String, Future<Object?> Function()>{
             'logEvent': () => y.logEvent(name: 'e'),
             'logScreenView': () => y.logScreenView(screenName: 's'),
-            'setUserId': () => y.setUserId('u'),
+            'setUserId': () => y.setUserId(id: 'u'),
             'setUserProperty': () => y.setUserProperty(name: 'p', value: 'v'),
             'setExperimentProperties': () => y.setExperimentProperties(
               <String, String?>{'firebase_exp_1': '2'},
@@ -195,7 +195,7 @@ void main() {
         test('state calls that are not awaited, then $how, gap $gap: the '
             'state of the first stays as it was', () async {
           final FirebaseAnalytics x = _make(app, store, _down);
-          await x.setUserId('owner');
+          await x.setUserId(id: 'owner');
           await x.logEvent(name: 'first');
           // Saves the queue: the endpoint is down.
           await x.flush();
@@ -203,7 +203,7 @@ void main() {
           final String before = all();
           final FirebaseAnalytics y = _make(app, store, _down);
           final List<Future<Object?>> calls = <Future<Object?>>[
-            y.setUserId('intruder'),
+            y.setUserId(id: 'intruder'),
             y.resetAnalyticsData(),
             y.setAnalyticsCollectionEnabled(false),
             y.setConsent(analyticsStorage: ConsentStatus.denied),
@@ -457,7 +457,7 @@ void main() {
     test('setConsent(denied) and a user id, on a client that was never used '
         'before', () async {
       final FirebaseAnalytics x = _make(app, store, _down);
-      unawaited(x.setUserId('u1'));
+      unawaited(x.setUserId(id: 'u1'));
       unawaited(x.setConsent(analyticsStorage: ConsentStatus.denied));
       unawaited(x.close());
       final FirebaseAnalytics y = _make(app, store, _down);
@@ -479,7 +479,7 @@ void main() {
       final FirebaseAnalytics x = _make(app, store, _down);
       await x.sessionId;
       unawaited(x.close());
-      await expectLater(x.setUserId('late'), throwsStateError);
+      await expectLater(x.setUserId(id: 'late'), throwsStateError);
       final FirebaseAnalytics y = _make(app, store, _down);
       await y.sessionId;
       await y.close();

@@ -195,7 +195,7 @@ void _authTimesOut(FakeAsync async) {
   );
   async.elapse(const Duration(seconds: 1));
   expect(outOfTime.error, isA<TimeoutException>());
-  slow.waiting.single.complete(GetTokenResult(_authToken));
+  slow.waiting.single.complete(IdTokenResult(_authToken));
   async.flushMicrotasks();
   _expectClean('timeLeft ran out', <Object?>[
     outOfTime.error,

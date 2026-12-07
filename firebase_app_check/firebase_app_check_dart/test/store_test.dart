@@ -100,7 +100,7 @@ String _ignoredLine(String app, String reason) =>
 (List<String>, List<String>) _listen(AppCheckRig rig) {
   final List<String> events = <String>[];
   final List<String> seamEvents = <String>[];
-  rig.appCheck.onTokenChanged.listen(
+  rig.appCheck.onTokenChange.listen(
     (AppCheckToken token) => events.add(token.token),
   );
   rig.appCheck.tokenProvider.onTokenChanged.listen(

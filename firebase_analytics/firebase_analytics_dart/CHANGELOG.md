@@ -1,3 +1,7 @@
+## Unreleased
+
+- `setUserId` takes the id as a named argument, `setUserId(id: ...)`; `setUserId()` clears it (matching FlutterFire).
+
 ## 0.1.0
 
 First release: a pure-Dart client of Google Analytics for Firebase over the GA4 Measurement Protocol and gtag.js's

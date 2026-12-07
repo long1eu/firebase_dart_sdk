@@ -21,9 +21,9 @@ class _FailingTokenProvider implements AuthTokenProvider {
   int calls = 0;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) {
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) {
     calls++;
-    return Future<GetTokenResult>.error(StateError('no token'));
+    return Future<IdTokenResult>.error(StateError('no token'));
   }
 
   @override

@@ -29,8 +29,8 @@ final class _PlaceholderEventProvider extends AuthTokenProvider {
   }
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
-      GetTokenResult(token);
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      IdTokenResult(token);
 
   @override
   String? get uid => 'u1';
@@ -129,11 +129,11 @@ void main() {
 
   group('(c) keepSynced', () {
     scenario('start twice sends one listen; stop once stops it', (Harness h) {
-      h.ref('a').startKeepingSynced();
-      h.ref('a').startKeepingSynced();
+      h.ref('a').keepSynced(true);
+      h.ref('a').keepSynced(true);
       h.settle();
       expect(h.server.requests.where((String r) => r == 'q /a'), hasLength(1));
-      h.ref('a').stopKeepingSynced();
+      h.ref('a').keepSynced(false);
       h.settle();
       expect(h.server.requests.last, 'n /a');
     });

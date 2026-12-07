@@ -151,7 +151,7 @@ included: the client adds `session_id` and `engagement_time_msec`, which brings 
 
 ```dart
 Future<void> userState(FirebaseAnalytics analytics) async {
-  await analytics.setUserId('user-1234'); // not an email address or other personal data
+  await analytics.setUserId(id: 'user-1234'); // not an email address or other personal data
   await analytics.setUserProperty(name: 'plan', value: 'free'); // a null value removes it
   await analytics.setDefaultEventParameters(<String, Object?>{'app_flavor': 'beta'});
 }

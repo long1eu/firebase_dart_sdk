@@ -33,7 +33,7 @@ void main() {
     );
     storage = FirebaseStorage(app, emulatorHost: _host);
     ref = storage.ref('gzip-it/${DateTime.now().microsecondsSinceEpoch}.txt');
-    await ref.putBytes(
+    await ref.putData(
       Uint8List.fromList(gzip.encode(plain)),
       metadata: const SettableMetadata(
         contentType: 'text/plain',
@@ -53,8 +53,8 @@ void main() {
     'an object stored gzip-compressed',
     skip: _host == null ? 'FIREBASE_STORAGE_EMULATOR_HOST is not set' : false,
     () {
-      test('getBytes returns the unzipped bytes', () async {
-        expect(await ref.getBytes(), plain);
+      test('getData returns the unzipped bytes', () async {
+        expect(await ref.getData(), plain);
       });
 
       test(
@@ -68,10 +68,10 @@ void main() {
         },
       );
 
-      test('getBytes with maxSize counts unzipped bytes', () async {
-        expect(await ref.getBytes(maxSize: plain.length), plain);
+      test('getData with maxSize counts unzipped bytes', () async {
+        expect(await ref.getData(maxSize: plain.length), plain);
         await expectLater(
-          ref.getBytes(maxSize: plain.length - 1),
+          ref.getData(maxSize: plain.length - 1),
           throwsA(
             isA<FirebaseStorageException>().having(
               (FirebaseStorageException e) => e.code,

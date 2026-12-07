@@ -14,13 +14,13 @@ String _jwt(Map<String, Object?> claims) {
 }
 
 void main() {
-  test('GetTokenResult.toString() does not contain the token', () {
+  test('IdTokenResult.toString() does not contain the token', () {
     final String token = _jwt(<String, Object?>{
       'sub': 'alice',
       'email': 'alice@example.com',
       'exp': 1700003600,
     });
-    final GetTokenResult result = GetTokenResult(token);
+    final IdTokenResult result = IdTokenResult(token);
     expect(result.token, token);
 
     final String text = result.toString();
@@ -30,7 +30,7 @@ void main() {
     }
     // Claims are personal data (email, uid): not printed either.
     expect(text, isNot(contains('alice')));
-    expect(text, contains('GetTokenResult'));
+    expect(text, contains('IdTokenResult'));
   });
 
   test('AuthTokenChange.toString() does not contain the token', () {

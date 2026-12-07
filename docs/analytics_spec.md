@@ -100,7 +100,7 @@ final analytics = FirebaseAnalytics(
 // Tests use FirebaseAnalytics.test(...), which also takes a clock and a random source.
 
 await analytics.logEvent(name: 'level_up', parameters: {'level': 3});
-await analytics.setUserId('user-123');                 // null clears it
+await analytics.setUserId(id: 'user-123');             // setUserId() clears it
 await analytics.setUserProperty(name: 'plan', value: 'pro');
 await analytics.setDefaultEventParameters({'app_version': '1.4.0'});
 await analytics.setConsent(adUserData: ConsentStatus.denied, adPersonalization: ConsentStatus.denied);

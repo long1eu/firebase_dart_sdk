@@ -750,7 +750,7 @@ void main() {
       );
       await _failure(model.generateContent(_prompt));
       expect(env.server.requests.single.header('Authorization'), isNull);
-      auth.answer = (bool _) async => GetTokenResult(fakeAuthToken);
+      auth.answer = (bool _) async => IdTokenResult(fakeAuthToken);
       await _failure(model.generateContent(_prompt));
       expect(auth.calls, <bool>[false, false]);
       expect(

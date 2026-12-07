@@ -8,8 +8,8 @@ import 'package:cloud_firestore_dart_flutterfire/src/app_binding.dart';
 import 'package:cloud_firestore_dart_flutterfire/src/auth_token_provider.dart'
     show authIsOfItsApp, providerOfPlugin;
 import 'package:firebase_app_dart/firebase_app_dart.dart'
-    show FirebaseNoSignedInUserException, GetTokenResult;
-import 'package:firebase_auth/firebase_auth.dart';
+    show FirebaseNoSignedInUserException, IdTokenResult;
+import 'package:firebase_auth/firebase_auth.dart' hide IdTokenResult;
 import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart'
     show DartFirebaseAuth;
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
@@ -73,7 +73,7 @@ String uidFor(String who) => uidOf('$who@e.com');
 /// What the token of [provider] says: the uid it names, `closed`, `nobody`, `timeout`, or the error.
 Future<String> tokenOf(FlutterFireAuthTokenProvider provider) async {
   try {
-    final GetTokenResult result = await provider
+    final IdTokenResult result = await provider
         .getAccessToken(forceRefresh: false)
         .timeout(const Duration(seconds: 3));
     return subOf(result.token);

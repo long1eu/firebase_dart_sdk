@@ -85,7 +85,7 @@ class _Auth extends AuthTokenProvider {
   String? get uid => user;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async {
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async {
     if (armed) {
       await stops?.pass(_At.asked);
     }
@@ -93,7 +93,7 @@ class _Auth extends AuthTokenProvider {
     if (uid == null) {
       throw FirebaseNoSignedInUserException('No user is signed in.');
     }
-    final GetTokenResult result = GetTokenResult(token(uid));
+    final IdTokenResult result = IdTokenResult(token(uid));
     if (armed) {
       await stops?.pass(_At.chosen);
     }
@@ -110,8 +110,8 @@ class _ServiceAccount extends AuthTokenProvider {
   String? get uid => null;
 
   @override
-  Future<GetTokenResult> getAccessToken({required bool forceRefresh}) async =>
-      GetTokenResult('service-account-token');
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      IdTokenResult('service-account-token');
 
   @override
   Stream<AuthTokenChange> get onTokenChanged => const Stream.empty();
@@ -349,9 +349,9 @@ void main() {
       final _Store store = _Store();
       final _Run run = _Run(_name(), store, _Auth(null));
       store.holdRead = '/state';
-      unawaited(run.analytics.setUserId('alice'));
+      unawaited(run.analytics.setUserId(id: 'alice'));
       unawaited(run.analytics.logEvent(name: 'a'));
-      unawaited(run.analytics.setUserId('bob'));
+      unawaited(run.analytics.setUserId(id: 'bob'));
       unawaited(run.analytics.logEvent(name: 'b'));
       await store.held.future;
       store.gate.complete();
@@ -1007,7 +1007,7 @@ void main() {
       final _Run x = _Run(_name(), _Store(), _Auth('alice'));
       x.store.holdRead = '/state';
       final Future<Object?> set = x.analytics
-          .setUserId('alice')
+          .setUserId(id: 'alice')
           .then<Object?>((_) => 'done', onError: (Object e) => e);
       await x.store.held.future;
       unawaited(x.app.delete());
@@ -1023,7 +1023,7 @@ void main() {
       expect(await set, 'done');
       await read;
       expect(seen, contains('alice'));
-      await y.analytics.setUserId('bob');
+      await y.analytics.setUserId(id: 'bob');
       await y.analytics.logEvent(name: 'b1');
       await y.analytics.flush();
       await x.analytics.close();
@@ -1101,7 +1101,7 @@ void main() {
     test('a call that is under way at the close finishes before the next '
         'client reads, and no call after it writes', () async {
       final _Run x = _Run(_name(), _Store(), _Auth('alice'), status: 503);
-      await x.analytics.setUserId('alice');
+      await x.analytics.setUserId(id: 'alice');
       final String key = '${x.name}/$_id/state';
       expect(x.store.values[key], isNot(contains('clientId')));
       // logEvent saves the new client id, and the session after that.
@@ -1118,7 +1118,7 @@ void main() {
       expect(stored, allOf(contains('clientId'), contains('sessionId')));
       // y read what x wrote: one client id, not a second one over it.
       expect(stored, contains((await id)!));
-      await y.analytics.setUserId('bob');
+      await y.analytics.setUserId(id: 'bob');
       await x.analytics.close();
       expect(x.store.values[key], contains('"userId":"bob"'));
     });
@@ -1126,7 +1126,7 @@ void main() {
     test('the state that a client saves while it ends', () async {
       final _Run x = await first();
       x.store.holdWrites('/state');
-      final Future<void> a = x.analytics.setUserId('alice');
+      final Future<void> a = x.analytics.setUserId(id: 'alice');
       await x.store.held.future;
       // Made before the delete: done and stored before y reads. Made after it: refused.
       final Future<Object?> b = x.analytics
@@ -1137,7 +1137,7 @@ void main() {
           .setUserProperty(name: 'late', value: 'after')
           .then<Object?>((_) => null, onError: (Object e) => e);
       final _Run y = _Run(x.name, x.store, _Auth('bob'), status: 503);
-      final Future<void> set = y.analytics.setUserId('bob');
+      final Future<void> set = y.analytics.setUserId(id: 'bob');
       await _settle();
       x.store.gate.complete();
       await set;

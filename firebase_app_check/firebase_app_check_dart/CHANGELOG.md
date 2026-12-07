@@ -1,3 +1,7 @@
+## Unreleased
+
+- Renamed `FirebaseAppCheck.onTokenChanged` to `onTokenChange` (matching FlutterFire).
+
 ## 0.1.1
 
 - Docs: Firestore reads the app's App Check provider at each request (from `cloud_firestore_dart`'s next release),

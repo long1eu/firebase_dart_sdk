@@ -59,10 +59,10 @@ class DatabasePersistence
 class DatabaseReference extends Query
   child(String path): DatabaseReference
   get key: String
-  get onDisconnect: OnDisconnect
   get parent: DatabaseReference
   get root: DatabaseReference
   new DatabaseReference.internal(FirebaseDatabase database, QuerySpec spec) @internal
+  onDisconnect(): OnDisconnect
   push(): DatabaseReference
   remove(): Future<void>
   runTransaction((dart.core.Object) -> .Transaction handler, {bool applyLocally}): Future<TransactionResult>
@@ -79,8 +79,8 @@ class FirebaseDatabase
   get onConnected: Stream<bool>
   get persistenceEnabled: bool
   get serverTimeOffset: Duration
-  goOffline(): void
-  goOnline(): void
+  goOffline(): Future<void>
+  goOnline(): Future<void>
   new FirebaseDatabase(FirebaseApp app, {String databaseUrl, DatabasePersistence persistence, (.DatabaseLogLevel, dart.core.String) -> void logger})
   new FirebaseDatabase.emulator(FirebaseApp app, {String host, int port, String databaseUrl, String mockUserToken, DatabasePersistence persistence, (.DatabaseLogLevel, dart.core.String) -> void logger})
   new FirebaseDatabase.test(FirebaseApp app, {String databaseUrl, String emulatorHost, String mockUserToken, DatabasePersistence persistence, (.DatabaseLogLevel, dart.core.String) -> void logger, () -> dart.core.DateTime clock, () -> dart.core.double random})
@@ -119,6 +119,7 @@ class Query
   get ref: DatabaseReference
   get url: Uri
   get(): Future<DataSnapshot>
+  keepSynced(bool value): Future<void>
   limitToFirst(int limit): Query
   limitToLast(int limit): Query
   new Query.internal(FirebaseDatabase database, QuerySpec spec) @internal
@@ -129,8 +130,6 @@ class Query
   orderByValue(): Query
   startAfter(Object value, {String key}): Query
   startAt(Object value, {String key}): Query
-  startKeepingSynced(): Future<void>
-  stopKeepingSynced(): Future<void>
 abstract class ServerValue
   new ServerValue()
   static final timestamp: Object

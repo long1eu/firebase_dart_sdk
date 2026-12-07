@@ -1229,7 +1229,7 @@ void main() {
         );
     await _until(() => auth.waiting.isNotEmpty);
     await recorder.subscription.cancel();
-    auth.waiting.single.complete(GetTokenResult(fakeAuthToken));
+    auth.waiting.single.complete(IdTokenResult(fakeAuthToken));
     await Future<void>.delayed(const Duration(milliseconds: 10));
     expect(server.requests, isEmpty);
     expect(recorder.events, isEmpty);
