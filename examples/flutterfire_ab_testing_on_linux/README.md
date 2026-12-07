@@ -10,7 +10,7 @@ to that web app's GA4 stream.
 
 > **Not released.** The packages come from the source tree. The gtag transport is **experimental**
 > ([docs/analytics_gtag.md](../../docs/analytics_gtag.md)). The first run against the live experiment reached GA4
-> Realtime; whether the A/B Testing results page counts these users is still pending (see "What was observed").
+> Realtime, and the A/B Testing results page counted all 10 users in their variants (see "What was observed").
 
 ## What it does
 
@@ -158,4 +158,7 @@ On 2026-12-06, from 18:28 UTC, on a Linux container (Debian 13, x86_64) on a hom
   `variant_a`.
 - **GA4 Realtime**, a few minutes later: `set_firebase_experiment_state` and the `linux_abt_*` events, and the user
   property `firebase_exp_abt_1` on the active users.
-- **A/B Testing results page:** pending; it takes 24 to 48 hours.
+- **A/B Testing results page**, updated 2026-12-07 08:58: total users 10, baseline 4 and Variant A 6, the same split
+  as the runs. For the goal `linux_abt_goal`: baseline 0 of 4, Variant A 4 of 6 (67%), "Variant A is outperforming
+  Baseline", p = 0.018. The goal is synthetic (the template sets its rate per variant), so the result shows that the
+  page counts Linux installations in their variants, not that one variant is better.
