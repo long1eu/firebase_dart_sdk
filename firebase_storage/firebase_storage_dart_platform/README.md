@@ -37,7 +37,7 @@ await FirebaseStorage.instance.ref('notes/today.txt').putString('Hello');
 
 **On Windows and macOS** nothing else is needed either, as long as the app lists this package as a direct
 dependency (as above): the Flutter tool then prefers it over the native implementation inside `firebase_storage` (which
-should then leave the build) and calls `FirebaseStorageDart.registerWith()` before `main()`.
+stays in the build) and calls `FirebaseStorageDart.registerWith()` before `main()`.
 `firebase_core` stays native. (Proven on Windows 11 with the Realtime Database package of this repository, which
 declares Windows the same way; not run on macOS yet.) Call `use()` there too when you want to pass arguments; it
 replaces the configuration of the automatic registration.
@@ -176,6 +176,6 @@ its `FirebaseStorageException`s.
 | Platform | Selected by | Notes |
 | --- | --- | --- |
 | Linux | automatic (`dartPluginClass`) | `firebase_core` is installed too, unless another package did it first |
-| Windows, macOS | automatic when a direct dependency (`dartPluginClass`) | replaces the native plugin, which should leave the build (proven on Windows only; not yet run on macOS); `firebase_core` stays native; the automatic registration is not run yet |
+| Windows, macOS | automatic when a direct dependency (`dartPluginClass`) | replaces the native plugin, which stays in the build (proven on Windows only; not yet run on macOS); `firebase_core` stays native; the automatic registration is not run yet |
 | Android, iOS | `FirebaseStorageDart.use()` | `firebase_core` stays native |
 | Web | not supported | use the official plugin |
