@@ -15,6 +15,11 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    ignore:
+      # web 1.1.2 needs Dart 3.13; the packages support Dart 3.8 and up (CI tests on 3.8).
+      # Remove when the minimum Dart version reaches 3.13.
+      - dependency-name: web
+        versions: ['>=1.1.2']
     groups:
       pub:
         patterns:
