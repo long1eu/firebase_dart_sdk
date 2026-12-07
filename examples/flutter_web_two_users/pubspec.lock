@@ -2,12 +2,11 @@
 # See https://dart.dev/tools/pub/glossary#lockfile
 packages:
   _firebase_transport_dart:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: _firebase_transport_dart
-      sha256: c6cd4e12dd63ea639dd8a94d92b20605173ba998a2f6d0212c63ddd0429035ed
-      url: "https://pub.dev"
-    source: hosted
+      path: "../../firebase_core/_firebase_transport_dart"
+      relative: true
+    source: path
     version: "0.1.3"
   _firebase_transport_grpc_dart:
     dependency: transitive
@@ -44,18 +43,16 @@ packages:
   cloud_firestore_dart:
     dependency: "direct main"
     description:
-      name: cloud_firestore_dart
-      sha256: dffb9a925ea3e069cdc6c29bf7425267ac56ceb528ea636a0e359b8da68f689f
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.4.0"
+      path: "../../cloud_firestore/cloud_firestore_dart"
+      relative: true
+    source: path
+    version: "0.4.1"
   cloud_firestore_dart_sqlite:
     dependency: "direct main"
     description:
-      name: cloud_firestore_dart_sqlite
-      sha256: "276e4da58fa31f73fd3cd40f2fc5e497bf530585ee07031ccb2a534fd78178f2"
-      url: "https://pub.dev"
-    source: hosted
+      path: "../../cloud_firestore/cloud_firestore_dart_sqlite"
+      relative: true
+    source: path
     version: "0.1.7"
   code_assets:
     dependency: transitive
@@ -100,19 +97,17 @@ packages:
   firebase_app_dart:
     dependency: "direct main"
     description:
-      name: firebase_app_dart
-      sha256: e03e3b75cff6b0c6227c4f0582570b70a379c1097fe275491ac359915693a5e3
-      url: "https://pub.dev"
-    source: hosted
+      path: "../../firebase_core/firebase_app_dart"
+      relative: true
+    source: path
     version: "0.2.6"
   firebase_auth_providers_dart:
     dependency: "direct main"
     description:
-      name: firebase_auth_providers_dart
-      sha256: c97115a322f6fe8cc0d8e42905fd6f159e37fb23e9824e9ebbf71be330c2d858
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.5.0"
+      path: "../../firebase_auth/firebase_auth_providers_dart"
+      relative: true
+    source: path
+    version: "0.5.4"
   fixnum:
     dependency: transitive
     description:
@@ -287,12 +282,11 @@ packages:
     source: hosted
     version: "0.28.0"
   secure_flow:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: secure_flow
-      sha256: "5e43faa7f814a441065f99b4fcabecd7510e67adf3419fe2cbb84711b5784c55"
-      url: "https://pub.dev"
-    source: hosted
+      path: "../../secure_flow/secure_flow"
+      relative: true
+    source: path
     version: "0.4.2"
   semaphore:
     dependency: transitive
