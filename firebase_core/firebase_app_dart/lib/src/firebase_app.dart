@@ -561,7 +561,7 @@ mixin _PlatformDependenciesMixin
     return _authProvider ?? this;
   }
 
-  /// Replaces the token provider, for example with a `FirebaseUserAuth` or an
+  /// Replaces the token provider, for example with a `FirebaseAuth` or an
   /// `OAuthTokenProvider` of `package:firebase_auth_providers_dart`.
   ///
   /// Set it before the Firestore instance of this app is created: Firestore reads it once. The
@@ -618,11 +618,11 @@ mixin _PlatformDependenciesMixin
   /// The App Check token source, or null when the app has none (the default).
   ///
   /// Firestore sends its token in the `x-firebase-appcheck` header of every request, and
-  /// `FirebaseUserAuth` of `package:firebase_auth_providers_dart` in `X-Firebase-AppCheck`.
+  /// `FirebaseAuth` of `package:firebase_auth_providers_dart` in `X-Firebase-AppCheck`.
   @override
   AppCheckTokenProvider? get appCheckProvider => _appCheckProvider;
 
-  /// Replaces the App Check token source; null removes it. `FirebaseUserAuth` and the Realtime
+  /// Replaces the App Check token source; null removes it. `FirebaseAuth` and the Realtime
   /// Database read it once, when they are created: set it before. Firestore and the other services
   /// read it at each request.
   ///

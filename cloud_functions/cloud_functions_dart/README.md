@@ -189,7 +189,7 @@ try {
 ## Signed-in users and App Check
 
 The client reads `app.authProvider` and `app.appCheckProvider` at every call, so a provider set after the
-instance was created is used from the next call. With `firebase_auth_providers_dart`, `FirebaseUserAuth.forApp(app)`
+instance was created is used from the next call. With `firebase_auth_providers_dart`, `FirebaseAuth.forApp(app)`
 makes the signed-in user the app's provider; without a user the call goes out without an `Authorization` header.
 
 - An Auth provider that throws (other than "no signed-in user") fails the call with `unauthenticated`; it does not

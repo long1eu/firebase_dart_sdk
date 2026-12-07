@@ -71,7 +71,7 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:secure_flow/secure_flow.dart';
 import 'package:secure_flow_flutter_facebook/secure_flow_flutter_facebook.dart';
 
-Future<void> signInWithFacebook(FirebaseUserAuth auth) async {
+Future<void> signInWithFacebook(FirebaseAuth auth) async {
   // Opt in to Android's access token only where it is the only result (see below).
   final FacebookSignInPresenter facebook = await FacebookSignInPresenter.create(
     acceptAccessTokenOnly: Platform.isAndroid,
@@ -236,7 +236,7 @@ Every value below is a placeholder: `000000000000000` for the app id, `<client t
 
 1. Authentication, Sign-in method: enable **Facebook** with the App ID and the App secret.
 2. Copy the OAuth redirect URI shown there into the Meta app (step 1.6).
-3. The app needs the project's Web API key at run time (for `FirebaseUserAuth(apiKey:)`). Do not commit it; pass it
+3. The app needs the project's Web API key at run time (for `FirebaseAuth(apiKey:)`). Do not commit it; pass it
    with `--dart-define`.
 
 ### 3. iOS (`ios/Runner/Info.plist`)

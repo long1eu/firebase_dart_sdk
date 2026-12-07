@@ -77,7 +77,7 @@ Future<T> caught<T extends Object>(Future<Object?> operation) async {
 void main() {
   late PhoneBackend server;
   late FakeBackend backend;
-  late FirebaseUserAuth auth;
+  late FirebaseAuth auth;
   int tokenCount = 0;
   final List<RecaptchaAction> actions = <RecaptchaAction>[];
 

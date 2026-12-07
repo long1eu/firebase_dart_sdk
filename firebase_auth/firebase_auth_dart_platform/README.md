@@ -1,7 +1,7 @@
 # firebase_auth_dart_platform
 
 An unofficial implementation of the platform interface of the official
-[`firebase_auth`](https://pub.dev/packages/firebase_auth) Flutter plugin, on top of `FirebaseUserAuth` of
+[`firebase_auth`](https://pub.dev/packages/firebase_auth) Flutter plugin, on top of `FirebaseAuth` of
 [`firebase_auth_providers_dart`](https://pub.dev/packages/firebase_auth_providers_dart), a pure-Dart client of the
 Firebase Auth REST API. Your app keeps the official API (`FirebaseAuth.instance.signInWithEmailAndPassword(...)`,
 `authStateChanges()`, `User.updateProfile`, ...), and the Dart client does the work underneath, without the native
@@ -65,7 +65,7 @@ Future<void> main() async {
 | `oauthProvidersFor` | none | The providers of one FlutterFire app, for apps with several Firebase projects that each have their own OAuth client; called once per app. They are added to `oauthProviders`, and one with the same id as a provider of `oauthProviders` replaces it for that app. |
 | `presenter` | the presenter the `OAuthFlow` of `secure_flow` ranks best in the environment: the system browser on macOS, Linux and Windows, the URL on stderr over SSH or without a display | A `SecurePresenter` that runs the browser part of a provider sign-in: it shows the authorization URL and takes the redirect on 127.0.0.1. `CallbackPresenter((Uri url) => launchUrl(url))` with `url_launcher`, for example. Needed on Android and iOS: without it the provider calls throw `operation-not-supported-in-this-environment`. |
 | `appVerification` | `AppVerification.recaptchaV2Loopback(presenter:)` with the `presenter` above: a reCAPTCHA v2 page on 127.0.0.1, once per phone request (in the system browser on a desktop without a `presenter`); no proof with the Auth emulator | The proof of the phone requests (`verifyPhoneNumber`, `signInWithPhoneNumber`, `User.linkWithPhoneNumber`, the SMS second factor): an `AppVerification` of `firebase_auth_providers_dart`, such as `AppVerification.recaptchaV2((request) => tokenFromYourWebView())` (see [Phone sign-in](#phone-sign-in)). `setSettings(appVerificationDisabledForTesting: true)` sends none. On the web, without one, the `RecaptchaVerifier` of `signInWithPhoneNumber` renders the reCAPTCHA v2 widget in the page and gives the token. |
-| `recaptchaEnterprise` | on the web, reCAPTCHA Enterprise in the app's page (`RecaptchaFlow.enterprise` with `InPageRecaptchaPresenter`); elsewhere none | The reCAPTCHA Enterprise token source of the requests the project protects (password sign-in and sign-up, password reset and email link emails, SMS), as `FirebaseUserAuth.recaptchaEnterprise` of the client describes (see [reCAPTCHA](#recaptcha)). |
+| `recaptchaEnterprise` | on the web, reCAPTCHA Enterprise in the app's page (`RecaptchaFlow.enterprise` with `InPageRecaptchaPresenter`); elsewhere none | The reCAPTCHA Enterprise token source of the requests the project protects (password sign-in and sign-up, password reset and email link emails, SMS), as `FirebaseAuth.recaptchaEnterprise` of the client describes (see [reCAPTCHA](#recaptcha)). |
 
 ### An API key limited to the app
 

@@ -48,7 +48,7 @@ class FlutterFireAuthProviderClosedError extends StateError {
 ///
 /// Firestore sends the ID token of the plugin's signed-in user with every request, so the security rules see the
 /// same `request.auth` as with the official Firestore plugin, and it follows sign-in, sign-out and a switch of
-/// users the way it does with `FirebaseUserAuth` of `firebase_auth_providers_dart`: the streams restart with the
+/// users the way it does with `FirebaseAuth` of `firebase_auth_providers_dart`: the streams restart with the
 /// new identity and the pending writes of each user stay with that user.
 ///
 /// Make it the token provider of the `firebase_app_dart` app before the Firestore instance of that app is
@@ -64,7 +64,7 @@ class FlutterFireAuthProviderClosedError extends StateError {
 /// **How it follows the user.** The provider listens to `idTokenChanges()` of the plugin. When the uid changes
 /// (a sign-in, a sign-out, another user) it takes the new user over and emits on [onTokenChanged], in the same
 /// call, so Firestore reads the new [uid] when it handles the event. A refresh of the token of the same user is
-/// emitted too (Firestore restarts its streams with the fresh token, as it does with `FirebaseUserAuth`).
+/// emitted too (Firestore restarts its streams with the fresh token, as it does with `FirebaseAuth`).
 ///
 /// **The gap after a sign-in.** The plugin completes `signInWith...()` before its `idTokenChanges()` event arrives.
 /// Until that event, Firestore still works for the previous user (or for nobody). [getAccessToken] does not hand
@@ -243,7 +243,7 @@ class FlutterFireAuthTokenProvider implements AuthTokenProvider {
   int _endsWithoutEvent = 0;
   static const int _maxEndsWithoutEvent = 3;
 
-  /// Synchronous, like the stream of `FirebaseUserAuth`: Firestore hears about a new user in the call that
+  /// Synchronous, like the stream of `FirebaseAuth`: Firestore hears about a new user in the call that
   /// changed [_user].
   final StreamController<AuthTokenChange> _tokenChanges =
       StreamController<AuthTokenChange>.broadcast(sync: true);

@@ -33,7 +33,7 @@ flowchart LR
   accTitle: How the three packages fit together
   accDescr: A token provider from firebase_auth_providers_dart is set as the authProvider of the FirebaseApp from firebase_app_dart. FirebaseFirestore.instanceFor of cloud_firestore_dart reads the app's options and token provider once and sends requests with the token to Cloud Firestore or the emulator.
   subgraph authPkg["firebase_auth_providers_dart (optional)"]
-    provider["FirebaseUserAuth, OAuthTokenProvider<br/>or applicationDefaultCredentials()"]
+    provider["FirebaseAuth, OAuthTokenProvider<br/>or applicationDefaultCredentials()"]
   end
   subgraph appPkg["firebase_app_dart"]
     app["FirebaseApp<br/>FirebaseOptions: projectId, apiKey, appId"]

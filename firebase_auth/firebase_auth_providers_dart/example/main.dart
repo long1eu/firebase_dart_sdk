@@ -4,7 +4,7 @@
 //     FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9197 dart run example/main.dart
 //
 // Against a real project, pass its Web API key and leave the emulator host out. With
-// cloud_firestore_dart, create the Firestore instance after `FirebaseUserAuth.forApp(app)`:
+// cloud_firestore_dart, create the Firestore instance after `FirebaseAuth.forApp(app)`:
 // its requests then carry the ID token of the signed-in user.
 
 // ignore_for_file: avoid_print
@@ -13,7 +13,7 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 
 Future<void> main() async {
-  final String? emulator = FirebaseUserAuth.emulatorHostFromEnvironment;
+  final String? emulator = FirebaseAuth.emulatorHostFromEnvironment;
   if (emulator == null) {
     print(
       'Set FIREBASE_AUTH_EMULATOR_HOST (see the comment at the top of this file).',
@@ -28,7 +28,7 @@ Future<void> main() async {
       projectId: 'demo-test',
     ),
   );
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(
+  final FirebaseAuth auth = await FirebaseAuth.forApp(
     app,
     emulatorHost: emulator,
   );

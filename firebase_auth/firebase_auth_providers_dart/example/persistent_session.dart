@@ -31,7 +31,7 @@ const FirebaseOptions _options = FirebaseOptions(
 );
 
 Future<void> main() async {
-  final String? emulator = FirebaseUserAuth.emulatorHostFromEnvironment;
+  final String? emulator = FirebaseAuth.emulatorHostFromEnvironment;
   if (emulator == null) {
     print(
       'Set FIREBASE_AUTH_EMULATOR_HOST (see the comment at the top of this file).',
@@ -44,7 +44,7 @@ Future<void> main() async {
   try {
     // The first run: nobody is signed in, the user signs in.
     final String uid = await _run(emulator, sessionFile, (
-      FirebaseUserAuth auth,
+      FirebaseAuth auth,
     ) async {
       print('first run, signed in: ${auth.currentUser != null}');
       final AuthUser user = await auth.signInAnonymously();
@@ -55,7 +55,7 @@ Future<void> main() async {
     }
 
     // The second run: the session is restored from the file.
-    await _run(emulator, sessionFile, (FirebaseUserAuth auth) async {
+    await _run(emulator, sessionFile, (FirebaseAuth auth) async {
       print('second run, same user: ${auth.currentUser?.uid == uid}');
       // The restored session has no ID token yet: the first request gets one
       // with the stored refresh token.
@@ -75,15 +75,15 @@ Future<void> main() async {
   }
 }
 
-/// One run of the tool: an app, a [FirebaseUserAuth] on [sessionFile], and
+/// One run of the tool: an app, a [FirebaseAuth] on [sessionFile], and
 /// [body].
 Future<String> _run(
   String emulator,
   File sessionFile,
-  Future<String> Function(FirebaseUserAuth auth) body,
+  Future<String> Function(FirebaseAuth auth) body,
 ) async {
   final FirebaseApp app = FirebaseApp.withOptions(_options);
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(
+  final FirebaseAuth auth = await FirebaseAuth.forApp(
     app,
     storage: FileAuthStorage(sessionFile.path),
     emulatorHost: emulator,

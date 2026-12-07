@@ -168,7 +168,7 @@ void main() {
     });
 
     test('GETs v1/recaptchaParams with the API key, without a tenant', () async {
-      final FirebaseUserAuth auth = backend.create()
+      final FirebaseAuth auth = backend.create()
         ..tenantId = 'tenant-1'
         ..languageCode = 'ro';
       addTearDown(auth.dispose);
@@ -183,9 +183,7 @@ void main() {
     });
 
     test('goes to the emulator when one is set', () async {
-      final FirebaseUserAuth auth = backend.create(
-        emulatorHost: '127.0.0.1:9099',
-      );
+      final FirebaseAuth auth = backend.create(emulatorHost: '127.0.0.1:9099');
       addTearDown(auth.dispose);
       expect(await auth.getRecaptchaSiteKey(), 'site-key-1');
       expect(
@@ -199,7 +197,7 @@ void main() {
         'recaptchaParams',
         (_) => jsonResponse(<String, Object?>{'kind': 'x'}),
       );
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       await expectLater(
         auth.getRecaptchaSiteKey(),
@@ -220,7 +218,7 @@ void main() {
         'recaptchaParams',
         (_) => errorResponse('API_KEY_INVALID', 400),
       );
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       await expectLater(
         auth.getRecaptchaSiteKey(),
@@ -235,7 +233,7 @@ void main() {
     });
 
     test('feeds the v2 token source through appVerificationFields', () async {
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       final Map<String, Object?> fields = await appVerificationFields(
         AppVerification.recaptchaV2(

@@ -1,6 +1,6 @@
 # Setup: Flutter on the pure-Dart clients
 
-Your code uses the Dart APIs (`FirebaseFirestore.instanceFor`, `FirebaseUserAuth`, `FirebaseDatabase`) on every
+Your code uses the Dart APIs (`FirebaseFirestore.instanceFor`, `FirebaseAuth`, `FirebaseDatabase`) on every
 platform. One package, `firebase_flutter_dart`, does the setup in one call. This is the shortest path from an empty
 app to a working call.
 

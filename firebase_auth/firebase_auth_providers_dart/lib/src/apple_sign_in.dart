@@ -42,7 +42,7 @@ bool _isNative(SecurePresenter presenter) =>
     presenter is ProviderAppPresenter && presenter.canSignIn(ProviderId.apple);
 
 /// What [authorizeWithApple] returns: Apple's tokens and the [credential] for
-/// `FirebaseUserAuth.signInWithCredential`, `linkWithCredential` or `reauthenticateWithCredential`.
+/// `FirebaseAuth.signInWithCredential`, `linkWithCredential` or `reauthenticateWithCredential`.
 /// The app can also send [idToken] (with [rawNonce]) to a backend of its own instead.
 ///
 /// [toString] leaves out the tokens, the code and the nonce.
@@ -78,7 +78,7 @@ final class AppleSignInResult {
 
   /// Apple's authorization code from the relay, or null (none sent, or the native sheet: read that
   /// one with `AppleOAuthTokens.details` of `providerAppTokens` in `secure_flow_flutter`). For
-  /// `FirebaseUserAuth.revokeToken(code, redirectUri: redirectUri)` right after a fresh sign-in;
+  /// `FirebaseAuth.revokeToken(code, redirectUri: redirectUri)` right after a fresh sign-in;
   /// never store it. Secret.
   final String? authorizationCode;
 
@@ -102,7 +102,7 @@ final class AppleSignInResult {
 }
 
 /// Signs the person in with Apple and returns Apple's tokens with a ready credential; it does not
-/// sign in to Firebase (`FirebaseUserAuth.signInWithApple` does both).
+/// sign in to Firebase (`FirebaseAuth.signInWithApple` does both).
 ///
 /// * With a provider app that can sign in with `apple.com` ([presenter], or without one the first
 ///   such presenter of [environment]): the native sheet, through an `OAuthFlow`. No relay needed.
@@ -125,7 +125,7 @@ final class AppleSignInResult {
 /// throws `operation-not-supported-in-this-environment` before anything is shown where it cannot
 /// (the `cause` is the `SecureFlowRefused`, whose `accountCheckUnavailable` is true). Pass true
 /// when you link the result to the signed-in user yourself (`linkWithCredential`);
-/// `FirebaseUserAuth.linkWithApple` always does. It changes nothing for the native sheet.
+/// `FirebaseAuth.linkWithApple` always does. It changes nothing for the native sheet.
 Future<AppleSignInResult> authorizeWithApple({
   AppleRelay? relay,
   List<String> scopes = const <String>['name', 'email'],

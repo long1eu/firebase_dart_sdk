@@ -662,7 +662,7 @@ void main() {
     'the GitHub preset: PKCE, client secret, no nonce, access token only',
     () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       Map<String, String>? postBody;
       backend.on('accounts:signInWithIdp', (Map<String, Object?> body) {
@@ -1104,10 +1104,10 @@ void main() {
   });
 
   test(
-    'FirebaseUserAuth.signInWithOAuthLoopback signs in with the credential',
+    'FirebaseAuth.signInWithOAuthLoopback signs in with the credential',
     () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       backend.on('accounts:signInWithIdp', (Map<String, Object?> body) {
         final Map<String, String> post = Uri.splitQueryString(
@@ -1134,10 +1134,10 @@ void main() {
   );
 
   test(
-    'FirebaseUserAuth.linkWithOAuthLoopback links the credential to the signed-in user',
+    'FirebaseAuth.linkWithOAuthLoopback links the credential to the signed-in user',
     () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
 
       // Nobody signed in: it fails before the browser opens.
@@ -1195,7 +1195,7 @@ void main() {
 
     test('linkWithOAuthLoopback is refused before the browser opens', () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       await auth.signInAnonymously();
       final List<String> before = backend.methods;
@@ -1301,7 +1301,7 @@ void main() {
 
     test('linkWithOAuthLoopback runs where the check works', () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       final AuthUser anonymous = (await auth.signInAnonymously()).user!;
       backend.on(
@@ -1335,7 +1335,7 @@ void main() {
             );
         for (final String system in <String>['android', 'ios']) {
           final FakeBackend backend = FakeBackend();
-          final FirebaseUserAuth auth = backend.create();
+          final FirebaseAuth auth = backend.create();
           addTearDown(auth.dispose);
           final AuthUser anonymous = (await auth.signInAnonymously()).user!;
           backend.on(
@@ -1365,7 +1365,7 @@ void main() {
           );
         }
         final FakeBackend backend = FakeBackend();
-        final FirebaseUserAuth auth = backend.create();
+        final FirebaseAuth auth = backend.create();
         addTearDown(auth.dispose);
         await auth.signInAnonymously();
         await expectLater(
@@ -1383,7 +1383,7 @@ void main() {
 
     test('signInWithOAuthLoopback goes on, with the answer held', () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       backend.on(
         'accounts:signInWithIdp',
@@ -1411,10 +1411,10 @@ void main() {
   });
 
   test(
-    'FirebaseUserAuth.reauthenticateWithOAuthLoopback signs the same user in again',
+    'FirebaseAuth.reauthenticateWithOAuthLoopback signs the same user in again',
     () async {
       final FakeBackend backend = FakeBackend();
-      final FirebaseUserAuth auth = backend.create();
+      final FirebaseAuth auth = backend.create();
       addTearDown(auth.dispose);
       final AuthUser user = (await auth.signInWithEmailAndPassword(
         email: 'ada@example.com',

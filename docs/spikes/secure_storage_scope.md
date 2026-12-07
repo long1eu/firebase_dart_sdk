@@ -17,13 +17,13 @@ keyring the adapter should fail with a clear message and never fall back to a fi
 
 | What | Where | Behaviour |
 |---|---|---|
-| `AuthStorage` | `firebase_auth/firebase_auth_providers_dart/lib/src/auth_storage.dart` | `FutureOr<String?> read(String key)` and `FutureOr<void> write(String key, String? value)`; null deletes. Its doc already names `flutter_secure_storage` for Flutter and "the system keychain or secret service" for tools. `FirebaseUserAuth` calls `read` once (in `restore`) and `write` after every change, and awaits both; an exception reaches the caller. |
+| `AuthStorage` | `firebase_auth/firebase_auth_providers_dart/lib/src/auth_storage.dart` | `FutureOr<String?> read(String key)` and `FutureOr<void> write(String key, String? value)`; null deletes. Its doc already names `flutter_secure_storage` for Flutter and "the system keychain or secret service" for tools. `FirebaseAuth` calls `read` once (in `restore`) and `write` after every change, and awaits both; an exception reaches the caller. |
 | `FileAuthStorage` | `lib/src/storage/file_auth_storage_io.dart` | One JSON file of `key -> value`, written atomically, mode 0600 (via a `chmod` process) on Linux and macOS, the profile's ACL on Windows. Deleting the last key deletes the file. |
 | `WebAuthStorage` | `lib/src/storage/web_auth_storage_web.dart` | `sessionStorage` or `localStorage`. |
 | `defaultStorage()` and `FallbackStorage` | `firebase_auth/firebase_auth_dart_platform/lib/src/storage.dart` | The default is one `FileAuthStorage` at `defaultSessionFile()` (memory on Android, iOS and web). `FallbackStorage` wraps the storage of every instance: when a **write** throws an `Exception`, the session is kept in memory for the rest of the run and one line is printed; reads of a failed storage then come from memory. |
 | `storageFor` | `FirebaseAuthDart.use(storageFor: (FirebaseApp app) => ...)` in `lib/firebase_auth_dart_platform.dart`, read in `lib/src/firebase_auth.dart:83` | Chooses the `AuthStorage` per FlutterFire app. The README already says "pass `storageFor` to keep it in the system keyring". |
 | The stored value | `lib/src/user_record.dart`, `encodeSession` | A JSON object (`version` 2, uid, email, provider data, `mfaInfo`, and the refresh token). Its size was not measured; see "Value size" below. |
-| The key | `firebase_user_auth.dart:150` | `firebase_auth_providers_dart:<apiKey>` by default; the shim derives one per app name. |
+| The key | `firebase_auth.dart:150` | `firebase_auth_providers_dart:<apiKey>` by default; the shim derives one per app name. |
 
 ## Backends per platform
 

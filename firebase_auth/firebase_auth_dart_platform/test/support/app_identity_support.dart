@@ -13,10 +13,12 @@ import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     show
         AuthStorage,
-        FirebaseUserAuth,
-        FirebaseUserAuthDisposedError,
+        FirebaseAuthDisposedError,
         InMemoryAuthStorage,
         OAuthLoopbackProvider;
+import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
+    as dart_auth
+    show FirebaseAuth;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -133,7 +135,7 @@ Future<void> signIn(FirebaseAuth auth, String who) async {
 }
 
 /// Signs [who] up on the raw [client].
-Future<void> signInRaw(FirebaseUserAuth client, String who) async {
+Future<void> signInRaw(dart_auth.FirebaseAuth client, String who) async {
   await client.createUserWithEmailAndPassword(
     email: '$who@e.com',
     password: 'password',
@@ -153,7 +155,7 @@ final Matcher isNoApp = isA<FirebaseException>().having(
 
 final Matcher throwsNoApp = throwsA(isNoApp);
 
-final Matcher throwsDisposed = throwsA(isA<FirebaseUserAuthDisposedError>());
+final Matcher throwsDisposed = throwsA(isA<FirebaseAuthDisposedError>());
 
 /// Expects every call on [auth] to throw `no-app`; `idTokenChanges()` and
 /// `authStateChanges()` throw it at the call, not as an event.
@@ -185,7 +187,7 @@ Future<void> expectNoApp(FirebaseAuth auth) async {
 }
 
 /// Expects the raw [client] to be retired: no user, no token.
-Future<void> expectRetired(FirebaseUserAuth client) async {
+Future<void> expectRetired(dart_auth.FirebaseAuth client) async {
   expect(client.uid, isNull);
   expect(client.currentUser, isNull);
   expect(client.refreshToken, isNull);

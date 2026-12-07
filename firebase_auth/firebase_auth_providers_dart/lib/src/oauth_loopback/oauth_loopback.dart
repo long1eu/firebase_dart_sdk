@@ -50,7 +50,7 @@ class OAuthAuthorizationCode {
 }
 
 /// An identity provider for the browser sign-in of desktop apps and command line tools
-/// (`authorizeWithOAuthLoopback` and `FirebaseUserAuth.signInWithOAuthLoopback`, VM only): the OAuth 2.0
+/// (`authorizeWithOAuthLoopback` and `FirebaseAuth.signInWithOAuthLoopback`, VM only): the OAuth 2.0
 /// authorization code flow with PKCE (S256) whose redirect comes back to a one-shot HTTP server on 127.0.0.1
 /// (RFC 8252, "OAuth 2.0 for Native Apps").
 ///
@@ -102,7 +102,7 @@ class OAuthLoopbackProvider {
   ///
   /// A provider for `apple.com` (exactly [ProviderId.apple]) throws an [ArgumentError], here and in
   /// [OAuthLoopbackProvider.oidc] and [OAuthLoopbackProvider.discover]: Apple never redirects to 127.0.0.1, and its
-  /// code exchange needs the Apple private key. Use `FirebaseUserAuth.signInWithApple` or `authorizeWithApple`.
+  /// code exchange needs the Apple private key. Use `FirebaseAuth.signInWithApple` or `authorizeWithApple`.
   OAuthLoopbackProvider({
     required String providerId,
     required Uri authorizationEndpoint,
@@ -260,7 +260,7 @@ class OAuthLoopbackProvider {
   ///
   /// Provider apps only: pass the presenter as `presenter`, or register it in the environment. Facebook's code exchange
   /// needs the app secret, which must not ship with an app, so this provider has no client secret and never exchanges a
-  /// code: `authorizeWithOAuthLoopback` (and the `...WithOAuthLoopback` methods of `FirebaseUserAuth`) throw a
+  /// code: `authorizeWithOAuthLoopback` (and the `...WithOAuthLoopback` methods of `FirebaseAuth`) throw a
   /// [FirebaseAuthException] with `operation-not-allowed` before anything is shown when the presenter is not a provider
   /// app that can sign in with `facebook.com` (a browser, for example), or, without one, when the environment registers
   /// none. [copyWith] keeps this.
@@ -407,7 +407,7 @@ class OAuthLoopbackProvider {
         'providerId',
         'apple.com cannot use the loopback flow: Apple redirects only to registered https URLs, '
             'never to 127.0.0.1, and its code exchange needs your Apple private key. Use '
-            'FirebaseUserAuth.signInWithApple (the native sheet on iOS and macOS, or a relay you '
+            'FirebaseAuth.signInWithApple (the native sheet on iOS and macOS, or a relay you '
             'supply on Windows, Linux and the command line)',
       );
     }
@@ -568,7 +568,7 @@ class OAuthLoopbackProvider {
 }
 
 /// What the browser sign-in of an [OAuthLoopbackProvider] returns: the provider's tokens and the [credential] for
-/// `FirebaseUserAuth.signInWithCredential`, `linkWithCredential` or `reauthenticateWithCredential`.
+/// `FirebaseAuth.signInWithCredential`, `linkWithCredential` or `reauthenticateWithCredential`.
 ///
 /// The tokens are secrets: [toString] leaves them out.
 class OAuthLoopbackResult {

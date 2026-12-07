@@ -37,7 +37,7 @@ class FlakyStorage extends InMemoryAuthStorage {
 void main() {
   late FakeBackend backend;
   late FlakyStorage storage;
-  late FirebaseUserAuth auth;
+  late FirebaseAuth auth;
 
   setUp(() {
     backend = FakeBackend();
@@ -236,7 +236,7 @@ void main() {
           backend.requests.add(request);
           return backend.handler(request);
         });
-        final FirebaseUserAuth first = await FirebaseUserAuth.forApp(
+        final FirebaseAuth first = await FirebaseAuth.forApp(
           app,
           storage: storage,
           httpClient: client,
@@ -246,13 +246,13 @@ void main() {
 
         storage.failReads = true;
         await expectLater(
-          FirebaseUserAuth.forApp(app, storage: storage, httpClient: client),
+          FirebaseAuth.forApp(app, storage: storage, httpClient: client),
           throwsStateError,
         );
         final AuthTokenProvider provider = app.authProvider;
-        expect(provider, isA<FirebaseUserAuth>());
+        expect(provider, isA<FirebaseAuth>());
         expect(provider, isNot(same(first)));
-        final FirebaseUserAuth second = provider as FirebaseUserAuth;
+        final FirebaseAuth second = provider as FirebaseAuth;
         addTearDown(second.dispose);
         expect(second.uid, isNull);
 

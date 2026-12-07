@@ -4,8 +4,8 @@ import 'multi_factor.dart';
 /// Where the link of an action email (password reset, email verification, ...) leads, like `ActionCodeSettings`
 /// of the JS SDK.
 ///
-/// Pass it to `FirebaseUserAuth.sendPasswordResetEmail`, `FirebaseUserAuth.sendEmailVerification` or
-/// `FirebaseUserAuth.verifyBeforeUpdateEmail`. Without it the link opens the action page of the project. The
+/// Pass it to `FirebaseAuth.sendPasswordResetEmail`, `FirebaseAuth.sendEmailVerification` or
+/// `FirebaseAuth.verifyBeforeUpdateEmail`. Without it the link opens the action page of the project. The
 /// iOS and Android fields of the JS SDK are flattened; `dynamicLinkDomain` is not supported. The values are checked
 /// when the email is requested ([toRequest]); the URL and the domains must also be authorized for the project.
 ///
@@ -56,7 +56,7 @@ class ActionCodeSettings {
   final String? linkDomain;
 
   /// The fields of the request, checked like the JS SDK (`_setActionCodeSettingsOnRequest`). Called by
-  /// `FirebaseUserAuth`; you do not need it.
+  /// `FirebaseAuth`; you do not need it.
   ///
   /// Throws a [FirebaseAuthException] with the code `invalid-continue-uri` (empty [url]),
   /// `invalid-hosting-link-domain` (empty [linkDomain]), `missing-ios-bundle-id` (empty [iOSBundleId]) or
@@ -142,14 +142,14 @@ enum ActionCodeOperation {
   final String serverName;
 }
 
-/// What an action code does, from `FirebaseUserAuth.checkActionCode` (`ActionCodeInfo` of the JS SDK).
+/// What an action code does, from `FirebaseAuth.checkActionCode` (`ActionCodeInfo` of the JS SDK).
 ///
 /// ```dart
 /// final ActionCodeInfo info = await auth.checkActionCode(code);
 /// print('${info.operation.name} for ${info.email}');
 /// ```
 class ActionCodeInfo {
-  /// Creates the information. `FirebaseUserAuth.checkActionCode` creates them; you need this only for tests.
+  /// Creates the information. `FirebaseAuth.checkActionCode` creates them; you need this only for tests.
   ///
   /// [requestType] defaults to the [ActionCodeOperation.serverName] of [operation].
   const ActionCodeInfo(
@@ -241,8 +241,8 @@ class ActionCodeInfo {
 }
 
 /// The parts of the link of an action email (`ActionCodeURL` of the JS SDK): what it is for, its code, and the
-/// settings it was sent with. [parseLink] reads a link; `FirebaseUserAuth.isSignInWithEmailLink` and
-/// `FirebaseUserAuth.signInWithEmailLink` use it.
+/// settings it was sent with. [parseLink] reads a link; `FirebaseAuth.isSignInWithEmailLink` and
+/// `FirebaseAuth.signInWithEmailLink` use it.
 ///
 /// ```dart
 /// final ActionCodeURL? url = ActionCodeURL.parseLink(link);

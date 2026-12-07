@@ -1,6 +1,6 @@
 // Two signed-in users in one Flutter web page. Each column is a whole client:
 // its own FirebaseApp (named per client, not per user), its own signed-in
-// user (FirebaseUserAuth against the Auth emulator) and its own
+// user (FirebaseAuth against the Auth emulator) and its own
 // FirebaseFirestore. Both show and write the document boards/shared; the
 // security rules (firestore.rules) let only the owner lock it.
 //
@@ -118,7 +118,7 @@ class Client {
   Client._(this.app, this.auth, this.firestore);
 
   final FirebaseApp app;
-  final FirebaseUserAuth auth;
+  final FirebaseAuth auth;
   final FirebaseFirestore firestore;
 
   static Future<Client> start({
@@ -131,7 +131,7 @@ class Client {
     final FirebaseApp app = FirebaseApp.withOptions(options, name: name);
     // Before the Firestore instance: it becomes the token provider of the app.
     // The session is kept in sessionStorage, so a reload keeps the user.
-    final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(
+    final FirebaseAuth auth = await FirebaseAuth.forApp(
       app,
       emulatorHost: authEmulator,
       storage: SessionAuthStorage(),

@@ -1,5 +1,5 @@
 // Multi-factor authentication: the enrolled factors, the secret of an authenticator app enrolment, and the resolver
-// that finishes a sign-in with a second factor. The functions at the end are for FirebaseUserAuth and are not
+// that finishes a sign-in with a second factor. The functions at the end are for FirebaseAuth and are not
 // exported.
 
 import 'package:firebase_auth_providers_dart/src/app_verification.dart';
@@ -8,7 +8,7 @@ import 'package:firebase_auth_providers_dart/src/phone_auth.dart';
 import 'auth_constants.dart';
 import 'auth_exception.dart';
 import 'auth_user.dart';
-import 'firebase_user_auth.dart';
+import 'firebase_auth.dart';
 
 /// A second factor enrolled on an account: an entry of [AuthUser.enrolledFactors] and of
 /// [FirebaseAuthMultiFactorException.hints] (`MultiFactorInfo` of the JS SDK and of FlutterFire, with the phone
@@ -24,7 +24,7 @@ class MultiFactorInfo {
   });
 
   /// The [factorId] of an SMS second factor (`PhoneMultiFactorGenerator.FACTOR_ID` of the JS SDK):
-  /// [FirebaseUserAuth.startPhoneEnrollment] enrols one, [MultiFactorResolver.startPhoneSignIn]
+  /// [FirebaseAuth.startPhoneEnrollment] enrols one, [MultiFactorResolver.startPhoneSignIn]
   /// signs in with it.
   static const String phoneFactorId = FactorId.phone;
 
@@ -69,7 +69,7 @@ class MultiFactorInfo {
   }
 
   /// The id of the enrolment (`mfaEnrollmentId` of the REST API): what
-  /// [FirebaseUserAuth.unenrollMultiFactor], [MultiFactorResolver.resolveSignInWithTotp] and
+  /// [FirebaseAuth.unenrollMultiFactor], [MultiFactorResolver.resolveSignInWithTotp] and
   /// [MultiFactorResolver.startPhoneSignIn] take.
   final String uid;
 
@@ -103,9 +103,9 @@ class MultiFactorInfo {
   String toString() => 'MultiFactorInfo($factorId, $uid)';
 }
 
-/// The secret of an authenticator app (TOTP) enrolment that [FirebaseUserAuth.startTotpEnrollment] started: the
+/// The secret of an authenticator app (TOTP) enrolment that [FirebaseAuth.startTotpEnrollment] started: the
 /// user adds it to an authenticator app ([otpauthUri] as a QR code or a link, or [secretKey] typed in by hand), and
-/// [FirebaseUserAuth.finalizeTotpEnrollment] finishes the enrolment with a code of the app.
+/// [FirebaseAuth.finalizeTotpEnrollment] finishes the enrolment with a code of the app.
 ///
 /// It is a credential: do not log it or store it. [toString] leaves [secretKey] out.
 ///
@@ -211,7 +211,7 @@ class TotpSecret {
 }
 
 /// Finishes a sign-in or a reauthentication that needs a second factor: the
-/// [FirebaseAuthMultiFactorException.resolver] of the exception that [FirebaseUserAuth] threw (FlutterFire's and
+/// [FirebaseAuthMultiFactorException.resolver] of the exception that [FirebaseAuth] threw (FlutterFire's and
 /// the JS SDK's `MultiFactorResolver`).
 ///
 /// It finishes with a code of an authenticator app (TOTP, [resolveSignInWithTotp]) or of an SMS:
@@ -324,7 +324,7 @@ class MultiFactorResolver {
   ///
   /// [enrollmentId] is the [MultiFactorInfo.uid] of the factor; it can be left out when the account
   /// has a single SMS factor among [hints]. [appVerification] is the proof of
-  /// `FirebaseUserAuth.verifyPhoneNumber`.
+  /// `FirebaseAuth.verifyPhoneNumber`.
   ///
   /// Throws `multi-factor-info-not-found` when the account has no SMS factor or [enrollmentId] is a
   /// factor of another kind, `argument-error` when [enrollmentId] is needed and missing, and what
@@ -415,8 +415,8 @@ class MultiFactorResolver {
 enum MultiFactorSessionType {
   /// The session of an enrolment of a second factor for the signed-in user (`ENROLL` of the JS
   /// SDK, which wraps the user's ID token). This package makes none yet: its enrolments use the
-  /// signed-in user directly ([FirebaseUserAuth.startTotpEnrollment],
-  /// [FirebaseUserAuth.startPhoneEnrollment]).
+  /// signed-in user directly ([FirebaseAuth.startTotpEnrollment],
+  /// [FirebaseAuth.startPhoneEnrollment]).
   enroll,
 
   /// The session of a sign-in or a reauthentication that waits for a second factor: it wraps the
@@ -427,8 +427,8 @@ enum MultiFactorSessionType {
 /// The session of a multi-factor operation (`MultiFactorSession` of the JS SDK and of FlutterFire):
 /// in this package only [MultiFactorResolver.session], of type [MultiFactorSessionType.signIn],
 /// which wraps the pending credential of the sign-in. The enrolments of this package need no
-/// session object: [FirebaseUserAuth.startPhoneEnrollment] and
-/// [FirebaseUserAuth.startTotpEnrollment] use the signed-in user.
+/// session object: [FirebaseAuth.startPhoneEnrollment] and
+/// [FirebaseAuth.startTotpEnrollment] use the signed-in user.
 ///
 /// It is opaque: the pending credential is a secret, and neither [toString] nor any member shows
 /// it. Its resolver finishes the sign-in.
@@ -445,13 +445,13 @@ class MultiFactorSession {
   String toString() => 'MultiFactorSession(${type.name})';
 }
 
-// ---- for FirebaseUserAuth, not exported ----
+// ---- for FirebaseAuth, not exported ----
 
 /// Creates the resolver of a sign-in that needs a second factor, whose session wraps
 /// [pendingCredential]: [resolveTotp] finishes it with a TOTP code, [startPhone] sends the SMS of a
 /// phone factor and returns its verification id, and [resolvePhone] finishes it with a phone
 /// credential. Each callback gets the pending credential from the session. [named] wraps every call of the
-/// resolver (`FirebaseUserAuth` gives its errors the name of the app); by default it changes nothing.
+/// resolver (`FirebaseAuth` gives its errors the name of the app); by default it changes nothing.
 MultiFactorResolver createMultiFactorResolver(
   List<MultiFactorInfo> hints, {
   required String pendingCredential,

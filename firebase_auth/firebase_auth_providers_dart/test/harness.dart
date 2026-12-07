@@ -76,7 +76,7 @@ class FakeBackend {
     for (final http.Request r in requests) r.url.pathSegments.last,
   ];
 
-  FirebaseUserAuth create({
+  FirebaseAuth create({
     String? emulatorHost,
     AuthStorage? storage,
     AuthStorage? sessionStorage,
@@ -85,7 +85,7 @@ class FakeBackend {
     Duration requestTimeout = const Duration(seconds: 30),
     RecaptchaEnterpriseVerification? recaptchaEnterprise,
     bool Function()? isCurrent,
-  }) => FirebaseUserAuth(
+  }) => FirebaseAuth(
     apiKey: apiKey,
     sessionStorage: sessionStorage,
     persistence: persistence,

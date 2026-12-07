@@ -10,7 +10,7 @@ What it shows:
 | What | Where |
 | --- | --- |
 | The setup in three steps: the options from `--dart-define` values, `FirebaseFlutter.initialize`, `firebase.firestore(settings:)`, before `runApp` | `lib/firestore_setup.dart`, `lib/main.dart` |
-| What `FirebaseFlutter.initialize` does for the app: the app identity for a limited API key, `FirebaseUserAuth` with the session in the platform's secure store (in memory when the store is unavailable), the SQLite cache in the application support directory | `firebase_flutter_dart` |
+| What `FirebaseFlutter.initialize` does for the app: the app identity for a limited API key, `FirebaseAuth` with the session in the platform's secure store (in memory when the store is unavailable), the SQLite cache in the application support directory | `firebase_flutter_dart` |
 | A real-time listener in a `StreamBuilder`, with `snapshots(includeMetadataChanges: true)` | `lib/notes_page.dart` |
 | An offline indicator from `isFromCache` and `hasPendingWrites` of the snapshot metadata, and a mark on each note that is not on the server yet | `_StatusLine` and `_buildList` in `lib/notes_page.dart` |
 | Add, edit and delete without awaiting the write (the future completes only when the server acknowledged it) | `_write` in `lib/notes_page.dart` |
@@ -30,7 +30,7 @@ How `main()` sets up the pieces before `runApp`, and what the widgets use afterw
 ```mermaid
 flowchart TD
   options["FirebaseOptions, from --dart-define"] --> init["FirebaseFlutter.initialize"]
-  init -- "app identity, FirebaseUserAuth, application support directory" --> firebase["FirebaseFlutter"]
+  init -- "app identity, FirebaseAuth, application support directory" --> firebase["FirebaseFlutter"]
   firebase -- "firestore(settings:)" --> firestore["FirebaseFirestore, SQLite cache"]
   settings["Settings, withEmulator"] -- "settings:" --> firestore
   firestore -- "gRPC" --> backend["Firestore emulator or project"]

@@ -84,7 +84,7 @@ import 'oauth_loopback.dart';
 /// throws `operation-not-supported-in-this-environment` before anything is shown where it cannot
 /// (the `cause` is the `SecureFlowRefused`, whose `accountCheckUnavailable` is true). Pass true
 /// when you link the result to the signed-in user yourself (`linkWithCredential`); the `link...`
-/// methods of `FirebaseUserAuth` always do. It changes nothing for a provider app.
+/// methods of `FirebaseAuth` always do. It changes nothing for a provider app.
 ///
 /// ```dart
 /// final OAuthLoopbackResult result = await authorizeWithOAuthLoopback(

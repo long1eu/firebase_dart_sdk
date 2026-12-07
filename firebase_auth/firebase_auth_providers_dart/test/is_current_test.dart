@@ -1,4 +1,4 @@
-// FirebaseUserAuth(isCurrent:): a client that is no longer current (its app was deleted, for example) serves
+// FirebaseAuth(isCurrent:): a client that is no longer current (its app was deleted, for example) serves
 // nothing from the first read that notices it: no user, no token, no further event, and a new listener of the
 // state streams gets null. The control runs the same steps with isCurrent staying true.
 
@@ -15,7 +15,7 @@ void main() {
   late FakeBackend backend;
   late bool current;
   late int asked;
-  late FirebaseUserAuth auth;
+  late FirebaseAuth auth;
   late List<String> tokens;
   late List<String?> states;
   late List<String?> idTokens;
@@ -84,11 +84,11 @@ void main() {
     expect(auth.uid, isNull, reason: 'stays closed');
     await expectLater(
       auth.getAccessToken(forceRefresh: false),
-      throwsA(isA<FirebaseUserAuthDisposedError>()),
+      throwsA(isA<FirebaseAuthDisposedError>()),
     );
     await expectLater(
       auth.signInAnonymously(),
-      throwsA(isA<FirebaseUserAuthDisposedError>()),
+      throwsA(isA<FirebaseAuthDisposedError>()),
     );
     await pump();
     // dispose's sign-out token event, then nothing.
@@ -122,7 +122,7 @@ void main() {
       };
       final Future<void> refresh = expectLater(
         auth.getAccessToken(forceRefresh: true),
-        throwsA(isA<FirebaseUserAuthDisposedError>()),
+        throwsA(isA<FirebaseAuthDisposedError>()),
       );
       await pump();
       final int tokenEvents = tokens.length;
@@ -139,14 +139,14 @@ void main() {
   );
 
   test('isCurrent that throws counts as not current', () async {
-    final FirebaseUserAuth other = backend.create(
+    final FirebaseAuth other = backend.create(
       isCurrent: () => throw StateError('no app'),
     );
     addTearDown(other.dispose);
     expect(other.uid, isNull);
     await expectLater(
       other.signInAnonymously(),
-      throwsA(isA<FirebaseUserAuthDisposedError>()),
+      throwsA(isA<FirebaseAuthDisposedError>()),
     );
   });
 }

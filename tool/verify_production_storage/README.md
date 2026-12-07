@@ -25,7 +25,7 @@ signed-in throwaway user (`--create-user`): 19 of 20 checks passed and check 13 
   the cap stops before it uploads and is `INCONCLUSIVE`. A full run uploads about 14 MiB.
 - Credentials: it never reads or prints any. Requests carry no user, or, with `--create-user`, the token
   of a throwaway user the kit signs up itself (`storage-verify-<run>@example.com`, a random password that
-  lives in memory and is never printed or stored). It signs in through `FirebaseUserAuth`
+  lives in memory and is never printed or stored). It signs in through `FirebaseAuth`
   (`firebase_auth_providers_dart`) and deletes that user at the end through the same client, also when
   checks failed. If the deletion fails it prints the uid to delete by hand. Nothing is read from files, no
   service account is used, and the URI of a resumable session (a bearer capability) is never printed.

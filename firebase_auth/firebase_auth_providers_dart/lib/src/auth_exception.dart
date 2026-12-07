@@ -4,7 +4,7 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 
 import 'auth_credential.dart';
 import 'auth_error_kind.dart';
-import 'firebase_user_auth.dart';
+import 'firebase_auth.dart';
 import 'multi_factor.dart';
 import 'user_record.dart' show credentialFromResponse;
 
@@ -28,13 +28,13 @@ import 'user_record.dart' show credentialFromResponse;
 /// | `operation-not-allowed` | the sign-in method is not enabled for the project |
 /// | `admin-restricted-operation` | the project allows this operation to administrators only (for example sign-up) |
 /// | `invalid-custom-token`, `custom-token-mismatch` | the custom token is malformed or for another project |
-/// | `requires-recent-login` | sign in again (`FirebaseUserAuth.reauthenticateWithCredential`) and retry |
+/// | `requires-recent-login` | sign in again (`FirebaseAuth.reauthenticateWithCredential`) and retry |
 /// | `user-mismatch` | the reauthentication used the credentials of another account |
 /// | `account-exists-with-different-credential` | a federated sign-in found an account of the same email address with another method: sign in with it and link [credential] |
 /// | `credential-already-in-use`, `provider-already-linked`, `no-such-provider` | a link or unlink that cannot be done |
-/// | `tenant-id-mismatch` | the user or the email link belongs to another tenant than `FirebaseUserAuth.tenantId` |
+/// | `tenant-id-mismatch` | the user or the email link belongs to another tenant than `FirebaseAuth.tenantId` |
 /// | `login-blocked` | a `beforeAuthStateChanged` callback refused the change |
-/// | `password-does-not-meet-requirements` | the password fails the project's policy (`FirebaseUserAuth.validatePassword`) |
+/// | `password-does-not-meet-requirements` | the password fails the project's policy (`FirebaseAuth.validatePassword`) |
 /// | `argument-error` | an argument the backend was not asked about is wrong (an email link that is not one, a presenter a browser flow refuses: [cause] is the `SecureFlowRefused`) |
 /// | `operation-not-supported-in-this-environment` | a browser flow found no presenter for this environment (Android and iOS without one passed): [cause] is the `SecureFlowNoPresenter` |
 /// | `invalid-phone-number`, `missing-phone-number` | the phone number is not in E.164 form (`+15555550100`) or empty |
@@ -211,13 +211,13 @@ class FirebaseAuthException extends FirebaseException {
   /// The tenant of the account the error is about, when the backend named it.
   final String? tenantId;
 
-  /// The name of the app whose `FirebaseUserAuth` threw the error (the JS SDK's `customData.appName`): set on every
-  /// [FirebaseAuthException] that a method of an instance made by `FirebaseUserAuth.forApp`, or of its
+  /// The name of the app whose `FirebaseAuth` threw the error (the JS SDK's `customData.appName`): set on every
+  /// [FirebaseAuthException] that a method of an instance made by `FirebaseAuth.forApp`, or of its
   /// [MultiFactorResolver], throws. Null for an instance made with the constructor, and for the errors an
   /// `OAuthTokenProvider` throws.
   ///
   /// `setStorage`, `setPersistence`, `authStateReady` and `dispose` are not covered: they throw the errors of the
-  /// storage and `FirebaseUserAuthDisposedError`, never a [FirebaseAuthException]. Nor are the streams, which
+  /// storage and `FirebaseAuthDisposedError`, never a [FirebaseAuthException]. Nor are the streams, which
   /// carry no [FirebaseAuthException].
   final String? appName;
 
@@ -540,7 +540,7 @@ class FirebaseAuthMultiFactorException extends FirebaseAuthException {
 
   /// The exception for an answer of a sign-in endpoint of the Identity Toolkit API (for example
   /// `accounts:signInWithPassword`) that asks for a second factor, or null when [response] is not such an answer.
-  /// It has no [resolver]: [FirebaseUserAuth] adds one to the exceptions it throws.
+  /// It has no [resolver]: [FirebaseAuth] adds one to the exceptions it throws.
   ///
   /// Such an answer has HTTP status 200, no `idToken`, an `mfaPendingCredential` and the enrolled
   /// factors in `mfaInfo` (see [MultiFactorInfo.fromResponse]); the JS SDK detects it the same way
@@ -591,24 +591,23 @@ class FirebaseAuthMultiFactorException extends FirebaseAuthException {
   final List<MultiFactorInfo> hints;
 
   /// Finishes the sign-in or the reauthentication with a second factor. Set on every exception a sign-in or a
-  /// reauthentication of [FirebaseUserAuth] throws; null on one created by hand, and on one thrown by
-  /// [FirebaseUserAuth.linkWithCredential] (a link cannot be finished with a second factor, as in the JS SDK).
+  /// reauthentication of [FirebaseAuth] throws; null on one created by hand, and on one thrown by
+  /// [FirebaseAuth.linkWithCredential] (a link cannot be finished with a second factor, as in the JS SDK).
   final MultiFactorResolver? resolver;
 }
 
-/// Thrown by a call on a `FirebaseUserAuth` after its `dispose` (the `app-deleted` condition of the JS SDK).
+/// Thrown by a call on a `FirebaseAuth` after its `dispose` (the `app-deleted` condition of the JS SDK).
 ///
 /// A [StateError], since using a disposed object is a programming error; `firebase_auth_dart_platform` reports it
 /// as a `FirebaseAuthException` with the code `app-deleted`.
-class FirebaseUserAuthDisposedError extends StateError {
+class FirebaseAuthDisposedError extends StateError {
   /// Creates the error.
-  FirebaseUserAuthDisposedError()
-    : super('This FirebaseUserAuth was disposed.');
+  FirebaseAuthDisposedError() : super('This FirebaseAuth was disposed.');
 }
 
 /// [error] with [FirebaseAuthException.appName] set to [appName]: the same kind of exception, with the same values.
 /// An exception of another subclass (one an application made) is returned as it is, so that its type is kept.
-/// For `FirebaseUserAuth`; not exported.
+/// For `FirebaseAuth`; not exported.
 FirebaseAuthException withAppName(FirebaseAuthException error, String appName) {
   if (error.runtimeType == FirebaseAuthMultiFactorException) {
     error as FirebaseAuthMultiFactorException;

@@ -22,7 +22,7 @@ class DartMultiFactor extends MultiFactorPlatform {
   /// The user whose factors these are.
   final String uid;
 
-  dart_auth.FirebaseUserAuth get _client => _auth.clientFor(uid);
+  dart_auth.FirebaseAuth get _client => _auth.clientFor(uid);
 
   /// A session for enrolling a factor of this user: pass it to
   /// `TotpMultiFactorGenerator.generateSecret`, or to

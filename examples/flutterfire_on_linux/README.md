@@ -155,7 +155,7 @@ One problem was found on the way in the first run, in this example and not in a 
 ### Limits
 
 Not tried here: sign-in (`firebase_auth` has no Linux implementation; see the package README for
-`FirebaseUserAuth`), App Check, a production project (only the emulator, over plain text), TLS to a real
+`FirebaseAuth`), App Check, a production project (only the emulator, over plain text), TLS to a real
 backend from a Flutter Linux process, a real desktop session with a GPU and a window manager, other
 distributions, a physical ARM board, profile builds, and packaging (snap, Flatpak, AppImage). The SQLite files
 were left with a `-wal` file after the test process ended, which SQLite replays on the next open; a desktop app

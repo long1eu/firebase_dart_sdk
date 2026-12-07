@@ -191,7 +191,7 @@ Future<void> authProvidersReadme_quick_start_1() async {
     ),
   );
   // Before the Firestore instance is created: it becomes the token provider of the app.
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+  final FirebaseAuth auth = await FirebaseAuth.forApp(app);
   final FirebaseFirestore firestore = FirebaseFirestore.instanceFor(app: app);
 
   await auth.signInWithEmailAndPassword(email: 'ada@example.com', password: password);
@@ -201,7 +201,7 @@ Future<void> authProvidersReadme_quick_start_1() async {
 
 // ../../firebase_auth/firebase_auth_providers_dart/README.md#what-it-offers/1
 Future<void> authProvidersReadme_what_it_offers_1() async {
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+  final FirebaseAuth auth = await FirebaseAuth.forApp(app);
   auth.authStateChanges().listen((AuthUser? user) => print(user?.uid ?? 'signed out'));
 
   // From Google Sign-In, or any other way your app signs the user in with Google.
@@ -214,7 +214,7 @@ Future<void> authProvidersReadme_what_it_offers_1() async {
 
 // ../../firebase_auth/firebase_auth_providers_dart/README.md#authenticator-app-second-factors-totp/1
 Future<void> authProvidersReadme_authenticator_app_second_factors_totp_1() async {
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+  final FirebaseAuth auth = await FirebaseAuth.forApp(app);
 
   // Enrol: show the URI as a QR code (or the secret for typing in), then ask for a code of the app.
   final TotpSecret secret = await auth.startTotpEnrollment();
@@ -237,7 +237,7 @@ Future<void> authProvidersReadme_authenticator_app_second_factors_totp_1() async
 
 // ../../firebase_auth/firebase_auth_providers_dart/README.md#phone-sign-in-and-sms-second-factors/1
 Future<void> authProvidersReadme_phone_sign_in_and_sms_second_factors_1() async {
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+  final FirebaseAuth auth = await FirebaseAuth.forApp(app);
   const String codeFromYourTextField = '123456';
 
   // Sign in (or linkWithCredential, reauthenticateWithCredential, updatePhoneNumber with the same credential).
@@ -280,7 +280,7 @@ Future<void> authProvidersReadme_phone_sign_in_and_sms_second_factors_1() async 
 
 // ../../firebase_auth/firebase_auth_providers_dart/README.md#browser-sign-in-on-desktop-and-command-line/1
 Future<void> authProvidersReadme_browser_sign_in_on_desktop_and_command_line_1() async {
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+  final FirebaseAuth auth = await FirebaseAuth.forApp(app);
   final UserCredential result = await auth.signInWithOAuthLoopback(
     OAuthLoopbackProvider.google(
       clientId: '<the client id of a "Desktop app" OAuth client>',
@@ -318,7 +318,7 @@ Future<void> authProvidersReadme_browser_sign_in_on_desktop_and_command_line_2()
 
 // ../../firebase_auth/firebase_auth_providers_dart/README.md#facebook-on-desktop-and-command-line-login-for-devices/1
 Future<void> authProvidersReadme_facebook_on_desktop_and_command_line_login_for_devices_1() async {
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+  final FirebaseAuth auth = await FirebaseAuth.forApp(app);
   final UserCredential result = await auth.signInWithFacebookDevice(
     FacebookDeviceFlow(clientAccessToken: '<app id>|<client token>', scopes: <String>['public_profile']),
     // Without a presenter the code goes to the terminal; a desktop app shows it itself:
@@ -329,7 +329,7 @@ Future<void> authProvidersReadme_facebook_on_desktop_and_command_line_login_for_
 
 // ../../firebase_auth/firebase_auth_providers_dart/README.md#sign-in-with-apple-on-every-platform/1
 Future<void> authProvidersReadme_sign_in_with_apple_on_every_platform_1() async {
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+  final FirebaseAuth auth = await FirebaseAuth.forApp(app);
   final AppleRelay relay = AppleRelay(
     servicesId: 'com.example.app.web',
     returnUrl: Uri.parse('https://apple-relay.example.com/apple'),
@@ -342,7 +342,7 @@ Future<void> authProvidersReadme_sign_in_with_apple_on_every_platform_1() async 
 
 // ../../firebase_auth/firebase_auth_providers_dart/README.md#sign-in-with-apple-on-every-platform/2
 Future<void> authProvidersReadme_sign_in_with_apple_on_every_platform_2() async {
-    final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+    final FirebaseAuth auth = await FirebaseAuth.forApp(app);
     final AppleRelay relay = AppleRelay(
       servicesId: 'com.example.app.web',
       returnUrl: Uri.parse('https://apple-relay.example.com/apple'),
@@ -363,7 +363,7 @@ Future<void> authProvidersReadme_app_verification_and_the_loopback_recaptcha_pag
 
 // ../../firebase_auth/firebase_auth_providers_dart/README.md#recaptcha-enterprise/1
 Future<void> authProvidersReadme_recaptcha_enterprise_1() async {
-  final FirebaseUserAuth auth = FirebaseUserAuth(
+  final FirebaseAuth auth = FirebaseAuth(
     apiKey: '<the Web API key of the project>',
     recaptchaEnterprise: RecaptchaEnterpriseVerification(
       (RecaptchaEnterpriseRequest request) => RecaptchaFlow.enterprise(
@@ -494,7 +494,7 @@ Future<void> apiKeysGuide_flutter_1() async {
 // ../../docs/guides/authentication.md#with-firestore/1
 Future<void> authenticationGuide_with_firestore_1() async {
   // A signed-in Firebase Auth user: the security rules see request.auth.
-  final auth = await FirebaseUserAuth.forApp(app);
+  final auth = await FirebaseAuth.forApp(app);
   final firestore = FirebaseFirestore.instanceFor(app: app);
   await auth.signInWithEmailAndPassword(email: 'ada@example.com', password: 'the password'); // or signInAnonymously(), ...
 
@@ -512,7 +512,7 @@ Future<void> authenticationGuide_a_signed_in_user_1() async {
   ));
 
   // Before the Firestore instance is created: it becomes the token provider of the app.
-  final auth = await FirebaseUserAuth.forApp(app);
+  final auth = await FirebaseAuth.forApp(app);
   final firestore = FirebaseFirestore.instanceFor(app: app);
 
   await auth.signInWithEmailAndPassword(email: 'ada@example.com', password: password);
@@ -526,7 +526,7 @@ Future<void> authenticationGuide_a_signed_in_user_1() async {
 
 // ../../docs/guides/authentication.md#email-link-passwordless/1
 Future<void> authenticationGuide_email_link_passwordless_1() async {
-  final auth = await FirebaseUserAuth.forApp(app);
+  final auth = await FirebaseAuth.forApp(app);
   const settings = ActionCodeSettings(
     url: 'https://my-project.web.app/finish-sign-in', // must be an authorized domain
     handleCodeInApp: true, // required for a sign-in link
@@ -543,7 +543,7 @@ Future<void> authenticationGuide_email_link_passwordless_1() async {
 
 // ../../docs/guides/authentication.md#federated-providers-bring-your-own-token/1
 Future<void> authenticationGuide_federated_providers_bring_your_own_token_1() async {
-  final auth = await FirebaseUserAuth.forApp(app);
+  final auth = await FirebaseAuth.forApp(app);
   const googleIdToken = '<an ID token from Google Sign-In>';
   const appleIdToken = '<an ID token from Sign in with Apple>';
   const rawNonce = '<the nonce whose SHA-256 the app sent to Apple>';
@@ -558,7 +558,7 @@ Future<void> authenticationGuide_federated_providers_bring_your_own_token_1() as
 
 // ../../docs/guides/authentication.md#federated-providers-bring-your-own-token/2
 Future<void> authenticationGuide_federated_providers_bring_your_own_token_2() async {
-  final auth = await FirebaseUserAuth.forApp(app);
+  final auth = await FirebaseAuth.forApp(app);
   const googleIdToken = '<an ID token from Google Sign-In>';
   try {
     await auth.signInWithCredential(GoogleAuthProvider.credential(idToken: googleIdToken));
@@ -572,7 +572,7 @@ Future<void> authenticationGuide_federated_providers_bring_your_own_token_2() as
 
 // ../../docs/guides/authentication.md#facebook-on-desktop-and-command-line/1
 Future<void> authenticationGuide_facebook_on_desktop_and_command_line_1() async {
-  final auth = await FirebaseUserAuth.forApp(app);
+  final auth = await FirebaseAuth.forApp(app);
   final result = await auth.signInWithFacebookDevice(
     FacebookDeviceFlow(clientAccessToken: '<app id>|<client token>'),
   );
@@ -581,7 +581,7 @@ Future<void> authenticationGuide_facebook_on_desktop_and_command_line_1() async 
 
 // ../../docs/guides/authentication.md#sign-in-with-apple-on-desktops/1
 Future<void> authenticationGuide_sign_in_with_apple_on_desktops_1() async {
-  final auth = await FirebaseUserAuth.forApp(app);
+  final auth = await FirebaseAuth.forApp(app);
   final relay = AppleRelay(
     servicesId: 'com.example.app.web',
     returnUrl: Uri.parse('https://apple-relay.example.com/apple'),
@@ -592,7 +592,7 @@ Future<void> authenticationGuide_sign_in_with_apple_on_desktops_1() async {
 
 // ../../docs/guides/authentication.md#keeping-the-user-signed-in/1
 Future<void> authenticationGuide_keeping_the_user_signed_in_1() async {
-  final auth = await FirebaseUserAuth.forApp(app,
+  final auth = await FirebaseAuth.forApp(app,
       storage: FileAuthStorage('${Platform.environment['HOME']}/.config/my_tool/session.json'));
   // auth.currentUser is the user of the last run, if there was one.
 }
@@ -603,8 +603,8 @@ Future<void> authenticationGuide_keeping_the_user_signed_in_2() async {
 
 // ../../docs/guides/authentication.md#the-auth-emulator/1
 Future<void> authenticationGuide_the_auth_emulator_1() async {
-  final auth = await FirebaseUserAuth.forApp(app,
-      emulatorHost: FirebaseUserAuth.emulatorHostFromEnvironment); // FIREBASE_AUTH_EMULATOR_HOST
+  final auth = await FirebaseAuth.forApp(app,
+      emulatorHost: FirebaseAuth.emulatorHostFromEnvironment); // FIREBASE_AUTH_EMULATOR_HOST
   // or emulatorHost: '127.0.0.1:9099'
 }
 
@@ -1378,7 +1378,7 @@ Future<void> migratingFromFlutterfireGuide_persistence_1() async {
 
 // ../../docs/guides/migrating_from_flutterfire.md#authentication/1
 Future<void> migratingFromFlutterfireGuide_authentication_1() async {
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+  final FirebaseAuth auth = await FirebaseAuth.forApp(app);
   final FirebaseFirestore signedIn = FirebaseFirestore.instanceFor(app: app);
   await auth.signInWithEmailAndPassword(email: 'ada@example.com', password: password);
 }
@@ -1878,7 +1878,7 @@ Future<void> setupDartServerGuide_2_the_code_1() async {
 // ../../docs/guides/storage.md#how-a-request-is-built/1
 Future<void> storageGuide_how_a_request_is_built_1() async {
   Future<void> signedIn(FirebaseApp app) async {
-    final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+    final FirebaseAuth auth = await FirebaseAuth.forApp(app);
     await auth.signInWithEmailAndPassword(email: 'ada@example.com', password: 'a-password');
 
     final FirebaseStorage storage = FirebaseStorage(app);
@@ -2118,7 +2118,7 @@ Future<void> webGuide_several_clients_in_one_page_1() async {
   // One client of the page: `client` names its app ('client-left', 'client-right').
   Future<FirebaseFirestore> startClient(String client, String email) async {
     final FirebaseApp clientApp = FirebaseApp.withOptions(app.options, name: client);
-    final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(clientApp);
+    final FirebaseAuth auth = await FirebaseAuth.forApp(clientApp);
     await auth.signInWithEmailAndPassword(email: email, password: password);
     return FirebaseFirestore.instanceFor(app: clientApp);
   }

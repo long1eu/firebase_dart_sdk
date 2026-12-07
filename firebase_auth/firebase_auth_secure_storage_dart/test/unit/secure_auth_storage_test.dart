@@ -66,7 +66,7 @@ void main() {
       expect(await storage().read(_key), isNull);
     });
 
-    test('works as the AuthStorage of FirebaseUserAuth', () {
+    test('works as the AuthStorage of FirebaseAuth', () {
       expect(storage(), isA<AuthStorage>());
     });
   });

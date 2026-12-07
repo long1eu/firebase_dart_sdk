@@ -103,7 +103,7 @@ The tag is the class that wrote the line. The ones you are most likely to need:
 | `PrimaryLease`, `SQLitePersistence`, `ClientMetadataRefresher` | a persistent cache shared by several clients: the lease, a clear by another client |
 | `DefaultQueryEngine`, `IndexBackfiller`, `LruGarbageCollector` | how a query was run against the cache (`Using full collection scan`), cache index backfill, garbage collection |
 | `WatchChangeAggregator` | existence filters and bloom filters after a reconnect |
-| `FirebaseUserAuth` | warnings of the token provider of `firebase_auth_providers_dart` |
+| `FirebaseAuth` | warnings of the token provider of `firebase_auth_providers_dart` |
 
 ## Cannot connect to the emulator
 
@@ -256,7 +256,7 @@ with the Firebase CLI. Then listen again: the failed listener does not come back
 
 The token providers decide when a token is too old with the local clock:
 
-- **`FirebaseUserAuth`** reuses an ID token until 5 minutes before the expiry written in the token.
+- **`FirebaseAuth`** reuses an ID token until 5 minutes before the expiry written in the token.
   With a clock that is behind, it keeps sending a token that has already expired; the backend
   rejects it with `unauthenticated`. A listen or write stream that fails this way before it was
   healthy fetches a new token and reconnects (the comment in `remote/datastore/base_stream.dart`

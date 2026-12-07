@@ -1,6 +1,6 @@
 # Auth upstream review: brief
 
-Goal: keep the Auth client (`firebase_auth/firebase_auth_providers_dart`, class `FirebaseUserAuth`) in step with upstream.
+Goal: keep the Auth client (`firebase_auth/firebase_auth_providers_dart`, class `FirebaseAuth`) in step with upstream.
 The client was written in November 2026 against the JS SDK `@firebase/auth` 1.13.10. The reference for behaviour is the iOS SDK.
 The JS SDK is the cross-check. Where they differ, follow iOS and note the difference.
 

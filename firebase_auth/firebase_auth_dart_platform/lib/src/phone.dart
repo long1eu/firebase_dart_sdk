@@ -181,7 +181,7 @@ class DartInPageRecaptchaVerifier extends RecaptchaVerifierFactoryPlatform {
   /// Renders the widget (once) and returns its id.
   @override
   Future<int> render() => _guard(() async {
-    final dart_auth.FirebaseUserAuth client = _app.client;
+    final dart_auth.FirebaseAuth client = _app.client;
     return presenter.render(
       RecaptchaRequest(
         siteKey: await client.getRecaptchaSiteKey(),
@@ -195,7 +195,7 @@ class DartInPageRecaptchaVerifier extends RecaptchaVerifierFactoryPlatform {
   /// A token of the widget for the site key of the project.
   @override
   Future<String> verify() => _guard(() async {
-    final dart_auth.FirebaseUserAuth client = _app.client;
+    final dart_auth.FirebaseAuth client = _app.client;
     return tokenFor(
       dart_auth.RecaptchaV2Request(
         siteKey: await client.getRecaptchaSiteKey(),

@@ -389,7 +389,7 @@ class Kit {
   final String runPath;
 
   /// The signed-in throwaway user, or null.
-  final FirebaseUserAuth? auth;
+  final FirebaseAuth? auth;
 
   /// The uid of the user, or null.
   final String? uid;
@@ -417,7 +417,7 @@ class Kit {
   }
 
   final List<FirebaseDatabase> _open = <FirebaseDatabase>[];
-  final List<FirebaseUserAuth> _sessions = <FirebaseUserAuth>[];
+  final List<FirebaseAuth> _sessions = <FirebaseAuth>[];
 
   /// Called by [closeOpen]: closes what a check opened outside the kit (raw connections).
   final List<Future<void> Function()> closers = <Future<void> Function()>[];
@@ -470,7 +470,7 @@ class Kit {
       throw StateError('the clean-up has started; no new client');
     }
     final FirebaseApp app = _newApp();
-    final FirebaseUserAuth? user = auth;
+    final FirebaseAuth? user = auth;
     if (signedIn && user != null) {
       app.authProvider = user;
     }
@@ -485,11 +485,11 @@ class Kit {
   KitDb openOn(FirebaseApp app, {DatabasePersistence? persistence}) =>
       _newDb(app, persistence: persistence);
 
-  /// A client on a second session of the same user (its own `FirebaseUserAuth`), so that a
+  /// A client on a second session of the same user (its own `FirebaseAuth`), so that a
   /// sign-out leaves the kit's session alone.
-  Future<({KitDb db, FirebaseUserAuth session})> openSecondSession() async {
+  Future<({KitDb db, FirebaseAuth session})> openSecondSession() async {
     final FirebaseApp app = _newApp();
-    final FirebaseUserAuth session = await FirebaseUserAuth.forApp(
+    final FirebaseAuth session = await FirebaseAuth.forApp(
       app,
       emulatorHost: backend.authEmulatorHost,
     );
@@ -554,7 +554,7 @@ class Kit {
       await closer();
     }
     closers.clear();
-    for (final FirebaseUserAuth session in _sessions) {
+    for (final FirebaseAuth session in _sessions) {
       await session.dispose();
     }
     _sessions.clear();
@@ -567,7 +567,7 @@ class Kit {
     // Not in the list closeOpen closes: a check abandoned by a signal or a timeout still runs and
     // closes the clients of the kit when it ends.
     final FirebaseApp app = _newApp();
-    final FirebaseUserAuth? user = auth;
+    final FirebaseAuth? user = auth;
     if (user != null) {
       app.authProvider = user;
     }
@@ -1612,7 +1612,7 @@ Future<CheckResult> _tokenRefresh(Kit kit) async {
 
 Future<CheckResult> _signOut(Kit kit) async {
   final KitDb b = kit.open();
-  final ({KitDb db, FirebaseUserAuth session}) second = await kit
+  final ({KitDb db, FirebaseAuth session}) second = await kit
       .openSecondSession();
   await within(b.ref('signout').set(1), 'the data');
   final Recorder<DatabaseEvent> seen = Recorder<DatabaseEvent>(
@@ -2340,7 +2340,7 @@ Future<Kit?> _newKit(StringSink sink, _Settings settings, String runId) async {
     ),
     name: 'verify-database-auth-$runId',
   );
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(
+  final FirebaseAuth auth = await FirebaseAuth.forApp(
     app,
     emulatorHost: backend.authEmulatorHost,
   );
@@ -2461,7 +2461,7 @@ Future<CleanUp> _cleanUp(StringSink sink, Kit kit, bool keep) async {
         );
     }
   }
-  final FirebaseUserAuth? auth = kit.auth;
+  final FirebaseAuth? auth = kit.auth;
   if (auth != null) {
     final bool deleted = await deleteThrowawayUser(
       sink,

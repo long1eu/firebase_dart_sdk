@@ -3,7 +3,7 @@
 Keeps the Firebase Auth session of [`firebase_auth_providers_dart`](https://pub.dev/packages/firebase_auth_providers_dart)
 in the secure store of the system, for command line tools and servers, without Flutter: the login keychain on macOS,
 the Secret Service (libsecret) on Linux and files encrypted with DPAPI on Windows, all called through `dart:ffi`.
-`SecureAuthStorage` is an `AuthStorage`, so `FirebaseUserAuth` takes it as its `storage`. It is not affiliated with or
+`SecureAuthStorage` is an `AuthStorage`, so `FirebaseAuth` takes it as its `storage`. It is not affiliated with or
 endorsed by Google or Firebase.
 
 The store itself (`SecretStore`, `SecretStoreError` and the calls into the system) lives in
@@ -41,7 +41,7 @@ Use the secure store, and stop when the system has none in this run:
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:firebase_auth_secure_storage_dart/firebase_auth_secure_storage_dart.dart';
 
-Future<FirebaseUserAuth> openAuth(String apiKey) async {
+Future<FirebaseAuth> openAuth(String apiKey) async {
   final SecureAuthStorage secure = SecureAuthStorage(namespace: 'com.example.my_tool');
   if (!await secure.isAvailable()) {
     // No secure store in this run (an SSH session on Linux without a Secret Service, a Windows service, a
@@ -49,7 +49,7 @@ Future<FirebaseUserAuth> openAuth(String apiKey) async {
     // would not reach.
     throw StateError('No secure store in this run: run the tool in your desktop session.');
   }
-  final FirebaseUserAuth auth = FirebaseUserAuth(apiKey: apiKey, storage: secure);
+  final FirebaseAuth auth = FirebaseAuth(apiKey: apiKey, storage: secure);
   await auth.restore();
   return auth;
 }
@@ -68,7 +68,7 @@ next run that could read it. A program that cannot rely on a secure store keeps 
 instead, chosen once by the program and not by the probe:
 
 ```dart
-final FirebaseUserAuth auth = FirebaseUserAuth(
+final FirebaseAuth auth = FirebaseAuth(
   apiKey: apiKey,
   storage: FileAuthStorage('$home/.config/my_tool/session.json'), // owner-only, plain text
 );
@@ -117,7 +117,7 @@ printed, logged or put in an exception.
 
 ## Keys
 
-Each session is stored under `<namespace>/<key>`, where `<key>` is the key `FirebaseUserAuth` passes
+Each session is stored under `<namespace>/<key>`, where `<key>` is the key `FirebaseAuth` passes
 (`firebase_auth_providers_dart:<apiKey>` by default). The default namespace is the one the Flutter package uses on
 desktop: `firebase_auth_secure_storage:<app>`, where `<app>` is the first 16 hex digits of the SHA-256 of the absolute
 path of the running executable (`Platform.resolvedExecutable`).

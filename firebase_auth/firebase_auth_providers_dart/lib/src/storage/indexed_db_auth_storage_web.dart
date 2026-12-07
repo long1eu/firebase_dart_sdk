@@ -49,7 +49,7 @@ import 'package:web/web.dart' as web;
 /// On the Dart VM the constructor throws an [UnsupportedError] and [isAvailable] returns false.
 ///
 /// ```dart
-/// final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(
+/// final FirebaseAuth auth = await FirebaseAuth.forApp(
 ///   app,
 ///   storage: IndexedDbAuthStorage(),
 /// );
@@ -771,7 +771,7 @@ class _AbortedByBrowser implements Exception {
 /// On the Dart VM the constructor throws an [UnsupportedError].
 ///
 /// ```dart
-/// final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(
+/// final FirebaseAuth auth = await FirebaseAuth.forApp(
 ///   app,
 ///   storage: BestWebAuthStorage(),
 /// );

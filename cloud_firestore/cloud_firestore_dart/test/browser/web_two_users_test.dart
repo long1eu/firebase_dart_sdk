@@ -1,5 +1,5 @@
 // Two signed-in users in one page, each with its own FirebaseApp, its own
-// FirebaseUserAuth and its own Firestore client, against the Firebase Auth
+// FirebaseAuth and its own Firestore client, against the Firebase Auth
 // emulator and a Firestore emulator with the rules of
 // tool/auth_emulators/firestore.rules (`two_users/`: every signed-in user
 // writes, only an `owner-` email may lock a document, and a locked document
@@ -67,7 +67,7 @@ class Client {
   Client._(this.app, this.auth, this.firestore, this.email, this._clock);
 
   final FirebaseApp app;
-  final FirebaseUserAuth auth;
+  final FirebaseAuth auth;
   final FirebaseFirestore firestore;
   final String email;
 
@@ -92,7 +92,7 @@ class Client {
       name: 'client-$role-$id',
     );
     final _Clock clock = _Clock();
-    final FirebaseUserAuth auth = FirebaseUserAuth(
+    final FirebaseAuth auth = FirebaseAuth(
       apiKey: app.options.apiKey,
       appId: app.options.appId,
       storageKey: 'two-users:${app.name}',

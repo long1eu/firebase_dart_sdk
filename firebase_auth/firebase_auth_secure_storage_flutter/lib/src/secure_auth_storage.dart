@@ -19,7 +19,7 @@ typedef MigrationIssueHandler =
 /// key on Android, libsecret on Linux, DPAPI on Windows.
 ///
 /// Each value is stored under `<namespace>/<key>` ([storageKeyFor]). The key
-/// that `FirebaseUserAuth` passes already names the project (its API key) and,
+/// that `FirebaseAuth` passes already names the project (its API key) and,
 /// in `firebase_auth_dart_platform`, the FlutterFire app name, so one instance
 /// can serve every app of the program. The namespace names the program: on
 /// desktop the secure store is shared by every program of the user, and

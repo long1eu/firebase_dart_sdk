@@ -19,7 +19,7 @@ import 'package:web/web.dart' as web;
 /// signed in.
 ///
 /// A storage that the browser refuses (for example with cookies blocked) throws from [read] and [write], so
-/// `FirebaseUserAuth.forApp` fails: catch that and fall back to `InMemoryAuthStorage` if you want.
+/// `FirebaseAuth.forApp` fails: catch that and fall back to `InMemoryAuthStorage` if you want.
 ///
 /// **Other tabs.** [changes] emits when another tab or window of the origin changes the key or
 /// clears the storage (the browser's `storage` event). The browser sends that event to the other
@@ -29,7 +29,7 @@ import 'package:web/web.dart' as web;
 /// On the Dart VM the constructors throw an [UnsupportedError]: use `FileAuthStorage` there.
 ///
 /// ```dart
-/// final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(
+/// final FirebaseAuth auth = await FirebaseAuth.forApp(
 ///   app,
 ///   storage: WebAuthStorage.session(),
 /// );

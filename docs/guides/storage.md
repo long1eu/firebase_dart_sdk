@@ -28,7 +28,7 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:firebase_storage_dart/firebase_storage_dart.dart';
 
 Future<void> signedIn(FirebaseApp app) async {
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+  final FirebaseAuth auth = await FirebaseAuth.forApp(app);
   await auth.signInWithEmailAndPassword(email: 'ada@example.com', password: 'a-password');
 
   final FirebaseStorage storage = FirebaseStorage(app);

@@ -447,7 +447,7 @@ bool _inStringLiteral(String line, RegExp token) {
 
 /// The pattern for the version constants of lib/: `packageVersion` (lib/src/version.dart),
 /// `sdkVersion` (cloud_firestore_dart's core/version.dart) and `clientVersion`
-/// (firebase_auth_providers_dart's firebase_user_auth.dart), assigned a literal.
+/// (firebase_auth_providers_dart's firebase_auth.dart), assigned a literal.
 const String versionConstantPattern =
     r'(^|[^A-Za-z0-9_$])(packageVersion|sdkVersion|clientVersion)[[:space:]]*=[^>=]';
 

@@ -69,7 +69,7 @@ firebase_app_dart|InternalLogLevel.none|internal-type:InternalLogLevel
 firebase_app_dart|InternalLogLevel.w|internal-type:InternalLogLevel
 firebase_app_dart|InternalLogLevel|internal-type:InternalLogLevel
 firebase_app_dart|Log.level|internal-type:InternalLogLevel
-firebase_auth_providers_dart|FirebaseUserAuth.hasRefreshTimer|visible-for-testing
+firebase_auth_providers_dart|FirebaseAuth.hasRefreshTimer|visible-for-testing
 firebase_auth_providers_dart|IndexedDbAuthStorage.isPolling|visible-for-testing
 firebase_auth_providers_dart|IndexedDbAuthStorage.pollCount|visible-for-testing
 firebase_data_connect_dart|ConnectorConfig.check|internal-annotation

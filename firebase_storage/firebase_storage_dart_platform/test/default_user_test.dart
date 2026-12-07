@@ -12,7 +12,7 @@ import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
-    show FirebaseUserAuthDisposedError;
+    show FirebaseAuthDisposedError;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:firebase_storage/firebase_storage.dart';
@@ -137,7 +137,7 @@ void main() {
     expect(await userSentFor(second), uidOf('ta5-u2'));
     await expectLater(
       held.getAccessToken(forceRefresh: false),
-      throwsA(isA<FirebaseUserAuthDisposedError>()),
+      throwsA(isA<FirebaseAuthDisposedError>()),
       reason: 'the provider of the first app answers for the second',
     );
   });

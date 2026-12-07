@@ -1,3 +1,7 @@
+## Unreleased
+
+- Renamed `FirebaseUserAuth` to `FirebaseAuth` (matching FlutterFire).
+
 ## 0.1.2
 
 - Requires firebase_auth_providers_dart ^0.5.0.

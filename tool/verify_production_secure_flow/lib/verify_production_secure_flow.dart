@@ -287,7 +287,7 @@ final class _Account {
   _Account(this.check, this.auth, this.uid, {required this.isNew});
 
   final String check;
-  final FirebaseUserAuth auth;
+  final FirebaseAuth auth;
   final String uid;
   final bool isNew;
 }
@@ -425,7 +425,7 @@ final class _Run {
   bool interrupted = false;
   bool cleanUpFailed = false;
   Directory? _directory;
-  final List<FirebaseUserAuth> _auths = <FirebaseUserAuth>[];
+  final List<FirebaseAuth> _auths = <FirebaseAuth>[];
   final List<_Account> _accounts = <_Account>[];
 
   /// The uids of accounts that existed before the run: never deleted, whatever another sign-in says.
@@ -475,8 +475,8 @@ final class _Run {
   }
 
   /// A new Auth client of the project, closed at the end of the run.
-  FirebaseUserAuth newAuth({RecaptchaEnterpriseVerification? enterprise}) {
-    final FirebaseUserAuth auth = FirebaseUserAuth(
+  FirebaseAuth newAuth({RecaptchaEnterpriseVerification? enterprise}) {
+    final FirebaseAuth auth = FirebaseAuth(
       apiKey: config['FIREBASE_API_KEY']!,
       httpClient: client,
       recaptchaEnterprise: enterprise,
@@ -490,7 +490,7 @@ final class _Run {
   /// for the configured project.
   Future<String> signedIn(
     String check,
-    FirebaseUserAuth auth,
+    FirebaseAuth auth,
     UserCredential credential, {
     bool created = false,
   }) async {
@@ -539,7 +539,7 @@ final class _Run {
   /// Closes the clients and removes the temporary directory. Never throws.
   Future<void> cleanUp() async {
     await deleteAccounts();
-    for (final FirebaseUserAuth auth in _auths) {
+    for (final FirebaseAuth auth in _auths) {
       try {
         await auth.dispose().timeout(const Duration(seconds: 10));
       } on Object catch (error) {
@@ -596,7 +596,7 @@ final class _Run {
   Future<CheckResult> _googleDiscovery() async {
     const String id = 'google-discovery';
     final _GoogleSignIn google = await _googleSignIn();
-    final FirebaseUserAuth auth = newAuth();
+    final FirebaseAuth auth = newAuth();
     final UserCredential credential = await auth.signInWithCredential(
       GoogleAuthProvider.credential(idToken: google.idToken),
     );
@@ -723,7 +723,7 @@ final class _Run {
 
   Future<CheckResult> _github() async {
     const String id = 'github';
-    final FirebaseUserAuth auth = newAuth();
+    final FirebaseAuth auth = newAuth();
     // signInWithOAuthLoopback in two steps, so that the GitHub credential is at hand when Firebase
     // answers that the account exists.
     final OAuthLoopbackResult authorization = await authorizeWithOAuthLoopback(
@@ -795,7 +795,7 @@ final class _Run {
         'the account of the same email and run the check again',
       );
     }
-    final FirebaseUserAuth auth = newAuth();
+    final FirebaseAuth auth = newAuth();
     final UserCredential google = await auth.signInWithCredential(
       GoogleAuthProvider.credential(idToken: googleIdToken),
     );
@@ -873,7 +873,7 @@ final class _Run {
     return result;
   }
 
-  static bool _hasProvider(FirebaseUserAuth auth, String providerId) =>
+  static bool _hasProvider(FirebaseAuth auth, String providerId) =>
       auth.currentUser?.providerData.any(
         (UserInfo info) => info.providerId == providerId,
       ) ??
@@ -881,7 +881,7 @@ final class _Run {
 
   /// Removes github.com from the account [uid] that [auth] is signed in to (`accounts:update`
   /// with `deleteProvider`); false when that failed.
-  Future<bool> _unlinkGithub(FirebaseUserAuth auth, String uid) async {
+  Future<bool> _unlinkGithub(FirebaseAuth auth, String uid) async {
     try {
       await auth.unlink(ProviderId.github).timeout(requestTimeout);
       out('   clean-up: unlinked github.com from the existing account $uid');
@@ -908,7 +908,7 @@ final class _Run {
           '${config['FACEBOOK_APP_ID']}|${config['FACEBOOK_CLIENT_TOKEN']}',
       post: facebookPost,
     );
-    final FirebaseUserAuth auth = newAuth();
+    final FirebaseAuth auth = newAuth();
     final UserCredential credential = await auth.signInWithFacebookDevice(
       flow,
       presenter:
@@ -989,7 +989,7 @@ final class _Run {
     );
     final Map<String, Object?> claims =
         unverifiedJwtClaims(apple.idToken) ?? const <String, Object?>{};
-    final FirebaseUserAuth auth = newAuth();
+    final FirebaseAuth auth = newAuth();
     final UserCredential credential;
     try {
       credential = await auth.signInWithCredential(apple.credential);
@@ -1116,7 +1116,7 @@ final class _Run {
     String firebaseNote =
         'set FIREBASE_API_KEY and FIREBASE_TEST_PROJECT_ID to have Firebase check it';
     if (config.hasFirebase) {
-      final FirebaseUserAuth auth = newAuth(
+      final FirebaseAuth auth = newAuth(
         enterprise: RecaptchaEnterpriseVerification(
           (RecaptchaEnterpriseRequest request) => enterpriseToken(
             request.siteKey ?? siteKey,
@@ -1172,7 +1172,7 @@ final class _Run {
   /// Enterprise source because [state] protects email and password.
   Future<CheckResult> _enterpriseSignUp(
     String id,
-    FirebaseUserAuth auth,
+    FirebaseAuth auth,
     RecaptchaEnforcementState state,
     (int, int) Function() tokens,
   ) async {

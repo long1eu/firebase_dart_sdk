@@ -143,28 +143,21 @@ void main() {
     expect(await storage.read('k'), 'v');
   });
 
-  test(
-    'a FirebaseUserAuth restores the session a previous one stored',
-    () async {
-      final FakeBackend backend = FakeBackend();
-      final String path = '${root.path}/session.json';
-      final FirebaseUserAuth first = backend.create(
-        storage: FileAuthStorage(path),
-      );
-      final UserCredential user = await first.signInAnonymously();
-      await first.dispose();
-      expect(File(path).readAsStringSync(), contains('refresh:anon-user'));
+  test('a FirebaseAuth restores the session a previous one stored', () async {
+    final FakeBackend backend = FakeBackend();
+    final String path = '${root.path}/session.json';
+    final FirebaseAuth first = backend.create(storage: FileAuthStorage(path));
+    final UserCredential user = await first.signInAnonymously();
+    await first.dispose();
+    expect(File(path).readAsStringSync(), contains('refresh:anon-user'));
 
-      final FirebaseUserAuth second = backend.create(
-        storage: FileAuthStorage(path),
-      );
-      await second.restore();
-      expect(second.uid, user.uid);
-      await second.signOut();
-      expect(File(path).existsSync(), isFalse);
-      await second.dispose();
-    },
-  );
+    final FirebaseAuth second = backend.create(storage: FileAuthStorage(path));
+    await second.restore();
+    expect(second.uid, user.uid);
+    await second.signOut();
+    expect(File(path).existsSync(), isFalse);
+    await second.dispose();
+  });
 
   test('WebAuthStorage needs a browser', () {
     expect(WebAuthStorage.session, throwsUnsupportedError);

@@ -154,13 +154,13 @@ a write right after a sign-in must belong to the new user, wait for `authStateCh
 `firebase_auth_dart_platform` has no such gap.
 
 The package does not depend on `firebase_auth`. A provider written by hand, for example the pure-Dart
-`FirebaseUserAuth` of [`firebase_auth_providers_dart`](https://pub.dev/packages/firebase_auth_providers_dart)
+`FirebaseAuth` of [`firebase_auth_providers_dart`](https://pub.dev/packages/firebase_auth_providers_dart)
 without the `firebase_auth` API, goes in through `tokenProviderFor`:
 
 ```dart
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 
-final FirebaseUserAuth auth = FirebaseUserAuth(
+final FirebaseAuth auth = FirebaseAuth(
   apiKey: DefaultFirebaseOptions.currentPlatform.apiKey,
   appId: DefaultFirebaseOptions.currentPlatform.appId,
 );

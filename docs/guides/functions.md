@@ -282,7 +282,7 @@ any time: a provider installed later is used from the next call.
 ```dart
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 
-final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(app);
+final FirebaseAuth auth = await FirebaseAuth.forApp(app);
 await auth.signInWithEmailAndPassword(
   email: 'user@example.com',
   password: 'a password',

@@ -27,7 +27,7 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 Future<void> main() async {
   final Map<String, String> env = Platform.environment;
   final String? clientId = env['GOOGLE_DESKTOP_CLIENT_ID'];
-  final String? emulator = FirebaseUserAuth.emulatorHostFromEnvironment;
+  final String? emulator = FirebaseAuth.emulatorHostFromEnvironment;
   final String? apiKey =
       env['FIREBASE_API_KEY'] ?? (emulator == null ? null : 'fake-api-key');
   if (clientId == null || clientId.isEmpty || apiKey == null) {
@@ -37,7 +37,7 @@ Future<void> main() async {
     return;
   }
 
-  final FirebaseUserAuth auth = FirebaseUserAuth(
+  final FirebaseAuth auth = FirebaseAuth(
     apiKey: apiKey,
     emulatorHost: emulator,
   );

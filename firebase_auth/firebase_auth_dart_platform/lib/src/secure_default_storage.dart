@@ -72,7 +72,7 @@ typedef _Marks = ({Map<String, SessionMark> entries, bool all});
 /// session key, whether its session lives in the secure store or was signed
 /// out ([SessionMark]). It never holds a secret.
 ///
-/// The file is a JSON object from the session key (as `FirebaseUserAuth`
+/// The file is a JSON object from the session key (as `FirebaseAuth`
 /// passes it) to `secure` or `sign-out`. The entry `"*": "sign-out"` gives
 /// every key without an entry of its own the mark `sign-out`; `*` is refused
 /// as a session key. The path is asked from [locate] at each use and never

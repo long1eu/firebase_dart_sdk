@@ -34,7 +34,7 @@ Requires `--yes`; without it the kit prints what it would do and exits 2. Option
 `--api-key` and `--region` (or the variables `FIREBASE_TEST_PROJECT_ID`, `FIREBASE_TEST_APP_ID`,
 `FIREBASE_API_KEY`).
 
-The kit signs in a throwaway email user with `FirebaseUserAuth` of `firebase_auth_providers_dart`, which it creates
+The kit signs in a throwaway email user with `FirebaseAuth` of `firebase_auth_providers_dart`, which it creates
 before the checks and deletes at the end, also after a failed check and on Ctrl-C; a Ctrl-C during sign-up takes effect once the sign-up returns (at most
 30 s), and the run then goes to the clean-up. A second Ctrl-C during the clean-up stops the kit without waiting for
 it and prints the email and uid of the user to delete by hand. The password is random, lives

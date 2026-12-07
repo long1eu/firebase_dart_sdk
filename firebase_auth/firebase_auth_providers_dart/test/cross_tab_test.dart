@@ -1,4 +1,4 @@
-// FirebaseUserAuth following the changes other tabs make to the stored session (an
+// FirebaseAuth following the changes other tabs make to the stored session (an
 // ObservableAuthStorage): sign-out, another user, new tokens and data of the same user, no write
 // back, the check before an update is stored, and the life of the subscription. The tabs share a
 // fake storage that tells each tab about the writes of the others.
@@ -192,8 +192,8 @@ void main() {
   late _SharedStorage shared;
   late _Tab storageA;
   late _Tab storageB;
-  late FirebaseUserAuth tabA;
-  late FirebaseUserAuth tabB;
+  late FirebaseAuth tabA;
+  late FirebaseAuth tabB;
 
   setUp(() {
     backend = FakeBackend();
@@ -667,7 +667,7 @@ void main() {
     'a storage that does not report changes is not read before an update',
     () async {
       final _CountingStorage plain = _CountingStorage();
-      final FirebaseUserAuth auth = backend.create(storage: plain);
+      final FirebaseAuth auth = backend.create(storage: plain);
       addTearDown(auth.dispose);
       await auth.signInWithEmailAndPassword(email: 'a@x.com', password: 'pw');
       backend.accounts['uid-of-a@x.com'] = <String, Object?>{

@@ -14,7 +14,7 @@
 
 import 'auth_exception.dart';
 
-/// How the calls reach the backend; `FirebaseUserAuth` provides it. [postJson] posts a JSON body to a v2 method
+/// How the calls reach the backend; `FirebaseAuth` provides it. [postJson] posts a JSON body to a v2 method
 /// (for example `accounts/mfaEnrollment:start`) and returns the decoded answer or throws a
 /// [FirebaseAuthException].
 class MultiFactorTransport {

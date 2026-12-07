@@ -1,4 +1,4 @@
-// FirebaseUserAuth.signInWithFacebookDevice against a fake Graph API and the fake Identity Toolkit:
+// FirebaseAuth.signInWithFacebookDevice against a fake Graph API and the fake Identity Toolkit:
 // the signInWithIdp request it makes with the access token, how the errors of the device flow
 // become FirebaseAuthExceptions, and that no token material reaches an error.
 
@@ -58,7 +58,7 @@ final DeviceCodeCallbackPresenter _presenter = DeviceCodeCallbackPresenter(
 
 void main() {
   late FakeBackend backend;
-  late FirebaseUserAuth auth;
+  late FirebaseAuth auth;
 
   setUp(() {
     backend = FakeBackend();
@@ -309,7 +309,7 @@ void main() {
   );
 
   test('signInWithFacebookDevice takes no secret', () {
-    final ClassMirror type = reflectClass(FirebaseUserAuth);
+    final ClassMirror type = reflectClass(FirebaseAuth);
     final MethodMirror method =
         type.declarations[#signInWithFacebookDevice]! as MethodMirror;
     final List<String> names = <String>[

@@ -83,7 +83,7 @@ They go to Google, together with the key, and not to an emulator, a relay or ano
 | Client | Sent |
 | --- | --- |
 | `cloud_firestore_dart` (and Lite) | yes, to `firestore.googleapis.com` |
-| `firebase_auth_providers_dart` (`FirebaseUserAuth`) | yes; with the constructor instead of `forApp`, pass `apiKeyHeaders: app.options.apiKeyHeaders` |
+| `firebase_auth_providers_dart` (`FirebaseAuth`) | yes; with the constructor instead of `forApp`, pass `apiKeyHeaders: app.options.apiKeyHeaders` |
 | The Flutter adapters | as the client below them; the Android values from `setAndroidApp` |
 | `firebase_app_check_dart` (debug provider) | yes |
 | `firebase_ai_dart` | yes |

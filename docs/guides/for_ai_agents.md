@@ -139,7 +139,7 @@ Future<void> main() async {
 With a service account key instead (also bypasses rules), from the main library of
 `firebase_auth_providers_dart`, which works without `dart:io`:
 `app.authProvider = OAuthTokenProvider.serviceAccount(jsonDecode(keyJson));`. Never put a key
-or ADC in an app that end users run; use `FirebaseUserAuth` there.
+or ADC in an app that end users run; use `FirebaseAuth` there.
 
 ## A Flutter app with the SQLite cache
 
@@ -292,9 +292,9 @@ Right: the name in this client, or "not available".
 | FF `persistentCacheIndexManager()` | `persistentCacheIndexManager` (a getter, null with a memory cache) |
 | FF `FirebaseFirestore.setLoggingEnabled(true)`; JS `setLogLevel('debug')` | `FirebaseFirestore.setLogLevel(LogLevel.debug)` |
 | JS `clearIndexedDbPersistence(db)`, `terminate(db)` | `firestore.terminate()`, then `firestore.clearPersistence()` |
-| FF `FirebaseAuth.instance.signInWithEmailAndPassword(email: ..., password: ...)` | `final auth = await FirebaseUserAuth.forApp(app);` then `auth.signInWithEmailAndPassword(email: ..., password: ...)` |
+| FF `FirebaseAuth.instance.signInWithEmailAndPassword(email: ..., password: ...)` | `final auth = await FirebaseAuth.forApp(app);` then `auth.signInWithEmailAndPassword(email: ..., password: ...)` |
 | FF `FirebaseAuth.instance.currentUser?.uid`, `authStateChanges()`, `idTokenChanges()`, `userChanges()` | `auth.uid`, `auth.currentUser`, `auth.authStateChanges()`, `auth.idTokenChanges()`, `auth.userChanges()` |
-| FF `signInWithCredential(GoogleAuthProvider.credential(idToken: ...))` and the other providers, `linkWithCredential`, `unlink`, email link sign-in | the same names on `FirebaseUserAuth` (the app gets the provider's token itself) |
+| FF `signInWithCredential(GoogleAuthProvider.credential(idToken: ...))` and the other providers, `linkWithCredential`, `unlink`, email link sign-in | the same names on `FirebaseAuth` (the app gets the provider's token itself) |
 | `signInWithPopup`, `signInWithProvider`, phone, multi-factor | not available |
 | FF `webExperimentalForceLongPolling` | `Settings(webExperimentalForceLongPolling: true)` |
 | FF `ignoreUndefinedProperties`, JS `Temporal` conversion | not available (not applicable to Dart) |
@@ -318,7 +318,7 @@ Names that are the same here: `collection`, `doc`, `collectionGroup`, `add`, `de
    that creates the instance. A later call with different settings throws `StateError`; a later
    `openDatabase` is ignored. To change them, `terminate()` first.
 3. **Token provider before the instance.** Set `app.authProvider = ...` or call
-   `FirebaseUserAuth.forApp(app)` before `FirebaseFirestore.instanceFor`. Without one, requests carry no
+   `FirebaseAuth.forApp(app)` before `FirebaseFirestore.instanceFor`. Without one, requests carry no
    user and the security rules see none.
 4. **A write future completes when the backend acknowledges the write.** Offline it does not
    complete until the client is back online. Do not `await` a write before updating a UI; the
@@ -420,7 +420,7 @@ void main() {
 - Offline behaviour: `disableNetwork()` and `enableNetwork()`.
 - Reset the emulator's data: `DELETE http://127.0.0.1:8080/emulator/v1/projects/<project>/databases/(default)/documents`.
 - `FirebaseFirestore.setLogLevel(LogLevel.debug)` prints what the client does.
-- The Auth emulator: `FirebaseUserAuth.forApp(app, emulatorHost: '127.0.0.1:9099')`.
+- The Auth emulator: `FirebaseAuth.forApp(app, emulatorHost: '127.0.0.1:9099')`.
 
 The emulator does not enforce composite indexes, quotas or App Check; check those against a test
 project of your own before relying on them.

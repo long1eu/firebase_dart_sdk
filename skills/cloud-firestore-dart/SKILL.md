@@ -24,7 +24,7 @@ A name that is not in it does not exist.
    - `package:cloud_firestore_dart/cloud_firestore_dart.dart` (the client)
    - `package:firebase_app_dart/firebase_app_dart.dart` (`FirebaseApp`, `FirebaseOptions`)
    - `package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart`
-     (`FirebaseUserAuth`, `OAuthTokenProvider.serviceAccount`)
+     (`FirebaseAuth`, `OAuthTokenProvider.serviceAccount`)
    - `package:firebase_auth_providers_dart/adc.dart` (`applicationDefaultCredentials()`;
      needs `dart:io`)
    - `package:cloud_firestore_dart_sqlite/cloud_firestore_dart_sqlite.dart` (`sqliteOpener`,
@@ -66,7 +66,7 @@ A name that is not in it does not exist.
 | `Timestamp.millisecondsSinceEpoch` | `Timestamp.millisecondsSinceEpoch` |
 | `FirebaseException`, `e.code == 'permission-denied'` | the same (`FirestoreException` extends it); `e.errorCode == FirestoreErrorCode.permissionDenied` |
 | `runTransaction(fn, timeout: ...)` | `runTransaction(fn, maxAttempts: 5)` |
-| `FirebaseAuth.instance.signIn...` | `await FirebaseUserAuth.forApp(app)` then `auth.signInWithEmailAndPassword(email: email, password: password)` |
+| `FirebaseAuth.instance.signIn...` | `await FirebaseAuth.forApp(app)` then `auth.signInWithEmailAndPassword(email: email, password: password)` |
 | Google/Apple/phone sign-in, Storage, Messaging | not available |
 
 ## Rules
@@ -74,7 +74,7 @@ A name that is not in it does not exist.
 1. **One instance per app and database**, created once and shared (never per request).
 2. **Settings and `openDatabase` only at creation.** Different settings later throw `StateError`;
    `terminate()` first to change them.
-3. **Token provider before `instanceFor`**: `app.authProvider = ...` or `FirebaseUserAuth.forApp(app)`.
+3. **Token provider before `instanceFor`**: `app.authProvider = ...` or `FirebaseAuth.forApp(app)`.
 4. **A write future completes on server acknowledgement.** Offline it waits. In UI code do not
    await it; listeners show the write at once. Attach an error handler.
 5. **`terminate()` on exit** (a VM process does not exit otherwise); `waitForPendingWrites()` first
@@ -87,7 +87,7 @@ A name that is not in it does not exist.
 9. **Transactions rerun** their callback (keep it free of side effects); `getQuery` and
    `getAggregate` need `readOnly: true`.
 10. **Server credentials bypass security rules.** ADC and service accounts only on machines you
-    control; end-user apps use `FirebaseUserAuth`. No key files in the repository.
+    control; end-user apps use `FirebaseAuth`. No key files in the repository.
 11. **Preview**: Pipelines. Say so in code comments or reviews when
     the project depends on it.
 

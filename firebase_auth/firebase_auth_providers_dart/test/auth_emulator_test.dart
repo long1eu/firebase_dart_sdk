@@ -1,4 +1,4 @@
-// FirebaseUserAuth against the Firebase Auth emulator (the real request and response shapes).
+// FirebaseAuth against the Firebase Auth emulator (the real request and response shapes).
 //
 //     tool/start_auth_emulators.sh        # repository root; prints the export
 //     FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9197 dart test test/auth_emulator_test.dart
@@ -28,16 +28,16 @@ Matcher throwsAuth(Object code) => throwsA(
 );
 
 void main() {
-  final String? host = FirebaseUserAuth.emulatorHostFromEnvironment;
+  final String? host = FirebaseAuth.emulatorHostFromEnvironment;
   final String? skip = host == null
       ? 'FIREBASE_AUTH_EMULATOR_HOST is not set (start the emulators with tool/start_auth_emulators.sh)'
       : null;
 
   late InMemoryAuthStorage storage;
-  final List<FirebaseUserAuth> created = <FirebaseUserAuth>[];
+  final List<FirebaseAuth> created = <FirebaseAuth>[];
 
-  FirebaseUserAuth create() {
-    final FirebaseUserAuth auth = FirebaseUserAuth(
+  FirebaseAuth create() {
+    final FirebaseAuth auth = FirebaseAuth(
       apiKey: 'fake-api-key',
       emulatorHost: host,
       storage: storage,
@@ -49,7 +49,7 @@ void main() {
   setUp(() => storage = InMemoryAuthStorage());
 
   tearDown(() async {
-    for (final FirebaseUserAuth auth in created) {
+    for (final FirebaseAuth auth in created) {
       await auth.dispose();
     }
     created.clear();
@@ -57,7 +57,7 @@ void main() {
 
   group('Auth emulator', () {
     test('anonymous sign-in, token, refresh and sign-out', () async {
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final AuthUser user = await auth.signInAnonymously();
       expect(user.isAnonymous, isTrue);
       expect(user.uid, isNotEmpty);
@@ -88,7 +88,7 @@ void main() {
     test(
       'email and password: create, sign in, and the errors of the backend',
       () async {
-        final FirebaseUserAuth auth = create();
+        final FirebaseAuth auth = create();
         final String email = uniqueEmail();
         final AuthUser createdUser = await auth.createUserWithEmailAndPassword(
           email: email,
@@ -162,7 +162,7 @@ void main() {
             'uid': uid,
             'claims': <String, Object?>{'role': 'tester'},
           })}.';
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final AuthUser user = await auth.signInWithCustomToken(customToken);
       expect(user.uid, uid);
       final GetTokenResult token = await auth.getAccessToken(
@@ -178,11 +178,11 @@ void main() {
     });
 
     test('a stored session is restored by a new instance', () async {
-      final FirebaseUserAuth first = create();
+      final FirebaseAuth first = create();
       final AuthUser user = await first.signInAnonymously();
       await first.dispose();
 
-      final FirebaseUserAuth second = create();
+      final FirebaseAuth second = create();
       await second.restore();
       expect(second.uid, user.uid);
       expect(
@@ -192,10 +192,10 @@ void main() {
     });
 
     test('a deleted account ends the session at the next refresh', () async {
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final AuthUser user = await auth.signInAnonymously();
       // Another instance with the same session deletes the account.
-      final FirebaseUserAuth other = create();
+      final FirebaseAuth other = create();
       await other.restore();
       expect(other.uid, user.uid);
       await other.deleteCurrentUser();
@@ -218,7 +218,7 @@ void main() {
 
     test('an account with a second factor gets multi-factor-auth-required', () async {
       final String email = uniqueEmail();
-      final FirebaseUserAuth auth = create();
+      final FirebaseAuth auth = create();
       final AuthUser user = await auth.createUserWithEmailAndPassword(
         email: email,
         password: 'secret123',
@@ -231,7 +231,7 @@ void main() {
       )).token;
       final http.Response enrolled = await http.post(
         Uri.parse(
-          '${FirebaseUserAuth.emulatorOrigin(host!)}'
+          '${FirebaseAuth.emulatorOrigin(host!)}'
           '/identitytoolkit.googleapis.com/v1/accounts:update?key=fake-api-key',
         ),
         headers: <String, String>{'Content-Type': 'application/json'},
@@ -289,7 +289,7 @@ void main() {
       expect(auth.uid, user.uid);
 
       // A new sign-in: nobody is signed in afterwards.
-      final FirebaseUserAuth other = create();
+      final FirebaseAuth other = create();
       await expectLater(
         other.signInWithEmailAndPassword(email: email, password: 'secret123'),
         secondFactorRequired,

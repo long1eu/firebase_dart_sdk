@@ -212,7 +212,7 @@ void _printMigrationIssue(SecureAuthStorageMigrationIssue issue) {
 /// cleared, the delete always goes to the storage of the app, also after a
 /// failed write, and what the storage throws is thrown. The client then
 /// reports the sign-out as failed, with the user signed out in memory, and
-/// tries the delete again (`FirebaseUserAuth.signOut`). A failed delete does
+/// tries the delete again (`FirebaseAuth.signOut`). A failed delete does
 /// not switch to memory: a sign-out is not "unavailable, use another storage".
 ///
 /// A failed read is not caught: the restore fails, the app starts signed out

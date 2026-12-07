@@ -419,7 +419,7 @@ Ranked by expected effect on adoption.
    them add one dependency instead of rewriting. It also turns the testing reason into a real one for every
    FlutterFire user. Needs `firebase_core` and at least email/anonymous auth with it. Updated 2026-11-17: done
    for `cloud_firestore` and `firebase_core` (`cloud_firestore_dart_platform` 0.1.0 on pub.dev); sign-in on
-   Linux still needs `FirebaseUserAuth`, since `firebase_auth` has no Linux implementation.
+   Linux still needs `FirebaseAuth`, since `firebase_auth` has no Linux implementation.
 2. **A Flutter Linux desktop app that is built and run, and one on an embedded board** (for example a
    Raspberry Pi with flutter-pi), with sign-in, a listener, an offline edit and a restart, written up with
    screenshots. This is the one place where the library is the only answer; it must be shown working.

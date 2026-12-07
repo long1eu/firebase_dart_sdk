@@ -1,16 +1,16 @@
 import 'auth_credential.dart';
-import 'firebase_user_auth.dart';
+import 'firebase_auth.dart';
 import 'multi_factor.dart';
 
-/// The signed-in user of a [FirebaseUserAuth]: [FirebaseUserAuth.currentUser], the result of a sign-in, and the
-/// events of [FirebaseUserAuth.userChanges()].
+/// The signed-in user of a [FirebaseAuth]: [FirebaseAuth.currentUser], the result of a sign-in, and the
+/// events of [FirebaseAuth.userChanges()].
 ///
-/// An immutable snapshot: a change (a [FirebaseUserAuth.updateProfile], a [FirebaseUserAuth.reload]) produces a new
+/// An immutable snapshot: a change (a [FirebaseAuth.updateProfile], a [FirebaseAuth.reload]) produces a new
 /// object. Two users are equal when all their fields are. [toString] shows only [uid] and [isAnonymous].
 ///
 /// The fields follow FlutterFire's `User` (and the JS SDK's): [providerData], [metadata], [phoneNumber],
 /// [tenantId] and [enrolledFactors] are read from the account (`accounts:lookup`) after every sign-in and
-/// [FirebaseUserAuth.reload].
+/// [FirebaseAuth.reload].
 ///
 /// ```dart
 /// final AuthUser user = await auth.signInAnonymously();
@@ -18,7 +18,7 @@ import 'multi_factor.dart';
 /// auth.userChanges().listen((AuthUser? user) => print(user?.email ?? 'signed out'));
 /// ```
 class AuthUser {
-  /// Creates a user. [FirebaseUserAuth] creates them; you need this only for tests.
+  /// Creates a user. [FirebaseAuth] creates them; you need this only for tests.
   const AuthUser({
     required this.uid,
     this.email,
@@ -43,7 +43,7 @@ class AuthUser {
   /// since).
   final bool isAnonymous;
 
-  /// Whether the email address was verified. Up to date after a sign-in and after [FirebaseUserAuth.reload].
+  /// Whether the email address was verified. Up to date after a sign-in and after [FirebaseAuth.reload].
   final bool emailVerified;
 
   /// The display name of the user, when it has one.
@@ -70,9 +70,9 @@ class AuthUser {
 
   /// The second factors enrolled on the account (`mfaInfo`; the JS SDK's `multiFactor(user).enrolledFactors`,
   /// FlutterFire's `user.multiFactor.getEnrolledFactors()`): authenticator app factors that
-  /// [FirebaseUserAuth.finalizeTotpEnrollment] added, and SMS factors enrolled elsewhere, with their full phone
+  /// [FirebaseAuth.finalizeTotpEnrollment] added, and SMS factors enrolled elsewhere, with their full phone
   /// number. Empty when the account has none, and for a session stored by an earlier version until
-  /// [FirebaseUserAuth.reload].
+  /// [FirebaseAuth.reload].
   final List<MultiFactorInfo> enrolledFactors;
 
   /// The provider of the user itself, always `firebase` (`User.providerId` of the JS SDK). The sign-in methods of
@@ -84,7 +84,7 @@ class AuthUser {
   /// `lastLoginAt` are milliseconds since the epoch, as strings.
   ///
   /// Unlike the JS SDK, it has no `stsTokenManager`, `apiKey` or `appName`: the tokens and the API key belong to
-  /// the session of [FirebaseUserAuth], not to this snapshot, so the JSON cannot restore a session.
+  /// the session of [FirebaseAuth], not to this snapshot, so the JSON cannot restore a session.
   Map<String, Object?> toJson() {
     final DateTime? createdAt = metadata.creationTime;
     final DateTime? lastLoginAt = metadata.lastSignInTime;
@@ -164,7 +164,7 @@ bool _listEquals(List<Object> a, List<Object> b) {
 /// One sign-in method linked to an account: an entry of [AuthUser.providerData] (`UserInfo` of FlutterFire and of
 /// the JS SDK).
 class UserInfo {
-  /// Creates the information. [FirebaseUserAuth] creates them; you need this only for tests.
+  /// Creates the information. [FirebaseAuth] creates them; you need this only for tests.
   const UserInfo({
     required this.providerId,
     required this.uid,
@@ -216,9 +216,9 @@ class UserInfo {
 
 /// When an account was created and when its user last signed in ([AuthUser.metadata]; `UserMetadata` of
 /// FlutterFire and of the JS SDK). Both are UTC, or null when the backend did not say (and for a session stored by
-/// 0.2 until the first [FirebaseUserAuth.reload]).
+/// 0.2 until the first [FirebaseAuth.reload]).
 class UserMetadata {
-  /// Creates the metadata. [FirebaseUserAuth] creates them; you need this only for tests.
+  /// Creates the metadata. [FirebaseAuth] creates them; you need this only for tests.
   const UserMetadata({this.creationTime, this.lastSignInTime});
 
   /// When the account was created.
@@ -244,7 +244,7 @@ class UserMetadata {
 /// What a sign-in tells beyond the user (`AdditionalUserInfo` of FlutterFire and `getAdditionalUserInfo` of the JS
 /// SDK): [UserCredential.additionalUserInfo].
 class AdditionalUserInfo {
-  /// Creates the information. [FirebaseUserAuth] creates them; you need this only for tests.
+  /// Creates the information. [FirebaseAuth] creates them; you need this only for tests.
   const AdditionalUserInfo({
     required this.isNewUser,
     this.providerId,
@@ -299,7 +299,7 @@ enum OperationType {
 /// print(result.additionalUserInfo?.isNewUser); // true
 /// ```
 class UserCredential extends AuthUser {
-  /// Creates the result for [user]. [FirebaseUserAuth] creates them; you need this only for tests.
+  /// Creates the result for [user]. [FirebaseAuth] creates them; you need this only for tests.
   UserCredential(
     AuthUser user, {
     this.additionalUserInfo,

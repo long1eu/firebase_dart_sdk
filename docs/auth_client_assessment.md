@@ -1,6 +1,6 @@
 # Client auth: what we have, what the JS SDK has, and what is worth adding
 
-Scope: what a signed-in end user can do through `firebase_auth_providers_dart` (`FirebaseUserAuth`). The server
+Scope: what a signed-in end user can do through `firebase_auth_providers_dart` (`FirebaseAuth`). The server
 side (custom tokens, admin user management) is covered elsewhere. Checked on 2026-11-16 against the local
 branch `release/0.2.0` and `@firebase/auth` 1.13.10 (npm, published 2026-11-11; `firebase` 13.3.0).
 
@@ -49,7 +49,7 @@ API decisions, made additively:
 
 - The sign-in methods return `UserCredential`, which **extends `AuthUser`**: 0.2 code that reads the result as an
   `AuthUser` compiles unchanged, and FlutterFire code that reads `result.user!.uid` and
-  `result.additionalUserInfo` compiles too. Breaking only for code that implements or mocks `FirebaseUserAuth`.
+  `result.additionalUserInfo` compiles too. Breaking only for code that implements or mocks `FirebaseAuth`.
 - `ActionCodeOperation.unknown` (FlutterFire's `ActionCodeInfoOperation.unknown`) is breaking for a `switch` over
   the enum without a default; it is what returning an unknown operation "as given" needs.
 - `userChanges()` keeps 0.2's behaviour (no initial event); the two new streams start with the current user, as
@@ -95,14 +95,14 @@ enforces reCAPTCHA Enterprise treats these sign-ins.
 
 ### `firebase_auth_providers_dart` 0.2.0 (maintained)
 
-Files: `lib/src/firebase_user_auth.dart` (1,242 lines), `auth_exception.dart`, `action_code.dart`,
+Files: `lib/src/firebase_auth.dart` (1,242 lines), `auth_exception.dart`, `action_code.dart`,
 `auth_storage.dart`, `auth_user.dart`, plus `oauth_token_provider.dart`, `rs256.dart` and `adc.dart` for service
 accounts and ADC (server side, not in scope). About 2,250 lines of library code, 2,960 lines of tests in 9 files
 (unit with a fake HTTP client and clock, VM against the Auth emulator, Chrome dart2js and dart2wasm against the
 emulator), 9 runnable examples. Dart `^3.8.0`; deps `http`, `crypto`, `googleapis_auth`, `meta`,
 `firebase_app_dart`. The main library has no `dart:io` and runs on the web; `adc.dart` is VM only.
 
-`FirebaseUserAuth` (implements `AuthTokenProvider` of `firebase_app_dart`, so Firestore follows the user):
+`FirebaseAuth` (implements `AuthTokenProvider` of `firebase_app_dart`, so Firestore follows the user):
 
 | Method | Endpoint |
 | --- | --- |
@@ -226,7 +226,7 @@ needs a browser page, a webview or a native SDK. Emulator column: what the Auth 
 
 | Capability | Have | Where / what it would take | Emulator |
 | --- | --- | --- | --- |
-| Email/password create and sign in | yes | `FirebaseUserAuth` | yes |
+| Email/password create and sign in | yes | `FirebaseAuth` | yes |
 | Anonymous | yes | | yes |
 | Custom token | yes | | yes (signature not checked) |
 | Sign out, delete user | yes | | yes |
@@ -342,7 +342,7 @@ browser. Phone never works. That is roughly what Invertase's `firebase_auth_desk
 in 2022. It also needs a `firebase_core` Linux implementation, which is part of the separate drop-in work.
 
 Status 2026-11-20: `firebase_auth/firebase_auth_dart_platform` 0.1.0 (now published; 0.2.4 is current) now exists: the official
-`firebase_auth` platform interface on top of `FirebaseUserAuth`, registered for Linux and opt-in elsewhere,
+`firebase_auth` platform interface on top of `FirebaseAuth`, registered for Linux and opt-in elsewhere,
 with the `firebase_core` Linux piece. It throws `unimplemented` for `signInWithProvider`, `linkWithProvider`,
 `reauthenticateWithProvider`, popup and redirect, phone, multi-factor (`User.multiFactor`, TOTP), token
 revocation, and Play Games and Game Center credentials. Not yet run in a Linux desktop build or against a

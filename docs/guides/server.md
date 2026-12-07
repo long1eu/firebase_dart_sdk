@@ -205,7 +205,7 @@ What the existing documentation establishes about the identity:
   user, and the security rules see none. To test rules as a user against the emulator, pass a
   mock user token: see [Security rules as a user](emulator_and_testing.md#security-rules-as-a-user).
 - **A server that should be subject to the rules** has to act as a Firebase Auth user:
-  `FirebaseUserAuth` (email and password, anonymous, or a custom token) works on the Dart VM.
+  `FirebaseAuth` (email and password, anonymous, or a custom token) works on the Dart VM.
   This package cannot create custom tokens; Google's `firebase_admin_sdk` can: see [Admin calls](admin.md).
 
 ## One instance per process

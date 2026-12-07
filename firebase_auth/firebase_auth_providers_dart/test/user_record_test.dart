@@ -10,7 +10,7 @@ import 'harness.dart';
 
 void main() {
   late FakeBackend backend;
-  late FirebaseUserAuth auth;
+  late FirebaseAuth auth;
   const String key = 'firebase_auth_providers_dart:$apiKey';
 
   setUp(() {

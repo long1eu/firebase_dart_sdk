@@ -7,7 +7,7 @@ import 'package:googleapis_auth/googleapis_auth.dart' as gapi;
 import 'package:http/http.dart' as http;
 
 import 'auth_exception.dart';
-import 'firebase_user_auth.dart';
+import 'firebase_auth.dart';
 import 'rs256.dart';
 
 /// An OAuth 2.0 access token and when it expires: what the `fetch` function of an [OAuthTokenProvider] returns.
@@ -40,7 +40,7 @@ class OAuthAccessToken {
 /// **These credentials bypass security rules.** A request made with the access token of a service account or of a
 /// developer is authorized by IAM (for Firestore: the `Cloud Datastore User` role), not by the security rules of
 /// the database, and `request.auth` is not a Firebase user. Use it on trusted machines only; in an application
-/// that end users run, use [FirebaseUserAuth].
+/// that end users run, use [FirebaseAuth].
 ///
 /// Use it by handing it to the app before the Firestore instance is created:
 ///

@@ -77,7 +77,7 @@ and 42 of 42 PASS against a dedicated production database.
   pushed frames and, in checks 38 to 42, the answers to its other requests, which hold only the kit's own data.
 - Credentials: the kit never reads or prints any. With `--create-user` it signs up a throwaway user
   (`database-verify-<run>@example.com`, a random 32-character password that lives in memory and is never printed or
-  stored) through `FirebaseUserAuth` (`firebase_auth_providers_dart`), and deletes that user at the end, also when
+  stored) through `FirebaseAuth` (`firebase_auth_providers_dart`), and deletes that user at the end, also when
   checks failed. If the deletion fails it prints the uid to delete by hand. The ID token is handed to the client and
   to the kit's own REST calls (`?auth=`); the URL of a REST call is never printed, and an HTTP error is reported by
   its type only, because its text would quote the URL. No service account is used.

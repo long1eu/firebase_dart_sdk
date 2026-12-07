@@ -12,7 +12,7 @@ const String link =
 
 void main() {
   late FakeBackend backend;
-  late FirebaseUserAuth auth;
+  late FirebaseAuth auth;
 
   setUp(() {
     backend = FakeBackend();

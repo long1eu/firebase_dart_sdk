@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 400" role="img" aria-labelledby="title desc" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
   <title id="title">What a FirebaseApp holds and who reads it</title>
-  <desc id="desc">A FirebaseApp holds its name, its FirebaseOptions, a token provider (authProvider), an App Check token provider (appCheckProvider) and the platform dependencies (connectivity events and storage). The token provider is set by FirebaseUserAuth.forApp or assigned from OAuthTokenProvider or your own provider; without one, requests carry no token. The App Check provider is yours. The platform dependencies are passed to FirebaseApp.withOptions. FirebaseFirestore.instanceFor(app: app) reads the options, the token provider and the connectivity events once, when the instance is created, and the App Check provider at each request; and app.delete() terminates the Firestore instances of the app.</desc>
+  <desc id="desc">A FirebaseApp holds its name, its FirebaseOptions, a token provider (authProvider), an App Check token provider (appCheckProvider) and the platform dependencies (connectivity events and storage). The token provider is set by FirebaseAuth.forApp or assigned from OAuthTokenProvider or your own provider; without one, requests carry no token. The App Check provider is yours. The platform dependencies are passed to FirebaseApp.withOptions. FirebaseFirestore.instanceFor(app: app) reads the options, the token provider and the connectivity events once, when the instance is created, and the App Check provider at each request; and app.delete() terminates the Firestore instances of the app.</desc>
   <style id="figure-theme">
     /* Palette shared by every figure in docs/images (see docs/images/README.md). */
     :root {
@@ -77,7 +77,7 @@
 
     <rect x="20" y="112" width="250" height="88" rx="6" fill="#f6f8fa" stroke="#57606a" stroke-dasharray="5 3"/>
     <text x="32" y="133" font-weight="600">a token provider</text>
-    <text x="32" y="151">FirebaseUserAuth.forApp(app),</text>
+    <text x="32" y="151">FirebaseAuth.forApp(app),</text>
     <text x="32" y="167">OAuthTokenProvider, or your own</text>
     <text x="32" y="187" fill="#57606a">firebase_auth_providers_dart</text>
 

@@ -1,7 +1,7 @@
-import 'firebase_user_auth.dart';
+import 'firebase_auth.dart';
 
 /// The password policy of the project or of a tenant (`PasswordPolicy` of FlutterFire and of the JS SDK), as
-/// `v2/passwordPolicy` of the Identity Toolkit API returns it. [FirebaseUserAuth.validatePassword] checks a password
+/// `v2/passwordPolicy` of the Identity Toolkit API returns it. [FirebaseAuth.validatePassword] checks a password
 /// against it.
 class PasswordPolicy {
   /// Creates the policy. [PasswordPolicy.fromResponse] creates them; you need this only for tests.
@@ -137,7 +137,7 @@ class PasswordPolicy {
       'PasswordPolicy(minPasswordLength: $minPasswordLength, enforcementState: $enforcementState)';
 }
 
-/// The result of [FirebaseUserAuth.validatePassword] (`PasswordValidationStatus` of FlutterFire and of the JS SDK).
+/// The result of [FirebaseAuth.validatePassword] (`PasswordValidationStatus` of FlutterFire and of the JS SDK).
 /// A requirement the policy does not have counts as met.
 class PasswordValidationStatus {
   /// Creates the status. [PasswordPolicy.validate] creates them; you need this only for tests.

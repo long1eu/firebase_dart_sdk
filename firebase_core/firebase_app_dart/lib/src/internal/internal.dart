@@ -11,7 +11,7 @@ import 'util/to_string_helper.dart';
 ///
 /// Assign an implementation to `FirebaseApp.authProvider` (or return it from
 /// `PlatformDependencies.authProvider`) before the Firestore instance of the app is created.
-/// `package:firebase_auth_providers_dart` has ready-made ones: `FirebaseUserAuth` for signed-in
+/// `package:firebase_auth_providers_dart` has ready-made ones: `FirebaseAuth` for signed-in
 /// users and `OAuthTokenProvider` for service accounts.
 ///
 /// How Firestore uses it:

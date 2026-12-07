@@ -31,10 +31,7 @@ Future<void> main(List<String> args) async {
     );
     exit(1);
   }
-  final FirebaseUserAuth auth = FirebaseUserAuth(
-    apiKey: args.first,
-    storage: storage,
-  );
+  final FirebaseAuth auth = FirebaseAuth(apiKey: args.first, storage: storage);
   try {
     await auth.restore();
     if (args.length > 1 && args[1] == 'logout') {

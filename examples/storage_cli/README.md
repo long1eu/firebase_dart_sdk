@@ -56,7 +56,7 @@ dart run storage_cli --bucket demo-test-auth.appspot.com --email me@example.com 
   --password correct-horse --create-account put hello.txt shared/hello.txt                # uploaded
 ```
 
-The tool signs in with `FirebaseUserAuth` from `firebase_auth_providers_dart`, which registers
+The tool signs in with `FirebaseAuth` from `firebase_auth_providers_dart`, which registers
 itself as the token provider of the `FirebaseApp`; `FirebaseStorage` reads the token from there for
 each request.
 

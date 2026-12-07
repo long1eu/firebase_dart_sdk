@@ -20,7 +20,7 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 
 Future<void> main() async {
-  final String? emulator = FirebaseUserAuth.emulatorHostFromEnvironment;
+  final String? emulator = FirebaseAuth.emulatorHostFromEnvironment;
   if (emulator == null) {
     print(
       'Set FIREBASE_AUTH_EMULATOR_HOST (see the comment at the top of this file).',
@@ -34,7 +34,7 @@ Future<void> main() async {
       projectId: 'demo-test',
     ),
   );
-  final FirebaseUserAuth auth = await FirebaseUserAuth.forApp(
+  final FirebaseAuth auth = await FirebaseAuth.forApp(
     app,
     emulatorHost: emulator,
   );

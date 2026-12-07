@@ -39,7 +39,7 @@ anything other than the defaults. Later calls return the same instance.
 
 Firestore follows the plugin's user: a sign-in, a sign-out or a switch of users restarts its
 streams with the new identity, and the pending writes of each user stay with that user, as with
-`FirebaseUserAuth` of `firebase_auth_providers_dart`.
+`FirebaseAuth` of `firebase_auth_providers_dart`.
 
 The plugin completes `signInWith...()` a moment before it reports the new user. When the next
 write must belong to the new user, wait for the bridge first:

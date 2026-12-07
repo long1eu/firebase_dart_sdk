@@ -32,7 +32,7 @@ in with it, verify the ID token the client gets, delete the user.
 sequenceDiagram
     participant T as Test or job
     participant A as Auth (firebase_admin_sdk)
-    participant C as Client (FirebaseUserAuth or FlutterFire)
+    participant C as Client (FirebaseAuth or FlutterFire)
     participant G as Firebase Auth
     T->>A: createUser, setCustomUserClaims
     A->>G: accounts (create), accounts:update (claims)
@@ -64,7 +64,7 @@ Future<void> main() async {
   final FirebaseApp app = FirebaseApp.initializeApp(
     options: const AppOptions(projectId: 'demo-test'),
   );
-  final FirebaseUserAuth client = FirebaseUserAuth(
+  final FirebaseAuth client = FirebaseAuth(
     apiKey: 'fake-api-key',
     emulatorHost: '127.0.0.1:9099',
   );

@@ -11,7 +11,7 @@ import 'harness.dart';
 
 void main() {
   late FakeBackend backend;
-  late FirebaseUserAuth auth;
+  late FirebaseAuth auth;
   late Map<String, Object?> policy;
 
   final Map<String, Object?> strict = <String, Object?>{
@@ -53,7 +53,7 @@ void main() {
       'https://identitytoolkit.googleapis.com/v2/passwordPolicy?key=$apiKey',
     );
     expect(request.headers['X-Firebase-Locale'], 'de');
-    expect(request.headers['X-Client-Version'], FirebaseUserAuth.clientVersion);
+    expect(request.headers['X-Client-Version'], FirebaseAuth.clientVersion);
 
     await auth.dispose();
     auth = backend.create(emulatorHost: '127.0.0.1:9099')

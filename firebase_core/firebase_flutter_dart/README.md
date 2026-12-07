@@ -3,7 +3,7 @@
 Unofficial. Not affiliated with Google or Firebase.
 
 Sets up the pure-Dart Firebase clients of this repository in a Flutter app in one call. It is
-for apps that use the Dart APIs directly (`FirebaseFirestore.instanceFor`, `FirebaseUserAuth`,
+for apps that use the Dart APIs directly (`FirebaseFirestore.instanceFor`, `FirebaseAuth`,
 `FirebaseDatabase`). An app on the FlutterFire API (`firebase_core`, `cloud_firestore`, ...) adds
 the `*_dart_platform` packages instead.
 
@@ -52,7 +52,7 @@ The one dependency brings the clients: `package:firebase_flutter_dart/firestore.
 | --- | --- |
 | Fills the options with the running app's package and signing SHA-1 (Android) or bundle ID (iOS, macOS), for an API key limited to the app (`firebase_app_identity`) | `AppIdentity.apply(options)` |
 | Creates the `FirebaseApp` with a `FlutterPlatformDependencies` | a `PlatformDependencies` subclass, `rxdart`, `connectivity_plus` |
-| Creates `FirebaseUserAuth` for the app, the token provider of Firestore and the Database, with the session in the platform's secure store (`firebase_auth_secure_storage_flutter`), and restores it | `FirebaseUserAuth.forApp(app, storage: SecureAuthStorage())` |
+| Creates `FirebaseAuth` for the app, the token provider of Firestore and the Database, with the session in the platform's secure store (`firebase_auth_secure_storage_flutter`), and restores it | `FirebaseAuth.forApp(app, storage: SecureAuthStorage())` |
 | Finds the application support directory for the caches | `path_provider` |
 
 Before it chooses, `initialize` probes the secure store: it writes, reads back and deletes a test
@@ -78,7 +78,7 @@ Then:
   once per database and keep the instance: a second client of the same database waits for the
   first one's cache file, then runs memory only. `emulatorHost` or `emulatorPort` selects the
   emulator (`localhost` and 9000 for the one not given).
-- `firebase.auth`: the `FirebaseUserAuth`. `initialize(authEmulatorHost: '127.0.0.1:9099')` sends
+- `firebase.auth`: the `FirebaseAuth`. `initialize(authEmulatorHost: '127.0.0.1:9099')` sends
   it to the Auth emulator.
 - When a desktop app is asked to quit, the Firestore instances are terminated and the databases
   closed, so the SQLite files are closed cleanly. `firebase.close()` does the same earlier.

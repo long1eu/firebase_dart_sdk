@@ -3,17 +3,17 @@
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 
 void main() {
-  final FirebaseUserAuth auth = FirebaseUserAuth(apiKey: 'key');
+  final FirebaseAuth auth = FirebaseAuth(apiKey: 'key');
   // ignore: avoid_print
   print(<Object?>[
     auth.uid,
-    FirebaseUserAuth.emulatorHostFromEnvironment,
+    FirebaseAuth.emulatorHostFromEnvironment,
     OAuthTokenProvider.datastoreScopes,
     InMemoryAuthStorage(),
     const FirebaseAuthException(code: 'code', message: 'message'),
     OAuthTokenProvider.serviceAccount,
     ServiceAccountKey.fromJson,
-    FirebaseUserAuth.emulatorOrigin,
+    FirebaseAuth.emulatorOrigin,
     WebAuthStorage.session,
     WebAuthStorage.local,
     IndexedDbAuthStorage.new,
