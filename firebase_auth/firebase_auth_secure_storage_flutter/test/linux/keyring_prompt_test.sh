@@ -143,7 +143,10 @@ inside() {
       check "refused as KeyringTimeout, unavailable" has 'result=error code=KeyringTimeout unavailable=true'
       check "the timers ran until the 60 s timeout (ticks before the result: $(ticks_before_result))" \
         test "$(ticks_before_result)" -ge 59
-      check "the prompt is still open after the app quit (the helper was blocked at exit)" prompt_window 2
+      # The last sample taken while the app ran: gnome-keyring closes the prompt once its caller is gone, so a look
+      # after the app quit cannot tell.
+      check "the prompt was still open when the app quit (the helper was blocked at exit)" \
+        test "$(tail -1 prompts.txt)" != -
       check "one prompt ($(prompts))" test "$(prompts)" -eq 1
       ;;
     n1)
@@ -192,7 +195,12 @@ inside() {
       check "refused as $code, unavailable" has "result=error code=$code unavailable=true"
       check "no second prompt ($(prompts) seen)" test "$(prompts)" -eq 1
       if [ "$name" = d3-locked ]; then
-        check "the plugin's item was not touched" diff -q item.before <(plugin_item)
+        # Still locked: secret-tool opens an unlock prompt, which the driver answers with the password.
+        answer 1 unlock &
+        plugin_item > item.after
+        wait
+        check "the plugin's item was read back" test -s item.after
+        check "the plugin's item was not touched" diff -q item.before item.after
       fi
       ;;
     l1-late | l1-after | l1-before)
