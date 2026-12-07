@@ -37,7 +37,7 @@ dependencies:
   # Service account keys and Application Default Credentials. Already part of
   # the dependency graph of cloud_firestore_dart (through package:grpc), like
   # crypto and http.
-  googleapis_auth: ^2.0.0
+  googleapis_auth: ^2.4.0
   http: ^1.2.0
   meta: ^1.11.0
   # The browser flows (the OAuth loopback sign-in, the reCAPTCHA page) and their presenters.
