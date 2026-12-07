@@ -705,6 +705,14 @@ void main() {
       proxy.reset();
 
       await expectLater(result, throwsA(_failure('unavailable')));
+
+      // The tearDown's `lossServer.shutdown()` finishes every connection the server still holds,
+      // and that finish never completes when the reset reaches the server after it began. Wait
+      // until the server has dropped the connection (and cancelled `hang`) first.
+      await _waitFor(
+        () => !lossService._hanging.single.hasListener,
+        'the server dropped the reset connection',
+      );
     });
 
     test('a server-sent UNKNOWN stays unknown with its message', () async {
