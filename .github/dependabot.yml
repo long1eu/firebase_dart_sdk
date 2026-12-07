@@ -20,6 +20,9 @@ updates:
       # Remove when the minimum Dart version reaches 3.13.
       - dependency-name: web
         versions: ['>=1.1.2']
+      # analyzer 14.7.0 needs Dart 3.13 too. Remove with the web rule.
+      - dependency-name: analyzer
+        versions: ['>=14.7.0']
     groups:
       pub:
         patterns:
