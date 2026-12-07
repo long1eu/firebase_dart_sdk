@@ -1,3 +1,8 @@
+## Unreleased
+
+- Requires grpc 5.2.1 and http2 3 (through `_firebase_transport_grpc_dart`). http2 3.1 fixed the reset race that
+  terminated a connection when a call was cancelled while its trailers were on their way; a test now pins the fix.
+
 ## 0.4.1
 
 - 0.4.0 left one case out of its list: an emulator behind TLS under a refused suffix (on Cloud Run, `*.run.app`)

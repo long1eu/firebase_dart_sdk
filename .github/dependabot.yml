@@ -23,6 +23,9 @@ updates:
       # analyzer 14.7.0 needs Dart 3.13 too. Remove with the web rule.
       - dependency-name: analyzer
         versions: ['>=14.7.0']
+      # googleapis_auth 2.4.0 needs Dart 3.9. Remove when the minimum Dart version reaches 3.9.
+      - dependency-name: googleapis_auth
+        versions: ['>=2.4.0']
     groups:
       pub:
         patterns:

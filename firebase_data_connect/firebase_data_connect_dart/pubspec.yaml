@@ -32,7 +32,7 @@ dependencies:
   # GrpcError types. Imported only behind dart.library.io; the web import check forbids
   # package:grpc/. Held to 5.2.x, as in _firebase_transport_grpc_dart: isFromServer
   # (lib/src/transport/grpc/response_parser.dart) reads grpc 5.2.0's trailer maps.
-  grpc: '>=5.2.0 <5.3.0'
+  grpc: '>=5.2.1 <5.3.0'
   # 1.6.0: AbortableRequest, and BrowserClient streams response bodies.
   http: ^1.6.0
   meta: ^1.11.0

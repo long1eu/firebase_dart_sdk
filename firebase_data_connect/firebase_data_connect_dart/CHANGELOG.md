@@ -1,3 +1,7 @@
+## Unreleased
+
+- Requires grpc 5.2.1 and http2 3 (through `_firebase_transport_grpc_dart`).
+
 ## 0.1.0
 
 First version. A pure-Dart client of Firebase Data Connect; it has not run against a production service yet.

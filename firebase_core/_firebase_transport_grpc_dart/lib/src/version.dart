@@ -2,4 +2,4 @@
 /// a test compares the two.
 ///
 /// A product passes `'grpc/$grpcVersion'` in the `extra` of `apiClientHeader`.
-const String grpcVersion = '5.2.0';
+const String grpcVersion = '5.2.1';
