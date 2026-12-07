@@ -34,5 +34,6 @@ export 'src/exceptions.dart'
         SecureAuthStorageException,
         SecureAuthStorageMigrationException,
         SecureAuthStorageMigrationIssue;
+export 'src/keyring_gate.dart' show KeyringGate, KeyringGateResult;
 export 'src/secure_auth_storage.dart'
     show MigrationIssueHandler, SecureAuthStorage;

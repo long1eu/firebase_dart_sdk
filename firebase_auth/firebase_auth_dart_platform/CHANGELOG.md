@@ -1,5 +1,16 @@
 ## Unreleased
 
+- Linux: a keyring prompt nobody answers no longer freezes the app at the first use of the default storage. The fix is
+  the keyring gate of `firebase_auth_secure_storage_flutter` (see its CHANGELOG): the probe of the default storage
+  waits for it at most 60 s, and a gate that times out, finds the keyring locked, meets a dismissed prompt or fails
+  is an unavailable store, so the run keeps its sessions in memory with the one line (code `KeyringTimeout`,
+  `KeyringLocked`, `KeyringUnreachable` or `KeyringGateFailed`). The rules of the default storage are unchanged: a
+  sign-in in such a run marks nothing, a sign-out marks `sign-out`. New way into a known residual: a user who answers
+  the prompt later than 60 s is signed out for that run although the keyring holds his session; if another account
+  signs in during it and nobody signs out, the next start restores the earlier session. Over an app's own
+  `SecureAuthStorage`, a first read now waits for the gate too (the prompt, or 60 s and then an error in
+  `authStateReady()`), and a sign-out that meets the timeout throws and is retried as before. Needs the next version
+  of `firebase_auth_secure_storage_flutter`; the constraint is raised when it is released.
 - Renamed `FirebaseUserAuth` to `FirebaseAuth` (matching FlutterFire).
 - Security: no change in this package; the fixes are in `firebase_auth_providers_dart` (see its CHANGELOG:
   a refused write of `setPersistence`, a sign-out after a refused write, what is known of each storage,

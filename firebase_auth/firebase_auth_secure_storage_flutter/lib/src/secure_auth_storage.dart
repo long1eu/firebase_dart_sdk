@@ -9,6 +9,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'exceptions.dart';
 import 'executable_stub.dart' if (dart.library.io) 'executable_io.dart';
+import 'keyring_gate.dart';
+import 'keyring_gate_stub.dart' if (dart.library.io) 'keyring_gate_io.dart';
 
 /// Receives the failed migration steps that did not fail the operation.
 typedef MigrationIssueHandler =
@@ -56,6 +58,23 @@ typedef MigrationIssueHandler =
 ///
 /// The operations of one instance run one at a time, in order, so that a
 /// move cannot overwrite a session written after it started.
+///
+/// On Linux the plugin calls libsecret on the platform thread, where the root
+/// isolate runs: a keyring prompt nobody answers (no keyring yet, or a locked
+/// one) would freeze the app, timers and all. So before the first plugin call
+/// of the process, a gate asks the keyring the same question from a helper
+/// isolate ([keyringGateTimeout] at most; one gate per process, for every
+/// instance): it stores, reads back and deletes an item
+/// `<namespace>/.gate-<pid>-<random>`, never a session. The plugin is called
+/// only after the gate passed, or found no D-Bus session bus (the plugin then
+/// fails at once, as before). Any other answer (a timeout, a locked keyring,
+/// a dismissed prompt, no Secret Service, any failure of the gate) fails the
+/// call with a [SecureAuthStorageException] whose `isUnavailable` is true
+/// (false for a delete) without a plugin call; the next call starts a new gate,
+/// except while a gate that timed out still runs, when it fails at once. A
+/// read, write or delete waits for the gate alike, so a first read can show
+/// the keyring prompt (or wait for the timeout) at the start of an app. Not
+/// under `flutter test` (`FLUTTER_TEST`), unless [keyringGateOverride] is set.
 ///
 /// ```dart
 /// // firebase_auth_dart_platform: one storage for every FlutterFire app.
@@ -147,6 +166,22 @@ class SecureAuthStorage implements AuthStorage {
           usesDataProtectionKeychain: true,
         ),
       );
+
+  /// How long the first storage call of the process waits for the keyring
+  /// gate of Linux. Tests shorten it.
+  @visibleForTesting
+  static Duration keyringGateTimeout = const Duration(seconds: 60);
+
+  /// Replaces the keyring gate of Linux in tests: on Linux (also under
+  /// `flutter test`, where the real gate does not run) every instance waits
+  /// for it before its first plugin call. Null: the real gate. Call
+  /// [resetKeyringGateForTesting] between tests.
+  @visibleForTesting
+  static KeyringGate? keyringGateOverride;
+
+  /// Forgets the answer and the run of the keyring gate of this process.
+  @visibleForTesting
+  static void resetKeyringGateForTesting() => resetKeyringGate();
 
   final String? _namespace;
 
@@ -268,10 +303,15 @@ class SecureAuthStorage implements AuthStorage {
     }
   }
 
-  static Future<T> _secure<T>(
-    String operation,
-    Future<T> Function() call,
-  ) async {
+  Future<T> _secure<T>(String operation, Future<T> Function() call) async {
+    final KeyringGateException? refused = await _keyringGate();
+    if (refused != null) {
+      throw SecureAuthStorageException(
+        platform: _platformName(),
+        operation: operation,
+        cause: refused,
+      );
+    }
     try {
       return await call();
     } on Exception catch (e) {
@@ -281,6 +321,24 @@ class SecureAuthStorage implements AuthStorage {
         cause: e,
       );
     }
+  }
+
+  /// The keyring gate of Linux: null when the plugin may be called.
+  Future<KeyringGateException?> _keyringGate() {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.linux) {
+      return Future<KeyringGateException?>.value();
+    }
+    final KeyringGate? gate =
+        keyringGateOverride ??
+        (runningUnderFlutterTest() ? null : probeKeyring);
+    if (gate == null) {
+      return Future<KeyringGateException?>.value();
+    }
+    return passKeyringGate(
+      gate,
+      accountPrefix: '$namespace/.gate',
+      timeout: keyringGateTimeout,
+    );
   }
 
   static String _platformName() => kIsWeb ? 'web' : defaultTargetPlatform.name;

@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
 
+import 'keyring_gate.dart';
+
 /// `errSecMissingEntitlement`: the app lacks the `keychain-access-groups` entitlement.
 const int _errSecMissingEntitlement = -34018;
 
@@ -32,8 +34,10 @@ const List<String> _dpapiAccessDenied = <String>[
 /// Thrown by `SecureAuthStorage.read` and `SecureAuthStorage.write` for every exception of
 /// `flutter_secure_storage` (a [PlatformException] of the native plugin, a
 /// [MissingPluginException] when the plugin is not registered, the exceptions of the Windows
-/// implementation). The session is never written anywhere else instead: [toString] names the
-/// platform, the cause and what to do.
+/// implementation), and on Linux when the keyring gate refused the call before the plugin was
+/// asked ([code] `KeyringTimeout`, `KeyringLocked`, `KeyringUnreachable` or
+/// `KeyringGateFailed`). The session is never written anywhere else instead: [toString] names
+/// the platform, the cause and what to do.
 class SecureAuthStorageException implements Exception {
   /// An exception for [operation] on [platform], caused by [cause].
   SecureAuthStorageException({
@@ -48,14 +52,21 @@ class SecureAuthStorageException implements Exception {
   /// What failed: `read`, `write` or `delete`.
   final String operation;
 
-  /// The exception of `flutter_secure_storage`.
+  /// The exception of `flutter_secure_storage`, or on Linux the refusal of the keyring gate.
   final Exception cause;
 
   /// The error code of the plugin when [cause] is a [PlatformException], for example
-  /// `KeyringLocked` on Linux or `Unexpected security result code` on iOS and macOS.
+  /// `KeyringLocked` on Linux or `Unexpected security result code` on iOS and macOS; on Linux
+  /// the code of the keyring gate when it refused the call: `KeyringTimeout` (no answer within
+  /// the timeout, a prompt may be waiting), `KeyringLocked`, `KeyringUnreachable` (no Secret
+  /// Service, a dismissed "new keyring" prompt) or `KeyringGateFailed`.
   String? get code {
     final Exception cause = this.cause;
-    return cause is PlatformException ? cause.code : null;
+    return switch (cause) {
+      PlatformException() => cause.code,
+      KeyringGateException() => cause.code,
+      _ => null,
+    };
   }
 
   /// What to do about it, for the platform, the error code and the operation. The remedy of a
@@ -68,8 +79,9 @@ class SecureAuthStorageException implements Exception {
   /// call failing.
   ///
   /// True for a [MissingPluginException] (no plugin: `flutter test`, a platform the app was not
-  /// built for), on Linux for a locked keyring (`KeyringLocked`) and for no Secret Service or no
-  /// D-Bus session bus (`secret_service_get_sync` failed), on iOS and macOS for
+  /// built for), on Linux for a locked keyring (`KeyringLocked`), for no Secret Service or no
+  /// D-Bus session bus (`secret_service_get_sync` failed) and for every refusal of the keyring
+  /// gate (a timeout, a locked keyring, a dismissed prompt, a failed check), on iOS and macOS for
   /// `errSecMissingEntitlement`, `errSecNotAvailable` and `errSecNoDefaultKeychain`, and on
   /// Windows when DPAPI refuses access (`CryptProtectData` or `CryptUnprotectData` fails with
   /// `E_ACCESSDENIED`, as in an SSH session or a service, which have no interactive logon).
@@ -160,7 +172,7 @@ class SecureAuthStorageMigrationException implements Exception {
 }
 
 bool _isUnavailable(String platform, Exception cause) {
-  if (cause is MissingPluginException) {
+  if (cause is MissingPluginException || cause is KeyringGateException) {
     return true;
   }
   if (platform == 'windows') {
@@ -192,6 +204,9 @@ bool _isDpapiAccessDenied(Exception cause) {
 }
 
 String _describe(Exception cause) {
+  if (cause is KeyringGateException) {
+    return '$cause; the plugin was not called';
+  }
   if (cause is PlatformException) {
     final Object? details = cause.details;
     final String detail = details is int ? ', status $details' : '';
@@ -202,8 +217,17 @@ String _describe(Exception cause) {
 
 String _deleteRemedy(String platform, Exception cause) {
   final Object? details = cause is PlatformException ? cause.details : null;
-  final String? code = cause is PlatformException ? cause.code : null;
+  final String? code = switch (cause) {
+    PlatformException() => cause.code,
+    KeyringGateException() => cause.code,
+    _ => null,
+  };
   final String why = switch ((platform, code, details)) {
+    _
+        when cause is KeyringGateException &&
+            cause.refusal == KeyringGateRefusal.timeout =>
+      'The keyring did not answer: a keyring prompt may be waiting. Answer it (unlock the '
+          'keyring), then sign out again.',
     _ when cause is MissingPluginException =>
       'The flutter_secure_storage plugin is not registered: run inside a Flutter app built for '
           'this platform, then sign out again.',
@@ -231,6 +255,9 @@ String _remedyFor(String platform, Exception cause) {
     return 'The flutter_secure_storage plugin is not registered: run inside a Flutter app built '
         'for this platform after adding the dependency (not in a plain Dart program), or fake '
         'the plugin in tests.';
+  }
+  if (cause is KeyringGateException) {
+    return _keyringGateRemedy(cause);
   }
   final Object? details = cause is PlatformException ? cause.details : null;
   final String? code = cause is PlatformException ? cause.code : null;
@@ -273,6 +300,25 @@ String _linuxRemedy(String? code) {
       'sessions, CI and containers have neither by default: start one (dbus-run-session, then '
       'gnome-keyring-daemon --unlock), or pass a FileAuthStorage of firebase_auth_providers_dart '
       'to keep the session in an owner-only file instead.';
+}
+
+/// The remedy of a read or write the keyring gate refused: what happened to the session, then
+/// what to do.
+String _keyringGateRemedy(KeyringGateException cause) {
+  const String untouched =
+      'Nothing was read from or written to the keyring: the session stored there was not '
+      'touched, and a caller that falls back (the default storage of '
+      'firebase_auth_dart_platform) keeps this run\'s session in memory.';
+  final String what = switch (cause.refusal) {
+    KeyringGateRefusal.timeout =>
+      'The keyring did not answer within ${cause.timeout.inSeconds} s; a keyring prompt may be '
+          'waiting. Unlock the keyring (or answer the prompt) and start the app again, or pass a '
+          'FileAuthStorage of firebase_auth_providers_dart.',
+    KeyringGateRefusal.locked => _linuxRemedy('KeyringLocked'),
+    KeyringGateRefusal.unreachable ||
+    KeyringGateRefusal.failed => _linuxRemedy(null),
+  };
+  return '$untouched $what';
 }
 
 String _appleRemedy(String platform, Object? status) {

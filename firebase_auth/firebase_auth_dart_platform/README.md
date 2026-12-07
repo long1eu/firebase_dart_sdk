@@ -117,9 +117,10 @@ run: it writes an entry (`<namespace>/.probe`), reads it back and deletes it. A 
 build without the keychain entitlement reads a missing key as null and fails only at the first write. Operations that
 start while the probe runs wait for it; the probe entry is deleted also when its read-back fails. When a step fails
 because the store as a whole cannot be used (`SecureAuthStorageException.isUnavailable`: no plugin, no Secret Service
-or D-Bus session bus, a locked keyring, a macOS build without the entitlement, Windows without an interactive logon
-such as an SSH session or a service, where DPAPI refuses access; or no services binding yet), **the session is kept in
-memory until the program ends, and is never written to a file**:
+or D-Bus session bus, a locked keyring, a Linux keyring prompt not answered within 60 s or dismissed, a macOS build
+without the entitlement, Windows without an interactive logon such as an SSH session or a service, where DPAPI refuses
+access; or no services binding yet), **the session is kept in memory until the program ends, and is never written to
+a file**:
 
 - The app starts signed out. Neither the secure store nor the old session file (below) is read.
 - A sign-in lasts until the program ends; the user signs in again at the next start.
@@ -130,6 +131,11 @@ memory until the program ends, and is never written to a file**:
   signed in during the run without it.
 - A sign-out in such a run is recorded in the marker (below): the session the store or the old file holds is deleted
   at the next start that can open the store. A sign-out with nobody signed in writes nothing here.
+
+On Linux the first call of the probe waits for the keyring gate of `firebase_auth_secure_storage_flutter` (its README,
+"Linux"): while a keyring prompt is open the app keeps running, and a prompt nobody answers within 60 s makes the run
+use memory instead of freezing the app. A user who answers the prompt later than that is signed out for the run,
+although the keyring holds his session; the next start uses the store.
 
 Any other failure of the probe is thrown by the operation that waited for it, and the next operation probes again.
 Once the probe has succeeded, a later failure in the same run is not a reason to switch: it is thrown. Other errors
@@ -313,7 +319,8 @@ CloudFirestoreDart.use();
 
 - It also holds when the product is used before `FirebaseAuth`: the instance of the app is created then, and its
   stored session restored. Requests issued while the session is still read wait for it (a storage read that does
-  not return, such as a keyring prompt left open, holds them).
+  not return holds them; a Linux keyring prompt left open holds them at most 60 s, the timeout of the keyring gate of
+  `firebase_auth_secure_storage_flutter`).
 - One case is not covered: a Firestore **write** (`set`, `add`, `update`, `delete`, a batch) issued before the
   restore ends is queued for no user, and is not sent as the restored user. Await
   `FirebaseAuth.instance.authStateChanges().first` before the first Firestore write of a start.

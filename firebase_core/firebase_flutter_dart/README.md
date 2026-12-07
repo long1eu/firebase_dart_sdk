@@ -58,10 +58,12 @@ The one dependency brings the clients: `package:firebase_flutter_dart/firestore.
 Before it chooses, `initialize` probes the secure store: it writes, reads back and deletes a test
 entry. A read alone cannot tell, because a macOS build without the `keychain-access-groups`
 entitlement reads a missing key as null and fails only at a write. When a step fails because the
-store cannot be used in this run (no Secret Service on Linux, no Keychain entitlement on macOS, no
-interactive logon on Windows), the session is kept **in memory only**: the user signs in again at
-the next start. It is never written to a plain file. The reason is printed once with
-`debugPrint`. Any other failure (a locked iOS device, for example) keeps the secure store, and the
+store cannot be used in this run (no Secret Service on Linux, a Linux keyring prompt not answered
+within 60 s or dismissed, no Keychain entitlement on macOS, no interactive logon on Windows), the
+session is kept **in memory only**: the user signs in again at the next start. It is never written
+to a plain file. The reason is printed once with `debugPrint`. On Linux the probe waits for the
+keyring gate of `firebase_auth_secure_storage_flutter`, so an open keyring prompt no longer freezes
+the app. Any other failure (a locked iOS device, for example) keeps the secure store, and the
 app starts signed out when the session cannot be read.
 
 If a step fails, `initialize` deletes the app it created before it rethrows, so it can be called

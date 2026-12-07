@@ -4,6 +4,7 @@
 
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'dart:isolate' show RemoteError;
 
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     show AuthStorage, InMemoryAuthStorage;
@@ -11,6 +12,8 @@ import 'package:firebase_auth_secure_storage_flutter/firebase_auth_secure_storag
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:secure_flow_store/secure_flow_store.dart'
+    show SecretStoreProbeException;
 
 const MethodChannel _channel = MethodChannel(
   'plugins.it_nomads.com/flutter_secure_storage',
@@ -118,6 +121,8 @@ const String _stored = 'firebase_auth_secure_storage:sandbox/$_key';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  // Before any test shortens it.
+  final Duration defaultGateTimeout = SecureAuthStorage.keyringGateTimeout;
   late FakeSecureStore store;
   late List<SecureAuthStorageMigrationIssue> issues;
 
@@ -501,6 +506,293 @@ void main() {
     });
   });
 
+  group('the keyring gate of Linux', () {
+    // A fake gate through SecureAuthStorage.keyringGateOverride: the real one
+    // (a helper isolate on libsecret) does not run under flutter test. The
+    // decision table: the plugin is called only after a pass or "no session
+    // bus"; every other answer refuses without a plugin call, as unavailable
+    // (never for a delete).
+    late List<String> gateCalls;
+
+    void gateAnswers(FutureOr<KeyringGateResult> Function() answer) {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      SecureAuthStorage.keyringGateOverride = (String accountPrefix) async {
+        gateCalls.add(accountPrefix);
+        return answer();
+      };
+    }
+
+    setUp(() {
+      gateCalls = <String>[];
+      SecureAuthStorage.resetKeyringGateForTesting();
+      SecureAuthStorage.keyringGateTimeout = const Duration(milliseconds: 100);
+    });
+
+    tearDown(() {
+      SecureAuthStorage.keyringGateOverride = null;
+      SecureAuthStorage.keyringGateTimeout = const Duration(seconds: 60);
+      SecureAuthStorage.resetKeyringGateForTesting();
+    });
+
+    test('the timeout is 60 s', () {
+      expect(defaultGateTimeout, const Duration(seconds: 60));
+    });
+
+    test('passed: the plugin is called, and the gate runs once per process, '
+        'for every instance', () async {
+      gateAnswers(() => KeyringGateResult.passed);
+      await storage(namespace: 'ns').write(_key, _session);
+      expect(await storage(namespace: 'ns').read(_key), _session);
+      await storage(namespace: 'other').write(_key, null);
+      expect(store.methods, <String>['write', 'read', 'delete']);
+      expect(gateCalls, <String>['ns/.gate']);
+    });
+
+    test('the probe items are named after the namespace', () async {
+      gateAnswers(() => KeyringGateResult.passed);
+      await storage(namespace: 'ns').read(_key);
+      expect(gateCalls, <String>['ns/.gate']);
+    });
+
+    test('no session bus: the plugin is called and fails as before, '
+        'unavailable; the gate is not asked again', () async {
+      gateAnswers(() => KeyringGateResult.noSessionBus);
+      store.failures['write'] = PlatformException(
+        code: 'Libsecret error',
+        message: 'secret_service_get_sync: Cannot autolaunch D-Bus',
+      );
+      final SecureAuthStorageException e =
+          await _errorOf(storage(namespace: 'ns').write(_key, _session))
+              as SecureAuthStorageException;
+      expect(e.code, 'Libsecret error');
+      expect(e.isUnavailable, isTrue);
+      expect(store.methods, <String>['write']);
+      await _errorOf(storage(namespace: 'ns').write(_key, _session));
+      expect(gateCalls, hasLength(1));
+    });
+
+    final Map<String, (FutureOr<KeyringGateResult> Function(), String)>
+    refusals = <String, (FutureOr<KeyringGateResult> Function(), String)>{
+      'locked': (() => KeyringGateResult.locked, 'KeyringLocked'),
+      'unreachable (a dismissed "new keyring" prompt, no Secret Service)': (
+        () => KeyringGateResult.unreachable,
+        'KeyringUnreachable',
+      ),
+      'a SecretStoreProbeException': (
+        () => throw const SecretStoreProbeException(
+          operation: 'read',
+          cause: FormatException('misbehaving store'),
+        ),
+        'KeyringGateFailed',
+      ),
+      'an error (a RemoteError of the helper)': (
+        () => throw RemoteError('lookup failed', ''),
+        'KeyringGateFailed',
+      ),
+      'a StateError': (() => throw StateError('bug'), 'KeyringGateFailed'),
+    };
+    for (final MapEntry<
+          String,
+          (FutureOr<KeyringGateResult> Function(), String)
+        >
+        refusal
+        in refusals.entries) {
+      test(
+        '${refusal.key}: refused without a plugin call, unavailable for a '
+        'read and a write, not for a delete; the next call asks again',
+        () async {
+          gateAnswers(refusal.value.$1);
+          final SecureAuthStorage s = storage(namespace: 'ns');
+          final SecureAuthStorageException read =
+              await _errorOf(s.read(_key)) as SecureAuthStorageException;
+          final SecureAuthStorageException write =
+              await _errorOf(s.write(_key, _session))
+                  as SecureAuthStorageException;
+          final SecureAuthStorageException delete =
+              await _errorOf(s.write(_key, null)) as SecureAuthStorageException;
+          expect(store.calls, isEmpty);
+          expect(store.values, isEmpty);
+          for (final SecureAuthStorageException e
+              in <SecureAuthStorageException>[read, write, delete]) {
+            expect(e.platform, 'linux');
+            expect(e.code, refusal.value.$2);
+          }
+          expect(read.operation, 'read');
+          expect(read.isUnavailable, isTrue);
+          expect(write.isUnavailable, isTrue);
+          expect(delete.operation, 'delete');
+          expect(delete.isUnavailable, isFalse);
+          expect(read.toString(), contains('the plugin was not called'));
+          expect(read.remedy, contains('was not touched'));
+          expect(delete.remedy, contains('may still be in the secure store'));
+          expect(delete.remedy, isNot(contains('FileAuthStorage')));
+          // A gate that ended is not kept: each call asked again.
+          expect(gateCalls, hasLength(3));
+        },
+      );
+    }
+
+    test('locked: the remedy of a locked keyring', () async {
+      gateAnswers(() => KeyringGateResult.locked);
+      final SecureAuthStorageException e =
+          await _errorOf(storage().write(_key, _session))
+              as SecureAuthStorageException;
+      expect(e.remedy, contains('unlock the login keyring'));
+      final SecureAuthStorageException delete =
+          await _errorOf(storage().write(_key, null))
+              as SecureAuthStorageException;
+      expect(delete.remedy, contains('unlock it and sign out again'));
+    });
+
+    test('unreachable: the general remedy of Linux', () async {
+      gateAnswers(() => KeyringGateResult.unreachable);
+      final SecureAuthStorageException e =
+          await _errorOf(storage().read(_key)) as SecureAuthStorageException;
+      expect(e.remedy, contains('gnome-keyring-daemon --unlock'));
+    });
+
+    test('after a refusal, a pass lets the calls through', () async {
+      KeyringGateResult answer = KeyringGateResult.locked;
+      gateAnswers(() => answer);
+      await _errorOf(storage(namespace: 'ns').write(_key, _session));
+      answer = KeyringGateResult.passed;
+      await storage(namespace: 'ns').write(_key, _session);
+      expect(store.values, <String, String>{'ns/$_key': _session});
+      expect(gateCalls, hasLength(2));
+    });
+
+    group('timeout', () {
+      late Completer<KeyringGateResult> helper;
+
+      setUp(() {
+        helper = Completer<KeyringGateResult>();
+        gateAnswers(() => helper.future);
+      });
+
+      test('no answer within the timeout: KeyringTimeout, unavailable, no '
+          'plugin call', () async {
+        final SecureAuthStorageException e =
+            await _errorOf(storage().write(_key, _session))
+                as SecureAuthStorageException;
+        expect(e.code, 'KeyringTimeout');
+        expect(e.isUnavailable, isTrue);
+        expect(e.cause.toString(), contains('did not answer within'));
+        expect(e.remedy, contains('a keyring prompt may be waiting'));
+        expect(e.remedy, contains('was not touched'));
+        expect(store.calls, isEmpty);
+      });
+
+      test('the remedy names the timeout in seconds', () async {
+        SecureAuthStorage.keyringGateTimeout = const Duration(seconds: 1);
+        final SecureAuthStorageException e =
+            await _errorOf(storage().read(_key)) as SecureAuthStorageException;
+        expect(e.remedy, contains('within 1 s'));
+      });
+
+      test('a delete that meets the timeout is not unavailable and says to '
+          'answer the prompt', () async {
+        final SecureAuthStorageException e =
+            await _errorOf(storage().write(_key, null))
+                as SecureAuthStorageException;
+        expect(e.code, 'KeyringTimeout');
+        expect(e.isUnavailable, isFalse);
+        expect(e.remedy, contains('Answer it'));
+        expect(e.remedy, contains('sign out again'));
+        expect(store.calls, isEmpty);
+      });
+
+      test('while the helper still runs, later calls fail at once: no second '
+          'wait, no second helper, no plugin call', () async {
+        await _errorOf(storage().read(_key));
+        SecureAuthStorage.keyringGateTimeout = const Duration(hours: 1);
+        final SecureAuthStorageException e =
+            await _errorOf(
+                  storage(namespace: 'ns').write(_key, _session),
+                ).timeout(const Duration(seconds: 5))
+                as SecureAuthStorageException;
+        expect(e.code, 'KeyringTimeout');
+        expect(gateCalls, hasLength(1));
+        expect(store.calls, isEmpty);
+      });
+
+      test('a late pass: later calls reach the plugin', () async {
+        await _errorOf(storage().read(_key));
+        helper.complete(KeyringGateResult.passed);
+        await _settle();
+        await storage().write(_key, _session);
+        expect(store.methods, <String>['write']);
+        expect(gateCalls, hasLength(1));
+      });
+
+      test('a late failure: the next call starts a new gate', () async {
+        await _errorOf(storage().read(_key));
+        helper.completeError(StateError('helper died'));
+        await _settle();
+        final Completer<KeyringGateResult> second =
+            Completer<KeyringGateResult>()..complete(KeyringGateResult.passed);
+        gateAnswers(() => second.future);
+        await storage().write(_key, _session);
+        expect(store.methods, <String>['write']);
+        expect(gateCalls, hasLength(2));
+      });
+
+      test('callers that start while the gate runs share it', () async {
+        SecureAuthStorage.keyringGateTimeout = const Duration(seconds: 5);
+        final Future<void> first = storage().write(_key, _session);
+        final Future<String?> second = storage(namespace: 'ns').read(_key);
+        await _settle();
+        helper.complete(KeyringGateResult.passed);
+        await first;
+        expect(await second, isNull);
+        expect(gateCalls, hasLength(1));
+        expect(store.methods, <String>['write', 'read']);
+      });
+
+      test('a sign-out refused by the gate still deletes from migrateFrom, '
+          'and throws', () async {
+        final RecordingStorage old = RecordingStorage()..seed(_key, _session);
+        final Object error = await _errorOf(
+          storage(migrateFrom: old).write(_key, null),
+        );
+        expect((error as SecureAuthStorageException).code, 'KeyringTimeout');
+        expect(old.peek(_key), isNull);
+        expect(store.calls, isEmpty);
+      });
+
+      test(
+        'a read refused by the gate moves nothing from migrateFrom',
+        () async {
+          final RecordingStorage old = RecordingStorage()..seed(_key, _session);
+          await _errorOf(storage(migrateFrom: old).read(_key));
+          expect(old.calls, isEmpty);
+          expect(old.peek(_key), _session);
+        },
+      );
+    });
+
+    test('no gate on Android, iOS, macOS and Windows', () async {
+      gateAnswers(() => KeyringGateResult.locked);
+      for (final TargetPlatform platform in <TargetPlatform>[
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+      ]) {
+        debugDefaultTargetPlatformOverride = platform;
+        await storage(namespace: 'ns').write(_key, _session);
+      }
+      expect(gateCalls, isEmpty);
+      expect(store.methods, hasLength(4));
+    });
+
+    test('no real gate under flutter test: on Linux without an override the '
+        'plugin is called at once', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      await storage(namespace: 'ns').write(_key, _session);
+      expect(store.methods, <String>['write']);
+    });
+  });
+
   group('isUnavailable', () {
     SecureAuthStorageException error(String platform, Exception cause) =>
         SecureAuthStorageException(
@@ -789,3 +1081,7 @@ Future<Object> _errorOf(Future<Object?> future) async {
   }
   fail('expected an error');
 }
+
+/// Lets the callbacks of completed futures and of zero timers run.
+Future<void> _settle() =>
+    Future<void>.delayed(const Duration(milliseconds: 20));
