@@ -42,6 +42,14 @@ Future<void> appCheckReadme_the_debug_provider_1() async {
   final String debugToken = DebugAppCheckProvider.generateDebugToken();
 }
 
+// README.md#the-recaptcha-enterprise-provider-web/1
+Future<void> appCheckReadme_the_recaptcha_enterprise_provider_web_1() async {
+  final FirebaseAppCheck appCheck = FirebaseAppCheck(
+    app,
+    provider: RecaptchaEnterpriseAppCheckProvider(siteKey: '6LcXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'),
+  );
+}
+
 // README.md#the-custom-provider/1
 Future<void> appCheckReadme_the_custom_provider_1() async {
   Future<String> mintTokenOnMyServer({required bool limitedUse}) async {

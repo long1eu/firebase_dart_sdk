@@ -9,6 +9,8 @@ import 'package:fake_async/fake_async.dart';
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
 import 'package:firebase_app_check_dart/src/clocks.dart';
 import 'package:http/http.dart' as http;
+import 'package:secure_flow/secure_flow.dart'
+    show RecaptchaPresenter, RecaptchaRequest, SecurePresenterKind;
 
 // ---------------------------------------------------------------------------------------------
 // Clocks
@@ -572,4 +574,38 @@ final class ScriptedClient extends http.BaseClient {
 
   @override
   void close() => closeCount++;
+}
+
+/// A `RecaptchaPresenter` of the test: it records each request and answers with what [answer]
+/// returns (or throws). Nothing of it touches a page.
+///
+/// By default every check answers at once with a new token, `fake-recaptcha-token-<n>`.
+final class FakeRecaptchaPresenter implements RecaptchaPresenter {
+  /// A presenter that answers each check with [answer], or with a new token at once.
+  FakeRecaptchaPresenter([this.answer]);
+
+  /// What a check returns; called once per check, with the request. Replaceable between checks.
+  Future<String> Function(RecaptchaRequest request)? answer;
+
+  /// The request of each check, in order.
+  final List<RecaptchaRequest> requests = <RecaptchaRequest>[];
+
+  /// The tokens the default answer gave, in order.
+  final List<String> tokens = <String>[];
+
+  @override
+  SecurePresenterKind get kind => SecurePresenterKind.inPage;
+
+  @override
+  Future<String> recaptcha(RecaptchaRequest request) {
+    requests.add(request);
+    final Future<String> Function(RecaptchaRequest request)? answer =
+        this.answer;
+    if (answer != null) {
+      return answer(request);
+    }
+    final String token = 'fake-recaptcha-token-${requests.length}';
+    tokens.add(token);
+    return Future<String>.value(token);
+  }
 }

@@ -30,6 +30,10 @@ enum AppCheckErrorCode {
   /// The custom provider's callback did not answer in time.
   providerTimeout('provider-timeout'),
 
+  /// The reCAPTCHA check of a reCAPTCHA provider gave no token: its script did not load, the
+  /// check failed, or it did not answer in time.
+  recaptchaError('recaptcha-error'),
+
   /// The instance was closed.
   appCheckClosed('app-check-closed'),
 
@@ -67,6 +71,7 @@ enum AppCheckErrorCode {
 /// | `throttled` | token requests are paused after a failure, until about [retryAfter] |
 /// | `provider-error` | the custom provider's callback threw (see [cause]) or returned a token that breaks a rule |
 /// | `provider-timeout` | the custom provider's callback did not answer in 7 s |
+/// | `recaptcha-error` | the reCAPTCHA check of a reCAPTCHA provider gave no token: its script did not load, the check failed or returned nothing usable, or there was no answer in time (the [message] says which); nothing was sent to the App Check server and [cause] is null |
 /// | `app-check-closed` | the instance was closed |
 ///
 /// Misuse is not one of these: a missing or malformed option of the app is an [ArgumentError] at
@@ -174,6 +179,32 @@ enum ProviderProblem {
   final String text;
 }
 
+/// Why the reCAPTCHA step of a reCAPTCHA provider gave no token.
+@internal
+enum RecaptchaProblem {
+  /// Google's script did not load: blocked, offline, refused by the page's content security
+  /// policy, or the page enforces Trusted Types.
+  scriptLoad('could not load the reCAPTCHA script'),
+
+  /// The loader's own time for the script ended during the mint.
+  loadTimeout('did not get the reCAPTCHA script in time'),
+
+  /// reCAPTCHA refused to make a token (the wrong kind of key, a domain that is not allowed, a
+  /// rejected promise), or the step threw anything else.
+  widget('could not make a reCAPTCHA token'),
+
+  /// The token is empty, not a string, or larger than 16 KiB.
+  noToken('got no usable reCAPTCHA token'),
+
+  /// No reCAPTCHA token within the provider deadline, or too little of it left for the exchange.
+  timeout('did not get a reCAPTCHA token in time');
+
+  const RecaptchaProblem(this.text);
+
+  /// The end of the exception's message.
+  final String text;
+}
+
 /// `fetch-network-error`: the exchange could not be sent or read.
 @internal
 FirebaseAppCheckException fetchNetworkError() =>
@@ -242,6 +273,15 @@ FirebaseAppCheckException providerTimeout() => const FirebaseAppCheckException(
   code: 'provider-timeout',
   message: 'The custom App Check provider timed out.',
 );
+
+/// `recaptcha-error`: the reCAPTCHA step gave no token. What the step threw is not kept: a
+/// JavaScript error object of the page can print anything.
+@internal
+FirebaseAppCheckException recaptchaError(RecaptchaProblem problem) =>
+    FirebaseAppCheckException(
+      code: 'recaptcha-error',
+      message: 'The App Check reCAPTCHA provider ${problem.text}.',
+    );
 
 /// `app-check-closed`: a call after `close()`, or one that was waiting when it ran.
 @internal

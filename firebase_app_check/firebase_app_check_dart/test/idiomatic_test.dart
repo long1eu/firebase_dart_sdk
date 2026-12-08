@@ -115,6 +115,7 @@ void main() {
       final String kind = switch (provider) {
         DebugAppCheckProvider() => 'debug',
         CustomAppCheckProvider() => 'custom',
+        RecaptchaEnterpriseAppCheckProvider() => 'recaptcha-enterprise',
       };
       expect(kind, 'debug');
     });
@@ -274,6 +275,7 @@ void main() {
           'throttled',
           'provider-error',
           'provider-timeout',
+          'recaptcha-error',
           'app-check-closed',
         ],
       );

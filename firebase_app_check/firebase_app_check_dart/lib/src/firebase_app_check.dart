@@ -17,6 +17,8 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_installations_dart/firebase_installations_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
+import 'package:secure_flow/secure_flow.dart'
+    show InPageRecaptchaPresenter, RecaptchaPresenter;
 
 /// App Check for one [FirebaseApp]: gets App Check tokens from a provider, caches the session
 /// token, refreshes it before it expires, and hands it to the Firebase services of the app.
@@ -54,8 +56,8 @@ final class FirebaseAppCheck {
   ///   [FirebaseAppCheck.autoRefresh].
   /// - [install]: set [tokenProvider] as `app.appCheckProvider`, so the services of the app use
   ///   it. Pass false for a second instance of an app.
-  /// - [httpClient]: the client of the debug provider's requests. It is not closed here; one
-  ///   created here is closed by [close].
+  /// - [httpClient]: the client of the token requests of a debug or a reCAPTCHA provider. It is
+  ///   not closed here; one created here is closed by [close].
   /// - [logger]: receives the log lines. Without it nothing is logged or printed. What it throws
   ///   is dropped.
   ///
@@ -63,8 +65,12 @@ final class FirebaseAppCheck {
   ///
   /// A configuration mistake fails here and not at the first token request. Throws an
   /// [ArgumentError] when the `apiKey`, `appId` or `projectId` of the app is missing, empty or
-  /// malformed and [provider] is a [DebugAppCheckProvider]; its text names the option and never
-  /// its value. A [CustomAppCheckProvider] needs none of them.
+  /// malformed and [provider] is a [DebugAppCheckProvider] or a
+  /// [RecaptchaEnterpriseAppCheckProvider]; its text names the option and never its value. A
+  /// [CustomAppCheckProvider] needs none of them.
+  ///
+  /// With a [RecaptchaEnterpriseAppCheckProvider] nothing is added to the page here either:
+  /// Google's script is loaded by the first token request.
   ///
   /// Throws a [StateError] when [install] is true and the app already has a token provider that
   /// is not the one a closed [FirebaseAppCheck] left behind.
@@ -88,11 +94,14 @@ final class FirebaseAppCheck {
     clock: null,
     elapsed: null,
     random: null,
+    recaptchaPresenter: null,
   );
 
   /// Like the main constructor, with the hooks that tests need: [serverOrigin] (the token
   /// endpoint), [clock] (the wall clock), [elapsed] (the time since an arbitrary start, which
-  /// never goes back) and [random] (a number in [0, 1), for jitter). Not for application code.
+  /// never goes back), [random] (a number in [0, 1), for jitter) and [recaptchaPresenter] (what
+  /// runs the reCAPTCHA check of a reCAPTCHA provider, in place of the page's own; the only way
+  /// to replace it). Not for application code.
   @visibleForTesting
   factory FirebaseAppCheck.test(
     FirebaseApp app, {
@@ -106,6 +115,7 @@ final class FirebaseAppCheck {
     DateTime Function()? clock,
     Duration Function()? elapsed,
     double Function()? random,
+    RecaptchaPresenter? recaptchaPresenter,
   }) => FirebaseAppCheck._create(
     app,
     provider: provider,
@@ -118,6 +128,7 @@ final class FirebaseAppCheck {
     clock: clock,
     elapsed: elapsed,
     random: random,
+    recaptchaPresenter: recaptchaPresenter,
   );
 
   factory FirebaseAppCheck._create(
@@ -132,14 +143,18 @@ final class FirebaseAppCheck {
     required DateTime Function()? clock,
     required Duration Function()? elapsed,
     required double Function()? random,
+    required RecaptchaPresenter? recaptchaPresenter,
   }) {
     final Uri origin = checkOrigin(serverOrigin ?? _defaultOrigin);
     final FirebaseOptions options = app.options;
-    final bool debug = switch (provider) {
-      DebugAppCheckProvider() => true,
-      CustomAppCheckProvider() => false,
+    // Whether the provider trades a credential at the App Check server, and whether that
+    // credential comes from a reCAPTCHA check in the page.
+    final (bool exchanges, bool debug, bool recaptcha) = switch (provider) {
+      DebugAppCheckProvider() => (true, true, false),
+      RecaptchaEnterpriseAppCheckProvider() => (true, false, true),
+      CustomAppCheckProvider() => (false, false, false),
     };
-    if (debug) {
+    if (exchanges) {
       ExchangeClient.checkOptions(options);
     }
     final AppCheckSeam? leftBehind = install ? _seamLeftOn(app) : null;
@@ -148,18 +163,24 @@ final class FirebaseAppCheck {
     final Completer<void> closeSignal = Completer<void>();
     final Clocks clocks = _clocksOf(clock, elapsed);
     final double Function() draw = random ?? Random().nextDouble;
-    final http.Client? ownedClient = debug && httpClient == null
+    final http.Client? ownedClient = exchanges && httpClient == null
         ? http.Client()
         : null;
     final TokenManager manager = TokenManager(
       provider: provider,
       exchangeClient: _exchangeClientOf(
-        debug ? httpClient ?? ownedClient : null,
+        exchanges ? httpClient ?? ownedClient : null,
         options,
         origin: origin,
         clocks: clocks,
         closed: closeSignal.future,
       ),
+      // One presenter for this instance, called directly: no flow, and never a presenter of
+      // another kind (a loopback page would attest a browser on localhost, not the app).
+      // Constructing it adds nothing to the page; with another provider there is none at all.
+      recaptchaPresenter: recaptcha
+          ? recaptchaPresenter ?? InPageRecaptchaPresenter()
+          : null,
       tokenStore: _tokenStoreOf(
         store,
         app,
@@ -403,8 +424,8 @@ final class FirebaseAppCheck {
     );
   }
 
-  /// The exchange client of a debug provider; [client] is null for a custom provider, which sends
-  /// no request. A missing `projectId` is passed on empty: the first exchange refuses it.
+  /// The exchange client of a debug or a reCAPTCHA provider; [client] is null for a custom
+  /// provider, which sends no request. A missing `projectId` is passed on empty: the first exchange refuses it.
   static ExchangeClient? _exchangeClientOf(
     http.Client? client,
     FirebaseOptions options, {

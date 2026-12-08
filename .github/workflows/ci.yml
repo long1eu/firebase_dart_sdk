@@ -267,6 +267,9 @@ jobs:
               - 'firebase_core/_firebase_transport_dart/pubspec.yaml'
               - 'firebase_installations/firebase_installations_dart/lib/**'
               - 'firebase_installations/firebase_installations_dart/pubspec.yaml'
+              # The in-page reCAPTCHA presenter of the reCAPTCHA Enterprise provider.
+              - 'secure_flow/secure_flow/lib/**'
+              - 'secure_flow/secure_flow/pubspec.yaml'
               - 'tool/check_web_imports.dart'
               # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
               - 'pubspec.yaml'

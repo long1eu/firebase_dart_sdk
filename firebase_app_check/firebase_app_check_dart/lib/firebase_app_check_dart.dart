@@ -26,6 +26,7 @@ export 'package:firebase_app_check_dart/src/provider.dart'
         AppCheckTokenCallback,
         AppCheckTokenRequest,
         CustomAppCheckProvider,
-        DebugAppCheckProvider;
+        DebugAppCheckProvider,
+        RecaptchaEnterpriseAppCheckProvider;
 export 'package:firebase_installations_dart/firebase_installations_dart.dart'
     show KeyValueStore, MemoryKeyValueStore;

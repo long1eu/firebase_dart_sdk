@@ -1,7 +1,7 @@
 name: firebase_app_check_dart
 description: >-
-  Firebase App Check for pure Dart: debug and custom providers, token caching
-  and refresh, on the VM and the web.
+  Firebase App Check for pure Dart: debug, custom and (web) reCAPTCHA Enterprise
+  providers, token caching and refresh, on the VM and the web.
 version: 0.2.0
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_app_check/firebase_app_check_dart
@@ -29,6 +29,10 @@ dependencies:
   firebase_installations_dart: ^0.1.0
   http: ^1.6.0
   meta: ^1.11.0
+  # The in-page reCAPTCHA presenter of the reCAPTCHA Enterprise provider (web). The provider needs the
+  # RecaptchaRequest.enterprise constructor and InPageRecaptchaPresenter.isSupported of the next
+  # secure_flow release; raise this constraint to that release when it is published.
+  secure_flow: ^0.4.3
 
 dev_dependencies:
   args: ^2.5.0

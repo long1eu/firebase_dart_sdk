@@ -1,7 +1,8 @@
 // The exchange cases of the JS SDK's `packages/app-check/src/client.test.ts` (lines 38-202 at
 // a086865), each run through the debug exchange and keeping the JS case's name. The JS file has
-// no debug-exchange case of its own; its two reCAPTCHA request-shape cases have no counterpart
-// here (0.1.0 has no reCAPTCHA provider), and request_shape_test.dart covers the debug request.
+// no debug-exchange case of its own. Its reCAPTCHA Enterprise request-shape case is in
+// recaptcha_provider_test.dart ("the request"); its reCAPTCHA v3 case has no counterpart here
+// (there is no v3 provider yet), and request_shape_test.dart covers the debug request.
 //
 // The JS messages carry the original error text (`originalErrorMessage`); this package's messages
 // are fixed texts (App Check specification v3, 5.9), so the cases check the code and the fixed

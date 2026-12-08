@@ -6,6 +6,8 @@ import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
+import 'package:firebase_app_check_dart/src/provider.dart'
+    show uncheckedRecaptchaEnterpriseProvider;
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 
 import 'fakes.dart';
@@ -22,6 +24,9 @@ const String fakeProjectId = 'demo-app-check';
 /// A debug token in the version 4 UUID form, obviously fake. Tests that look for a leaked debug
 /// token search for this string (in any case).
 const String fakeDebugToken = 'deb00000-0000-4000-8000-00000000dead';
+
+/// A reCAPTCHA Enterprise site key in the form Google gives them, obviously fake.
+const String fakeSiteKey = '6LcFakeAppCheckSiteKey-for_tests_00000001';
 
 /// The App Check token the exchange of a test usually returns.
 const String fakeAppCheckToken = 'fake-app-check-token-1';
@@ -123,9 +128,46 @@ final class AppCheckRig {
     name: name,
   );
 
+  /// A rig whose `FirebaseAppCheck` uses a reCAPTCHA Enterprise provider for [siteKey] and gets
+  /// its reCAPTCHA tokens from [presenter] (a new [FakeRecaptchaPresenter] without one).
+  ///
+  /// The provider is made without the web-page check, so the rig works on the VM and in a
+  /// browser alike. [script] seeds [client]; the other parameters are those of
+  /// [AppCheckRig.debug].
+  factory AppCheckRig.recaptcha({
+    String siteKey = fakeSiteKey,
+    FakeRecaptchaPresenter? presenter,
+    List<ScriptStep> script = const <ScriptStep>[],
+    FakeAsync? fakeTime,
+    FakeClocks? clocks,
+    KeyValueStore? store,
+    bool useStore = true,
+    bool autoRefresh = true,
+    bool install = true,
+    double Function()? random,
+    Uri? serverOrigin,
+    FirebaseOptions? options,
+    String? name,
+  }) => AppCheckRig._(
+    provider: uncheckedRecaptchaEnterpriseProvider(siteKey),
+    client: ScriptedClient(script),
+    presenter: presenter ?? FakeRecaptchaPresenter(),
+    fakeTime: fakeTime,
+    clocks: clocks,
+    store: store,
+    useStore: useStore,
+    autoRefresh: autoRefresh,
+    install: install,
+    random: random,
+    serverOrigin: serverOrigin,
+    options: options,
+    name: name,
+  );
+
   AppCheckRig._({
     required this.provider,
     required this.client,
+    this.presenter,
     required FakeAsync? fakeTime,
     required FakeClocks? clocks,
     required KeyValueStore? store,
@@ -156,6 +198,7 @@ final class AppCheckRig {
       clock: this.clocks.wallNow,
       elapsed: this.clocks.elapsedNow,
       random: random ?? fixedRandom(0.5),
+      recaptchaPresenter: presenter,
     );
   }
 
@@ -164,6 +207,9 @@ final class AppCheckRig {
 
   /// The scripted HTTP client given to the constructor.
   final ScriptedClient client;
+
+  /// The reCAPTCHA presenter given to the constructor: set by [AppCheckRig.recaptcha] only.
+  final FakeRecaptchaPresenter? presenter;
 
   /// The clocks given to the constructor.
   final FakeClocks clocks;

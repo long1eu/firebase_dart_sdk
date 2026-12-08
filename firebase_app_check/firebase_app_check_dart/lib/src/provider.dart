@@ -3,19 +3,21 @@ import 'dart:math';
 import 'package:firebase_app_check_dart/src/app_check_token.dart';
 import 'package:firebase_app_check_dart/src/environment.dart';
 import 'package:meta/meta.dart';
+import 'package:secure_flow/secure_flow.dart'
+    show InPageRecaptchaPresenter, RecaptchaRequest;
 
 final RegExp _uuid4Pattern = RegExp(
   r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
   caseSensitive: false,
 );
 
-/// What produces App Check tokens for a `FirebaseAppCheck`: a [DebugAppCheckProvider] or a
-/// [CustomAppCheckProvider].
+/// What produces App Check tokens for a `FirebaseAppCheck`: a [DebugAppCheckProvider], a
+/// [CustomAppCheckProvider] or, in a web page, a [RecaptchaEnterpriseAppCheckProvider].
 ///
 /// It is sealed: it cannot be extended or implemented outside this package, and a `switch` over it
 /// is exhaustive.
 ///
-/// Adding a subtype is a breaking change and ships only in a major release.
+/// Adding a subtype is a breaking change and ships only in a breaking release.
 sealed class AppCheckProvider {
   const AppCheckProvider();
 }
@@ -142,6 +144,58 @@ final class CustomAppCheckProvider extends AppCheckProvider {
   String toString() => 'CustomAppCheckProvider()';
 }
 
+/// The action of the reCAPTCHA tokens App Check asks for, as the JS and Android SDKs.
+@internal
+const String recaptchaAction = 'fire_app_check';
+
+/// Gets App Check tokens for a web app from reCAPTCHA Enterprise: each token request runs one
+/// reCAPTCHA Enterprise check in the page (action `fire_app_check`) and trades its token at the
+/// App Check server.
+///
+/// **Web pages only.** The check runs in the page the app runs in, through Google's script
+/// (`https://www.google.com/recaptcha/enterprise.js`), which is loaded by the first token request
+/// and not before. A content security policy of the page must allow it; see the README of this
+/// package for the list. A page that enforces Trusted Types is not supported.
+///
+/// There is no mode that skips the check, and no debug mode: to run without reCAPTCHA (on
+/// localhost, in a test), give the `FirebaseAppCheck` a [DebugAppCheckProvider] instead.
+final class RecaptchaEnterpriseAppCheckProvider extends AppCheckProvider {
+  /// A provider for the reCAPTCHA Enterprise key [siteKey], which must be registered for the app
+  /// in the Firebase console (App Check, Apps, reCAPTCHA Enterprise) and allow the page's domain.
+  ///
+  /// Throws an [UnsupportedError] when the program is not a web page (on Android, iOS, desktop, a
+  /// server, and in a web worker): use a [DebugAppCheckProvider] or a [CustomAppCheckProvider]
+  /// there. Throws an [ArgumentError] (without the value) unless [siteKey] is 1 to 100 letters,
+  /// digits, `-` or `_`.
+  RecaptchaEnterpriseAppCheckProvider({required String siteKey})
+    : _request = _enterpriseRequest(siteKey, checkPlatform: true);
+
+  RecaptchaEnterpriseAppCheckProvider._unchecked(String siteKey)
+    : _request = _enterpriseRequest(siteKey, checkPlatform: false);
+
+  final RecaptchaRequest _request;
+
+  static RecaptchaRequest _enterpriseRequest(
+    String siteKey, {
+    required bool checkPlatform,
+  }) {
+    if (checkPlatform && !InPageRecaptchaPresenter.isSupported) {
+      throw UnsupportedError(
+        'RecaptchaEnterpriseAppCheckProvider needs a web page: reCAPTCHA runs in the page of a '
+        'web app. On other platforms (and in a web worker) use a DebugAppCheckProvider or a '
+        'CustomAppCheckProvider.',
+      );
+    }
+    return RecaptchaRequest.enterprise(
+      siteKey: siteKey,
+      action: recaptchaAction,
+    );
+  }
+
+  @override
+  String toString() => 'RecaptchaEnterpriseAppCheckProvider';
+}
+
 /// True when [value] is a version 4 UUID, ignoring case.
 @internal
 bool isValidDebugToken(String value) => _uuid4Pattern.hasMatch(value);
@@ -150,6 +204,24 @@ bool isValidDebugToken(String value) => _uuid4Pattern.hasMatch(value);
 /// value goes to the exchange client and nowhere else.
 @internal
 String debugTokenOf(DebugAppCheckProvider provider) => provider._debugToken;
+
+/// The reCAPTCHA check of [provider]: its site key and the action, checked at construction. The
+/// only reader of the private field: it goes to the reCAPTCHA presenter and nowhere else.
+@internal
+RecaptchaRequest recaptchaRequestOf(
+  RecaptchaEnterpriseAppCheckProvider provider,
+) => provider._request;
+
+/// A reCAPTCHA Enterprise provider made without the check that the program is a web page, for
+/// the tests of this package: with a presenter of the test (`FirebaseAppCheck.test`) the mint
+/// step, the gates and the deadline run on the VM too. It is not exported. Without a presenter of
+/// the test, off the web, every token request of such a provider fails with `recaptcha-error`:
+/// the presenter of a program that is not a web page throws.
+@internal
+@visibleForTesting
+RecaptchaEnterpriseAppCheckProvider uncheckedRecaptchaEnterpriseProvider(
+  String siteKey,
+) => RecaptchaEnterpriseAppCheckProvider._unchecked(siteKey);
 
 /// The callback of [provider].
 @internal
