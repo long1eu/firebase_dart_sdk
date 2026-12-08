@@ -185,7 +185,10 @@ final class OperationRunner {
                 'not sent without an Auth token.',
           );
         }
-        if (tokenUser == call.caller.uid || (tokenUser == null && quiet)) {
+        if ((tokenUser != null &&
+                tokenUser.isNotEmpty &&
+                tokenUser == call.caller.uid) ||
+            (tokenUser == null && quiet)) {
           return _Attempt(tokens, startedAt);
         }
         // The same user is signed in, but the token names another user who was signed in between,
