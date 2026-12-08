@@ -70,8 +70,10 @@ final class SubscriptionHub {
   /// service accounts) or one user whose claims changed never get it replayed.
   ///
   /// With [inFlight] the responses of the requests that already started are not published either.
-  /// That is for a replaced Auth provider: its requests carry the old identity. It is not for a
-  /// token change of the same provider, which the Auth retry of a request in flight causes itself.
+  /// That is for a replaced Auth provider and for a changed user: their requests carry the old
+  /// identity, and the user id alone does not tell when the same user is signed in again by the
+  /// time the response arrives. It is not for a new token of the same user, which the Auth retry
+  /// of a request in flight causes itself.
   void forget({required bool inFlight}) {
     for (final _Group group in _groups.values) {
       group
@@ -147,6 +149,8 @@ final class SubscriptionHub {
   ///
   /// [uid] is the user who was signed in when the query was sent. When another user (or none) is
   /// signed in now, the data is neither delivered nor kept: the listeners may be that other user's.
+  /// A user who changed and is back is not seen here: the owner calls [forget] with `inFlight`
+  /// on every change of user.
   ///
   /// [sequence] is the [nextSequence] taken when the request started. Data of a request older than
   /// the one last published for the group is neither delivered nor kept; the same or a newer one

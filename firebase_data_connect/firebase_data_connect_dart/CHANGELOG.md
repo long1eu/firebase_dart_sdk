@@ -1,3 +1,17 @@
+## Unreleased
+
+- Security fix: a call made with no signed-in user could be sent with the Auth token of a user who signed in and
+  out again while the call waited for its tokens (the App Check token was still awaited), and the answer could reach
+  the `subscribe()` streams after the sign-out. In the same way a call made for one user could carry the token of
+  another who was signed in and out in between. An Auth token is now sent only when the Auth provider announced no
+  change on `onTokenChanged` while it was fetched; otherwise the tokens are fetched again (at most 3 times within
+  `requestTimeout`), and then a call made for a user fails `aborted` and a call made with no user goes out without
+  the Auth token. A call made with no user never carries the Auth token of a provider that had a user before.
+- The answer of a query that started before the signed-in user changed no longer reaches the `subscribe()` streams,
+  also when the same user is signed in again by the time it arrives. The caller of `execute()` still gets it.
+- A mutation now listens to `authProvider.onTokenChanged` as a query does; an Auth provider whose stream cannot be
+  listened to fails the mutation with the error of the listen.
+
 ## 0.1.1
 
 - Requires grpc 5.2.1 and http2 3 (through `_firebase_transport_grpc_dart`).
