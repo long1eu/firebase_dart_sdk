@@ -97,8 +97,10 @@ import 'environment_stub.dart'
 ///
 /// **Session.** The session (the refresh token) is kept in an [AuthStorage]; the default, [InMemoryAuthStorage],
 /// forgets it when the process ends. [restore] (called by [forApp]) loads a stored session. When the storage fails
-/// to write a new session, the operation throws the error of the storage but the session in memory is the new one,
-/// and the next token refresh writes it again; a failing storage never signs the user out. When it fails to delete
+/// to write a new session, the user is signed in and announced all the same, and the operation throws a
+/// [FirebaseAuthSessionNotSavedException] (`session-not-saved`); the next token refresh writes the session again.
+/// A failing storage never signs the user out. A change of user is announced in the step it happens, before the
+/// storage is entered, so a sign-in is visible before its future completes; await [signOut]. When it fails to delete
 /// the session at [signOut], the user is signed out all the same and [signOut] throws the error of the storage;
 /// [restore] on that instance deletes it again instead of loading it, but a new instance still finds it.
 ///

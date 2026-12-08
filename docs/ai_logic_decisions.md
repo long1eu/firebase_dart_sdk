@@ -553,8 +553,8 @@ leak local data.
 
 ### P4. No `web` dependency in 0.1.0; one WebSocket connector
 
-**Decision.** 0.1.0 has no dependency on `package:web`. The WebSocket connector arrives with 0.2.0, moved from the
-Realtime Database package into `_firebase_transport_dart`; there is no product copy.
+**Decision.** 0.1.0 has no dependency on `package:web`. The WebSocket connector is in `_firebase_transport_dart` (moved from the
+Realtime Database package, done); there is no product copy.
 
 ## Alternatives considered
 
