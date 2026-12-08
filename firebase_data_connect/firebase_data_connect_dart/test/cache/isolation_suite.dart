@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';
+import 'package:firebase_data_connect_dart/src/cache/query_cache.dart';
 import 'package:test/test.dart';
 
 import 'support/cache_harness.dart';
@@ -27,11 +28,12 @@ void isolationSuite(String storeName, StoreHarness Function() newHarness) {
       List<String>? logs,
       ConnectorConfig connector = cacheTestConnector,
       String? emulatorHost,
+      CacheStore? store,
     }) {
       final DataConnect dc = cachedClient(
         app,
         transport,
-        harness.store(),
+        store ?? harness.store(),
         maxAge: maxAge,
         logs: logs,
         connector: connector,
@@ -164,6 +166,86 @@ void isolationSuite(String storeName, StoreHarness Function() newHarness) {
       final DataConnect second = client(app);
       expect(await cachedOwner(second), isNull);
       expect(ownersStoredFor(harness, 'A'), isNull);
+    });
+
+    test('a sign-out deletes the file of a user whose partition this run '
+        'never opened: a query ran before the user was restored (I3)', () async {
+      final IdentityAuth auth = IdentityAuth('A');
+      final FirebaseApp app = appWith(auth);
+      final DataConnect first = client(app);
+      await fetch(first);
+      await first.close();
+
+      // The next run: a query before Auth restored its user, then the user, then the sign-out.
+      auth.become(null, announce: false);
+      final DataConnect second = client(app);
+      expect(await fetch(second), 'nobody');
+      auth.become('A');
+      expect(ownersStoredFor(harness, 'A'), <Object?>['A']);
+      auth.become(null);
+      expect(ownersStoredFor(harness, 'A'), isNull);
+      // What nobody fetched stays, and is still read.
+      expect(ownersStoredFor(harness, null), <Object?>['nobody']);
+      expect(await cachedOwner(second), 'nobody');
+    });
+
+    test('a sign-out deletes the file of a user whose run made only '
+        'mutations (I3)', () async {
+      final IdentityAuth auth = IdentityAuth('A');
+      final FirebaseApp app = appWith(auth);
+      final DataConnect first = client(app);
+      await fetch(first);
+      await first.close();
+
+      final DataConnect second = client(app);
+      await second.executeMutation('Change');
+      expect(ownersStoredFor(harness, 'A'), <Object?>['A']);
+      auth.become(null);
+      expect(ownersStoredFor(harness, 'A'), isNull);
+    });
+
+    test('a switch to another user deletes the file of the first also when '
+        'this run never opened it (I3)', () async {
+      final IdentityAuth auth = IdentityAuth('A');
+      final FirebaseApp app = appWith(auth);
+      final DataConnect first = client(app);
+      await fetch(first);
+      await first.close();
+
+      final DataConnect second = client(app);
+      await second.executeMutation('Change');
+      auth.become('B');
+      expect(ownersStoredFor(harness, 'A'), isNull);
+    });
+
+    test('a sign-out after the cache was switched off still deletes the file '
+        'of the user (I3)', () async {
+      final IdentityAuth auth = IdentityAuth('A');
+      final _FailingStore store = _FailingStore(harness.store());
+      final DataConnect dc = client(appWith(auth), store: store);
+      await fetch(dc);
+      store.failing = true;
+      for (int i = 0; i < QueryCache.maxFailures; i++) {
+        expect(await cachedOwner(dc), isNull);
+      }
+      store.failing = false;
+      expect(await cachedOwner(dc), isNull, reason: 'the cache is off');
+      expect(ownersStoredFor(harness, 'A'), <Object?>['A']);
+      auth.become(null);
+      expect(ownersStoredFor(harness, 'A'), isNull);
+    });
+
+    test('a replaced provider deletes the file of the user watched before, '
+        'also when this run never opened it (I3)', () async {
+      final FirebaseApp app = appWith(IdentityAuth('A'));
+      final DataConnect first = client(app);
+      await fetch(first);
+      await first.close();
+
+      final DataConnect second = client(app);
+      await second.executeMutation('Change');
+      app.authProvider = IdentityAuth('A');
+      expect(await cachedOwner(second), isNull);
     });
 
     test('a response in flight across a change of user is returned and stored '
@@ -475,6 +557,78 @@ final class _UnlistenableAuth extends AuthTokenProvider {
   @override
   Stream<AuthTokenChange> get onTokenChanged =>
       throw StateError('Stream has already been listened to.');
+}
+
+/// A store over [_inner] whose partitions fail every read and write while [failing].
+final class _FailingStore implements CacheStore {
+  _FailingStore(this._inner);
+
+  final CacheStore _inner;
+  bool failing = false;
+
+  @override
+  int get defaultMaxSizeBytes => _inner.defaultMaxSizeBytes;
+
+  @override
+  CachePartition open({
+    required String scopeKey,
+    required String? userKey,
+    required int maxSizeBytes,
+  }) => _FailingPartition(
+    this,
+    _inner.open(
+      scopeKey: scopeKey,
+      userKey: userKey,
+      maxSizeBytes: maxSizeBytes,
+    ),
+  );
+
+  @override
+  void deleteOthers({required String scopeKey, required String? keepUserKey}) =>
+      _inner.deleteOthers(scopeKey: scopeKey, keepUserKey: keepUserKey);
+
+  @override
+  void deleteAll(String scopeKey) => _inner.deleteAll(scopeKey);
+}
+
+final class _FailingPartition implements CachePartition {
+  _FailingPartition(this._store, this._inner);
+
+  final _FailingStore _store;
+  final CachePartition _inner;
+
+  void _check() {
+    if (_store.failing) {
+      throw const CacheStoreException('the disk is full');
+    }
+  }
+
+  @override
+  CacheEntry? read(String key) {
+    _check();
+    return _inner.read(key);
+  }
+
+  @override
+  List<String> write(String key, CacheEntry entry) {
+    _check();
+    return _inner.write(key, entry);
+  }
+
+  @override
+  void delete(String key) {
+    _check();
+    _inner.delete(key);
+  }
+
+  @override
+  void clear() => _inner.clear();
+
+  @override
+  void close() => _inner.close();
+
+  @override
+  void destroy() => _inner.destroy();
 }
 
 /// A provider with a token and no user id: a service account.

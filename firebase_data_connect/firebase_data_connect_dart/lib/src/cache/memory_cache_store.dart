@@ -40,7 +40,7 @@ final class MemoryCacheStore implements CacheStore {
   }
 
   @override
-  void deleteOthers({required String scopeKey, required String keepUserKey}) {
+  void deleteOthers({required String scopeKey, required String? keepUserKey}) {
     _partitions.removeWhere(((String, String?) key, _Rows rows) {
       final bool other =
           key.$1 == scopeKey && key.$2 != null && key.$2 != keepUserKey;

@@ -31,16 +31,16 @@ abstract final class CacheFiles {
       'fdc-${short(scopeKey)}-${userKey == null ? 'none' : short(userKey)}'
       '.sqlite';
 
-  /// The files of the users of [scopeKey] other than [keepUserKey], and their side files; not
-  /// the file of nobody.
+  /// The files of the users of [scopeKey] other than [keepUserKey] (of every user when it is
+  /// null), and their side files; not the file of nobody.
   static bool Function(String name) otherUsersOf(
     String scopeKey,
-    String keepUserKey,
+    String? keepUserKey,
   ) {
     final RegExp pattern = RegExp(
       '^fdc-${short(scopeKey)}-($_hex32)\\.sqlite$_side\$',
     );
-    final String keep = short(keepUserKey);
+    final String? keep = keepUserKey == null ? null : short(keepUserKey);
     return (String name) =>
         pattern.firstMatch(name)?.group(1) != keep && pattern.hasMatch(name);
   }

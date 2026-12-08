@@ -474,13 +474,12 @@ void main() {
       expect(!log.existsSync() || log.lengthSync() == 0, isTrue);
     });
 
-    test('the client only warns, and deletes the file at the next '
-        'sign-in', () async {
-      bool failing = true;
+    test('the client only warns; the delete through the store that follows '
+        'the sign-out removes the emptied file', () async {
+      // Only the delete of the partition fails here: the one through the store goes on.
       final SqliteCacheStore store = SqliteCacheStore.forTesting(
         harness.directory,
-        deleteFiles: (String path) =>
-            !failing && File(path).existsSync() && _delete(path),
+        deleteFiles: (String path) => false,
       );
       final List<String> logs = <String>[];
       final IdentityAuth auth = IdentityAuth('A');
@@ -495,11 +494,10 @@ void main() {
       auth.become(null);
       expect(logs.where((String line) => line.contains('cache')), hasLength(1));
       expect(logs.join(), isNot(contains(harness.directory)));
-      expect(ownersStoredFor(harness, 'A'), isEmpty, reason: 'emptied');
-      failing = false;
+      expect(ownersStoredFor(harness, 'A'), isNull, reason: 'deleted');
       auth.become('B');
       await ownerQuery(dc).execute();
-      expect(ownersStoredFor(harness, 'A'), isNull, reason: 'deleted');
+      expect(ownersStoredFor(harness, 'A'), isNull);
       expect(ownersStoredFor(harness, 'B'), <Object?>['B']);
     });
   });
@@ -529,6 +527,26 @@ void main() {
       expect(harness.names(), <String>['fdc-${'2' * 32}-${'b' * 32}.sqlite']);
     });
 
+    test('deleteOthers without a user to keep deletes the files of every '
+        'user of the scope and keeps nobody and other scopes', () {
+      final CacheStore store = harness.store();
+      for (final (String scopeKey, String? userKey) in <(String, String?)>[
+        (scope, userA),
+        (scope, userB),
+        (scope, null),
+        (keyOf('2'), userB),
+      ]) {
+        store.open(scopeKey: scopeKey, userKey: userKey, maxSizeBytes: _mib)
+          ..write(keyOf('0'), _entry('{}'))
+          ..close();
+      }
+      store.deleteOthers(scopeKey: scope, keepUserKey: null);
+      expect(harness.names(), <String>[
+        'fdc-${'1' * 32}-none.sqlite',
+        'fdc-${'2' * 32}-${'b' * 32}.sqlite',
+      ]);
+    });
+
     test('they do nothing when the directory does not exist', () {
       harness.store()
         ..deleteOthers(scopeKey: scope, keepUserKey: userA)
@@ -540,14 +558,4 @@ void main() {
   test('sqliteCacheStore refuses an empty directory name', () {
     expect(() => sqliteCacheStore(''), throwsArgumentError);
   });
-}
-
-bool _delete(String path) {
-  for (final String suffix in <String>['-wal', '-shm', '-journal', '']) {
-    final File file = File('$path$suffix');
-    if (file.existsSync()) {
-      file.deleteSync();
-    }
-  }
-  return true;
 }

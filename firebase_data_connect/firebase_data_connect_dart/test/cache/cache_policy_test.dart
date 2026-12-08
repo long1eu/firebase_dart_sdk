@@ -827,7 +827,7 @@ final class _RecordingStore implements CacheStore {
   }
 
   @override
-  void deleteOthers({required String scopeKey, required String keepUserKey}) {
+  void deleteOthers({required String scopeKey, required String? keepUserKey}) {
     if (deleteOthersFails) {
       throw const CacheStoreException('a file could not be deleted');
     }

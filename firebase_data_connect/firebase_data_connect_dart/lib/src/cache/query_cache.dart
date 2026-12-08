@@ -153,18 +153,24 @@ final class QueryCache {
       return null;
     }
     if (userKey != null) {
-      try {
-        _store.deleteOthers(scopeKey: _scopeKey, keepUserKey: userKey);
-      } on Object catch (error) {
-        // Nobody is served from another user's partition; the next sign-in tries again.
-        _warnOnce(
-          'delete-others',
-          'the cached results of an earlier user could not be deleted',
-          error,
-        );
-      }
+      _deleteOthers(userKey);
     }
     return _current = IdentityPartition._(caller.provider, uid, opened);
+  }
+
+  /// Deletes the partitions of the users of the scope other than [keepUserKey]; of every user
+  /// when it is null.
+  void _deleteOthers(String? keepUserKey) {
+    try {
+      _store.deleteOthers(scopeKey: _scopeKey, keepUserKey: keepUserKey);
+    } on Object catch (error) {
+      // Nobody is served from another user's partition; the next sign-in tries again.
+      _warnOnce(
+        'delete-others',
+        'the cached results of an earlier user could not be deleted',
+        error,
+      );
+    }
   }
 
   /// The Auth provider announced something, or was replaced; [caller] is who is there now.
@@ -172,15 +178,32 @@ final class QueryCache {
   /// Another identity: the current partition is left at once (a sign-out deletes the user's
   /// results when it happens, not at the next query). The same identity with a new token: a new
   /// generation, so nothing fetched under the token before is fresh.
-  void authChanged(Caller caller) {
+  ///
+  /// [previousUid] is the user the instance watched before, null for none: at the first watch
+  /// of an instance, and when nobody was signed in. When that user is no longer the caller, or
+  /// the provider was [replaced], the user's partition is deleted through the store as well:
+  /// the instance may never have opened it (only mutations ran, or a query ran before Auth
+  /// restored the user), may have closed it, or may have no cache any more, and the sign-out
+  /// it saw still deletes the user's results. The partition of nobody stays, and without a
+  /// previous user nothing is deleted: a start with nobody signed in keeps what a user left.
+  void authChanged(
+    Caller caller, {
+    required String? previousUid,
+    bool replaced = false,
+  }) {
     final IdentityPartition? current = _current;
-    if (current == null) {
-      return;
+    if (current != null) {
+      if (current._isFor(caller)) {
+        current._generation++;
+      } else {
+        _leave();
+      }
     }
-    if (current._isFor(caller)) {
-      current._generation++;
-    } else {
-      _leave();
+    final String? uid = caller.uid;
+    if (previousUid != null && (replaced || previousUid != uid)) {
+      // After a replaced provider no user's partition is open (it was left above), and the
+      // same user id under another provider is another identity: nothing is kept.
+      _deleteOthers(replaced || uid == null ? null : cacheKeyOf(uid));
     }
   }
 

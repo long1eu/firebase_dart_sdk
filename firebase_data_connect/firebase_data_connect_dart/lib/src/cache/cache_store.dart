@@ -104,9 +104,9 @@ abstract interface class CacheStore {
     required int maxSizeBytes,
   });
 
-  /// Deletes the partitions of every user of [scopeKey] except [keepUserKey]. The partition of
-  /// nobody stays.
-  void deleteOthers({required String scopeKey, required String keepUserKey});
+  /// Deletes the partitions of every user of [scopeKey] except [keepUserKey]; of every user
+  /// when it is null. The partition of nobody stays.
+  void deleteOthers({required String scopeKey, required String? keepUserKey});
 
   /// Deletes every partition of [scopeKey], the partition of nobody included.
   void deleteAll(String scopeKey);

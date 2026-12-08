@@ -127,7 +127,7 @@ final class SqliteCacheStore implements CacheStore {
   }
 
   @override
-  void deleteOthers({required String scopeKey, required String keepUserKey}) {
+  void deleteOthers({required String scopeKey, required String? keepUserKey}) {
     _delete(CacheFiles.otherUsersOf(scopeKey, keepUserKey));
   }
 

@@ -799,8 +799,14 @@ final class DataConnect {
     _sharedQueries.clear();
     subscriptions.forget(inFlight: true);
     _authEvents++;
-    // The partition of the provider before is left now; a user's is deleted.
-    _cache?.authChanged(_caller());
+    // The partition of the provider before is left now; a user's is deleted, and so is what
+    // the store holds for the user watched before. At the first watch there is no such user.
+    _cache?.authChanged(
+      _caller(),
+      previousUid: _watchedUid,
+      replaced: _watchedUid != null,
+    );
+    _watchedUid = null;
     unawaited(_authSubscription?.cancel());
     _authSubscription = null;
     _watchedAuth = null;
@@ -831,11 +837,13 @@ final class DataConnect {
     }
     final Caller caller = _caller();
     final String? uid = caller.uid;
-    subscriptions.forget(inFlight: uid != _watchedUid);
+    final String? previousUid = _watchedUid;
+    subscriptions.forget(inFlight: uid != previousUid);
     _watchedUid = uid;
-    // Another user, or none: the partition of the user before is deleted now. The same user: a
-    // new generation, so nothing fetched under the token before is fresh.
-    _cache?.authChanged(caller);
+    // Another user, or none: the partition of the user before is deleted now, also when this
+    // instance does not hold it open. The same user: a new generation, so nothing fetched under
+    // the token before is fresh.
+    _cache?.authChanged(caller, previousUid: previousUid);
   }
 
   /// [_watchAuth] for a `subscribe()` stream that gets its first listener: what the hub kept
