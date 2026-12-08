@@ -630,6 +630,23 @@ void main() {
       expect(key('a', 'b'), key('a', 'b'));
     });
 
+    test('the server address and TLS are part of the scope key', () {
+      String key(String hostAndPort, {required bool secure}) => cacheScopeKey(
+        appName: 'a',
+        projectId: 'p',
+        location: 'l',
+        serviceId: 's',
+        connector: 'c',
+        hostAndPort: hostAndPort,
+        secure: secure,
+      );
+      final String base = key('127.0.0.1:9399', secure: false);
+      expect(key('127.0.0.1:9400', secure: false), isNot(base));
+      expect(key('localhost:9399', secure: false), isNot(base));
+      expect(key('127.0.0.1:9399', secure: true), isNot(base));
+      expect(key('127.0.0.1:9399', secure: false), base);
+    });
+
     test('the results fetched longest ago are removed first when the bound is '
         'passed', () async {
       final MemoryCacheStore store = MemoryCacheStore();

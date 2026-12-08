@@ -298,6 +298,7 @@ DataConnect cachedClient(
   int? maxSizeBytes,
   ConnectorConfig connector = cacheTestConnector,
   String? emulatorHost,
+  bool emulatorSecure = false,
   List<String>? logs,
   Duration Function()? elapsed,
   DateTime Function()? now,
@@ -305,6 +306,7 @@ DataConnect cachedClient(
   app,
   connector: connector,
   emulatorHost: emulatorHost,
+  emulatorSecure: emulatorSecure,
   cache: CacheSettings(
     maxAge: maxAge,
     maxSizeBytes: maxSizeBytes,

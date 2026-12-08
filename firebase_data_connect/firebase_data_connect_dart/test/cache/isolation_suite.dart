@@ -28,6 +28,7 @@ void isolationSuite(String storeName, StoreHarness Function() newHarness) {
       List<String>? logs,
       ConnectorConfig connector = cacheTestConnector,
       String? emulatorHost,
+      bool emulatorSecure = false,
       CacheStore? store,
     }) {
       final DataConnect dc = cachedClient(
@@ -38,6 +39,7 @@ void isolationSuite(String storeName, StoreHarness Function() newHarness) {
         logs: logs,
         connector: connector,
         emulatorHost: emulatorHost,
+        emulatorSecure: emulatorSecure,
       );
       clients.add(dc);
       return dc;
@@ -474,6 +476,35 @@ void isolationSuite(String storeName, StoreHarness Function() newHarness) {
       );
       expect(await cachedOwner(client(appWith(IdentityAuth('A')))), isNull);
       expect(await cachedOwner(client(app)), 'A');
+    });
+
+    test('each server address is a scope: another port, another host, and '
+        'the same address with and without TLS', () async {
+      final IdentityAuth auth = IdentityAuth('A');
+      final FirebaseApp app = appWith(auth);
+      await fetch(client(app, emulatorHost: '127.0.0.1:9399'));
+      expect(
+        await cachedOwner(client(app, emulatorHost: '127.0.0.1:9400')),
+        isNull,
+        reason: 'another port',
+      );
+      expect(
+        await cachedOwner(client(app, emulatorHost: 'localhost:9399')),
+        isNull,
+        reason: 'another host',
+      );
+      expect(
+        await cachedOwner(
+          client(app, emulatorHost: '127.0.0.1:9399', emulatorSecure: true),
+        ),
+        isNull,
+        reason: 'the same address over TLS',
+      );
+      expect(await cachedOwner(client(app)), isNull, reason: 'production');
+      expect(
+        await cachedOwner(client(app, emulatorHost: '127.0.0.1:9399')),
+        'A',
+      );
     });
 
     test('errors, results with GraphQL errors and mutations are not stored '
