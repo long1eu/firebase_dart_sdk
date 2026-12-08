@@ -36,6 +36,9 @@
 # firebase_data_connect_dart runs all of test/: its emulator tests skip themselves without
 # FIREBASE_DATA_CONNECT_EMULATOR_HOST (the CI job "data-connect" sets it) and its browser tests run
 # only in a browser (the CI job "data-connect-browser").
+# firebase_data_connect_dart_sqlite runs all of test/ (VM only, real SQLite files, a second process
+# started with `dart run`); its emulator tests skip themselves the same way, and
+# test/readme_snippets_test.dart compiles the snippets of its README into test/readme.
 # The example programs in examples/ are analyzed only (their tests need an emulator), except those with a
 # .test_without_emulator file, whose tests run too; select
 # them alone with the name "examples", or one with "examples/<name>". An example whose `sdk:` floor is
@@ -88,6 +91,7 @@ PACKAGES=(
   "verify_production_secure_flow|tool/verify_production_secure_flow|"
   "firebase_ai_dart|firebase_ai/firebase_ai_dart|"
   "firebase_data_connect_dart|firebase_data_connect/firebase_data_connect_dart|"
+  "firebase_data_connect_dart_sqlite|firebase_data_connect/firebase_data_connect_dart_sqlite|"
 )
 
 summary=()

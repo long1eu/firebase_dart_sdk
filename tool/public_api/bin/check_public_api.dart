@@ -41,6 +41,7 @@ const List<String> defaultPackages = <String>[
   'firebase_app_check/firebase_app_check_dart',
   'firebase_ai/firebase_ai_dart',
   'firebase_data_connect/firebase_data_connect_dart',
+  'firebase_data_connect/firebase_data_connect_dart_sqlite',
 ];
 
 Future<void> main(List<String> args) async {

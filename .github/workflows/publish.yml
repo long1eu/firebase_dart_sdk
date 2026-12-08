@@ -21,7 +21,9 @@ name: Publish to pub.dev
 #   firebase_auth_secure_storage_flutter 0.1.1, so release those first),
 #   firebase_storage_dart, firebase_storage_dart_platform,
 #   firebase_database_dart, firebase_database_dart_sqlite, firebase_database_dart_platform (needs
-#   cloud_firestore_dart_flutterfire and firebase_auth_dart_platform, so release those first)
+#   cloud_firestore_dart_flutterfire and firebase_auth_dart_platform, so release those first),
+#   firebase_data_connect_dart, firebase_data_connect_dart_sqlite (needs the firebase_data_connect_dart
+#   release that has CacheStore, so release that first; its first version is published by hand)
 #
 # How it is allowed to publish (there is no stored secret):
 # - pub.dev trusts a short-lived OpenID Connect token that GitHub issues to this job. For that,
@@ -138,6 +140,7 @@ jobs:
             cloud_functions/cloud_functions_dart \
             cloud_functions/cloud_functions_dart_platform \
             firebase_data_connect/firebase_data_connect_dart \
+            firebase_data_connect/firebase_data_connect_dart_sqlite \
             google_sign_in/google_sign_in_dartio; do
             if [ "$(basename "$candidate")" = "$name" ]; then dir="$candidate"; fi
           done

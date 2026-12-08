@@ -656,7 +656,7 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
   | `database-browser` | `firebase_database_dart`'s whole test tree in Chrome; one job per compiler. | `code` and `database` | yes |
   | `remote-config-browser` | The web import checks and `test_browser_remote_config.sh` (Installations and Remote Config); one job per compiler. | `code` and `remoteconfig` | yes |
   | `ai-browser` | The web import check and `test_browser_ai.sh`; one job per compiler. | `code` and `ai` | yes |
-  | `data-connect` | `firebase_data_connect_dart`'s `test/integration` against the Data Connect emulator. | `code` and `dataconnect` | yes |
+  | `data-connect` | `test/integration` of `firebase_data_connect_dart` and of `firebase_data_connect_dart_sqlite` against the Data Connect emulator. | `code` and `dataconnect` | yes |
   | `data-connect-browser` | The web import check (no gRPC on the web) and `test_browser_data_connect.sh`; one job per compiler. | `code` and `dataconnect` | yes |
   | `database-flutterfire-gate` | `test_flutterfire_database_gate.sh`: FlutterFire's `firebase_database` tests on the shim. | `code` and `database` | no, allowed to fail |
   | `gallery` | `build_gallery.sh`, `check_gallery.sh`, the tests of two examples, and the smoke test of the Realtime Database examples. | `code` and (`database` or `gallery`) | yes |
@@ -716,7 +716,9 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     fixture, `test_browser_data_connect.sh`, `ci.yml` or `.github/actions/`); both download the emulator
     (`firebase setup:emulators:dataconnect`) and are required. `data-connect` starts
     `start_data_connect_emulator.sh 9499` and runs `dart test -t emulator -j 1 test/integration` with
-    `FIREBASE_DATA_CONNECT_EMULATOR_HOST=127.0.0.1:9499`; a skipped test fails it. `data-connect-browser` (dart2js and
+    `FIREBASE_DATA_CONNECT_EMULATOR_HOST=127.0.0.1:9499`, in `firebase_data_connect_dart` and then in
+    `firebase_data_connect_dart_sqlite` (the SQLite cache across close and a new instance); a skipped test fails it.
+    `data-connect-browser` (dart2js and
     dart2wasm in parallel) first checks with `check_web_imports.dart` and six `--forbid` flags (`package:grpc/`,
     `package:protobuf/`, `package:fixnum/`, `package:_firebase_transport_grpc_dart/`,
     `package:firebase_data_connect_dart/src/proto/` and `package:firebase_data_connect_dart/src/transport/grpc/`; a
@@ -726,7 +728,9 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     of `lib` and `test` for the first; `lib`, `bin`, `tool`, `test`, `example/main.dart`, `example/web` and
     `example/generated_main.dart` for the second, without the generated `test/readme`, plus
     `dart analyze --fatal-infos example bin`; the generator's output in `fixtures/` and `example/generated/` is neither
-    formatted nor analyzed). The Functions job (`functions`) waits only for the path filter, starts
+    formatted nor analyzed). `firebase_data_connect_dart_sqlite` joins the same leg (format check of `lib`, `test`
+    and `example` without the generated `test/readme`, plus `dart analyze --fatal-infos example`); its first version
+    is published by hand, like that of every new package. The Functions job (`functions`) waits only for the path filter, starts
     `start_functions_emulator.sh 9501` with the fixture functions of `tool/functions_emulator/functions` (`npm ci` of
     that directory, firebase-tools 15.18.0), runs `test/integration` of `cloud_functions_dart` with
     `FIREBASE_FUNCTIONS_EMULATOR_HOST=127.0.0.1:9501`, then `verify_production_functions/run.sh --backend=emulator`,
