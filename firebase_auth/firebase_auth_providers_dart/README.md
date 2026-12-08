@@ -726,10 +726,6 @@ makes the tokens (`localhost` for the page of `RecaptchaFlow` on desktop).
 - `onTokenChanged` carries `FirebaseAuth.tokenChangedPlaceholder` instead of a token for a signed-in user whose ID
   token is not there yet (after `restore()`, or a session another tab stored); the empty token means signed out.
   Ask `getAccessToken()` for the token.
-- When a listener of `authStateChanges` or `idTokenChanges` signs out or switches the user, a later listener of
-  the same event already sees the new `currentUser` while the token event is still queued. A Realtime Database
-  write issued there goes out under the previous credential. Issue requests for the new state from a listener of
-  the new state's event.
 - The token providers are read once, when the Firestore instance is created: set them first.
 - Service account and Application Default Credentials tokens bypass security rules: use them on
   trusted machines only.

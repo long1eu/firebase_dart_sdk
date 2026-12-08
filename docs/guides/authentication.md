@@ -164,10 +164,6 @@ sequenceDiagram
   the current user). `auth.currentUser` and `auth.uid` are synchronous; `await auth.authStateReady()` waits for a
   `restore()` in progress. `beforeAuthStateChanged(callback)` can veto a sign-in or sign-out (`login-blocked`),
   and `updateCurrentUser(user)` continues the session of a user of another `FirebaseAuth`.
-  When a listener of `authStateChanges` or `idTokenChanges` signs out or switches the user, a later listener of
-  the same event already sees the new `currentUser` while the token event is still queued. A Realtime Database
-  write issued there goes out under the previous credential. Issue requests for the new state from a listener of
-  the new state's event.
 - **The user** (`User`, as in FlutterFire): `uid`, `email`, `emailVerified`, `isAnonymous`,
   `displayName`, `photoURL`, `phoneNumber`, `tenantId`, `metadata` (creation and last sign-in time) and
   `providerData`. Like the JS SDK, every sign-in reads the account (`accounts:lookup`) before it completes. The

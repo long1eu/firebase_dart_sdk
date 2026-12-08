@@ -35,10 +35,6 @@
     delivered, every listener gets every event in the same order, and the storage is entered after the delivery.
     Before, `dispose()` or `useAuthEmulator()` from a listener of `onTokenChanged` threw a `StateError` inside the
     stream. A listener that changes the session on every event loops.
-  - When a listener of `authStateChanges` or `idTokenChanges` signs out or switches the user, a later listener of
-    the same event already sees the new `currentUser` while the token event is still queued. A Realtime Database
-    write issued there goes out under the previous credential. Issue requests for the new state from a listener of
-    the new state's event.
 - Security: a session is bound to the backend that issued it (the real service, or one Auth emulator origin), so
   that a refresh token is only ever sent there. Before, an instance with an `emulatorHost` restored a session of
   the real service that was in its storage and sent its refresh token to the emulator host at the first refresh
@@ -47,7 +43,7 @@
   - The stored session has a `backend` (stored format version 3): `production`, or the origin of the emulator. A
     session stored before (version 1 or 2) is one of the real service. A stored session of another backend is not
     loaded and not deleted: the instance starts signed out and makes no request, and the value stays until a
-    sign-in on that instance writes over it. The same holds for a session another tab stores
+    sign-in on that instance writes over it (or deletes it, when its own write fails). The same holds for a session another tab stores
     (`ObservableAuthStorage`). A version 3 value without a valid `backend`, and a value of a version this
     package does not know, is treated like a value it did not write (before, a newer version was read for the
     fields this one knows). Older releases that read a version 3 value ignore `backend`.

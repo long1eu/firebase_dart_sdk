@@ -402,8 +402,9 @@ class FirebaseAuth implements AuthTokenProvider {
   ///    constructed with this `emulatorHost` after the same calls, whether the first restore had finished or not.
   ///
   /// A session belongs to the backend that issued it (the real service, or one emulator origin): the stored
-  /// session of another backend is not loaded and is left in the storage, so a session of the real service that
-  /// is stored is neither sent to the emulator nor deleted, and the reverse. `127.0.0.1:9099` and
+  /// session of another backend is not loaded and is left in the storage until this instance signs somebody in,
+  /// so a session of the real service that is stored is neither sent to the emulator nor deleted before that,
+  /// and the reverse. `127.0.0.1:9099` and
   /// `localhost:9099` are two backends. There is no way back from an emulator to the real service.
   void useAuthEmulator(
     String emulatorHost, {
@@ -677,6 +678,12 @@ class FirebaseAuth implements AuthTokenProvider {
   ///
   /// The delivery never waits for a listener: the controllers are synchronous (or deliver later themselves), and
   /// what a listener throws goes to its zone.
+  ///
+  /// Only the listeners of [onTokenChanged] run inside the delivery. [authStateChanges], [idTokenChanges] and
+  /// [userChanges] deliver asynchronously, so one of their listeners runs when the whole step, token event
+  /// included, was delivered: it cannot change the session between the user event and the token event of a step
+  /// and let a later listener see a user whose token event is still queued. That would stop holding if those
+  /// streams became synchronous (the order is pinned in `session_announce_test.dart`).
   void _announce(List<void Function()> events, {bool last = false}) {
     if (_streamsClosing) {
       return;
@@ -733,7 +740,12 @@ class FirebaseAuth implements AuthTokenProvider {
       return enter();
     }
     final Completer<T> entered = Completer<T>();
-    _idleCalls.add(() => entered.complete(Future<T>.sync(enter)));
+    // In the zone of the caller, not of whoever drains the queue: else an error of the storage would not cross
+    // back into an error zone the call was made in, and the call would never complete.
+    final Zone zone = Zone.current;
+    _idleCalls.add(
+      () => entered.complete(zone.run(() => Future<T>.sync(enter))),
+    );
     return entered.future;
   }
 
@@ -1004,11 +1016,6 @@ class FirebaseAuth implements AuthTokenProvider {
   /// own replay: it starts with the current user, then continues with the changes after it listened. It is not a
   /// broadcast stream ([Stream.isBroadcast] is false). Events are delivered asynchronously.
   ///
-  /// When a listener of `authStateChanges` or `idTokenChanges` signs out or switches the user, a later listener
-  /// of the same event already sees the new [currentUser] while the token event is still queued. A Realtime
-  /// Database write issued there goes out under the previous credential. Issue requests for the new state from a
-  /// listener of the new state's event.
-  ///
   /// ```dart
   /// auth.authStateChanges().listen((User? user) {
   ///   print(user == null ? 'signed out' : 'signed in as ${user.uid}');
@@ -1022,11 +1029,6 @@ class FirebaseAuth implements AuthTokenProvider {
   ///
   /// Like [authStateChanges], it allows any number of listeners, and each listener starts with the current user, then
   /// the changes after it listened. Events are delivered asynchronously.
-  ///
-  /// When a listener of `authStateChanges` or `idTokenChanges` signs out or switches the user, a later listener
-  /// of the same event already sees the new [currentUser] while the token event is still queued. A Realtime
-  /// Database write issued there goes out under the previous credential. Issue requests for the new state from a
-  /// listener of the new state's event.
   Stream<User?> idTokenChanges() =>
       _startingWithCurrentUser(_idTokenChanges.stream);
 
@@ -1131,7 +1133,8 @@ class FirebaseAuth implements AuthTokenProvider {
   /// (stored format version 3; a session stored before has none and is one of the real service). Only a session
   /// of the backend this instance talks to is loaded. Any other is ignored like a value this class did not write:
   /// nobody is signed in, no request is made, and the value stays in the storage until a sign-in on this instance
-  /// writes over it (the real service and the emulators share the one stored value of a key). So the refresh
+  /// writes over it, or deletes it when its own write fails (the real service and the emulators share the one
+  /// stored value of a key). So the refresh
   /// token of the real service never goes to an emulator host, nor the reverse. A version 3 value without a
   /// `backend`, or a value of a newer version, is ignored the same way.
   ///
@@ -3500,7 +3503,10 @@ class FirebaseAuth implements AuthTokenProvider {
   /// It does not wait for the storage. A read or write this instance issued before may still be under way, and
   /// land afterwards; the calls of all instances on one storage key run in the order they were issued, so it lands
   /// before anything a later instance on that key reads or writes. A session write still waiting for its turn is
-  /// dropped (a delete goes ahead). A call of this instance that ends later issues nothing more ([setStorage] and a
+  /// dropped (a delete goes ahead). So does the delete of the older stored session when the write of a sign-in that
+  /// was under way is refused afterwards (see [FirebaseAuthSessionNotSavedException]): the write would have
+  /// replaced that session, and a new instance must not restore a user the application had replaced. A call of
+  /// this instance that ends later issues nothing more ([setStorage] and a
   /// sign-in throw a [FirebaseAuthDisposedError]), with one exception: a [deleteCurrentUser] that the backend
   /// answers afterwards reads the storages of this instance and deletes the session of the deleted account from
   /// them (see there). That holds with an `httpClient` passed to the constructor. The client this instance
@@ -4571,6 +4577,7 @@ class FirebaseAuth implements AuthTokenProvider {
             backend: session.backend,
           );
     return _atIdle(() {
+      // A defence: no caller reaches it today (a sign-out yields before another step can show a session).
       if (shown != null && shown != _generation && _session != null) {
         return Future<bool>.value(false);
       }
@@ -4786,10 +4793,13 @@ class FirebaseAuth implements AuthTokenProvider {
   Future<void> _clearSession() async {
     final String? ownerUid = _session?.user.uid;
     _generation++;
+    // Read before the events: a listener of the sign-out may dispose this instance, and the delete of the
+    // session it was told is gone must be made all the same.
+    final bool open = !_closed;
     _show(null, user: true, token: '', authState: true);
     _cancelProactiveRefresh();
     try {
-      if (!_closed) {
+      if (open) {
         // After dispose the stored session may belong to a new instance that restored it.
         _unsaved = true;
         await _writeStored(null, ownerUid: ownerUid);
