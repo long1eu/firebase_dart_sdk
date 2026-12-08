@@ -23,6 +23,12 @@
   - `updateCurrentUser` throws `invalid-user-token` for a user of an instance of another backend.
   - The emulator and the real service share the one stored value of a storage key: a sign-in on one writes over
     the stored session of the other. `127.0.0.1:9099` and `localhost:9099` are two backends.
+- Breaking: `forApp` throws a `FirebaseAuthException` with the code `already-initialized` while the app has a live
+  (not disposed) instance of `forApp`, whatever the arguments (the JS SDK returns the first instance when the options
+  are equal). Before, a second call made another instance on the same storage key and replaced the first as the token
+  provider of the app, which kept its session and its refresh timer. The instance is reserved before the first
+  `await`, so of two calls that run at the same time only the first succeeds. After a `forApp` whose restore threw,
+  call `restore()` on the installed instance (`app.authProvider`); to create another, `dispose()` the first.
 
 ## 0.6.0
 

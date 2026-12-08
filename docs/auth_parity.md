@@ -234,7 +234,7 @@ Path shorthand:
 | `API key not valid` text | mapped to `invalid-api-key` (`D:auth_exception.dart`) | same | different | JS has no such special case in `api/index.ts` (`INVALID_API_KEY` is asserted client-side only, `J:core/util/handler.ts:73`); JS would yield a kebab-cased message code. Dart is nicer, but is a divergence. |
 | Tagged errors: `FEDERATED_USER_ID_ALREADY_LINKED`, `EMAIL_EXISTS`, `USER_DISABLED`, `needConfirmation` (`J:api/index.ts:215-233`) | same four (`D:auth_exception.dart`) | email, phone, tenant, credential copied | same | |
 | AuthErrorCodes, client codes (105 distinct, `J:core/errors.ts:503`; enum has 108) that Dart emits or maps (76) plus the 3 enum-only codes `login-blocked`, `password-does-not-meet-requirements`, `unsupported-password-policy-schema-version` | emitted at `D:firebase_auth.dart` (`login-blocked`), `:949` (`password-does-not-meet-requirements`), `:917` (`unsupported-password-policy-schema-version`), rest via `_codes` and literals | passes through | same (79 of 108) | Verified by searching for each code as a string literal in the client. |
-| `already-initialized` | not emitted | n/a | missing | JS throws on a second `initializeAuth` with other options. |
+| `already-initialized` | `forApp` throws it for an app that has a live instance (`D:firebase_auth.dart` `forApp`) | n/a: one instance per app, configured once by `use` | different | JS returns the instance when the options are equal; Dart always throws. |
 | `app-deleted` | a call after `dispose` throws `FirebaseAuthDisposedError`, a `StateError` | `app-deleted` (`S:convert.dart` `guard`) | different | JS defines the code but its Auth does not throw it: a deleted Auth ignores later state changes and observers. |
 | `dependent-sdk-initialized-before-auth` | not emitted | n/a | won't do | Shim: a product used first creates the auth instance and waits for its restore. Client: a product created before `forApp` sends without a user (documented); not detected. |
 | `emulator-config-failed` | emitted by `useAuthEmulator` | passes through (`guard`) | same | JS throws if the emulator is configured after a request was made; see the guard in the Emulator table for what counts as use in Dart. |
@@ -255,7 +255,7 @@ Path shorthand:
 | credentialFromError (`GoogleAuthProvider.credentialFromError` etc.) | `FirebaseAuthException.credential` (`D:auth_exception.dart`) | `credential` | different | A property instead of per-provider static helpers; same data. |
 | Dart-only fields `serverCode`, `httpStatus`, `invalidatesSession` (`D:auth_exception.dart`) | present | `serverCode` and `httpStatus` kept on `DartFirebaseAuthException` (`S:convert.dart`) | different | Not on a multi-factor error, which `firebase_auth` rebuilds as its own class. `invalidatesSession` is not passed on. |
 
-Counts for the AuthErrorCodes comparison: 105 distinct client codes in JS map (106 entries, `INVALID_IDP_RESPONSE` and `INVALID_LOGIN_CREDENTIALS` both `invalid-credential`), 108 in the enum. Dart covers 80 (the 79 of the row above and `emulator-config-failed`); 8 more are listed individually above (1 missing, 1 won't do, 2 different, 4 same); 20 browser-only.
+Counts for the AuthErrorCodes comparison: 105 distinct client codes in JS map (106 entries, `INVALID_IDP_RESPONSE` and `INVALID_LOGIN_CREDENTIALS` both `invalid-credential`), 108 in the enum. Dart covers 80 (the 79 of the row above and `emulator-config-failed`); 8 more are listed individually above (1 won't do, 3 different, 4 same); 20 browser-only.
 
 ## Other top-level exports
 

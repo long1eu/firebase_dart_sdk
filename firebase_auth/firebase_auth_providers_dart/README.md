@@ -45,6 +45,9 @@ await firestore.doc('users/${auth.uid}/notes/first').set({'text': 'hello'});
 await auth.signOut();
 ```
 
+Call `forApp` once per app: while the app has a live instance, another call throws `already-initialized`. Use
+the instance it returned (or `app.authProvider`), and `dispose()` it before creating another.
+
 A server uses `app.authProvider = OAuthTokenProvider.serviceAccount(keyJson)` or
 `app.authProvider = applicationDefaultCredentials()` (from `adc.dart`) instead, also before the
 Firestore instance is created.

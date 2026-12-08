@@ -257,9 +257,15 @@ class FirebaseAuth implements AuthTokenProvider {
   /// app, so that two apps keep two sessions. [emulatorHost], [emulatorOptions], [httpClient] and
   /// [recaptchaEnterprise], [sessionStorage] and [persistence] are those of the constructor.
   ///
-  /// Throws an [ArgumentError] for an invalid [emulatorHost], and whatever the `read` of [storage] throws. In the
-  /// second case the instance is the token provider of the app all the same, signed out, and the stored session is
-  /// kept: call [restore] on it (`app.authProvider as FirebaseAuth`) to try again.
+  /// One instance per app: while the app has a live (not disposed) instance of [forApp], another call for it throws a
+  /// [FirebaseAuthException] with the code `already-initialized`, whatever the arguments are (the JS SDK returns the
+  /// first instance when the options are equal). The instance is reserved before the first `await`, so of two calls
+  /// that run at the same time only the first succeeds. To create another, [dispose] the first.
+  ///
+  /// Throws an [ArgumentError] for an invalid [emulatorHost] (nothing is reserved), and whatever the `read` of
+  /// [storage] throws. In the second case the instance is the token provider of the app all the same, signed out,
+  /// and the stored session is kept: call [restore] on it (`app.authProvider as FirebaseAuth`) to try again; another
+  /// [forApp] throws `already-initialized`.
   ///
   /// The Auth emulator is chosen here, with [emulatorHost]: on the instance this returns (or installs),
   /// [useAuthEmulator] with another configuration throws `emulator-config-failed`.
@@ -281,6 +287,18 @@ class FirebaseAuth implements AuthTokenProvider {
     http.Client? httpClient,
     RecaptchaEnterpriseVerification? recaptchaEnterprise,
   }) async {
+    final FirebaseAuth? existing = _ofApp[app];
+    if (existing != null && !existing._disposed) {
+      throw withAppName(
+        const FirebaseAuthException(
+          code: 'already-initialized',
+          message:
+              'This app already has a FirebaseAuth. Use that instance (app.authProvider); if its first restore '
+              'failed, call restore() on it. To create another, dispose() it first.',
+        ),
+        app.name,
+      );
+    }
     final FirebaseAuth auth = FirebaseAuth(
       apiKey: app.options.apiKey,
       appId: app.options.appId,
@@ -296,6 +314,8 @@ class FirebaseAuth implements AuthTokenProvider {
       emulatorOptions: emulatorOptions,
       httpClient: httpClient,
     ).._app = app;
+    // Reserved before the first await: a second call that starts while this one restores sees it.
+    _ofApp[app] = auth;
     // Used from here on, before the first await and also when the restore below throws (the instance is installed
     // all the same): [useAuthEmulator] with another configuration always throws on an instance of forApp, whoever
     // was restored.
@@ -307,6 +327,10 @@ class FirebaseAuth implements AuthTokenProvider {
     }
     return auth;
   }
+
+  /// The instance [forApp] made for an app, also while it restores; another [forApp] for the app throws
+  /// `already-initialized` until it is disposed.
+  static final Expando<FirebaseAuth> _ofApp = Expando<FirebaseAuth>();
 
   /// The `host:port` of the Firebase Auth emulator from the `FIREBASE_AUTH_EMULATOR_HOST` environment variable, or
   /// null when it is not set (always null on the web, which has no environment).

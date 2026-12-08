@@ -1898,6 +1898,108 @@ void main() {
       },
     );
 
+    group('one instance per app', () {
+      late FirebaseApp app;
+
+      setUp(() {
+        app = FirebaseApp.withOptions(
+          const FirebaseOptions(
+            apiKey: apiKey,
+            appId: '1:1:web:1',
+            projectId: 'demo',
+          ),
+          name: 'forApp-${DateTime.now().microsecondsSinceEpoch}',
+        );
+        addTearDown(app.delete);
+      });
+
+      Future<FirebaseAuth> forApp({
+        AuthStorage? storage,
+        String? emulatorHost,
+      }) => FirebaseAuth.forApp(
+        app,
+        storage: storage ?? InMemoryAuthStorage(),
+        emulatorHost: emulatorHost,
+        httpClient: MockClient((http.Request request) {
+          requests.add(request);
+          return backend(request);
+        }),
+      );
+
+      Matcher alreadyInitialized() => throwsA(
+        isA<FirebaseAuthException>()
+            .having(
+              (FirebaseAuthException e) => e.code,
+              'code',
+              'already-initialized',
+            )
+            .having((FirebaseAuthException e) => e.appName, 'appName', app.name)
+            .having(
+              (FirebaseAuthException e) => e.message,
+              'message',
+              allOf(contains('restore()'), contains('dispose()')),
+            ),
+      );
+
+      test('a second call throws already-initialized, whatever the options, '
+          'and leaves the first installed', () async {
+        final FirebaseAuth first = await forApp();
+        addTearDown(first.dispose);
+        await expectLater(forApp(), alreadyInitialized());
+        await expectLater(
+          forApp(emulatorHost: '127.0.0.1:9099'),
+          alreadyInitialized(),
+        );
+        expect(app.authProvider, same(first));
+      });
+
+      test('of two calls started together only the first succeeds, and it is '
+          'the one installed', () async {
+        final _AsyncStorage slow = _AsyncStorage();
+        final Future<FirebaseAuth> one = forApp(storage: slow);
+        final Future<FirebaseAuth> two = forApp(storage: slow);
+        await expectLater(two, alreadyInitialized());
+        final FirebaseAuth first = await one;
+        addTearDown(first.dispose);
+        expect(app.authProvider, same(first));
+      });
+
+      test(
+        'after dispose a new call succeeds; two apps are independent',
+        () async {
+          final FirebaseAuth first = await forApp();
+          await first.dispose();
+          final FirebaseAuth second = await forApp();
+          addTearDown(second.dispose);
+          expect(second, isNot(same(first)));
+          expect(app.authProvider, same(second));
+
+          final FirebaseApp other = FirebaseApp.withOptions(
+            app.options,
+            name: 'other-${app.name}',
+          );
+          addTearDown(other.delete);
+          final FirebaseAuth ofOther = await FirebaseAuth.forApp(
+            other,
+            storage: InMemoryAuthStorage(),
+          );
+          addTearDown(ofOther.dispose);
+          expect(other.authProvider, same(ofOther));
+          expect(app.authProvider, same(second));
+        },
+      );
+
+      test('an invalid emulatorHost reserves nothing', () async {
+        await expectLater(
+          forApp(emulatorHost: 'http://127.0.0.1:9099/path'),
+          throwsArgumentError,
+        );
+        final FirebaseAuth auth = await forApp(emulatorHost: '127.0.0.1:9099');
+        addTearDown(auth.dispose);
+        expect(app.authProvider, same(auth));
+      });
+    });
+
     test('sends the app id and the App Check token of the app', () async {
       final FirebaseApp app = FirebaseApp.withOptions(
         const FirebaseOptions(

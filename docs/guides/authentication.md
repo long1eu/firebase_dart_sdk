@@ -62,6 +62,10 @@ await auth.signInWithEmailAndPassword(email: 'ada@example.com', password: 'the p
 //   app.authProvider = applicationDefaultCredentials();   // package:.../adc.dart
 ```
 
+`forApp` is called once per app: while the app has a live instance, another call throws
+`already-initialized`. Keep the instance (it is also `app.authProvider`), and `dispose()` it
+before creating another. The snippets below each start with `forApp` only to be complete.
+
 A sign-in, a sign-out or a switch of users restarts the streams with the new identity, and the
 pending writes of a user stay in the queue of that user, as in the official SDKs. This works the
 same over gRPC, over the web transport and in Firestore Lite (`test/integration_auth`, against
