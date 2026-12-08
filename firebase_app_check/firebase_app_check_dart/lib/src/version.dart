@@ -1,2 +1,2 @@
 /// The version of this package, as in its `pubspec.yaml`.
-const String packageVersion = '0.2.0';
+const String packageVersion = '0.3.0';

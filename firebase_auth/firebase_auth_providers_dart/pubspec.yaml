@@ -3,7 +3,7 @@ description: >-
   Unofficial pure-Dart token providers for firebase_app_dart and
   cloud_firestore_dart: service accounts, Application Default Credentials and
   Firebase Auth user sign-in over REST.
-version: 0.6.0
+version: 0.7.0
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_auth/firebase_auth_providers_dart
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -43,7 +43,7 @@ dependencies:
   # The browser flows (the OAuth loopback sign-in, the reCAPTCHA page) and their presenters.
   # Local development resolves it from ../../secure_flow/secure_flow through
   # pubspec_overrides.yaml. 0.4.2 has package:secure_flow/crypto.dart.
-  secure_flow: ^0.4.2
+  secure_flow: ^0.5.0
   # navigator.language and the browser storages on the web (FirebaseAuth.useDeviceLanguage, WebAuthStorage).
   # Already part of the dependency graph through package:http.
   web: ^1.1.0

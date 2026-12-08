@@ -1,5 +1,6 @@
-## Unreleased
+## 0.2.0
 
+- Requires _firebase_transport_dart ^0.1.5.
 - New: an optional cache of whole query results. `DataConnect(..., cache: CacheSettings(maxAge:, maxSizeBytes:,
   store:))` on every constructor; `QueryRef.execute({fetchPolicy})` and `executeQuery(..., fetchPolicy:)` with
   `FetchPolicy.preferCache` (the default), `cacheOnly` and `serverOnly`; `QueryResult.source` (`DataSource.server`

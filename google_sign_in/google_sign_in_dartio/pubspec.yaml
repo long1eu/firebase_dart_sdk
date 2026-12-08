@@ -1,6 +1,6 @@
 name: google_sign_in_dartio
 description: Flutter package for Google Sign-In built in dart and support both Mobile and Desktop environments.
-version: 0.3.2
+version: 0.3.3
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/google_sign_in/google_sign_in_dartio
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -20,7 +20,7 @@ dependencies:
   # unverifiedJwtClaims and constantTimeEquals (package:secure_flow/crypto.dart, from 0.4.2) for
   # the ID token checks. Local development resolves it from ../../secure_flow/secure_flow through
   # pubspec_overrides.yaml.
-  secure_flow: ^0.4.2
+  secure_flow: ^0.5.0
   shared_preferences: ^2.2.2
   shared_preferences_foundation: ^2.3.4
   shared_preferences_linux: ^2.3.2

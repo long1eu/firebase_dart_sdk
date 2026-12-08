@@ -30,7 +30,7 @@ dependencies:
   # 0.4.0. The secure_flow_flutter constraint is too low: provider_app.dart is
   # unreleased. Raise it to the version that publishes it before this package
   # is published.
-  secure_flow: ^0.4.1
+  secure_flow: ^0.5.0
   secure_flow_flutter: ^0.1.0-dev.1
 
 dev_dependencies:

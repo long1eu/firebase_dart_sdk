@@ -27,7 +27,7 @@ dependencies:
   # Already a dependency of sqlite3: C strings for chmod(2) through dart:ffi.
   ffi: ^2.1.0
   # CacheStore, the interface this package implements.
-  firebase_data_connect_dart: ^0.1.1
+  firebase_data_connect_dart: ^0.2.0
   meta: ^1.11.0
   # The constraint of cloud_firestore_dart_sqlite: 3.x loads SQLite through a
   # build hook (Dart 3.10 or later); pub picks 2.x on older SDKs, which loads

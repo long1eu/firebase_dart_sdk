@@ -1,4 +1,4 @@
-## Unreleased
+## 0.5.0
 
 - **Breaking: `RecaptchaRequest` is made with `RecaptchaRequest.v2(...)` or
   `RecaptchaRequest.enterprise(siteKey:, action:)`.** The unnamed constructor, `enterpriseAction` and `isEnterprise`

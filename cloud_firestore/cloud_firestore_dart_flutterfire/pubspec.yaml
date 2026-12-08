@@ -35,8 +35,8 @@ dev_dependencies:
   # The pure-Dart Auth of this repository ("ours" in the delete-window tests),
   # with an in-memory session storage and a fake backend over package:http.
   # Resolved from the sibling directories through pubspec_overrides.yaml.
-  firebase_auth_dart_platform: ^0.4.0
-  firebase_auth_providers_dart: ^0.6.0
+  firebase_auth_dart_platform: ^0.5.0
+  firebase_auth_providers_dart: ^0.7.0
   # The official web implementations, for the tests that run in Chrome.
   firebase_auth_web: '>=5.13.0 <7.0.0'
   firebase_core_web: '>=2.18.0 <5.0.0'
