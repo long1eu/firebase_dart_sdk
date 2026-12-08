@@ -1,7 +1,5 @@
 ## Unreleased
 
-### Breaking changes
-
 - Every upload checks the MD5 of its data: `putData`, `putString`, `startUpload`, `startStreamUpload` and
   `putFile` hash the data as they send it and compare the hash with the `md5Hash` that the server returns
   for the new object. No official Firebase SDK does this, and the server does not check the `md5Hash` an
