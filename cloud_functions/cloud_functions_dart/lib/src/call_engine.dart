@@ -14,17 +14,20 @@ import 'package:http/http.dart' as http;
 /// `FirebaseFunctions` owns it and hands it to the callables it makes, so none of this plumbing
 /// is a member of a public class.
 final class CallEngine {
-  /// An engine for [app]; [tokenSource] gets the tokens, [elapsed] is the monotonic clock of the
-  /// calls and of the token source.
+  /// An engine for [app]; [tokenSource] gets the tokens, [messagingToken] the FCM registration
+  /// token (see `FirebaseFunctions`), [elapsed] is the monotonic clock of the calls and of the
+  /// token source.
   CallEngine({
     required this.app,
     required TokenSource tokenSource,
     required http.Client? httpClient,
     required Duration Function() elapsed,
+    Future<String?> Function()? messagingToken,
   }) : _ownsClient = httpClient == null,
        httpClient = httpClient ?? http.Client(),
        _elapsed = elapsed,
-       _tokenSource = tokenSource {
+       _tokenSource = tokenSource,
+       _messagingToken = messagingToken {
     _appDeleted = app.onDeleteApp.listen((String _) => unawaited(close()));
   }
 
@@ -37,6 +40,7 @@ final class CallEngine {
   final bool _ownsClient;
   final Duration Function() _elapsed;
   final TokenSource _tokenSource;
+  final Future<String?> Function()? _messagingToken;
   final Set<InFlightCall> _inFlight = <InFlightCall>{};
   late final StreamSubscription<String> _appDeleted;
   Future<void>? _closing;
@@ -110,7 +114,12 @@ final class CallEngine {
   }
 
   /// The tokens of the one request [call] makes to [url], fetched within what is left of
-  /// [timeout].
+  /// [timeout], and the FCM registration token of the messaging token source when there is one.
+  ///
+  /// The messaging token is asked for together with the others and is best effort: a source that
+  /// throws, gives null, an empty value or one that is not token text, or has not answered within
+  /// [TokenSource.providerWait] (or the time left), gives no token and fails nothing. Its value
+  /// and its error are never logged.
   ///
   /// [originChosenByApplication] is true only for a callable made by `httpsCallableFromUrl`. When
   /// the future completes with tokens, [call] was not aborted meanwhile and the request may be
@@ -124,7 +133,7 @@ final class CallEngine {
   ///   reason [AbortReason.deadline] is recorded;
   /// - a [TokenFetchException] and a [StateError] (a deleted app) as [TokenSource.tokensFor]
   ///   throws them.
-  Future<RequestTokens> tokensFor(
+  Future<CallTokens> tokensFor(
     InFlightCall call,
     Uri url, {
     required Duration timeout,
@@ -142,6 +151,7 @@ final class CallEngine {
       call.abort(AbortReason.deadline);
       throw TimeoutException('The call ran out of time.', timeout);
     }
+    final Future<String?>? messaging = _askMessagingToken();
     final Completer<RequestTokens> result = Completer<RequestTokens>();
     unawaited(
       _tokenSource
@@ -184,7 +194,62 @@ final class CallEngine {
     if (call.isAborted) {
       throw cancelled;
     }
-    return tokens;
+    if (messaging == null) {
+      return CallTokens(tokens, null);
+    }
+    final String? instanceIdToken = await _messagingTokenWithin(
+      messaging,
+      call,
+      timeout,
+    );
+    if (call.isAborted) {
+      throw cancelled;
+    }
+    return CallTokens(tokens, instanceIdToken);
+  }
+
+  /// The answer of the messaging token source, null for no token; null without a source. Never
+  /// completes with an error.
+  Future<String?>? _askMessagingToken() {
+    final Future<String?> Function()? source = _messagingToken;
+    if (source == null) {
+      return null;
+    }
+    Future<String?> ask() async {
+      try {
+        final String? token = await source();
+        return token != null && isTokenText(token) ? token : null;
+      } on Object {
+        // Best effort, as upstream: a source that fails leaves the header off.
+        return null;
+      }
+    }
+
+    return ask();
+  }
+
+  /// [pending], or null when it has not answered within [TokenSource.providerWait], within what
+  /// is left of [timeout], or before [call] was aborted.
+  Future<String?> _messagingTokenWithin(
+    Future<String?> pending,
+    InFlightCall call,
+    Duration timeout,
+  ) {
+    final Completer<String?> result = Completer<String?>();
+    void finish(String? token) {
+      if (!result.isCompleted) {
+        result.complete(token);
+      }
+    }
+
+    final Duration left = call.timeLeft(timeout);
+    final Timer timer = Timer(
+      left < TokenSource.providerWait ? left : TokenSource.providerWait,
+      () => finish(null),
+    );
+    unawaited(pending.then<void>(finish));
+    unawaited(call.aborted.then<void>((_) => finish(null)));
+    return result.future.whenComplete(timer.cancel);
   }
 
   /// Records that the transport itself answered HTTP 401, without a callable error body, to the
@@ -194,11 +259,24 @@ final class CallEngine {
   /// per [TokenSource.authForcedRefreshMinInterval]. Never call it for an `UNAUTHENTICATED`
   /// envelope or stream event: that is the answer of the callable layer or of the function. The
   /// App Check token is never invalidated, and the failed call is not sent again.
-  void bareUnauthorized(RequestTokens tokens) {
-    if (tokens.hasAuthToken) {
+  void bareUnauthorized(CallTokens tokens) {
+    if (tokens.tokens.hasAuthToken) {
       _tokenSource.invalidate(TokenKind.auth);
     }
   }
+}
+
+/// What one request carries besides its body: the Auth and App Check [tokens] and the FCM
+/// registration token [instanceIdToken], null when there is none.
+final class CallTokens {
+  /// The tokens of one request.
+  const CallTokens(this.tokens, this.instanceIdToken);
+
+  /// The Auth and App Check tokens; they work once.
+  final RequestTokens tokens;
+
+  /// The value of the `Firebase-Instance-ID-Token` header; null sends no header.
+  final String? instanceIdToken;
 }
 
 /// One encoded call of a callable: what a unary call and a stream share.
@@ -240,7 +318,7 @@ final class CallRequest {
   /// Throws what [CallEngine.tokensFor] throws: a cancelled [TransportException] when [call] was
   /// aborted (nothing may be sent then), a [TimeoutException], a [TokenFetchException] or a
   /// [StateError].
-  Future<RequestTokens> tokensFor(InFlightCall call) {
+  Future<CallTokens> tokensFor(InFlightCall call) {
     return engine.tokensFor(
       call,
       url,
@@ -261,7 +339,7 @@ final class CallRequest {
 
   /// After a bare transport 401 the next call forces an Auth refresh when this request carried an
   /// Auth token. Never for a callable envelope or an error frame.
-  void afterResponse(int statusCode, DecodedBody body, RequestTokens tokens) {
+  void afterResponse(int statusCode, DecodedBody body, CallTokens tokens) {
     if (isBareUnauthorized(statusCode, body)) {
       engine.bareUnauthorized(tokens);
     }
@@ -271,7 +349,7 @@ final class CallRequest {
   /// decoded value of the response. Settles [call] whatever the outcome.
   Future<Object?> send(InFlightCall call) async {
     try {
-      final RequestTokens tokens = await tokensFor(call);
+      final CallTokens tokens = await tokensFor(call);
       // In the same synchronous step as the send (sendCapped calls the client before its first
       // await), so a cancel, a close or an app deletion that landed as the tokens arrived sends
       // nothing.
@@ -285,7 +363,8 @@ final class CallRequest {
         (Future<void> abort) => buildCallableRequest(
           url: url,
           body: body,
-          tokens: tokens,
+          tokens: tokens.tokens,
+          instanceIdToken: tokens.instanceIdToken,
           abort: abort,
         ),
         successCap: successCap,

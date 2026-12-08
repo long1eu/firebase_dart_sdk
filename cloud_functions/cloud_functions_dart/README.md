@@ -51,6 +51,11 @@ Settings are fixed at construction:
   2147483647 ms is clamped to it.
 - `httpClient`: your own `http.Client`, which `close()` does not close. Without it the instance creates one and
   closes it.
+- `messagingToken`: a `Future<String?> Function()` that gives the app's FCM registration token, sent in the
+  `Firebase-Instance-ID-Token` header so that the function sees `request.instanceIdToken`. There is no Messaging
+  client in this repository; pass the `getToken` of the one you use. It is asked at each call and is best effort:
+  null, an empty value, an error or no answer within 10 s leaves the header off and fails no call. The token goes
+  only where the ID token may go and is never logged.
 - `onWarning`: receives the warnings about tokens (a non-loopback emulator host, a placeholder App Check token).
   Without it they go to `dart:developer`'s `log` under the name `cloud_functions_dart`, which reaches DevTools and
   the IDE, not stdout; a command-line program that wants them on screen passes `print`.
@@ -249,7 +254,8 @@ CORS headers, a network failure and a crashed backend look alike to a page: all 
   its subscription; a stream's result is its last event.
 - `DateTime` is refused instead of encoded, and `call<T>` checks the type of the result.
 - An Auth provider error fails the call instead of being ignored.
-- No FCM token header, no Cloud Workstations emulator, no typed (Codable) layer.
+- The FCM token comes from the `messagingToken` callback you pass, not from a Messaging client.
+- No Cloud Workstations emulator, no typed (Codable) layer.
 
 The comparison with the JS, Android, iOS and C++ SDKs, row by row, is in
 [docs/functions_parity.md](../../docs/functions_parity.md); the guide is

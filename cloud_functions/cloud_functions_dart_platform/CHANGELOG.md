@@ -1,3 +1,9 @@
+## Unreleased
+
+- `FirebaseFunctionsDart.use` takes `messagingTokenFor`, a `MessagingTokenFactory` that gives the FCM registration
+  token of a call made for a FlutterFire app (for example from `firebase_messaging`); it is sent in the
+  `Firebase-Instance-ID-Token` header, best effort.
+
 ## 0.1.2
 
 - No change in the API. The README and the tests use the new names of `firebase_auth_providers_dart` 0.6.0.

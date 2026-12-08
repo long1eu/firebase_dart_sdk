@@ -1,3 +1,11 @@
+## Unreleased
+
+- `FirebaseFunctions`, `FirebaseFunctions.emulator` and `FirebaseFunctions.emulatorFromEnvironment` take
+  `messagingToken`, a `Future<String?> Function()` that gives the FCM registration token. A call sends it in the
+  `Firebase-Instance-ID-Token` header (the function's `request.instanceIdToken`), as the other SDKs do from their
+  Messaging client. Best effort: null, an empty value, an error or no answer within 10 s sends no header and fails
+  no call; the token is never logged.
+
 ## 0.1.2
 
 - No change in the API. The README, the example and the tests use the new names of `firebase_auth_providers_dart`

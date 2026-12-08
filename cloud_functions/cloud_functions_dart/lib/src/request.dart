@@ -107,7 +107,8 @@ final class InFlightCall {
 /// The request of one call to [url] (the request rules): `POST`, redirects not followed, the body
 /// [body] as bytes, and these headers and no others: `Content-Type: application/json`,
 /// `Authorization: Bearer <token>` and `X-Firebase-AppCheck: <token>` when [tokens] holds them,
-/// and for [streaming] `Accept: text/event-stream`.
+/// `Firebase-Instance-ID-Token: <token>` when [instanceIdToken] is not null, and for [streaming]
+/// `Accept: text/event-stream`.
 ///
 /// [abort] is the future the shared send helper hands to its `build` callback. [tokens] must come
 /// from one `tokensFor` call for [url]; it works once, so each request needs its own.
@@ -119,6 +120,7 @@ http.AbortableRequest buildCallableRequest({
   required List<int> body,
   required RequestTokens tokens,
   required Future<void> abort,
+  String? instanceIdToken,
   bool streaming = false,
 }) {
   final http.AbortableRequest request =
@@ -130,5 +132,8 @@ http.AbortableRequest buildCallableRequest({
     request.headers['Accept'] = 'text/event-stream';
   }
   applyTokens(request, tokens, auth: AuthHeaderStyle.bearer);
+  if (instanceIdToken != null) {
+    request.headers['Firebase-Instance-ID-Token'] = instanceIdToken;
+  }
   return request;
 }

@@ -41,7 +41,8 @@ import 'src/core.dart';
 import 'src/firebase_functions.dart';
 
 export 'src/app.dart' show AppCheckProviderFactory, TokenProviderFactory;
-export 'src/firebase_functions.dart' show DartFirebaseFunctions;
+export 'src/firebase_functions.dart'
+    show DartFirebaseFunctions, MessagingTokenFactory;
 export 'src/https_callable.dart' show DartHttpsCallable;
 
 /// Selects `cloud_functions_dart` as the implementation of the official
@@ -121,6 +122,14 @@ abstract final class FirebaseFunctionsDart {
   ///   `getLimitedUseToken`); a provider that has none
   ///   (`FlutterFireAppCheckProvider`) sends no App Check header for such a
   ///   call, never the session token.
+  /// * [messagingTokenFor] gives the FCM registration token of a call made
+  ///   for a FlutterFire app, sent in the `Firebase-Instance-ID-Token` header
+  ///   (the function's `request.instanceIdToken`), as the native plugins do
+  ///   from Firebase Messaging. With the official `firebase_messaging`:
+  ///   `messagingTokenFor: (app) => FirebaseMessaging.instance.getToken()`. It is asked at each call and is
+  ///   best effort: a null or empty token, an error, or no answer within 10 s
+  ///   leaves the header off and fails no call. Without it calls carry no
+  ///   such header.
   /// * [httpClient] sends the requests (for tests and proxies); by default
   ///   one client is shared by all instances.
   /// * [useDartCore] replaces the default (method channel) implementation of
@@ -135,6 +144,7 @@ abstract final class FirebaseFunctionsDart {
   static void use({
     TokenProviderFactory? tokenProviderFor,
     AppCheckProviderFactory? appCheckProviderFor,
+    MessagingTokenFactory? messagingTokenFor,
     http.Client? httpClient,
     bool? useDartCore,
   }) {
@@ -147,6 +157,7 @@ abstract final class FirebaseFunctionsDart {
     DartFirebaseFunctions.config = DartFunctionsConfig(
       tokenProviderFor: tokenProviderFor,
       appCheckProviderFor: appCheckProviderFor,
+      messagingTokenFor: messagingTokenFor,
       httpClient: httpClient,
     );
     installCoreIfNeeded(force: useDartCore);

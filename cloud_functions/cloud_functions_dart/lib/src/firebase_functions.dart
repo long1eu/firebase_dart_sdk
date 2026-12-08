@@ -43,6 +43,15 @@ final class FirebaseFunctions {
   /// they go to `dart:developer`'s `log` under the name `cloud_functions_dart`; pass `print` to
   /// see them on the console.
   ///
+  /// [messagingToken] gives the app's FCM registration token, sent with each call in the
+  /// `Firebase-Instance-ID-Token` header so that the function sees it as
+  /// `request.instanceIdToken`; this SDK has no Messaging client, so pass the `getToken` of the
+  /// one you use. It is asked once per call, together with the Auth and App Check providers, and
+  /// is best effort, as in the other SDKs: when it throws, gives null or an empty value, gives
+  /// text that cannot be a header value, or has not answered within 10 s, the call goes without
+  /// the header and does not fail. The token goes only where the Auth token may go, and is never
+  /// logged.
+  ///
   /// To talk to the Functions emulator use [FirebaseFunctions.emulator].
   ///
   /// Throws an [ArgumentError] for a [region], [customDomain] or [timeout] that breaks these
@@ -54,6 +63,7 @@ final class FirebaseFunctions {
     Duration timeout = const Duration(seconds: 70),
     http.Client? httpClient,
     void Function(String message)? onWarning,
+    Future<String?> Function()? messagingToken,
   }) : this._(
          app,
          region: checkRegion(region),
@@ -64,6 +74,7 @@ final class FirebaseFunctions {
          timeout: checkTimeout(timeout),
          httpClient: httpClient,
          onWarning: onWarning ?? _logWarning,
+         messagingToken: messagingToken,
          elapsed: _stopwatchClock(),
        );
 
@@ -88,6 +99,7 @@ final class FirebaseFunctions {
     Duration timeout = const Duration(seconds: 70),
     http.Client? httpClient,
     void Function(String message)? onWarning,
+    Future<String?> Function()? messagingToken,
   }) : this._(
          app,
          region: checkRegion(region),
@@ -96,6 +108,7 @@ final class FirebaseFunctions {
          timeout: checkTimeout(timeout),
          httpClient: httpClient,
          onWarning: onWarning ?? _logWarning,
+         messagingToken: messagingToken,
          elapsed: _stopwatchClock(),
        );
 
@@ -110,6 +123,7 @@ final class FirebaseFunctions {
     Duration timeout = const Duration(seconds: 70),
     http.Client? httpClient,
     void Function(String message)? onWarning,
+    Future<String?> Function()? messagingToken,
     Duration Function()? elapsed,
   }) : this._(
          app,
@@ -123,6 +137,7 @@ final class FirebaseFunctions {
          timeout: checkTimeout(timeout),
          httpClient: httpClient,
          onWarning: onWarning ?? _logWarning,
+         messagingToken: messagingToken,
          elapsed: elapsed ?? _stopwatchClock(),
        );
 
@@ -134,6 +149,7 @@ final class FirebaseFunctions {
     required this.timeout,
     required http.Client? httpClient,
     required void Function(String message) onWarning,
+    required Future<String?> Function()? messagingToken,
     required Duration Function() elapsed,
   }) : _emulator = emulator,
        _projectId = app.options.projectId,
@@ -141,6 +157,7 @@ final class FirebaseFunctions {
          app: app,
          httpClient: httpClient,
          elapsed: elapsed,
+         messagingToken: messagingToken,
          tokenSource: TokenSource(
            app,
            origins: _tokenOrigins(
@@ -173,6 +190,7 @@ final class FirebaseFunctions {
     Duration timeout = const Duration(seconds: 70),
     http.Client? httpClient,
     void Function(String message)? onWarning,
+    Future<String?> Function()? messagingToken,
   }) {
     final String? value = environmentVariable(_emulatorHostVariable);
     if (value == null) {
@@ -187,6 +205,7 @@ final class FirebaseFunctions {
       timeout: timeout,
       httpClient: httpClient,
       onWarning: onWarning,
+      messagingToken: messagingToken,
     );
   }
 
