@@ -37,6 +37,7 @@ Maintained, tested and published (`cloud_firestore_dart` 0.4.0, Dart `^3.8.0`):
 | `firebase_error_reporting_dart` (0.1.3) | `firebase_error_reporting/firebase_error_reporting_dart` |
 | `firebase_ai_dart` (0.1.1) | `firebase_ai/firebase_ai_dart` |
 | `firebase_data_connect_dart` (0.1.0; Data Connect client, gRPC on the VM and REST on the web) | `firebase_data_connect/firebase_data_connect_dart` |
+| `firebase_data_connect_dart_sqlite` (0.1.0, not published; the query cache of the Data Connect client in SQLite files) | `firebase_data_connect/firebase_data_connect_dart_sqlite` |
 | `firebase_data_connect` (0.1.0, Flutter, git only; the override package for generated Data Connect code) | `firebase_data_connect/firebase_data_connect` |
 | `firebase_analytics_dart` (0.1.0; unofficial GA4 client: Measurement Protocol and gtag) | `firebase_analytics/firebase_analytics_dart` |
 | `firebase_analytics_dart_platform` (0.1.0, Flutter; FlutterFire adapter for Linux and Windows) | `firebase_analytics/firebase_analytics_dart_platform` |

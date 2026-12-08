@@ -5,6 +5,7 @@ library;
 import 'dart:async';
 
 import 'package:firebase_data_connect_dart/src/api/refs.dart';
+import 'package:firebase_data_connect_dart/src/cache/cache_store.dart';
 import 'package:firebase_data_connect_dart/src/errors.dart';
 import 'package:firebase_data_connect_dart/src/value/json_values.dart';
 import 'package:meta/meta.dart';
@@ -24,14 +25,22 @@ final class SubscriptionHub {
   ///
   /// [beforeJoin] runs when a stream gets its first listener, before anything is replayed to it:
   /// the place to notice a replaced Auth provider and call [forget].
+  ///
+  /// [cached] is the cache of the instance, for the first listener of a group: it calls
+  /// `deliver` with the cached data of an `operationId` and the time it was fetched, in the
+  /// synchronous turn in which it read them for the caller of that moment, or not at all. It
+  /// never throws.
   SubscriptionHub({
     required String? Function() uid,
     void Function()? beforeJoin,
+    CachedForSubscribe? cached,
   }) : _uid = uid,
-       _beforeJoin = beforeJoin;
+       _beforeJoin = beforeJoin,
+       _cached = cached;
 
   final String? Function() _uid;
   final void Function()? _beforeJoin;
+  final CachedForSubscribe? _cached;
   final Map<String, _Group> _groups = <String, _Group>{};
   int _lastSequence = 0;
 
@@ -74,6 +83,11 @@ final class SubscriptionHub {
   /// identity, and the user id alone does not tell when the same user is signed in again by the
   /// time the response arrives. It is not for a new token of the same user, which the Auth retry
   /// of a request in flight causes itself.
+  ///
+  /// The cache is the one exception to "never replayed": the first listener of a group still
+  /// gets the cached result of the same user and the same provider after a token event, as an
+  /// event marked `DataSource.cache`, while the server is asked. A changed user or provider has
+  /// another cache partition and gets nothing of it.
   void forget({required bool inFlight}) {
     for (final _Group group in _groups.values) {
       group
@@ -112,13 +126,27 @@ final class SubscriptionHub {
     final bool first = group.listeners.isEmpty;
     group.listeners.add(listener);
     if (first) {
+      // The fetch does not wait for the cache, and the cache is not shown after the server.
       unawaited(_fetchFirst(listener));
+      final CachedForSubscribe? cached = _cached;
+      if (cached != null) {
+        unawaited(
+          cached(id, (Map<String, Object?> data, DateTime fetchTime) {
+            if (!_closed &&
+                identical(_groups[id], group) &&
+                group.listeners.contains(listener) &&
+                group.lastSequence == null) {
+              listener.deliver(data, fetchTime, DataSource.cache);
+            }
+          }),
+        );
+      }
       return;
     }
     final Map<String, Object?>? last = group.lastData;
     final DateTime? lastFetchTime = group.lastFetchTime;
     if (last != null && lastFetchTime != null && group.lastUid == _uid()) {
-      listener.deliver(copyJsonObject(last), lastFetchTime);
+      listener.deliver(copyJsonObject(last), lastFetchTime, DataSource.server);
     }
   }
 
@@ -181,7 +209,7 @@ final class SubscriptionHub {
       ..lastUid = uid;
     for (final _Listener<Object?, Object?> listener
         in group.listeners.toList()) {
-      listener.deliver(copyJsonObject(data), fetchTime);
+      listener.deliver(copyJsonObject(data), fetchTime, DataSource.server);
     }
   }
 
@@ -202,6 +230,15 @@ final class SubscriptionHub {
     }
   }
 }
+
+/// Reads the cached result of [operationId] for the caller of now and hands it to [deliver] in
+/// the turn it was read; see [SubscriptionHub.new].
+@internal
+typedef CachedForSubscribe =
+    Future<void> Function(
+      String operationId,
+      void Function(Map<String, Object?> data, DateTime fetchTime) deliver,
+    );
 
 /// The listeners of one `operationId` and the last data they received.
 final class _Group {
@@ -225,14 +262,18 @@ final class _Listener<Data, Variables> {
   /// The group joined; null before the first listen.
   String? id;
 
-  /// Emits [data], fetched at [fetchTime], read by [ref], or the `codec-failed` error of its
-  /// `decode` on this stream only.
-  void deliver(Map<String, Object?> data, DateTime fetchTime) {
+  /// Emits [data], fetched at [fetchTime] from [source], read by [ref], or the `codec-failed`
+  /// error of its `decode` on this stream only.
+  void deliver(
+    Map<String, Object?> data,
+    DateTime fetchTime,
+    DataSource source,
+  ) {
     if (_controller.isClosed) {
       return;
     }
     try {
-      _controller.add(queryResultOf(ref, data, fetchTime));
+      _controller.add(queryResultOf(ref, data, fetchTime, source));
     } on DataConnectException catch (error) {
       _controller.addError(error);
     }

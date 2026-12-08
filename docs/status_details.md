@@ -184,7 +184,9 @@ native attestation provider, and is in development and not released ([guide](gui
 [parity](app_check_parity.md), [decisions](app_check_decisions.md)).
 `firebase_data_connect/firebase_data_connect_dart` is a Firebase Data Connect client: it runs the queries and mutations of a
 connector with typed references and GraphQL errors that carry the partial data, over gRPC on the Dart VM and REST on the web,
-with a compatibility library for the code `firebase dataconnect:sdk:generate` writes. It has no realtime push and no entity
+with a compatibility library for the code `firebase dataconnect:sdk:generate` writes. It has an optional cache of whole
+query results, one per user and deleted at sign-out, in memory or, with `firebase_data_connect/firebase_data_connect_dart_sqlite`
+(not published), in SQLite files; the SQLite store has run on macOS only. It has no realtime push and no entity
 cache, has not run against a production service, and is at 0.1.0, not released ([guide](guides/data_connect.md),
 [parity](data_connect_parity.md), [decisions](data_connect_decisions.md)). The other directories under `firebase_auth` are
 older code from the original project and are not part of the migrated, tested set.

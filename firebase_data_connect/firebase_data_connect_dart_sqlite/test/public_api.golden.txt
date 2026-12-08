@@ -1,0 +1,2 @@
+clearSqliteCache(String directory): Future<void>
+sqliteCacheStore(String directory): CacheStore

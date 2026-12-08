@@ -6,8 +6,13 @@
 /// references. Failures are `DataConnectException`s, told apart by their `errorCode`; GraphQL errors
 /// are a `DataConnectOperationException` that keeps the data the server returned with them.
 ///
+/// `DataConnect(cache: CacheSettings(...))` turns on a cache of whole query results, kept per
+/// signed-in user and deleted at sign-out; `QueryRef.execute` then takes a `FetchPolicy`.
+/// `CacheStore` is the seam `package:firebase_data_connect_dart_sqlite` implements for a cache on
+/// disk.
+///
 /// `package:firebase_data_connect_dart/flutterfire.dart` is a second, FlutterFire-shaped API for
-/// generated code; see its documentation for the five names the two libraries share.
+/// generated code; see its documentation for the seven names the two libraries share.
 library;
 
 export 'package:firebase_data_connect_dart/src/api/connector_config.dart'
@@ -16,6 +21,15 @@ export 'package:firebase_data_connect_dart/src/api/data_connect.dart'
     show DataConnect;
 export 'package:firebase_data_connect_dart/src/api/refs.dart'
     show MutationRef, MutationResult, OperationRef, QueryRef, QueryResult;
+export 'package:firebase_data_connect_dart/src/cache/cache_store.dart'
+    show
+        CacheEntry,
+        CachePartition,
+        CacheSettings,
+        CacheStore,
+        CacheStoreException,
+        DataSource,
+        FetchPolicy;
 export 'package:firebase_data_connect_dart/src/errors.dart'
     show
         DataConnectException,

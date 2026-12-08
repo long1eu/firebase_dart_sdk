@@ -98,6 +98,7 @@ firebase_auth_providers_dart|IndexedDbAuthStorage.isPolling|visible-for-testing
 firebase_auth_providers_dart|IndexedDbAuthStorage.pollCount|visible-for-testing
 firebase_data_connect_dart|ConnectorConfig.check|internal-annotation
 firebase_data_connect_dart|ConnectorConfig.resourceName|internal-annotation
+firebase_data_connect_dart|DataConnect.fetchQuery|internal-annotation
 firebase_data_connect_dart|DataConnect.now|internal-annotation
 firebase_data_connect_dart|DataConnect.sendQuery|internal-annotation
 firebase_data_connect_dart|DataConnect.send|internal-annotation

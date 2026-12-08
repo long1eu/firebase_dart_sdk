@@ -382,7 +382,7 @@ jobs:
               cloud_functions_dart
               firebase_app_check_dart verify_production_secure_flow
               firebase_ai_dart
-              _firebase_transport_grpc_dart firebase_data_connect_dart
+              _firebase_transport_grpc_dart firebase_data_connect_dart firebase_data_connect_dart_sqlite
               examples
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -444,6 +444,13 @@ jobs:
           find lib bin tool test example/web -name '*.dart' -not -path 'test/readme/*' -print0 \
             | xargs -0 dart format --output=none --set-exit-if-changed \
               example/main.dart example/generated_main.dart
+      - name: Check formatting (firebase_data_connect_dart_sqlite)
+        # Without test/readme: readme_snippets_test.dart generates it and the formatter does not leave it unchanged.
+        if: ${{ !cancelled() && matrix.leg == 'others' }}
+        working-directory: firebase_data_connect/firebase_data_connect_dart_sqlite
+        run: |
+          find lib test example -name '*.dart' -not -path 'test/readme/*' -print0 \
+            | xargs -0 dart format --output=none --set-exit-if-changed
       - name: Check formatting (cloud_firestore_dart)
         if: ${{ !cancelled() && matrix.leg == 'cloud_firestore_dart' }}
         working-directory: cloud_firestore/cloud_firestore_dart
@@ -530,6 +537,11 @@ jobs:
         if: ${{ !cancelled() && matrix.leg == 'others' }}
         working-directory: firebase_data_connect/firebase_data_connect_dart
         run: dart analyze --fatal-infos example bin
+      - name: Analyze example (firebase_data_connect_dart_sqlite)
+        # test_all.sh analyzes lib only.
+        if: ${{ !cancelled() && matrix.leg == 'others' }}
+        working-directory: firebase_data_connect/firebase_data_connect_dart_sqlite
+        run: dart analyze --fatal-infos example
       - name: Lowest versions of the dependencies (firebase_auth_providers_dart)
         # The package claims `googleapis_auth: ^2.0.0`, `http: ^1.2.0` and `crypto: ^3.0.3`: run its
         # tests with the lowest versions this SDK resolves (only the runtime dependencies are
@@ -581,7 +593,7 @@ jobs:
               cloud_functions_dart
               firebase_app_check_dart verify_production_secure_flow
               firebase_ai_dart
-              _firebase_transport_grpc_dart firebase_data_connect_dart
+              _firebase_transport_grpc_dart firebase_data_connect_dart firebase_data_connect_dart_sqlite
               examples
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1652,7 +1664,8 @@ jobs:
           name: ai-browser-log-${{ matrix.compiler }}
           path: ${{ runner.temp }}/ai_browser.log
 
-  # firebase_data_connect_dart against the Data Connect emulator (test/integration, tag `emulator`), which
+  # firebase_data_connect_dart and firebase_data_connect_dart_sqlite against the Data Connect emulator
+  # (test/integration, tag `emulator`), which
   # tool/start_data_connect_emulator.sh starts on 9499 with the fixture of tool/data_connect_emulator (the
   # emulator binary and its embedded PGLite database come from `firebase setup:emulators:dataconnect`, cached
   # by the emulators action). A skipped test means FIREBASE_DATA_CONNECT_EMULATOR_HOST did not reach it: the
@@ -1691,6 +1704,19 @@ jobs:
           dart test -t emulator -j 1 --reporter expanded test/integration 2>&1 | tee "$EMULATOR_DIR/data_connect_integration.log"
           if grep -Eq ' ~[0-9]+' "$EMULATOR_DIR/data_connect_integration.log"; then
             echo "::error::The Data Connect emulator tests skipped: FIREBASE_DATA_CONNECT_EMULATOR_HOST did not reach them."
+            exit 1
+          fi
+      - name: Run the emulator tests of firebase_data_connect_dart_sqlite
+        # The SQLite cache across close and a new instance, on real files in a temporary directory.
+        working-directory: firebase_data_connect/firebase_data_connect_dart_sqlite
+        env:
+          FIREBASE_DATA_CONNECT_EMULATOR_HOST: 127.0.0.1:9499
+        run: |
+          set -o pipefail
+          dart pub get
+          dart test -t emulator -j 1 --reporter expanded test/integration 2>&1 | tee "$EMULATOR_DIR/data_connect_sqlite_integration.log"
+          if grep -Eq ' ~[0-9]+' "$EMULATOR_DIR/data_connect_sqlite_integration.log"; then
+            echo "::error::The Data Connect emulator tests of the SQLite cache skipped: FIREBASE_DATA_CONNECT_EMULATOR_HOST did not reach them."
             exit 1
           fi
       - name: Stop the Data Connect emulator

@@ -57,8 +57,9 @@ class FirebaseDataConnect extends compat.FirebaseDataConnect {
   /// The client of [connectorConfig] in the FlutterFire [app] (by default `Firebase.app()`),
   /// created at the first call for that app and configuration and returned by later calls.
   ///
-  /// [sdkType] defaults to [compat.CallerSDKType.core]. A non-null [cacheSettings] is ignored,
-  /// with one warning: the client has no cache.
+  /// [sdkType] defaults to [compat.CallerSDKType.core]. A non-null [cacheSettings] turns on the
+  /// cache of whole query results, for a new instance only; it is in memory, with one warning,
+  /// unless `persistentCacheStore` is set.
   ///
   /// The instance runs on the `firebase_app_dart` app of the same name, created on the first call
   /// for the app with its options (or the one another adapter of this repository made for it).

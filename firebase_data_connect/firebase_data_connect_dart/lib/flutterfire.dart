@@ -5,10 +5,14 @@
 /// without Flutter, `dart run firebase_data_connect_dart:rewrite_generated <directory>` points it
 /// at this library. Application code uses
 /// `package:firebase_data_connect_dart/firebase_data_connect_dart.dart`; both define
-/// `ConnectorConfig`, `OperationRef`, `QueryRef`, `MutationRef` and `QueryResult` with different
-/// shapes, so an application imports one of them, or the other with a prefix. Everything else
-/// that carries a FlutterFire name only (`QueryFetchPolicy`, `DataSource`, `DataConnectError`, ...)
-/// is defined here alone.
+/// `ConnectorConfig`, `OperationRef`, `QueryRef`, `MutationRef`, `QueryResult`, `CacheSettings`
+/// and `DataSource` with different shapes, so an application imports one of them, or the other
+/// with a prefix. Everything else that carries a FlutterFire name only (`QueryFetchPolicy`,
+/// `CacheStorage`, `DataConnectError`, ...) is defined here alone.
+///
+/// `CacheSettings` here turns on the cache of the core client. `CacheStorage.persistent` needs a
+/// store: set `FirebaseDataConnect.persistentCacheStore` (for example to `sqliteCacheStore` of
+/// `package:firebase_data_connect_dart_sqlite`) before the first `instanceFor`.
 library;
 
 export 'package:firebase_data_connect_dart/src/compat/any_value.dart'

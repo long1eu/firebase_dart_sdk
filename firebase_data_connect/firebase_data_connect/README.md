@@ -130,7 +130,11 @@ Everything but `instanceFor` is the `flutterfire.dart` library of `firebase_data
 short:
 
 - `subscribe()` emits only the results this instance fetched (no server push), and logs that once.
-- `cacheSettings` is accepted and ignored with a warning; `cacheOnly` fails with the code `cacheMiss`.
+- `cacheSettings` turns on the client's cache of whole query results, not FlutterFire's entity cache. This package
+  sets no store for `CacheStorage.persistent` yet: the cache is in memory, with one warning, unless the app sets
+  `FirebaseDataConnect.persistentCacheStore` (for example to `sqliteCacheStore(directory)` of
+  `firebase_data_connect_dart_sqlite`) before the first `instanceFor`. `cacheOnly` on a miss fails with the code
+  `cacheMiss`.
 - `DataConnectError` extends `firebase_app_dart`'s `FirebaseException`, so `on FirebaseException` with the
   `firebase_core` class does not catch it.
 - `FirebaseDataConnect.app` is the `firebase_app_dart` app, not the FlutterFire one, and `cachedInstances`, `auth`,

@@ -82,6 +82,31 @@ Future<void> dataConnectReadme_errors_1() async {
   }
 }
 
+// README.md#the-cache/1
+Future<void> dataConnectReadme_the_cache_1() async {
+  final DataConnect cached = DataConnect(
+    app,
+    connector: const ConnectorConfig(
+      location: 'us-central1',
+      serviceId: 'my-service',
+      connector: 'my-connector',
+    ),
+    cache: const CacheSettings(maxAge: Duration(minutes: 5)),
+  );
+  final QueryRef<Map<String, Object?>, void> movies = cached.query<Map<String, Object?>, void>(
+    'ListMovies',
+    decode: (Map<String, Object?> data) => data,
+  );
+  // The default policy, preferCache: the cache when this instance fetched the result less than
+  // five minutes ago, else the server.
+  final QueryResult<Map<String, Object?>, void> result = await movies.execute();
+  print(result.source); // DataSource.server or DataSource.cache
+  // Never the server: a result of any age, or the error code cacheMiss.
+  await movies.execute(fetchPolicy: FetchPolicy.cacheOnly);
+  // Always the server.
+  await movies.execute(fetchPolicy: FetchPolicy.serverOnly);
+}
+
 // README.md#the-emulator/1
 Future<void> dataConnectReadme_the_emulator_1() async {
   const ConnectorConfig connector = ConnectorConfig(
@@ -181,6 +206,44 @@ Future<void> dataConnectGuide_typed_references_1() async {
         );
     final MutationResult<String, CreateItemVariables> created = await createItem.execute();
     print('created ${created.data}');
+  }
+}
+
+// ../../docs/guides/data_connect.md#the-cache/1
+Future<void> dataConnectGuide_the_cache_1() async {
+  final DataConnect cached = DataConnect(
+    app,
+    connector: const ConnectorConfig(
+      location: 'us-central1',
+      serviceId: 'my-service',
+      connector: 'my-connector',
+    ),
+    cache: const CacheSettings(maxAge: Duration(minutes: 5)),
+  );
+  final QueryRef<Map<String, Object?>, void> movies = cached.query<Map<String, Object?>, void>(
+    'ListMovies',
+    decode: (Map<String, Object?> data) => data,
+  );
+
+  // preferCache (the default): the cache when this instance fetched the result in the last five
+  // minutes, else the server.
+  final QueryResult<Map<String, Object?>, void> first = await movies.execute();
+  final QueryResult<Map<String, Object?>, void> second = await movies.execute();
+  print('${first.source} then ${second.source}'); // DataSource.server then DataSource.cache
+
+  // serverOnly: always the server; the result is stored.
+  await movies.execute(fetchPolicy: FetchPolicy.serverOnly);
+
+  // cacheOnly: never the server. A result of any age, or the error code cacheMiss.
+  try {
+    final QueryResult<Map<String, Object?>, void> offline = await movies.execute(
+      fetchPolicy: FetchPolicy.cacheOnly,
+    );
+    print('fetched ${offline.fetchTime}');
+  } on DataConnectException catch (e) {
+    if (e.errorCode != DataConnectExceptionCode.cacheMiss) {
+      rethrow;
+    }
   }
 }
 

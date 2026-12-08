@@ -11,7 +11,8 @@ source; it has not run against a production service yet. The production verifica
 (`tool/verify_production_data_connect/`) will check a real project, only after the owner's approval; its program,
 `tool/verify_production.dart`, is not written yet.
 
-Not in the first release: server-pushed (realtime) subscriptions and the normalised entity cache. See [Limits](#limits).
+Not built: server-pushed (realtime) subscriptions and the normalised entity cache. There is an optional cache of
+whole query results ([The cache](#the-cache)). See [Limits](#limits).
 
 ## Install
 
@@ -109,6 +110,48 @@ result data; the server's own text on such an exception reaches you only as `ser
 removed. A `GraphqlError` in `errors`, and `rawData`, carry the server's own message and data, unsanitized: treat
 them as untrusted and do not log them blindly.
 
+## The cache
+
+Without `CacheSettings` there is no cache and every query goes to the server. With them the client keeps the last
+result of each query (per operation name and variables), in memory:
+
+```dart
+final DataConnect cached = DataConnect(
+  app,
+  connector: const ConnectorConfig(
+    location: 'us-central1',
+    serviceId: 'my-service',
+    connector: 'my-connector',
+  ),
+  cache: const CacheSettings(maxAge: Duration(minutes: 5)),
+);
+final QueryRef<Map<String, Object?>, void> movies = cached.query<Map<String, Object?>, void>(
+  'ListMovies',
+  decode: (Map<String, Object?> data) => data,
+);
+// The default policy, preferCache: the cache when this instance fetched the result less than
+// five minutes ago, else the server.
+final QueryResult<Map<String, Object?>, void> result = await movies.execute();
+print(result.source); // DataSource.server or DataSource.cache
+// Never the server: a result of any age, or the error code cacheMiss.
+await movies.execute(fetchPolicy: FetchPolicy.cacheOnly);
+// Always the server.
+await movies.execute(fetchPolicy: FetchPolicy.serverOnly);
+```
+
+What to know before relying on it (the [guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/data_connect.md#the-cache) has the rest):
+
+- `maxAge` is zero by default: `preferCache` then always asks the server, and the cache serves `cacheOnly` and the
+  first event of `subscribe()`.
+- A mutation of the instance, and a new token of the user, end the freshness of every cached result. A result of
+  an earlier run of the program is never fresh. The official Android and iOS SDKs do neither.
+- Each user has a cache of their own. It is deleted when the user signs out or another user signs in. A caller
+  whose token does not say who the user is (a service account) has no cache.
+- To keep the cache across restarts on the Dart VM and in Flutter, add
+  [`firebase_data_connect_dart_sqlite`](https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_data_connect/firebase_data_connect_dart_sqlite)
+  and pass `store: sqliteCacheStore(directory)`. Its files are clear text. On the web the cache is in memory only.
+- It caches whole results, not entities: a mutation does not update a cached list.
+
 ## The emulator
 
 `firebase emulators:start --only dataconnect` serves REST and gRPC (plaintext) on one port, 9399 by default.
@@ -174,7 +217,8 @@ and `package:flutter/foundation.dart`. Two ways to run it with this package:
 0.4.2's names (`FirebaseDataConnect`, `ConnectorConfig`, `CallerSDKType`, `QueryRef`, `MutationRef`,
 `OperationResult`, `Optional`, `Timestamp`, `AnyValue`, the serializers and `DataConnectError`). Both libraries
 define `ConnectorConfig`, `OperationRef`, `QueryRef`, `MutationRef` and `QueryResult`: import one, or the other with
-a prefix. The cache vocabulary (`QueryFetchPolicy`, `DataSource`) exists only in `flutterfire.dart`. `FirebaseDataConnect.instanceFor` uses the default app of `firebase_app_dart`
+a prefix. Both also define `CacheSettings` and `DataSource`; `QueryFetchPolicy` and `CacheStorage` exist only in
+`flutterfire.dart`. `FirebaseDataConnect.instanceFor` uses the default app of `firebase_app_dart`
 (`Firebase.app()`), so initialise it first.
 
 ```dart
@@ -201,7 +245,9 @@ Differences from FlutterFire that matter to generated code:
 - `QueryRef.subscribe()` exists, but in 0.1.0 it emits only the results this instance fetched (the first call
   fetches once, and every later `execute()` of the same query feeds the listeners). The first `subscribe()` of an
   instance logs that server push is not supported.
-- `cacheSettings` is accepted and ignored with a warning: every query goes to the server, and `cacheOnly` throws
+- `cacheSettings` turns on [the cache](#the-cache) of whole query results, not FlutterFire's entity cache.
+  `CacheStorage.persistent` (the default off the web) uses the store in `FirebaseDataConnect.persistentCacheStore`;
+  while that is null the cache is in memory and one warning is logged. `cacheOnly` on a miss throws
   `DataConnectError` with the code `cacheMiss`.
 - `DataConnectError` extends this repository's `FirebaseException` (from `firebase_app_dart`), not
   `firebase_core`'s: `on FirebaseException` with the FlutterFire class does not catch it.
@@ -238,7 +284,9 @@ call retried after `unauthenticated` can take up to twice that.
 - A call retried after `unauthenticated` can take up to twice `requestTimeout`.
 - `QueryRef.subscribe()` emits only results this instance fetched, not changes made elsewhere.
 - Generated code on the VM needs the rewrite command after every `firebase dataconnect:sdk:generate`.
-- A `cacheSettings` value is accepted and ignored with a warning; every query goes to the server.
+- The cache holds whole query results per user, bounded at 16 MiB of JSON text per user in memory. It is not an
+  entity cache, it is not persistent without `firebase_data_connect_dart_sqlite`, and it never sees a change made
+  by another instance or device.
 - No `Vector` values (the generator refuses them as well).
 - The error extensions of a GraphQL error come from the copied protos on the VM and from the JSON body on the web,
   so a key newer than the protos appears on the web only.

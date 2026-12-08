@@ -1,0 +1,43 @@
+name: firebase_data_connect_dart_sqlite
+description: >-
+  A query cache in SQLite files for firebase_data_connect_dart on the Dart VM
+  and in Flutter, on top of package:sqlite3.
+version: 0.1.0
+homepage: https://github.com/long1eu/firebase_dart_sdk
+repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_data_connect/firebase_data_connect_dart_sqlite
+issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
+topics:
+  - firebase
+  - data-connect
+  - sqlite
+  - cache
+
+platforms:
+  android:
+  ios:
+  linux:
+  macos:
+  windows:
+
+environment:
+  sdk: ^3.8.0
+resolution: workspace
+
+dependencies:
+  # Already a dependency of sqlite3: C strings for chmod(2) through dart:ffi.
+  ffi: ^2.1.0
+  # CacheStore, the interface this package implements.
+  firebase_data_connect_dart: ^0.1.1
+  meta: ^1.11.0
+  # The constraint of cloud_firestore_dart_sqlite: 3.x loads SQLite through a
+  # build hook (Dart 3.10 or later); pub picks 2.x on older SDKs, which loads
+  # the system library.
+  sqlite3: '>=2.7.3 <4.0.0'
+
+dev_dependencies:
+  # The cache tests of the client run here on SQLite files, from
+  # ../firebase_data_connect_dart/test/cache: these are what they import.
+  _firebase_transport_dart: ^0.1.3
+  firebase_app_dart: ^0.3.0
+  lints: ^6.1.0
+  test: ^1.25.0

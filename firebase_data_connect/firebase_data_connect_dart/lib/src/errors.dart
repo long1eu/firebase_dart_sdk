@@ -77,7 +77,11 @@ enum DataConnectExceptionCode {
   codecFailed('codec-failed'),
 
   /// The instance was closed (`DataConnect.close`, or its app was deleted).
-  clientClosed('client-closed');
+  clientClosed('client-closed'),
+
+  /// A query with `FetchPolicy.cacheOnly` has no cached result for the caller, or the instance
+  /// has no cache. No request was sent.
+  cacheMiss('cache-miss');
 
   const DataConnectExceptionCode(this.code);
 

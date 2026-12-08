@@ -1,3 +1,9 @@
+## Unreleased
+
+- `cacheSettings` is no longer ignored: it turns on the cache of whole query results of
+  `firebase_data_connect_dart`. No store is set for `CacheStorage.persistent`: the cache is in memory, with one
+  warning, unless the app sets `FirebaseDataConnect.persistentCacheStore`.
+
 ## 0.1.0
 
 - First version, taken from git through `dependency_overrides` (not published: the name belongs to FlutterFire). The

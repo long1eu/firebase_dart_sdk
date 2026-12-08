@@ -1,0 +1,6 @@
+# Every test runs on the VM against real SQLite files in a temporary directory.
+# The file mode and link tests only run on macOS and Linux (they say so with @TestOn).
+# Emulator tests need FIREBASE_DATA_CONNECT_EMULATOR_HOST and skip themselves without it.
+platforms: [vm]
+tags:
+  emulator:
