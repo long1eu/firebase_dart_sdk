@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 import 'package:firebase_app_check_dart/src/app_check_token.dart';
@@ -11,6 +12,24 @@ import 'package:firebase_app_check_dart/src/provider.dart';
 import 'package:firebase_app_check_dart/src/token_store.dart';
 import 'package:firebase_app_check_dart/src/ttl.dart';
 import 'package:meta/meta.dart';
+import 'package:secure_flow/secure_flow.dart'
+    show
+        RecaptchaFailure,
+        RecaptchaFailureReason,
+        RecaptchaPresenter,
+        RecaptchaRequest;
+
+/// The largest reCAPTCHA token that is sent to the exchange, in UTF-8 bytes. `grecaptcha` is a
+/// page global: without a bound, whatever replaced it would choose the size of the request body
+/// and of the redaction pattern.
+@internal
+const int recaptchaTokenCap = 16384;
+
+/// The least time the exchange of a reCAPTCHA provider is started with. With less left of the
+/// provider deadline nothing is sent: reCAPTCHA would spend an assessment on an exchange that
+/// cannot finish.
+@internal
+const Duration recaptchaExchangeFloor = Duration(seconds: 1);
 
 /// How long the calls that arrive during the first load of the stored record wait for it.
 @internal
@@ -110,12 +129,14 @@ final class _Flight {
 /// takes the close signal as a future, to abort its request.
 @internal
 final class TokenManager {
-  /// A manager for [provider]. [exchangeClient] is needed with a debug provider only, and
-  /// [tokenStore] only when the token is persisted. [random] returns a number in [0, 1) and is
+  /// A manager for [provider]. [exchangeClient] is needed with a debug or a reCAPTCHA provider,
+  /// [recaptchaPresenter] with a reCAPTCHA provider only, and [tokenStore] only when the token
+  /// is persisted. [random] returns a number in [0, 1) and is
   /// the jitter of the gates. [appName] is used in log lines only.
   TokenManager({
     required AppCheckProvider provider,
     required ExchangeClient? exchangeClient,
+    RecaptchaPresenter? recaptchaPresenter,
     required TokenStore? tokenStore,
     required Clocks clocks,
     required double Function() random,
@@ -123,6 +144,7 @@ final class TokenManager {
     required String appName,
   }) : _provider = provider,
        _exchangeClient = exchangeClient,
+       _recaptchaPresenter = recaptchaPresenter,
        _tokenStore = tokenStore,
        _clocks = clocks,
        _logger = logger,
@@ -133,6 +155,7 @@ final class TokenManager {
 
   final AppCheckProvider _provider;
   final ExchangeClient? _exchangeClient;
+  final RecaptchaPresenter? _recaptchaPresenter;
   final TokenStore? _tokenStore;
   final Clocks _clocks;
   final AppCheckLogger? _logger;
@@ -448,9 +471,16 @@ final class TokenManager {
         }
         return _untilClosed(
           client.exchange(
-            debugToken: debugTokenOf(provider),
+            kind: ExchangeKind.debug,
+            credential: debugTokenOf(provider),
             limitedUse: limitedUse,
           ),
+        );
+      case RecaptchaEnterpriseAppCheckProvider():
+        return _mintWithRecaptcha(
+          recaptchaRequestOf(provider),
+          ExchangeKind.recaptchaEnterprise,
+          limitedUse: limitedUse,
         );
       case CustomAppCheckProvider():
         return _callCustom(
@@ -459,6 +489,122 @@ final class TokenManager {
           forceRefresh: forceRefresh,
         );
     }
+  }
+
+  /// Runs the reCAPTCHA check of [request] and trades its token in an exchange of [kind], both
+  /// under the one 7 s provider deadline.
+  ///
+  /// - The presenter is called directly, once per mint: checks are independent, so a session mint
+  ///   and limited-use mints that overlap each get their own reCAPTCHA token.
+  /// - The wait for the presenter ends at the deadline with `recaptcha-error`. The deadline is
+  ///   not given to the presenter: a script load that outlives this mint keeps running under the
+  ///   loader's own bound and serves the next mint.
+  /// - Everything the presenter throws becomes `recaptcha-error`, and nothing of it is kept as a
+  ///   cause. No path here ends in an exchange without a token of the presenter.
+  /// - The token must be a non-empty [String] of at most [recaptchaTokenCap] bytes.
+  /// - A token that arrives after the deadline, or after [close], is dropped: not exchanged and
+  ///   not cached.
+  /// - The exchange gets the time that is left; with less than [recaptchaExchangeFloor] left,
+  ///   nothing is sent.
+  Future<SessionToken> _mintWithRecaptcha(
+    RecaptchaRequest request,
+    ExchangeKind kind, {
+    required bool limitedUse,
+  }) {
+    final ExchangeClient? client = _exchangeClient;
+    final RecaptchaPresenter? presenter = _recaptchaPresenter;
+    if (client == null || presenter == null) {
+      throw StateError(
+        'A reCAPTCHA provider needs an exchange client and a presenter.',
+      );
+    }
+    final Duration started = _clocks.monoNow();
+    final Completer<SessionToken> done = Completer<SessionToken>();
+    void fail(RecaptchaProblem problem) {
+      if (!done.isCompleted) {
+        // A stack trace of this package: the one of a failure of the page is not passed on.
+        done.completeError(recaptchaError(problem), StackTrace.current);
+      }
+    }
+
+    final Timer deadline = Timer(
+      providerDeadline,
+      () => fail(RecaptchaProblem.timeout),
+    );
+    // Typed Object?: on dart2js a page-defined grecaptcha can resolve with a value that is not a
+    // string, and the static type of the presenter's future does not stop it.
+    final Future<Object?> pending = Future<Object?>.sync(
+      () => presenter.recaptcha(request),
+    );
+    unawaited(
+      pending.then<void>(
+        (Object? token) {
+          if (done.isCompleted || _closed) {
+            // Late: this mint was given up (deadline) or the instance closed.
+            return;
+          }
+          deadline.cancel();
+          if (token is! String ||
+              token.isEmpty ||
+              token.length > recaptchaTokenCap ||
+              utf8.encode(token).length > recaptchaTokenCap) {
+            fail(RecaptchaProblem.noToken);
+            return;
+          }
+          final Duration left =
+              providerDeadline - (_clocks.monoNow() - started);
+          if (left < recaptchaExchangeFloor) {
+            fail(RecaptchaProblem.timeout);
+            return;
+          }
+          unawaited(
+            client
+                .exchange(
+                  kind: kind,
+                  credential: token,
+                  limitedUse: limitedUse,
+                  deadline: left,
+                )
+                .then<void>(
+                  (SessionToken minted) {
+                    if (!done.isCompleted) {
+                      done.complete(minted);
+                    }
+                  },
+                  onError: (Object error, StackTrace stack) {
+                    if (!done.isCompleted) {
+                      done.completeError(error, stack);
+                    }
+                  },
+                ),
+          );
+        },
+        onError: (Object error, StackTrace _) {
+          if (done.isCompleted) {
+            return;
+          }
+          deadline.cancel();
+          fail(_recaptchaProblemOf(error));
+        },
+      ),
+    );
+    return _untilClosed(done.future, timer: deadline);
+  }
+
+  /// The problem a throw of the reCAPTCHA presenter stands for: a [RecaptchaFailure] by its
+  /// reason, anything else (an [Error], a JavaScript exception, a type error) as
+  /// [RecaptchaProblem.widget].
+  static RecaptchaProblem _recaptchaProblemOf(Object error) {
+    if (error is! RecaptchaFailure) {
+      return RecaptchaProblem.widget;
+    }
+    return switch (error.reason) {
+      RecaptchaFailureReason.scriptLoad => RecaptchaProblem.scriptLoad,
+      RecaptchaFailureReason.loadTimeout => RecaptchaProblem.loadTimeout,
+      RecaptchaFailureReason.noToken => RecaptchaProblem.noToken,
+      RecaptchaFailureReason.widget ||
+      RecaptchaFailureReason.superseded => RecaptchaProblem.widget,
+    };
   }
 
   /// Calls the custom callback under the 7 s deadline.

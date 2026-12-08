@@ -17,8 +17,8 @@ final RegExp _apiKeyPattern = RegExp(r'^A[A-Za-z0-9_-]{38}$');
 final RegExp _idPattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$');
 final RegExp _serverStatusPattern = RegExp(r'^[A-Z_]{1,64}$');
 
-/// The code points, beyond the controls, that are removed from a server message before the debug
-/// token is looked for, as inclusive ranges: Unicode's Default_Ignorable_Code_Point set (from
+/// The code points, beyond the controls, that are removed from a server message before the
+/// credential of the request is looked for, as inclusive ranges: Unicode's Default_Ignorable_Code_Point set (from
 /// DerivedCoreProperties.txt), plus the line and paragraph separators and the interlinear
 /// annotation marks, which print nothing either.
 const List<(int, int)> _ignorableRanges = <(int, int)>[
@@ -50,10 +50,32 @@ const int _bodyCap = 16384;
 @internal
 const Duration providerDeadline = Duration(seconds: 7);
 
-/// Sends the debug-token exchange: one HTTPS POST that trades a debug token for an App Check
-/// token.
+/// The kind of credential an exchange trades for an App Check token: the method of the endpoint
+/// and the field of the request body that carries the credential.
+@internal
+enum ExchangeKind {
+  /// A debug token.
+  debug('exchangeDebugToken', 'debug_token'),
+
+  /// A reCAPTCHA Enterprise token.
+  recaptchaEnterprise(
+    'exchangeRecaptchaEnterpriseToken',
+    'recaptcha_enterprise_token',
+  );
+
+  const ExchangeKind(this.method, this.field);
+
+  /// The method after the `:` of the request path.
+  final String method;
+
+  /// The name of the body field that holds the credential.
+  final String field;
+}
+
+/// Sends the token exchange: one HTTPS POST that trades a credential (a debug token, a reCAPTCHA
+/// token) for an App Check token.
 ///
-/// The debug token travels only in the body of that request and the API key only in its
+/// The credential travels only in the body of that request and the API key only in its
 /// `X-Goog-Api-Key` header, both only to the origin given to the constructor. Neither appears in
 /// an exception.
 @internal
@@ -107,7 +129,7 @@ final class ExchangeClient {
         : null;
     if (missing != null) {
       throw ArgumentError(
-        'is missing; the App Check debug provider needs it.',
+        'is missing; this App Check provider needs it.',
         'FirebaseOptions.$missing',
       );
     }
@@ -118,7 +140,10 @@ final class ExchangeClient {
     );
   }
 
-  /// Exchanges [debugToken] for a session token, or with [limitedUse] for a limited-use token.
+  /// Exchanges [credential], a credential of [kind], for a session token, or with [limitedUse]
+  /// for a limited-use token. The request may take [deadline], from the send to the end of the
+  /// body: the provider deadline, or what is left of it when the provider spent a part before the
+  /// exchange.
   ///
   /// The result is issued at the readings both clocks gave before the request was sent, so a token
   /// is never believed to live longer than it does.
@@ -128,8 +153,10 @@ final class ExchangeClient {
   /// `fetch-status-error`, `fetch-parse-error`, or `app-check-closed` when the close signal
   /// completed before or during the request.
   Future<SessionToken> exchange({
-    required String debugToken,
+    required ExchangeKind kind,
+    required String credential,
     required bool limitedUse,
+    Duration deadline = providerDeadline,
   }) async {
     _checkPresent();
     if (_isClosed) {
@@ -142,13 +169,18 @@ final class ExchangeClient {
       isUtc: true,
     );
     final Duration issuedMono = _clocks.monoNow();
-    final CappedResponse response = await _send(debugToken, limitedUse);
+    final CappedResponse response = await _send(
+      kind,
+      credential,
+      limitedUse,
+      deadline,
+    );
     if (response.statusCode != 200) {
-      throw _statusError(response, debugToken);
+      throw _statusError(response, credential);
     }
     final ({String token, Duration ttl}) answer = _parseAnswer(
       response.body,
-      debugToken,
+      credential,
     );
     return SessionToken(
       token: answer.token,
@@ -168,25 +200,29 @@ final class ExchangeClient {
         : null;
     if (missing != null) {
       throw StateError(
-        'FirebaseOptions.$missing is missing; the App Check debug provider '
-        'needs it.',
+        'FirebaseOptions.$missing is missing; this App Check provider needs it.',
       );
     }
   }
 
-  Future<CappedResponse> _send(String debugToken, bool limitedUse) async {
+  Future<CappedResponse> _send(
+    ExchangeKind kind,
+    String credential,
+    bool limitedUse,
+    Duration deadline,
+  ) async {
     final Uri url = _origin.replace(
       pathSegments: <String>[
         'v1',
         'projects',
         _projectId,
         'apps',
-        '$_appId:exchangeDebugToken',
+        '$_appId:${kind.method}',
       ],
     );
     final List<int> body = utf8.encode(
       jsonEncode(<String, Object>{
-        'debug_token': debugToken,
+        kind.field: credential,
         if (limitedUse) 'limited_use': true,
       }),
     );
@@ -202,7 +238,7 @@ final class ExchangeClient {
               ..bodyBytes = body,
         successCap: _bodyCap,
         errorCap: _bodyCap,
-        deadline: providerDeadline,
+        deadline: deadline,
         cancel: _closed,
       );
     } on TransportException catch (error) {
@@ -231,7 +267,7 @@ final class ExchangeClient {
   /// shape than `{"error": {"status", "message"}}` gives nulls.
   FirebaseAppCheckException _statusError(
     CappedResponse response,
-    String debugToken,
+    String credential,
   ) {
     final Object? error = _errorObject(response.body);
     final Object? status = error is Map ? error['status'] : null;
@@ -242,7 +278,7 @@ final class ExchangeClient {
           ? status
           : null,
       serverMessage: message is String
-          ? _redactedMessage(message, debugToken)
+          ? _redactedMessage(message, credential)
           : null,
     );
   }
@@ -258,17 +294,17 @@ final class ExchangeClient {
   }
 
   /// [message] with control and invisible characters removed, every verbatim occurrence of
-  /// [debugToken] (ignoring case) replaced by `<redacted>`, cut to 1 KiB. An encoded, split or
-  /// look-alike spelling of the token is not found.
+  /// [credential] (ignoring case) replaced by `<redacted>`, cut to 1 KiB. An encoded, split or
+  /// look-alike spelling of the credential is not found.
   ///
   /// The removal goes first so that no such character can split an echoed token and make it
   /// escape the match; the cut comes last so that it cannot leave the start of a token.
-  static String _redactedMessage(String message, String debugToken) {
+  static String _redactedMessage(String message, String credential) {
     final String plain = String.fromCharCodes(
       message.runes.where((int rune) => !_isUnprinted(rune)),
     );
     final RegExp echoed = RegExp(
-      RegExp.escape(debugToken),
+      RegExp.escape(credential),
       caseSensitive: false,
     );
     return sanitizeServerText(plain.replaceAll(echoed, '<redacted>'));
@@ -289,12 +325,12 @@ final class ExchangeClient {
     return false;
   }
 
-  /// The token and lifetime of a 200 [body]. A `token` that holds the request's [debugToken]
+  /// The token and lifetime of a 200 [body]. A `token` that holds the request's [credential]
   /// anywhere, ignoring case, is refused like any invalid token: the secret must never be cached,
   /// stored or sent to a backend as an App Check token, alone or inside a longer string.
   static ({String token, Duration ttl}) _parseAnswer(
     List<int> body,
-    String debugToken,
+    String credential,
   ) {
     final Object? decoded;
     try {
@@ -310,7 +346,7 @@ final class ExchangeClient {
       throw fetchParseError(ParseProblem.noToken);
     }
     if (!isTokenText(token) ||
-        token.toLowerCase().contains(debugToken.toLowerCase())) {
+        token.toLowerCase().contains(credential.toLowerCase())) {
       throw fetchParseError(ParseProblem.invalidToken);
     }
     final Duration? ttl = parseTtl(fields['ttl']);

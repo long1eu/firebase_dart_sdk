@@ -1,3 +1,25 @@
+## Unreleased
+
+- **`RecaptchaEnterpriseAppCheckProvider(siteKey:)`, for web pages.** It gets a reCAPTCHA Enterprise token from
+  Google's script in the page (through `secure_flow`'s in-page presenter, action `fire_app_check`) and exchanges it
+  with `exchangeRecaptchaEnterpriseToken`. The script is loaded at the first token request, not at construction. Off
+  the web and in a web worker the constructor throws an `UnsupportedError`; a malformed site key is an
+  `ArgumentError` without the value. It is tested against a fake `grecaptcha` only: the checks with a real key are
+  still to be done. The README lists the content security policy a page needs, and the pages that are not
+  supported (Trusted Types, a nonce-only policy without `'strict-dynamic'`).
+- **Breaking: `AppCheckProvider` has a third subtype.** An exhaustive `switch` over a provider needs a case for
+  `RecaptchaEnterpriseAppCheckProvider`.
+- **New code `recaptcha-error`** (`AppCheckErrorCode.recaptchaError`): the reCAPTCHA step gave no token. The message
+  names the step; there is no `cause`, and nothing is sent to the server. One request has 7 seconds for the script,
+  the reCAPTCHA token and the exchange together; the exchange gets the time that is left, and is not sent with less
+  than one second left. These failures count on the gate like an unreachable server (up to 5 minutes).
+- The reCAPTCHA token is treated as the debug token is: it is sent in the request body only, an echo of it in a
+  server message becomes `<redacted>`, and a 200 whose token contains it is refused.
+- The `ArgumentError` for a missing option now says "this App Check provider needs it" (was "the App Check debug
+  provider needs it").
+- There is no implicit debug mode: no page variable replaces the reCAPTCHA provider by a debug token.
+- New dependency: `secure_flow`.
+
 ## 0.2.0
 
 - Renamed `FirebaseAppCheck.onTokenChanged` to `onTokenChange` (matching FlutterFire).

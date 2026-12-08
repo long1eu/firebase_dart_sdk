@@ -38,41 +38,72 @@ enum RecaptchaTheme {
   final String value;
 }
 
-/// What a [RecaptchaPresenter] gets from a [RecaptchaFlow]: which check to run.
+/// The kind of check a [RecaptchaRequest] asks for.
+enum RecaptchaKind {
+  /// A reCAPTCHA v2 widget (`grecaptcha.render`).
+  v2,
+
+  /// A reCAPTCHA Enterprise token for an action (`grecaptcha.enterprise.execute(siteKey, {action})`).
+  enterprise,
+}
+
+/// What a [RecaptchaPresenter] is asked for: which check to run. A [RecaptchaFlow] makes one
+/// ([RecaptchaFlow.request]); code that calls a presenter directly makes its own. Both
+/// constructors check the site key (letters, digits, `-` and `_`) and throw an [ArgumentError]
+/// that does not repeat the value.
 final class RecaptchaRequest {
-  /// Made by the flow.
-  const RecaptchaRequest({
+  /// A reCAPTCHA v2 widget with [siteKey]. [languageCode] becomes the widget's `hl` when it is a
+  /// plain language tag (`en`, `pt-BR`); otherwise the widget follows the browser. [size] and
+  /// [theme] are those of the widget ([theme] null: the system's light or dark scheme).
+  RecaptchaRequest.v2({
     required this.siteKey,
-    this.enterpriseAction,
-    this.languageCode,
+    String? languageCode,
     this.size = RecaptchaSize.normal,
     this.theme,
-  });
+  }) : kind = RecaptchaKind.v2,
+       action = null,
+       languageCode = languageTagOrNull(languageCode) {
+    checkSiteKey(siteKey);
+  }
+
+  /// A reCAPTCHA Enterprise token for [action] (letters, digits, `/` and `_`; otherwise an
+  /// [ArgumentError]) with the Enterprise [siteKey].
+  RecaptchaRequest.enterprise({
+    required this.siteKey,
+    required String this.action,
+    String? languageCode,
+  }) : kind = RecaptchaKind.enterprise,
+       languageCode = languageTagOrNull(languageCode),
+       size = RecaptchaSize.invisible,
+       theme = null {
+    checkSiteKey(siteKey);
+    checkAction(action!);
+  }
+
+  /// The kind of check.
+  final RecaptchaKind kind;
 
   /// The site key the check runs with.
   final String siteKey;
 
-  /// For reCAPTCHA Enterprise, the action the token is for
-  /// (`grecaptcha.enterprise.execute(siteKey, {action})`); null for a reCAPTCHA v2 widget.
-  final String? enterpriseAction;
+  /// The action the token is for; null for a reCAPTCHA v2 widget, which has none.
+  final String? action;
 
   /// The `hl` of the widget (a plain language tag), or null to follow the browser.
   final String? languageCode;
 
-  /// The size of a reCAPTCHA v2 widget.
+  /// The size of a reCAPTCHA v2 widget ([RecaptchaSize.invisible] for the other kinds).
   final RecaptchaSize size;
 
   /// The theme of a reCAPTCHA v2 widget, or null for the light or dark setting of the system.
   final RecaptchaTheme? theme;
 
-  /// Whether this is a reCAPTCHA Enterprise check ([enterpriseAction] is set).
-  bool get isEnterprise => enterpriseAction != null;
-
   /// Leaves out the site key.
   @override
-  String toString() => isEnterprise
-      ? 'RecaptchaRequest(enterprise, action: $enterpriseAction)'
-      : 'RecaptchaRequest(v2, size: ${size.name})';
+  String toString() => switch (kind) {
+    RecaptchaKind.v2 => 'RecaptchaRequest(v2, size: ${size.name})',
+    RecaptchaKind.enterprise => 'RecaptchaRequest(enterprise, action: $action)',
+  };
 }
 
 /// A presenter that runs a reCAPTCHA itself and returns the token, without the loopback server:
@@ -156,13 +187,21 @@ final class RecaptchaFlow extends SecureFlow<String> {
   final RecaptchaTheme? theme;
 
   /// What a [RecaptchaPresenter] is asked for.
-  RecaptchaRequest get request => RecaptchaRequest(
-    siteKey: siteKey,
-    enterpriseAction: action,
-    languageCode: languageCode,
-    size: size,
-    theme: theme,
-  );
+  RecaptchaRequest get request {
+    final String? action = this.action;
+    return action == null
+        ? RecaptchaRequest.v2(
+            siteKey: siteKey,
+            languageCode: languageCode,
+            size: size,
+            theme: theme,
+          )
+        : RecaptchaRequest.enterprise(
+            siteKey: siteKey,
+            action: action,
+            languageCode: languageCode,
+          );
+  }
 
   @override
   SecureFlowPurpose get purpose => SecureFlowPurpose.recaptcha;

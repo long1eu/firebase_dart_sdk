@@ -1,3 +1,35 @@
+## Unreleased
+
+- **Breaking: `RecaptchaRequest` is made with `RecaptchaRequest.v2(...)` or
+  `RecaptchaRequest.enterprise(siteKey:, action:)`.** The unnamed constructor, `enterpriseAction` and `isEnterprise`
+  are gone; a request has a `kind` (`RecaptchaKind.v2`, `RecaptchaKind.enterprise`) and one `action` (null for v2).
+  Both constructors check the site key (and the action) and throw an `ArgumentError` that does not repeat the value,
+  so code that calls a `RecaptchaPresenter` without a `RecaptchaFlow` gets the same checks. A language code that is
+  not a plain language tag becomes null in the request. `RecaptchaFlow` keeps its two constructors.
+- **`InPageRecaptchaPresenter.isSupported`** (static): true in a web page with a `document`, false in a web worker
+  and off the web.
+- `InPageRecaptchaPresenter`: a page that enforces Trusted Types throws when the address of the script is set. That
+  throw is now a `RecaptchaFailure` with `scriptLoad`: the load timer is cancelled, the global `onload` callback is
+  deleted, nothing is appended to the page and the load is forgotten. Before, the throw escaped and left the timer
+  and the callback behind. Trusted Types pages stay unsupported.
+- `InPageRecaptchaPresenter` checks that `grecaptcha.render` and `grecaptcha.execute` (v2), and
+  `grecaptcha.enterprise.ready` and `grecaptcha.enterprise.execute` (Enterprise), are functions before it skips a
+  load or calls them. A page global of another type under the name `grecaptcha` (an element with that id) no longer
+  makes it skip Google's script. A script that loads without its functions is `scriptLoad`, and the next check loads
+  it again. The v2 load is no longer remembered after it ended: the functions of the page say whether it is loaded.
+- `InPageRecaptchaPresenter`: the address of the script (and `scriptAddress`) is computed before the load timer and
+  the global callback exist, so a `scriptAddress` that throws leaves nothing behind.
+- `InPageRecaptchaPresenter`: an answer of the page that is not a string (what `grecaptcha.enterprise.execute`
+  resolves with, or what the v2 widget passes to its callback) is a `RecaptchaFailure` with `noToken`. Before, code
+  compiled to JavaScript passed such a value on as if it were a `String`, and code compiled to WebAssembly failed
+  with a type error.
+- `InPageRecaptchaPresenter` keeps the script element of each Enterprise site key (and of the v2 script) and removes
+  it when the load is forgotten: after a refused `execute`, or when the functions of the page are gone. Before, each
+  retry of a key that kept failing added one more script element to the page. A presenter adds at most one element
+  per key now, however often a check is retried.
+- Tests: two overlapping Enterprise checks each get their own token from one script load, and one that fails does
+  not fail the other.
+
 ## 0.4.3
 
 - No change in the API. The documentation of `AppleWebResult.authorizationCode` names

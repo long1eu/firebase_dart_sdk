@@ -3,9 +3,10 @@
 `firebase_app_check_dart` is an unofficial pure-Dart client of Firebase App Check for programs the
 official SDKs do not cover: Linux and Windows desktop apps, command-line tools, Dart servers and web
 apps. The install steps are in the [package
-README](../../firebase_app_check/firebase_app_check_dart/README.md#install). It has two providers,
-**debug** (exchanges a debug token that you register in the Firebase console) and **custom** (a
-token from your own server). It has no reCAPTCHA provider and no native attestation (Play Integrity,
+README](../../firebase_app_check/firebase_app_check_dart/README.md#install). It has three providers:
+**debug** (exchanges a debug token that you register in the Firebase console), **custom** (a
+token from your own server) and, on web pages only, **reCAPTCHA Enterprise** (not yet verified
+against Google with a real key). It has no reCAPTCHA v3 provider and no native attestation (Play Integrity,
 App Attest, DeviceCheck); on Android, iOS and macOS use FlutterFire's `firebase_app_check`. The
 comparison with the official SDKs is in [app_check_parity.md](../app_check_parity.md) and the
 reasons for each choice in [app_check_decisions.md](../app_check_decisions.md).
@@ -37,11 +38,20 @@ puts one in an exception message or a `toString`, and never writes one anywhere 
 |---|---|---|
 | `DebugAppCheckProvider(debugToken:)` | Development, tests and your own servers and tools that you trust. | A debug token. Whoever holds it gets App Check tokens for the app until you delete it in the console. |
 | `CustomAppCheckProvider(getToken:)` | Apps that you distribute: your own server decides who gets a token and mints it. | None in the app. |
+| `RecaptchaEnterpriseAppCheckProvider(siteKey:)` | Web apps that you deploy. It works in a web page only; elsewhere the constructor throws an `UnsupportedError`. | None: a site key is public. |
+
+For a web app, use the debug provider on your own machine and the reCAPTCHA Enterprise provider in
+the build that you deploy. Nothing switches between them for you: the package reads no page variable
+such as the JS SDK's `self.FIREBASE_APPCHECK_DEBUG_TOKEN`, so the build decides which provider it
+creates. The site key, the content security policy that a page needs, the pages that are not
+supported and Google's badge notice are in the [package
+README](../../firebase_app_check/firebase_app_check_dart/README.md#the-recaptcha-enterprise-provider-web).
 
 An app distributed to other people **must not contain a debug token**: anyone can extract it, and
 App Check is then bypassed for your app until you delete the token. The Dart package does not detect
 a release build, because servers and tools use debug tokens on purpose. Use a custom provider backed
-by your own server, or FlutterFire's native providers on mobile.
+by your own server, the reCAPTCHA Enterprise provider on the web, or FlutterFire's native providers
+on mobile.
 
 Create `FirebaseAppCheck` **before** Auth and Database. Those two read the app's provider when
 they are created and keep it, so one created earlier sends no App Check token and reports nothing,
@@ -314,10 +324,11 @@ minor release.
 | `throttled` | A gate refused the call: an exchange failed recently and the window is not over. `retryAfter` says when it is expected to end (it can be null on the `fetch-*` and `provider-*` codes when an older exchange's failure was ignored). | Wait, or fix the cause. After repeated refusals the window grows up to 4 hours, also after the cause was fixed on the server; closing the instance and creating a new one starts open. |
 | `provider-error` | The custom callback threw, returned an invalid token, returned a token that expires within 60 seconds, returned the token it was asked to replace, or returned the session token for a limited-use request. The thrown object is `cause`. | Fix the callback or your server. |
 | `provider-timeout` | The custom callback did not answer in 7 seconds. | Make your server faster, or answer from a cache; a late answer to a session request is still kept. |
+| `recaptcha-error` | The reCAPTCHA Enterprise provider got no reCAPTCHA token in the 7 seconds of the request. The message says which step failed: the script could not load or was late, reCAPTCHA could not make a token, the token was unusable, or the time ended. Nothing was sent to the App Check server. | Check that the page can load `https://www.google.com/recaptcha/enterprise.js` (network, ad blockers, the content security policy in the README) and that the site key is a reCAPTCHA Enterprise key for this domain. A slow first load fails once and works at the next request: the script keeps loading. |
 | `app-check-closed` | A call that was still waiting when `close()` ran. | Create a new `FirebaseAppCheck`. |
 
 Two further failures are not `FirebaseAppCheckException`s, because they are mistakes in the program:
-with a debug provider, a **missing, empty or malformed** API key, app id or project id is an
+with a debug or a reCAPTCHA Enterprise provider, a **missing, empty or malformed** API key, app id or project id is an
 `ArgumentError` when `FirebaseAppCheck` is constructed, and a call after `close()` is a `StateError`.
 A custom provider needs none of the three.
 
@@ -329,7 +340,8 @@ refused request in the product, not as an exception here.
 
 ### Limits to know
 
-- Only the debug and custom providers exist. On a desktop or a server nothing else can.
+- Off the web only the debug and custom providers exist. On a desktop or a server nothing else can.
+- The reCAPTCHA Enterprise provider has not been checked against Google with a real key yet.
 - Rate control is forgotten at restart. A misconfigured app, such as a wrong app id or an
   unregistered debug token, sends one refused exchange per process start or page load; nothing in
   the package bounds a restart loop.

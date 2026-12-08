@@ -222,7 +222,7 @@ void main() {
                 .having(
                   (ArgumentError e) => e.message,
                   'message',
-                  'is missing; the App Check debug provider needs it.',
+                  'is missing; this App Check provider needs it.',
                 ),
           ),
         );

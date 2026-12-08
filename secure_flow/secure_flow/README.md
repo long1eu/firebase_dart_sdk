@@ -244,14 +244,24 @@ On the web, `RecaptchaFlow(...).run()` takes the `InPageRecaptchaPresenter` of t
   nothing); `render` renders it ahead of time and `clear` removes it. One check runs at a time: a
   newer one fails the one still waiting with `superseded`.
 - **Enterprise** (`RecaptchaFlow.enterprise(siteKey:, action:)`):
-  `grecaptcha.enterprise.execute(siteKey, {action})`, with Google's badge and no widget.
-- Google's script is loaded once per page (`api.js`, unless the page has `grecaptcha.render`) or once per site key
-  (`enterprise.js?render=<site key>`, also when another key's script is there, and again after a failed execute).
+  `grecaptcha.enterprise.execute(siteKey, {action})`, with Google's badge and no widget. Enterprise checks are
+  independent: each call is its own `execute`, and checks that overlap each get their own token.
+- Google's script is loaded once per page (`api.js`, unless the page has the functions `grecaptcha.render` and
+  `grecaptcha.execute`) or once per site key (`enterprise.js?render=<site key>`, also when another key's script is
+  there, and again after a failed execute). A value of another type under those names does not count as the script
+  (an element with the id `grecaptcha` gives the page such a global): the script is loaded anyway, and a script that
+  loads without its functions is `scriptLoad`.
   `scriptAddress` maps Google's address to another one (a mirror, tests). A script that fails or times out has its tag
   removed, so a retry loads it again. Its failures are a `RecaptchaFailure`: `scriptLoad` (blocked, offline, or refused
   by the page's content security policy, which must allow `https://www.google.com/recaptcha/` and
   `https://www.gstatic.com/recaptcha/`), `loadTimeout` (30 seconds by default), `widget` (the widget's error callback,
-  or Enterprise refusing to make a token), `noToken` and `superseded`.
+  or Enterprise refusing to make a token), `noToken` and `superseded` (v2 only).
+- A page that enforces Trusted Types (`require-trusted-types-for 'script'`) is not supported: the address of the
+  script cannot be set there. The check fails with `scriptLoad` and nothing is added to the page.
+- Code that needs no flow calls the presenter itself: `presenter.recaptcha(RecaptchaRequest.enterprise(siteKey:,
+  action:))` or `RecaptchaRequest.v2(siteKey:, ...)`. Both constructors check the site key (and the action) and
+  throw an `ArgumentError` that does not repeat the value. `InPageRecaptchaPresenter.isSupported` says whether the
+  program is a web page with a `document`: false off the web and in a web worker.
 
 ```dart
 final String token = await RecaptchaFlow(

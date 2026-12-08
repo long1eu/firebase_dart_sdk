@@ -1,3 +1,9 @@
+## Unreleased
+
+- The web reCAPTCHA verifier builds its request with `RecaptchaRequest.v2` of the next `secure_flow` release (the
+  unnamed constructor is gone there), so this release needs that `secure_flow`. A site key from the server that is
+  not made of letters, digits, `-` and `_` is now refused before the widget is rendered. No change in the API.
+
 ## 0.4.0
 
 - Linux: a keyring prompt nobody answers no longer freezes the app at the first use of the default storage. The fix is

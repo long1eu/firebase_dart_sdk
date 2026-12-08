@@ -49,6 +49,7 @@ import 'package:secure_flow/secure_flow.dart'
         InPageRecaptchaPresenter,
         RecaptchaFailure,
         RecaptchaFailureReason,
+        RecaptchaKind,
         RecaptchaRequest,
         RecaptchaSize,
         RecaptchaTheme,
@@ -1676,7 +1677,7 @@ void main() {
         expect(presenter.rendered.single.theme, RecaptchaTheme.dark);
         expect(await verifier.verify(), 'widget-token');
         expect(presenter.requests.single.siteKey, recaptchaSiteKey);
-        expect(presenter.requests.single.isEnterprise, isFalse);
+        expect(presenter.requests.single.kind, RecaptchaKind.v2);
         verifier.clear();
         expect(presenter.cleared, 1);
         presenter.failure = const RecaptchaFailure(

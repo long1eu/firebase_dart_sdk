@@ -33,7 +33,7 @@ Maintained, tested and published (`cloud_firestore_dart` 0.4.0, Dart `^3.8.0`):
 | `firebase_remote_config_dart_platform` (0.2.2, Flutter) | `firebase_remote_config/firebase_remote_config_dart_platform` |
 | `cloud_functions_dart` (0.1.0; Cloud Functions callable client) | `cloud_functions/cloud_functions_dart` |
 | `cloud_functions_dart_platform` (0.1.1, Flutter; FlutterFire adapter) | `cloud_functions/cloud_functions_dart_platform` |
-| `firebase_app_check_dart` (0.1.1; App Check client: debug and custom providers) | `firebase_app_check/firebase_app_check_dart` |
+| `firebase_app_check_dart` (0.1.1; App Check client: debug, custom and web reCAPTCHA Enterprise providers) | `firebase_app_check/firebase_app_check_dart` |
 | `firebase_error_reporting_dart` (0.1.3) | `firebase_error_reporting/firebase_error_reporting_dart` |
 | `firebase_ai_dart` (0.1.1) | `firebase_ai/firebase_ai_dart` |
 | `firebase_data_connect_dart` (0.1.0; Data Connect client, gRPC on the VM and REST on the web) | `firebase_data_connect/firebase_data_connect_dart` |

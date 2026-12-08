@@ -183,7 +183,7 @@ class DartInPageRecaptchaVerifier extends RecaptchaVerifierFactoryPlatform {
   Future<int> render() => _guard(() async {
     final dart_auth.FirebaseAuth client = _app.client;
     return presenter.render(
-      RecaptchaRequest(
+      RecaptchaRequest.v2(
         siteKey: await client.getRecaptchaSiteKey(),
         languageCode: client.languageCode,
         size: size,

@@ -44,8 +44,8 @@ void main() {
       );
       expect(flow.action, 'signInWithPassword');
       expect(flow.size, RecaptchaSize.invisible);
-      expect(flow.request.isEnterprise, isTrue);
-      expect(flow.request.enterpriseAction, 'signInWithPassword');
+      expect(flow.request.kind, RecaptchaKind.enterprise);
+      expect(flow.request.action, 'signInWithPassword');
       expect(flow.request.siteKey, _siteKey);
       expect(flow.request.languageCode, 'ro');
       expect(flow.purpose, SecureFlowPurpose.recaptcha);
@@ -165,7 +165,8 @@ void main() {
         size: RecaptchaSize.compact,
         theme: RecaptchaTheme.light,
       ).request;
-      expect(request.isEnterprise, isFalse);
+      expect(request.kind, RecaptchaKind.v2);
+      expect(request.action, isNull);
       expect(request.size, RecaptchaSize.compact);
       expect(request.theme, RecaptchaTheme.light);
       expect(request.languageCode, 'pt-BR');
@@ -187,7 +188,7 @@ void main() {
       ]);
       expect(flow.canDrive(presenter), isTrue);
       expect(await flow.run(presenter: presenter), 'tok');
-      expect(presenter.requests.single.enterpriseAction, 'verify');
+      expect(presenter.requests.single.action, 'verify');
       expect(presenter.requests.single.siteKey, _siteKey);
     });
 
@@ -294,6 +295,75 @@ void main() {
       );
     });
   });
+
+  group('RecaptchaRequest', () {
+    test('v2 checks the site key and does not repeat it', () {
+      expect(
+        () => RecaptchaRequest.v2(siteKey: 'bad key<script>'),
+        throwsA(
+          isA<ArgumentError>().having(
+            (ArgumentError e) => '$e',
+            'text',
+            isNot(contains('bad key')),
+          ),
+        ),
+      );
+      expect(() => RecaptchaRequest.v2(siteKey: ''), throwsArgumentError);
+    });
+
+    test('enterprise checks the site key and the action', () {
+      expect(
+        () => RecaptchaRequest.enterprise(siteKey: 'bad key', action: 'ok'),
+        throwsArgumentError,
+      );
+      expect(
+        () => RecaptchaRequest.enterprise(siteKey: _siteKey, action: 'a-b'),
+        throwsArgumentError,
+      );
+      expect(
+        () => RecaptchaRequest.enterprise(siteKey: _siteKey, action: ''),
+        throwsArgumentError,
+      );
+    });
+
+    test('one kind and one action; toString leaves out the site key', () {
+      final RecaptchaRequest enterprise = RecaptchaRequest.enterprise(
+        siteKey: _siteKey,
+        action: 'fire_app_check',
+        languageCode: 'not a tag',
+      );
+      expect(enterprise.kind, RecaptchaKind.enterprise);
+      expect(enterprise.action, 'fire_app_check');
+      expect(enterprise.languageCode, isNull);
+      expect(enterprise.size, RecaptchaSize.invisible);
+      expect(
+        '$enterprise',
+        'RecaptchaRequest(enterprise, action: fire_app_check)',
+      );
+      final RecaptchaRequest v2 = RecaptchaRequest.v2(
+        siteKey: _siteKey,
+        size: RecaptchaSize.compact,
+      );
+      expect(v2.kind, RecaptchaKind.v2);
+      expect(v2.action, isNull);
+      expect('$v2', 'RecaptchaRequest(v2, size: compact)');
+    });
+  });
+
+  group('InPageRecaptchaPresenter off the web', () {
+    test('isSupported is false', () {
+      expect(InPageRecaptchaPresenter.isSupported, isFalse);
+    });
+
+    test('recaptcha throws an UnsupportedError', () {
+      expect(
+        InPageRecaptchaPresenter().recaptcha(
+          RecaptchaRequest.enterprise(siteKey: _siteKey, action: 'verify'),
+        ),
+        throwsUnsupportedError,
+      );
+    });
+  }, testOn: 'vm');
 
   group('RecaptchaFailure', () {
     test('names its reason', () {
