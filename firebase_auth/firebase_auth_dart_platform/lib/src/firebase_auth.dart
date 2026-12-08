@@ -477,13 +477,29 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   Future<void> setLanguageCode(String? languageCode) =>
       client.setLanguageCode(languageCode);
 
+  /// Call it first, before anything else is done with the instance, as the
+  /// documentation of `firebase_auth` says. The client throws
+  /// `emulator-config-failed` once the instance was used (a request, a
+  /// sign-out, a change of the persistence), and for a restored session of the
+  /// real service that refreshes at once that can be right after the first
+  /// `await`. A session is bound to the backend that issued it: the stored
+  /// session of the real service is not restored for the emulator, nor sent
+  /// to it, and is left in the storage. Completes once the client has read the
+  /// storage again for the emulator (`authStateReady`; a failed read leaves
+  /// the app signed out, as at start). A bad host is `argument-error`.
   @override
-  Future<void> useAuthEmulator(String host, int port) async {
+  Future<void> useAuthEmulator(String host, int port) => guard(this, () async {
     final String authority = host.contains(':') && !host.startsWith('[')
         ? '[$host]:$port'
         : '$host:$port';
-    client.useAuthEmulator(authority);
-  }
+    final dart_auth.FirebaseAuth userAuth = client;
+    userAuth.useAuthEmulator(authority);
+    try {
+      await userAuth.authStateReady();
+    } on Object catch (_) {
+      // As at start: the app starts signed out.
+    }
+  });
 
   /// [Persistence.NONE] keeps the session in memory only (until the process
   /// ends); [Persistence.LOCAL] and [Persistence.INDEXED_DB] in the storage of

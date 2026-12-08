@@ -3,6 +3,13 @@
 - The web reCAPTCHA verifier builds its request with `RecaptchaRequest.v2` of the next `secure_flow` release (the
   unnamed constructor is gone there), so this release needs that `secure_flow`. A site key from the server that is
   not made of letters, digits, `-` and `_` is now refused before the widget is rendered. No change in the API.
+- Breaking: `useAuthEmulator` goes through the error conversion of the other members and completes once the client has
+  read the storage again for the emulator. Once the instance was used (a request, `signOut`, `setPersistence`) it
+  throws `emulator-config-failed`; a bad host is `argument-error` (it was a raw `ArgumentError`). A stored session is
+  bound to the backend that issued it (see the CHANGELOG of `firebase_auth_providers_dart`): with an emulator session
+  stored, `useAuthEmulator` right after `FirebaseAuth.instanceFor` completes signed in as that user; a session of the
+  real service is not restored for the emulator, not sent to it and stays stored. Call `useAuthEmulator` first, before
+  any `await`.
 
 ## 0.4.0
 

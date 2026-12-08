@@ -404,8 +404,12 @@ These throw a `FirebaseAuthException` with the code `unimplemented` and a messag
 - **Errors keep what the server said**: an error from the backend is a `DartFirebaseAuthException`, a
   `FirebaseAuthException` with `serverCode` (such as `EMAIL_EXISTS`) and `httpStatus` added, for logs. Branch on
   `code` as usual.
-- **`useAuthEmulator`**: call it before the first request, as the documentation of `firebase_auth` says. A session
-  restored from the real service stays signed in until its first token refresh fails against the emulator.
+- **`useAuthEmulator`**: call it first, right after `FirebaseAuth.instanceFor`, as the documentation of `firebase_auth`
+  says. Once the instance was used (a request, `signOut`, `setPersistence`) it throws `emulator-config-failed`; a
+  restored session of the real service with a token listener can refresh at once, so call it before any `await`. A
+  session is bound to the backend that issued it: a session of the real service in the storage is not restored for
+  the emulator, not sent to it and not deleted, and the reverse. The call completes once the storage was read again
+  for the emulator, signed in as its stored user or signed out. A bad host is `argument-error`.
 - **`User.refreshToken`** is null: the client keeps the refresh token to itself.
 - **`userChanges()`** emits as on the native platforms: once per sign-in or sign-out, once per token refresh and once
   per change of the user's data.
