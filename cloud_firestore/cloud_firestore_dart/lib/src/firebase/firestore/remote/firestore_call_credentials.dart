@@ -83,6 +83,14 @@ class FirestoreCallCredentials {
       Log.d(tag, 'Firebase Auth API not available, not using authentication.');
     } on FirebaseNoSignedInUserException catch (_) {
       Log.d(tag, 'No user signed in, not using authentication.');
+    } on CredentialsUserChangedException catch (_) {
+      // Expected while the client switches to another user: the request fails, so no request of the earlier user
+      // goes out with the new user's token. Unavailable, so it is retried as after a network error (unauthenticated
+      // would force a refresh of a token that is not bad).
+      Log.d(tag, 'The user changed while the request was authorized.');
+      throw const GrpcError.unavailable(
+        'The signed-in user changed while the request was being authorized',
+      );
     } catch (e, stackTrace) {
       // The text of the provider's error is logged and passed on with anything that looks like a token removed
       // (a provider may quote the token it could not use). The stack trace only goes to the debug log.

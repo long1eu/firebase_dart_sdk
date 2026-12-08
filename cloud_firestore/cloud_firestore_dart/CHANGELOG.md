@@ -1,5 +1,14 @@
 ## Unreleased
 
+- Security: a request no longer goes out with the token of a user it was not made for when the auth provider shows
+  a new user before it announces it, or never announces it (a sign-in whose storage write failed). Around every
+  token fetch `FirebaseAuthCredentialsProvider` compares the provider's `uid` with the user last published to the
+  client; when they differ it publishes the provider's user, so the client switches to it, and fails the request
+  (retried after the switch) instead of giving it the new user's token: a write or listen started for the earlier
+  user is not sent as the new one. A user change announced during a fetch fails the request the same way; a refresh of
+  the same user is fetched again as before. A provider whose user changes in every fetch is published at once the
+  first time and then after a delay growing from 1 second to 1 minute, with one warning. Each token fetch is now
+  bounded (30 seconds by default). Providers that name no user (a null `uid`) are not compared.
 - Pipelines for Firestore Lite (preview, Enterprise edition only): the new library
   `package:cloud_firestore_dart/lite_pipelines.dart`, the counterpart of the JS SDK's
   `firebase/firestore/lite/pipelines`. Import it next to `lite.dart` for `firestore.pipeline()` on the Lite
