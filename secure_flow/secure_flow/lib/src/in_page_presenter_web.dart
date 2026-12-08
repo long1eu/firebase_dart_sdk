@@ -67,7 +67,22 @@ final Map<String, Future<void>> _enterpriseLoads = <String, Future<void>>{};
 
 /// The Enterprise site keys whose script has loaded in this page through a presenter.
 final Set<String> _enterpriseKeys = <String>{};
+
+/// The script element of the last load of each Enterprise site key, and of the v2 script. It is
+/// removed when the key is forgotten, before the next check adds a new one: a key whose checks
+/// keep failing has at most one element of a presenter in the page, however often it is retried.
+final Map<String, web.HTMLScriptElement> _enterpriseScripts =
+    <String, web.HTMLScriptElement>{};
+web.HTMLScriptElement? _v2Script;
 int _callbacks = 0;
+
+/// Forgets the Enterprise script of [siteKey] and takes its element out of the page, so that the
+/// next check loads it again.
+void _forgetEnterprise(String siteKey) {
+  _enterpriseKeys.remove(siteKey);
+  unawaited(_enterpriseLoads.remove(siteKey));
+  _enterpriseScripts.remove(siteKey)?.remove();
+}
 
 /// Whether [value] is a JavaScript function. A page global can be something else under the same
 /// name: an element with the id `grecaptcha` and a child named `render` is an object whose
@@ -345,8 +360,7 @@ class InPageRecaptchaPresenter implements RecaptchaPresenter {
     final _Enterprise? enterprise = _enterpriseApi;
     if (enterprise == null) {
       // The next check loads the script of this key again.
-      _enterpriseKeys.remove(request.siteKey);
-      unawaited(_enterpriseLoads.remove(request.siteKey));
+      _forgetEnterprise(request.siteKey);
       throw const RecaptchaFailure(
         RecaptchaFailureReason.scriptLoad,
         'The reCAPTCHA Enterprise script loaded without the functions '
@@ -366,8 +380,7 @@ class InPageRecaptchaPresenter implements RecaptchaPresenter {
           .toDart;
     } on Object {
       // The next check loads the script of this key again (the JS SDK's forceRefresh).
-      _enterpriseKeys.remove(request.siteKey);
-      unawaited(_enterpriseLoads.remove(request.siteKey));
+      _forgetEnterprise(request.siteKey);
       const RecaptchaFailure failure = RecaptchaFailure(
         RecaptchaFailureReason.widget,
         'reCAPTCHA Enterprise could not make a token.',
@@ -402,9 +415,18 @@ class InPageRecaptchaPresenter implements RecaptchaPresenter {
     }
     // Kept only while it runs: afterwards the functions of the page say whether it is loaded, so
     // that a page that lost them (or a script that never defined them) gets the script again.
-    return _v2Load ??= _load(
+    final Future<void>? running = _v2Load;
+    if (running != null) {
+      return running;
+    }
+    return _v2Load = _load(
       (String onload) =>
           recaptchaV2ScriptUrl(onload: onload, languageCode: languageCode),
+      added: (web.HTMLScriptElement script) {
+        // The element of an earlier load whose functions are gone.
+        _v2Script?.remove();
+        _v2Script = script;
+      },
     ).whenComplete(() => _v2Load = null);
   }
 
@@ -414,8 +436,7 @@ class InPageRecaptchaPresenter implements RecaptchaPresenter {
         return Future<void>.value();
       }
       // The functions the key's script defined are gone: load it again.
-      _enterpriseKeys.remove(siteKey);
-      unawaited(_enterpriseLoads.remove(siteKey));
+      _forgetEnterprise(siteKey);
     }
     return _enterpriseLoads[siteKey] ??=
         _load(
@@ -424,18 +445,23 @@ class InPageRecaptchaPresenter implements RecaptchaPresenter {
             onload: onload,
             languageCode: languageCode,
           ),
+          added: (web.HTMLScriptElement script) =>
+              _enterpriseScripts[siteKey] = script,
         ).then(
           (_) => _enterpriseKeys.add(siteKey),
           onError: (Object error, StackTrace stackTrace) {
-            _enterpriseLoads.remove(siteKey);
+            _forgetEnterprise(siteKey);
             Error.throwWithStackTrace(error, stackTrace);
           },
         );
   }
 
   /// Adds the script at the address [url] makes for a new global onload callback, and completes
-  /// when Google's script calls it.
-  Future<void> _load(Uri Function(String onload) url) {
+  /// when Google's script calls it. [added] gets the element once it is in the page.
+  Future<void> _load(
+    Uri Function(String onload) url, {
+    required void Function(web.HTMLScriptElement script) added,
+  }) {
     final String callback = '__secureFlowRecaptchaLoaded${_callbacks++}';
     // Before the timer and the callback exist: a throw here leaves nothing behind.
     final Uri google = url(callback);
@@ -486,6 +512,7 @@ class InPageRecaptchaPresenter implements RecaptchaPresenter {
     script = element;
     element.onerror = ((web.Event _) => finish(notLoaded)).toJS;
     (web.document.head ?? web.document.documentElement!).appendChild(element);
+    added(element);
     return loaded.future;
   }
 }

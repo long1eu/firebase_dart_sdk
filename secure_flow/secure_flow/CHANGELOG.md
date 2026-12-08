@@ -23,6 +23,10 @@
   resolves with, or what the v2 widget passes to its callback) is a `RecaptchaFailure` with `noToken`. Before, code
   compiled to JavaScript passed such a value on as if it were a `String`, and code compiled to WebAssembly failed
   with a type error.
+- `InPageRecaptchaPresenter` keeps the script element of each Enterprise site key (and of the v2 script) and removes
+  it when the load is forgotten: after a refused `execute`, or when the functions of the page are gone. Before, each
+  retry of a key that kept failing added one more script element to the page. A presenter adds at most one element
+  per key now, however often a check is retried.
 - Tests: two overlapping Enterprise checks each get their own token from one script load, and one that fails does
   not fail the other.
 

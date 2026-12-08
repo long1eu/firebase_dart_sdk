@@ -741,6 +741,67 @@ void main() {
     });
   });
 
+  test('an Enterprise key whose checks keep failing has at most one script '
+      'element in the page', () async {
+    final _FakeGrecaptcha fake = _install(_FakeGrecaptcha());
+    final int before = _headElements();
+    final InPageRecaptchaPresenter presenter = InPageRecaptchaPresenter(
+      scriptAddress: _loader,
+    );
+    final RecaptchaRequest request = RecaptchaRequest.enterprise(
+      siteKey: 'always-refused-key',
+      action: 'verify',
+    );
+    for (int check = 1; check <= 5; check++) {
+      await expectLater(
+        presenter.recaptcha(request),
+        throwsA(
+          isA<RecaptchaFailure>().having(
+            (RecaptchaFailure e) => e.reason,
+            'reason',
+            RecaptchaFailureReason.widget,
+          ),
+        ),
+      );
+      expect(_loaded, hasLength(check), reason: 'each retry loads again');
+      expect(
+        _headElements(),
+        before,
+        reason: 'the element of the forgotten load is removed (check $check)',
+      );
+    }
+    // A check that works leaves the one element of its load.
+    fake.enterpriseToken = 'after-five-refusals';
+    expect(await presenter.recaptcha(request), 'after-five-refusals');
+    expect(_headElements(), before + 1);
+    expect(await presenter.recaptcha(request), 'after-five-refusals');
+    expect(_loaded, hasLength(6), reason: 'a loaded key is not loaded again');
+    expect(_headElements(), before + 1);
+  });
+
+  test('a v2 script that loads without its functions leaves at most one '
+      'element however often it is retried', () async {
+    final int before = _headElements();
+    final InPageRecaptchaPresenter presenter = InPageRecaptchaPresenter(
+      scriptAddress: _loader,
+      containerId: 'recaptcha-box',
+    );
+    for (int check = 1; check <= 4; check++) {
+      await expectLater(
+        presenter.recaptcha(RecaptchaRequest.v2(siteKey: _siteKey)),
+        throwsA(
+          isA<RecaptchaFailure>().having(
+            (RecaptchaFailure e) => e.reason,
+            'reason',
+            RecaptchaFailureReason.scriptLoad,
+          ),
+        ),
+      );
+      expect(_loaded, hasLength(check));
+      expect(_headElements(), lessThanOrEqualTo(before + 1));
+    }
+  });
+
   group('an answer that is not a string is noToken on both compilers', () {
     Matcher noToken() => throwsA(
       isA<RecaptchaFailure>().having(
@@ -845,7 +906,8 @@ void main() {
         'from-the-real-script',
       );
       expect(_loaded, hasLength(2));
-      expect(_headElements(), greaterThan(before));
+      // The second load replaced the element of the first.
+      expect(_headElements(), lessThanOrEqualTo(before + 1));
     });
 
     test('Enterprise: the script is still loaded; without the functions it is '
