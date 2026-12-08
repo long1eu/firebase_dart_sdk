@@ -42,6 +42,7 @@ workspace:
   - firebase_app_check/firebase_app_check_dart
   - firebase_ai/firebase_ai_dart
   - firebase_data_connect/firebase_data_connect_dart
+  - firebase_data_connect/firebase_data_connect_dart_sqlite
   - tool/verify_production_secure_flow
   - examples/ai_web
   - examples/cli

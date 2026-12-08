@@ -1,0 +1,484 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';
+import 'package:firebase_data_connect_dart_sqlite/src/cache_files.dart';
+import 'package:firebase_data_connect_dart_sqlite/src/posix_file_mode.dart';
+import 'package:meta/meta.dart';
+import 'package:sqlite3/sqlite3.dart' as sqlite;
+
+/// The oldest SQLite this store runs on: 3.24.0.
+const int minimumSqliteVersionNumber = 3024000;
+
+/// How long a statement waits for the lock of another connection before it fails.
+const int busyTimeoutMs = 250;
+
+/// `PRAGMA application_id` of a cache file: "FDCQ".
+const int cacheApplicationId = 0x46444351;
+
+/// `PRAGMA user_version` of a cache file. A file with another number, older or newer, is
+/// deleted: a cache has nothing worth converting.
+const int cacheSchemaVersion = 1;
+
+/// A [CacheStore] in SQLite files of one directory, one file per scope and user.
+///
+/// The rules of a file, all checked at every [open]:
+///
+/// - the directory is created with mode 0700 when it is missing; one that exists and can be
+///   written by its group or by others is refused (macOS and Linux);
+/// - the directory and the file are never links;
+/// - the file is created empty with mode 0600 before SQLite opens it, and the mode is set again
+///   on a file that exists; when that fails, as it does for a file of another account, the file
+///   is refused (macOS and Linux);
+/// - a file that is not a cache of this version, or is damaged, is deleted and started empty.
+///
+/// A refusal is a [CacheStoreException]; the client then runs without a cache. Nothing is
+/// logged here, and no exception text holds a path.
+final class SqliteCacheStore implements CacheStore {
+  /// A store in [directory].
+  SqliteCacheStore(this.directory)
+    : _enforceModes = PosixFileMode.platformHasModes,
+      _fileMode = PosixFileMode.forCurrentPlatform(),
+      _sqliteVersionNumber = null,
+      _deleteFiles = CacheFiles.deleteWithSideFiles {
+    if (directory.isEmpty) {
+      throw ArgumentError.value(directory, 'directory', 'must not be empty');
+    }
+  }
+
+  /// A store whose environment the tests choose: whether modes are enforced, what sets them,
+  /// the SQLite version to assume and what deletes the file of a partition.
+  @visibleForTesting
+  SqliteCacheStore.forTesting(
+    this.directory, {
+    bool? enforceModes,
+    PosixFileMode? fileMode,
+    bool noFileMode = false,
+    int? sqliteVersionNumber,
+    bool Function(String path)? deleteFiles,
+  }) : _enforceModes = enforceModes ?? PosixFileMode.platformHasModes,
+       _fileMode = noFileMode
+           ? null
+           : fileMode ?? PosixFileMode.forCurrentPlatform(),
+       _sqliteVersionNumber = sqliteVersionNumber,
+       _deleteFiles = deleteFiles ?? CacheFiles.deleteWithSideFiles;
+
+  /// The directory of the files.
+  final String directory;
+  final bool _enforceModes;
+  final PosixFileMode? _fileMode;
+  final int? _sqliteVersionNumber;
+  final bool Function(String path) _deleteFiles;
+
+  @override
+  int get defaultMaxSizeBytes => 64 * 1024 * 1024;
+
+  @override
+  CachePartition open({
+    required String scopeKey,
+    required String? userKey,
+    required int maxSizeBytes,
+  }) {
+    final String name = CacheFiles.fileName(scopeKey, userKey);
+    final int version =
+        _sqliteVersionNumber ?? sqlite.sqlite3.version.versionNumber;
+    if (version < minimumSqliteVersionNumber) {
+      throw const CacheStoreException('SQLite is older than 3.24.0');
+    }
+    if (_enforceModes && _fileMode == null) {
+      throw const CacheStoreException('file modes cannot be set');
+    }
+    try {
+      _prepareDirectory();
+      final String path = CacheFiles.join(directory, name);
+      for (int attempt = 0; ; attempt++) {
+        _prepareFile(path);
+        final sqlite.Database db = sqlite.sqlite3.open(path);
+        bool usable = false;
+        try {
+          usable = _setUp(db);
+        } on sqlite.SqliteException catch (e) {
+          if (!_isDamage(e)) {
+            rethrow;
+          }
+        } finally {
+          if (!usable) {
+            _dispose(db);
+          }
+        }
+        if (usable) {
+          return _SqlitePartition(db, path, maxSizeBytes, _deleteFiles);
+        }
+        // Not a cache of this version, or damaged: deleted, never kept aside. A copy would hold
+        // a user's data outside every rule of the cache.
+        if (attempt > 0 || !_deleteFiles(path)) {
+          throw const CacheStoreException(
+            'a cache file that cannot be used could not be replaced',
+          );
+        }
+      }
+    } on sqlite.SqliteException catch (e) {
+      throw _wrapped(e);
+    } on FileSystemException catch (e) {
+      throw CacheStoreException(
+        'a file operation failed (OS error ${e.osError?.errorCode})',
+      );
+    }
+  }
+
+  @override
+  void deleteOthers({required String scopeKey, required String keepUserKey}) {
+    _delete(CacheFiles.otherUsersOf(scopeKey, keepUserKey));
+  }
+
+  @override
+  void deleteAll(String scopeKey) {
+    _delete(CacheFiles.allOf(scopeKey));
+  }
+
+  void _delete(bool Function(String name) matches) {
+    final int failures;
+    try {
+      failures = CacheFiles.deleteMatching(directory, matches);
+    } on FileSystemException catch (e) {
+      throw CacheStoreException(
+        'the cache directory could not be listed '
+        '(OS error ${e.osError?.errorCode})',
+      );
+    }
+    if (failures > 0) {
+      throw CacheStoreException('$failures cache files could not be deleted');
+    }
+  }
+
+  void _prepareDirectory() {
+    final String path = CacheFiles.trimmed(directory);
+    FileSystemEntityType type = CacheFiles.typeOf(path);
+    if (type == FileSystemEntityType.notFound) {
+      Directory(path).createSync(recursive: true);
+      type = CacheFiles.typeOf(path);
+      if (type == FileSystemEntityType.directory &&
+          _enforceModes &&
+          !_fileMode!.setMode(path, PosixFileMode.privateDirectory)) {
+        throw const CacheStoreException(
+          'the mode of the cache directory could not be set',
+        );
+      }
+    }
+    if (type == FileSystemEntityType.link) {
+      throw const CacheStoreException('the cache directory is a link');
+    }
+    if (type != FileSystemEntityType.directory) {
+      throw const CacheStoreException('the cache directory is no directory');
+    }
+    if (_enforceModes &&
+        PosixFileMode.permissionBits(path) &
+                PosixFileMode.groupAndOtherWriteBits !=
+            0) {
+      throw const CacheStoreException(
+        'the cache directory can be written by other users',
+      );
+    }
+  }
+
+  void _prepareFile(String path) {
+    FileSystemEntityType type = CacheFiles.typeOf(path);
+    bool created = false;
+    if (type == FileSystemEntityType.notFound) {
+      try {
+        File(path).createSync(exclusive: true);
+        created = true;
+      } on FileSystemException {
+        // Created by another process or isolate in the meantime; checked below like any file.
+      }
+      type = CacheFiles.typeOf(path);
+    }
+    if (type == FileSystemEntityType.link) {
+      throw const CacheStoreException('the cache file is a link');
+    }
+    if (type != FileSystemEntityType.file) {
+      throw const CacheStoreException('the cache file is no file');
+    }
+    // Always set, also when the bits are right: it fails for a file of another account.
+    if (_enforceModes && !_fileMode!.setMode(path, PosixFileMode.privateFile)) {
+      if (created) {
+        CacheFiles.deleteFile(path);
+      }
+      throw const CacheStoreException(
+        'the mode of the cache file could not be set',
+      );
+    }
+  }
+
+  /// Turns the write-ahead log on when the file does not have it yet.
+  ///
+  /// The change needs the file alone for a moment, and SQLite does not wait for that lock with
+  /// the busy timeout: a second connection that opens the same new file gets "busy" at once. So
+  /// the change is tried again for as long as the busy timeout. The mode belongs to the file:
+  /// when another connection made the change in between, there is nothing left to do, and when
+  /// the file stays busy it keeps its rollback journal, on which the cache works too (as it
+  /// does on a file system without shared memory).
+  static void _useWriteAheadLog(sqlite.Database db) {
+    final Stopwatch waited = Stopwatch()..start();
+    while (true) {
+      try {
+        final Object? mode = db.select('PRAGMA journal_mode').first.columnAt(0);
+        if ('$mode'.toLowerCase() == 'wal') {
+          return;
+        }
+        db.select('PRAGMA journal_mode = WAL');
+        return;
+      } on sqlite.SqliteException catch (e) {
+        if (e.resultCode != sqlite.SqlError.SQLITE_BUSY &&
+            e.resultCode != sqlite.SqlError.SQLITE_LOCKED) {
+          rethrow;
+        }
+        if (waited.elapsedMilliseconds >= busyTimeoutMs) {
+          return;
+        }
+        sleep(const Duration(milliseconds: 5));
+      }
+    }
+  }
+
+  /// Makes [db] a cache file when it is new. Returns false when it is the file of something
+  /// else or of another version.
+  ///
+  /// The check and the first tables are one write transaction: a second process that opens the
+  /// same new file waits and then finds a complete one.
+  static bool _setUp(sqlite.Database db) {
+    db.execute('PRAGMA busy_timeout = $busyTimeoutMs');
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      final int applicationId =
+          db.select('PRAGMA application_id').first.columnAt(0) as int;
+      final int userVersion =
+          db.select('PRAGMA user_version').first.columnAt(0) as int;
+      final int tables =
+          db.select('SELECT count(*) FROM sqlite_master').first.columnAt(0)
+              as int;
+      if (applicationId == 0 && userVersion == 0 && tables == 0) {
+        db
+          ..execute('PRAGMA application_id = $cacheApplicationId')
+          ..execute(
+            'CREATE TABLE meta (key TEXT PRIMARY KEY NOT NULL, value) '
+            'WITHOUT ROWID',
+          )
+          ..execute(
+            'CREATE TABLE results ('
+            'op_hash BLOB PRIMARY KEY NOT NULL, '
+            'data TEXT NOT NULL, '
+            'fetched_at_ms INTEGER NOT NULL, '
+            'size_bytes INTEGER NOT NULL, '
+            'write_id TEXT NOT NULL)',
+          )
+          // The removal of old results and the total size read this index, not the data.
+          ..execute(
+            'CREATE INDEX results_by_age '
+            'ON results (fetched_at_ms, size_bytes)',
+          )
+          ..execute("INSERT INTO meta (key, value) VALUES ('shape', 'results')")
+          ..execute('PRAGMA user_version = $cacheSchemaVersion');
+      } else if (applicationId != cacheApplicationId ||
+          userVersion != cacheSchemaVersion) {
+        db.execute('ROLLBACK');
+        return false;
+      }
+      db.execute('COMMIT');
+    } on Object {
+      _rollBack(db);
+      rethrow;
+    }
+    _useWriteAheadLog(db);
+    // A cache may lose its last writes in a power failure.
+    db.execute('PRAGMA synchronous = NORMAL');
+    return true;
+  }
+}
+
+/// The partition in one file.
+final class _SqlitePartition implements CachePartition {
+  _SqlitePartition(this._db, this._path, this._maxSizeBytes, this._deleteFiles);
+
+  final sqlite.Database _db;
+  final String _path;
+  final int _maxSizeBytes;
+  final bool Function(String path) _deleteFiles;
+  bool _closed = false;
+
+  @override
+  CacheEntry? read(String key) => _guarded(() {
+    final sqlite.ResultSet rows = _db.select(
+      'SELECT data, fetched_at_ms, write_id FROM results WHERE op_hash = ?',
+      <Object?>[_blobOf(key)],
+    );
+    if (rows.isEmpty) {
+      return null;
+    }
+    final sqlite.Row row = rows.first;
+    return CacheEntry(
+      dataJson: row.columnAt(0) as String,
+      fetchedAtMs: row.columnAt(1) as int,
+      writeId: row.columnAt(2) as String,
+    );
+  });
+
+  @override
+  List<String> write(String key, CacheEntry entry) => _guarded(() {
+    final Uint8List hash = _blobOf(key);
+    final List<String> removed = <String>[];
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      _db.execute(
+        'INSERT OR REPLACE INTO results '
+        '(op_hash, data, fetched_at_ms, size_bytes, write_id) '
+        'VALUES (?, ?, ?, ?, ?)',
+        <Object?>[
+          hash,
+          entry.dataJson,
+          entry.fetchedAtMs,
+          entry.sizeBytes,
+          entry.writeId,
+        ],
+      );
+      int size =
+          _db
+                  .select('SELECT coalesce(sum(size_bytes), 0) FROM results')
+                  .first
+                  .columnAt(0)
+              as int;
+      while (size > _maxSizeBytes) {
+        // The result fetched longest ago, the new one excepted; among equals, the one stored
+        // first.
+        final sqlite.ResultSet oldest = _db.select(
+          'SELECT op_hash, size_bytes FROM results WHERE op_hash != ? '
+          'ORDER BY fetched_at_ms, rowid LIMIT 1',
+          <Object?>[hash],
+        );
+        if (oldest.isEmpty) {
+          break;
+        }
+        final Uint8List oldestHash = oldest.first.columnAt(0) as Uint8List;
+        _db.execute('DELETE FROM results WHERE op_hash = ?', <Object?>[
+          oldestHash,
+        ]);
+        size -= oldest.first.columnAt(1) as int;
+        removed.add(_hexOf(oldestHash));
+      }
+      _db.execute('COMMIT');
+    } on Object {
+      _rollBack(_db);
+      rethrow;
+    }
+    return removed;
+  });
+
+  @override
+  void delete(String key) => _guarded(() {
+    _db.execute('DELETE FROM results WHERE op_hash = ?', <Object?>[
+      _blobOf(key),
+    ]);
+  });
+
+  @override
+  void clear() => _guarded(() {
+    _db.execute('DELETE FROM results');
+  });
+
+  @override
+  void close() {
+    if (!_closed) {
+      _closed = true;
+      _dispose(_db);
+    }
+  }
+
+  @override
+  void destroy() {
+    close();
+    if (_deleteFiles(_path)) {
+      return;
+    }
+    // The file cannot be deleted (on Windows, while another handle has it open): its rows are
+    // removed instead, and the log is cut so that they are not in it either.
+    bool emptied = false;
+    if (CacheFiles.typeOf(_path) == FileSystemEntityType.file) {
+      try {
+        final sqlite.Database db = sqlite.sqlite3.open(_path);
+        try {
+          db
+            ..execute('PRAGMA busy_timeout = $busyTimeoutMs')
+            ..execute('DELETE FROM results')
+            ..select('PRAGMA wal_checkpoint(TRUNCATE)');
+          emptied = true;
+        } finally {
+          _dispose(db);
+        }
+      } on sqlite.SqliteException {
+        // Reported below.
+      }
+    }
+    if (!_deleteFiles(_path)) {
+      throw CacheStoreException(
+        emptied
+            ? 'a cache file could not be deleted; it was emptied'
+            : 'a cache file could not be deleted or emptied',
+      );
+    }
+  }
+
+  T _guarded<T>(T Function() body) {
+    if (_closed) {
+      throw const CacheStoreException('the partition is closed');
+    }
+    try {
+      return body();
+    } on sqlite.SqliteException catch (e) {
+      throw _wrapped(e);
+    }
+  }
+}
+
+/// The 32 bytes of [key], 64 hexadecimal digits.
+Uint8List _blobOf(String key) {
+  if (key.length != 64) {
+    throw const CacheStoreException('a key is not a SHA-256');
+  }
+  final Uint8List bytes = Uint8List(32);
+  for (int i = 0; i < 32; i++) {
+    final int? byte = int.tryParse(key.substring(2 * i, 2 * i + 2), radix: 16);
+    if (byte == null) {
+      throw const CacheStoreException('a key is not a SHA-256');
+    }
+    bytes[i] = byte;
+  }
+  return bytes;
+}
+
+String _hexOf(Uint8List bytes) => <String>[
+  for (final int byte in bytes) byte.toRadixString(16).padLeft(2, '0'),
+].join();
+
+CacheStoreException _wrapped(sqlite.SqliteException e) =>
+    CacheStoreException('SQLite result code ${e.resultCode}');
+
+bool _isDamage(sqlite.SqliteException e) =>
+    e.resultCode == sqlite.SqlError.SQLITE_CORRUPT ||
+    e.resultCode == sqlite.SqlError.SQLITE_NOTADB;
+
+void _rollBack(sqlite.Database db) {
+  try {
+    db.execute('ROLLBACK');
+  } on sqlite.SqliteException {
+    // No transaction is open any more.
+  }
+}
+
+void _dispose(sqlite.Database db) {
+  try {
+    // ignore: deprecated_member_use
+    db.dispose();
+  } on sqlite.SqliteException {
+    // Closing a file that is being given up.
+  }
+}
