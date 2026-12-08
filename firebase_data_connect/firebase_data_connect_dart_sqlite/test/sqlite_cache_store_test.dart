@@ -63,10 +63,9 @@ void main() {
       final CachePartition partition = open();
       expect(partition.read(keyOf('0')), isNull);
       expect(
-        partition.write(
-          keyOf('0'),
-          _entry('{"a":"é中"}', at: 7, writeId: 'one'),
-        ),
+        partition
+            .write(keyOf('0'), _entry('{"a":"é中"}', at: 7, writeId: 'one'))
+            .removed,
         isEmpty,
       );
       final CacheEntry read = partition.read(keyOf('0'))!;
@@ -191,15 +190,24 @@ void main() {
       final CachePartition partition = open(maxSizeBytes: 100);
       final String text = jsonEncode('x' * 38);
       expect(text.length, 40);
-      expect(partition.write(keyOf('3'), _entry(text, at: 30)), isEmpty);
-      expect(partition.write(keyOf('1'), _entry(text, at: 10)), isEmpty);
+      expect(
+        partition.write(keyOf('3'), _entry(text, at: 30)).removed,
+        isEmpty,
+      );
+      expect(
+        partition.write(keyOf('1'), _entry(text, at: 10)).removed,
+        isEmpty,
+      );
       // 120 > 100: the one of time 10 goes, though it was stored after the one of time 30.
-      expect(partition.write(keyOf('2'), _entry(text, at: 20)), <String>[
-        keyOf('1'),
-      ]);
+      expect(
+        partition.write(keyOf('2'), _entry(text, at: 20)).removed,
+        <String>[keyOf('1')],
+      );
       // A larger one removes two.
       expect(
-        partition.write(keyOf('4'), _entry(jsonEncode('y' * 78), at: 40)),
+        partition
+            .write(keyOf('4'), _entry(jsonEncode('y' * 78), at: 40))
+            .removed,
         <String>[keyOf('2'), keyOf('3')],
       );
       expect(partition.read(keyOf('4')), isNotNull);
@@ -215,14 +223,18 @@ void main() {
         ..write(keyOf('2'), _entry(text))
         // Stored again: now the newest of the three, and still 80 in all.
         ..write(keyOf('1'), _entry(text));
-      expect(partition.write(keyOf('3'), _entry(text)), <String>[keyOf('2')]);
-      expect(partition.write(keyOf('4'), _entry(text)), <String>[keyOf('1')]);
+      expect(partition.write(keyOf('3'), _entry(text)).removed, <String>[
+        keyOf('2'),
+      ]);
+      expect(partition.write(keyOf('4'), _entry(text)).removed, <String>[
+        keyOf('1'),
+      ]);
     });
 
     test('the entry being written is never the one removed', () {
       final CachePartition partition = open(maxSizeBytes: 10);
       expect(
-        partition.write(keyOf('1'), _entry(jsonEncode('x' * 50))),
+        partition.write(keyOf('1'), _entry(jsonEncode('x' * 50))).removed,
         isEmpty,
       );
       expect(partition.read(keyOf('1')), isNotNull);
@@ -427,6 +439,42 @@ void main() {
       });
     }
 
+    test('a file of schema 1 (results only, before the entities) is deleted, '
+        'not converted', () {
+      makeFile(
+        (sqlite.Database db) => db
+          ..execute('PRAGMA application_id = $cacheApplicationId')
+          ..execute(
+            'CREATE TABLE meta (key TEXT PRIMARY KEY NOT NULL, value) '
+            'WITHOUT ROWID',
+          )
+          ..execute(
+            'CREATE TABLE results (op_hash BLOB PRIMARY KEY NOT NULL, '
+            'data TEXT NOT NULL, fetched_at_ms INTEGER NOT NULL, '
+            'size_bytes INTEGER NOT NULL, write_id TEXT NOT NULL)',
+          )
+          ..execute(
+            'INSERT INTO results VALUES '
+            "(zeroblob(32), '{\"OLD-SCHEMA-ROW\":1}', 0, 22, 'w')",
+          )
+          ..execute("INSERT INTO meta (key, value) VALUES ('shape', 'results')")
+          ..execute('PRAGMA user_version = 1'),
+      );
+      expect(cacheSchemaVersion, 2);
+      expectStartsEmpty();
+      expect(harness.dump().values.single, <String>['{"new":true}']);
+      final sqlite.Database db = sqlite.sqlite3.open(harness.pathOf(nameOfA));
+      // ignore: deprecated_member_use
+      addTearDown(db.dispose);
+      expect(db.select('PRAGMA user_version').first.columnAt(0), 2);
+      expect(
+        db.select(
+          "SELECT name FROM sqlite_master WHERE name = 'result_entities'",
+        ),
+        hasLength(1),
+      );
+    });
+
     test('when it cannot be deleted the open is refused', () {
       open().close();
       File(harness.pathOf(nameOfA)).writeAsStringSync('no database ' * 400);
@@ -542,7 +590,7 @@ void main() {
       );
       addTearDown(partition.close);
       expect(partition.read(_hex(7)), isNull);
-      expect(partition.write(_hex(7), _entry('{"new":true}')), isEmpty);
+      expect(partition.write(_hex(7), _entry('{"new":true}')).removed, isEmpty);
       expect(partition.read(_hex(7))!.dataJson, '{"new":true}');
       expect(harness.dump().values.single, <String>['{"new":true}']);
       final sqlite.Database check = sqlite.sqlite3.open(

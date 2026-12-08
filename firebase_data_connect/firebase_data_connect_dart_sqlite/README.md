@@ -131,10 +131,12 @@ links in the directory are left alone.
 ## Limits
 
 - **Size.** One user's file keeps at most 64 MiB of JSON text by default (`CacheSettings.maxSizeBytes`, 1 MiB to
-  1 GiB); the results fetched longest ago are removed first, and a result larger than a quarter of the bound is not
+  1 GiB), results and entities together; the results fetched longest ago are removed first, and a result larger than a quarter of the bound is not
   kept. The bound is per file: every app name, connector and emulator address has files of its own.
-- **Whole results.** A result is stored per query and variables. There is no normalised entity cache: a mutation
-  does not update the cached result of a query, it only ends its freshness.
+- **Results and entities.** A result is stored per query and variables. When the response names its entities, each
+  entity is stored once per file and shared by the results that hold it; otherwise (always against the emulator)
+  the result is stored whole. A mutation does not update a cached result, it only ends its freshness. A file of an
+  earlier schema (before the entities) is deleted at open.
 - **Writes block.** `package:sqlite3` is synchronous: a large result is written on the isolate that received it.
 - **Several instances or processes on one directory** work for one user: each statement is a transaction of
   SQLite, and a result another instance stored is readable and never fresh. There is no owner of a file. Two

@@ -14,7 +14,7 @@ The document has five parts:
 2. a departure from the repository's shared rules (number 11);
 3. a departure from the core client's first design (number 14), so the entries are numbers 1 to 18;
 4. the alternatives considered, D1 to D18;
-5. the facts still to be measured against a real service, P1 to P16.
+5. the facts still to be measured against a real service, P1 to P17.
 
 Which SDK each area follows:
 
@@ -335,7 +335,8 @@ wrote, in memory).
 
 ### 18. A user's cache is deleted when the user leaves; the rules of a cache file
 
-**What differs.** When the signed-in user changes to another user or to nobody, the partition of the user who left
+**What differs.** A partition holds the results of one user and the entities they contain; no entity is shared
+between partitions. When the signed-in user changes to another user or to nobody, the partition of the user who left
 is deleted: the memory store forgets it and the SQLite store deletes the file. The sign-in of a user also deletes
 the files that other users left in the same scope (a sign-out that happened while no instance was running). The
 results fetched with nobody signed in are kept across sign-ins. `clearCache()` deletes every partition of the
@@ -349,8 +350,10 @@ rules, each of which means "no cache" when it cannot be met, never a cache with 
 - on macOS and Linux the directory is created with mode 0700 and a file with mode 0600, set before SQLite opens it;
   an existing directory that its group or others can write to is refused, and so is a file whose mode cannot be set;
 - a directory or file that is a link is refused on every platform;
-- a file that is not a cache of this schema version, or is damaged, is deleted and never moved aside;
-- one user's results are bounded in size (16 MiB in memory, 64 MiB in SQLite by default), oldest first out.
+- a file that is not a cache of this schema version (now 2, which added the entities), or is damaged, is deleted and
+  never moved aside;
+- one user's results and entities together are bounded in size (16 MiB in memory, 64 MiB in SQLite by default),
+  each entity counted once; the oldest results go first, and an entity no result refers to goes with them.
 
 When a store fails, the instance logs one warning with a fixed text and the type of the failure, never a path or a
 user id, and goes on without a cache; after three failures in a row it stops using the store.
@@ -370,7 +373,7 @@ deletes the file A left while no instance ran (I4)", "clearCache deletes every p
 response in flight is not stored after it"; `cache/cache_policy_test.dart`: the group "the store";
 `firebase_data_connect_dart_sqlite/test/file_rules_test.dart`, `test/sqlite_cache_store_test.dart` and
 `test/two_processes_test.dart` (two isolates and two processes on one file; a file deleted by another process's
-sign-in while this one has it open).
+sign-in while this one has it open). The entities: `cache/entity_suite.dart` ("the partition boundary" tests, run on both stores).
 
 Implemented in: `cache/query_cache.dart`, `cache/memory_cache_store.dart`; the SQLite store is
 `firebase_data_connect_dart_sqlite/lib/src/sqlite_cache_store.dart` and `cache_files.dart`.
@@ -438,7 +441,7 @@ Each row gives the reason against every candidate not chosen.
 | D15 | Fetch policies with no cache | (a) JS (implicit last-result map); (b) Android (server; `cacheOnly` throws); (c) iOS (server; `cacheOnly` returns null) | (b) | Two SDKs go to the server for `preferCache`; a throw with a public code is the only `cacheOnly` result typed code can handle |
 | D16 | App mapping in the override package | (a) Storage's `dartAppFor`; (b) Database's; (c) a shared library | (b)'s behaviour, through a copy of Storage's | When this row was written, (a) could not add a token provider to an app another package created; Storage's copy has since gained that, and differs from Database's only by `TokenOnChangeProvider`, a pass-through wrapper that marks the provider as installed by that package (until 2026-12 it put the token into the change events for the realtime connection). Data Connect reads those events as signals only, so the override package copies Storage's (as the Functions adapter does) and is listed among its copies. (c) cannot live in the pure-Dart shared packages and would change five adapters |
 | D17 | gRPC buffering before the size cap | (a) accept it; (b) check the announced length in the shared connection wrapper | (b), falling back to (a) | Against (a) when (b) is possible: a peer could make the client allocate up to 4 GiB. (b) is built: `InboundLimitStream` in `_firebase_transport_grpc_dart` follows the gRPC framing of the incoming data and ends the call with `RESOURCE_EXHAUSTED` before the buffer is allocated, which the client reports as `invalid-response`. It was checked in the source and not measured against a hostile peer |
-| D18 | The shape of the cache | (a) a normalised entity cache, as upstream; (b) whole query results per operation and variables, with the store behind an interface (memory in the core, SQLite in a sibling package, nothing persistent on the web); (c) a store inside the core package | (b) | Against (a): it is built on entity metadata that the emulator does not send and nobody has seen from production (P12); it can follow once that is measured, behind the same store interface. Against (c): every user of the client would depend on `package:sqlite3`, and the web build cannot. With (b) a mutation cannot update a cached result, so it ends the freshness of all of them (departure 17). The server's max age is not read (P16), as on Android |
+| D18 | The shape of the cache | (a) a normalised entity cache, as upstream; (b) whole query results per operation and variables, with the store behind an interface (memory in the core, SQLite in a sibling package, nothing persistent on the web); (c) a store inside the core package | (b) for 0.1.0, then (a) on 2026-12-08 | (a) is built with Android's rules, behind the same store interface ([data_connect_entity_cache.md](data_connect_entity_cache.md)); a response without entity metadata (all the emulator sends) is still stored whole, as in (b), and metadata that does not fit its data stores nothing. Its metadata is read from upstream code and not measured (P12), which still blocks the cache release. Against (c): every user of the client would depend on `package:sqlite3`, and the web build cannot. A mutation does not update cached results, as upstream; it ends the freshness of all of them (departure 17) until P17 is measured. The server's max age is not read (P16), as on Android |
 
 ## Facts still to be measured
 
@@ -462,3 +465,4 @@ as noted.
 | P14 | `UNAUTHENTICATED` on a mutation is returned before the operation runs | B | departure 1 for mutations |
 | P15 | The form of a refusal caused by App Check, so that the App Check token can be invalidated when the backend names it | B | departure 1 |
 | P16 | Whether a production response carries a max age (`extensions.dataConnect[].maxAge`, or iOS's `ttl`), and for which connectors | B | reading the server's max age (D18) |
+| P17 | Entity metadata and `action` on a production mutation response (`ExecuteMutationResponse.extensions`, in the iOS proto only) | B | narrowing departure 17 to the results that hold a mutation's entities |

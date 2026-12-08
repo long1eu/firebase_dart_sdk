@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:firebase_data_connect_dart/src/api/refs.dart';
 import 'package:firebase_data_connect_dart/src/cache/cache_store.dart';
+import 'package:firebase_data_connect_dart/src/cache/query_cache.dart';
 import 'package:firebase_data_connect_dart/src/errors.dart';
 import 'package:firebase_data_connect_dart/src/value/json_values.dart';
 import 'package:meta/meta.dart';
@@ -210,6 +211,45 @@ final class SubscriptionHub {
     for (final _Listener<Object?, Object?> listener
         in group.listeners.toList()) {
       listener.deliver(copyJsonObject(data), fetchTime, DataSource.server);
+    }
+  }
+
+  /// Gives the listeners of the groups whose cache key ([cacheKeyOf] of the `operationId`) is in
+  /// [keys] the data [read] returns for the id and the request they last showed, marked
+  /// `DataSource.cache` with the time that data was fetched; and keeps it for listeners that
+  /// join later.
+  ///
+  /// For a group whose cached entry is the one of the request it last showed, after another
+  /// response changed an entity it contains. [read] returns null when the entry is another one
+  /// now, or for another user; nothing is given then.
+  void refreshFromCache(
+    Set<String> keys,
+    CacheHit? Function(String operationId, int sequence) read,
+  ) {
+    for (final MapEntry<String, _Group> entry in _groups.entries.toList()) {
+      final _Group group = entry.value;
+      final int? sequence = group.lastSequence;
+      if (group.listeners.isEmpty ||
+          sequence == null ||
+          sequence <= _droppedThrough ||
+          !keys.contains(cacheKeyOf(entry.key))) {
+        continue;
+      }
+      final CacheHit? hit = read(entry.key, sequence);
+      if (hit == null || hit.uid != _uid() || group.lastUid != hit.uid) {
+        continue;
+      }
+      group
+        ..lastData = copyJsonObject(hit.data)
+        ..lastFetchTime = hit.fetchTime;
+      for (final _Listener<Object?, Object?> listener
+          in group.listeners.toList()) {
+        listener.deliver(
+          copyJsonObject(hit.data),
+          hit.fetchTime,
+          DataSource.cache,
+        );
+      }
     }
   }
 

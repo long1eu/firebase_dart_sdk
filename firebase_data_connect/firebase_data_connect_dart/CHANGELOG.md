@@ -16,6 +16,12 @@
     and `CacheStoreException` are the interface of a store; `firebase_data_connect_dart_sqlite` has one in SQLite
     files.
   - With a cache, the first listener of `subscribe()` gets the cached result first, then the server's.
+  - Entities: when a response names them in `extensions.dataConnect`, each is stored once per user and shared by
+    the cached results that hold it, with Android's rules; the other results' `subscribe()` streams get the newer
+    value, marked `DataSource.cache`. A response without that metadata (all the emulator sends) is stored whole,
+    and metadata that does not fit its data stores nothing. Not measured against production.
+    `CachePartition.readEntities`, the `entities:` argument and `CacheWriteResult` of `CachePartition.write`, and
+    `CacheEntry.refsJson` are new.
 - Breaking, `flutterfire.dart`: `cacheSettings` is no longer ignored. It turns the cache on;
   `CacheStorage.persistent` uses `FirebaseDataConnect.persistentCacheStore` and caches in memory, with one warning,
   while that is null. `execute(fetchPolicy:)` follows the policy, a `cacheOnly` miss has the core exception as

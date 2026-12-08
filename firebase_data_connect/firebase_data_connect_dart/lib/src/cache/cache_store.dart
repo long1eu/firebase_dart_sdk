@@ -30,8 +30,9 @@ enum DataSource {
 
 /// The query cache of one `DataConnect` instance.
 ///
-/// The cache keeps whole results, one per query and variables, for the user they were fetched
-/// for. A result is kept only for the user who was signed in when its request started, and the
+/// The cache keeps one result per query and variables, for the user they were fetched for. When
+/// a response names its entities (`extensions.dataConnect`), they are stored once per user and
+/// shared by the results that contain them, so a result shows the newest value of each. A result is kept only for the user who was signed in when its request started, and the
 /// results of a user are deleted when that user signs out or another one signs in.
 ///
 /// ```dart
@@ -113,22 +114,40 @@ abstract interface class CacheStore {
   void deleteAll(String scopeKey);
 }
 
-/// The cached results of one identity, opened by [CacheStore.open].
+/// The cached results of one identity, opened by [CacheStore.open], and the entities they
+/// contain.
 ///
-/// It has no method that names a user: what it holds is one identity's.
+/// It has no method that names a user: what it holds is one identity's. An entity is the fields
+/// of one object of the service, stored under a key (the SHA-256 of its id) as a JSON object; an
+/// entry refers to the entities it was written with, and an entity no entry refers to is removed.
 abstract interface class CachePartition {
   /// The entry stored under [key], or null.
   CacheEntry? read(String key);
 
-  /// Stores [entry] under [key], replacing what is there, and removes the entries fetched
-  /// longest ago ([CacheEntry.fetchedAtMs]) while the partition is larger than its bound, in
-  /// one transaction. Returns the keys of the entries it removed.
-  List<String> write(String key, CacheEntry entry);
+  /// The stored fields of the entities under [keys] as JSON object texts, by key; a key without
+  /// an entity is left out.
+  Map<String, String> readEntities(List<String> keys);
 
-  /// Removes the entry under [key], if any.
+  /// Stores [entry] under [key], replacing what is there, in one transaction:
+  ///
+  /// - merges each of [entities] (fields by entity key) into the stored entity of its key, field
+  ///   by field, the new values over the old, and makes [key] refer to exactly these entities;
+  /// - removes the entries fetched longest ago ([CacheEntry.fetchedAtMs]), never [key], while
+  ///   the entries and entities together are larger than the bound, and every entity no entry
+  ///   refers to any more.
+  ///
+  /// Returns the keys of the entries it removed, and of the other entries that refer to one of
+  /// [entities] (their data changed).
+  CacheWriteResult write(
+    String key,
+    CacheEntry entry, {
+    Map<String, Map<String, Object?>> entities,
+  });
+
+  /// Removes the entry under [key], if any, and the entities only it referred to.
   void delete(String key);
 
-  /// Removes every entry.
+  /// Removes every entry and every entity.
   void clear();
 
   /// Releases the partition and keeps its data. The object is not used afterwards.
@@ -139,18 +158,32 @@ abstract interface class CachePartition {
   void destroy();
 }
 
+/// What [CachePartition.write] removed and changed.
+typedef CacheWriteResult = ({
+  /// The entries removed to keep the bound.
+  List<String> removed,
+
+  /// The other entries that refer to an entity the write merged into.
+  List<String> changed,
+});
+
 /// One cached result.
 @immutable
 final class CacheEntry {
-  /// An entry with [dataJson], fetched at [fetchedAtMs], written as [writeId].
+  /// An entry with [dataJson] and [refsJson], fetched at [fetchedAtMs], written as [writeId].
   const CacheEntry({
     required this.dataJson,
     required this.fetchedAtMs,
     required this.writeId,
+    this.refsJson,
   });
 
-  /// The `data` of the response as JSON text.
+  /// The `data` of the response as JSON text; with [refsJson], without its entities.
   final String dataJson;
+
+  /// Where the entities go back into [dataJson], as JSON text written by the client; null for a
+  /// result stored whole.
+  final String? refsJson;
 
   /// When the response arrived, in milliseconds since the epoch by the device's clock. It
   /// orders the removal of old entries and is shown as `QueryResult.fetchTime`; it never makes
@@ -161,8 +194,9 @@ final class CacheEntry {
   /// it by this, so an entry another process stored under the same key is not taken for its own.
   final String writeId;
 
-  /// The size of the entry for the bound of its partition: the length of [dataJson].
-  int get sizeBytes => dataJson.length;
+  /// The size of the entry for the bound of its partition: the length of [dataJson] and
+  /// [refsJson]. Each entity counts once more, with the length of its text.
+  int get sizeBytes => dataJson.length + (refsJson?.length ?? 0);
 }
 
 /// Why a [CacheStore] could not open or change a partition.

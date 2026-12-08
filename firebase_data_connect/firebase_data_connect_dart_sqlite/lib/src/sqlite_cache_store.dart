@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -17,8 +18,9 @@ const int busyTimeoutMs = 250;
 const int cacheApplicationId = 0x46444351;
 
 /// `PRAGMA user_version` of a cache file. A file with another number, older or newer, is
-/// deleted: a cache has nothing worth converting.
-const int cacheSchemaVersion = 1;
+/// deleted: a cache has nothing worth converting. Version 2 added the entities
+/// (docs/data_connect_entity_cache.md, section 6).
+const int cacheSchemaVersion = 2;
 
 /// A [CacheStore] in SQLite files of one directory, one file per scope and user.
 ///
@@ -292,6 +294,7 @@ final class SqliteCacheStore implements CacheStore {
             'CREATE TABLE results ('
             'op_hash BLOB PRIMARY KEY NOT NULL, '
             'data TEXT NOT NULL, '
+            'refs TEXT, '
             'fetched_at_ms INTEGER NOT NULL, '
             'size_bytes INTEGER NOT NULL, '
             'write_id TEXT NOT NULL)',
@@ -301,7 +304,26 @@ final class SqliteCacheStore implements CacheStore {
             'CREATE INDEX results_by_age '
             'ON results (fetched_at_ms, size_bytes)',
           )
-          ..execute("INSERT INTO meta (key, value) VALUES ('shape', 'results')")
+          ..execute(
+            'CREATE TABLE entities ('
+            'entity_hash BLOB PRIMARY KEY NOT NULL, '
+            'data TEXT NOT NULL, '
+            'size_bytes INTEGER NOT NULL)',
+          )
+          // Which results refer to which entities; kept by the partition, without foreign keys.
+          ..execute(
+            'CREATE TABLE result_entities ('
+            'op_hash BLOB NOT NULL, '
+            'entity_hash BLOB NOT NULL, '
+            'PRIMARY KEY (op_hash, entity_hash)) WITHOUT ROWID',
+          )
+          ..execute(
+            'CREATE INDEX result_entities_by_entity '
+            'ON result_entities (entity_hash)',
+          )
+          ..execute(
+            "INSERT INTO meta (key, value) VALUES ('shape', 'entities')",
+          )
           ..execute('PRAGMA user_version = $cacheSchemaVersion');
       } else if (applicationId != cacheApplicationId ||
           userVersion != cacheSchemaVersion) {
@@ -343,7 +365,8 @@ final class _SqlitePartition implements CachePartition {
   @override
   CacheEntry? read(String key) => _guarded(() {
     final sqlite.ResultSet rows = _db.select(
-      'SELECT data, fetched_at_ms, write_id FROM results WHERE op_hash = ?',
+      'SELECT data, refs, fetched_at_ms, write_id FROM results '
+      'WHERE op_hash = ?',
       <Object?>[_blobOf(key)],
     );
     if (rows.isEmpty) {
@@ -352,40 +375,79 @@ final class _SqlitePartition implements CachePartition {
     final sqlite.Row row = rows.first;
     return CacheEntry(
       dataJson: row.columnAt(0) as String,
-      fetchedAtMs: row.columnAt(1) as int,
-      writeId: row.columnAt(2) as String,
+      refsJson: row.columnAt(1) as String?,
+      fetchedAtMs: row.columnAt(2) as int,
+      writeId: row.columnAt(3) as String,
     );
   });
 
   @override
-  List<String> write(String key, CacheEntry entry) => _guarded(() {
+  Map<String, String> readEntities(List<String> keys) => _guarded(() {
+    final Map<String, String> texts = <String, String>{};
+    for (final String key in keys) {
+      final sqlite.ResultSet rows = _db.select(
+        'SELECT data FROM entities WHERE entity_hash = ?',
+        <Object?>[_blobOf(key)],
+      );
+      if (rows.isNotEmpty) {
+        texts[key] = rows.first.columnAt(0) as String;
+      }
+    }
+    return texts;
+  });
+
+  @override
+  CacheWriteResult write(
+    String key,
+    CacheEntry entry, {
+    Map<String, Map<String, Object?>> entities =
+        const <String, Map<String, Object?>>{},
+  }) => _guarded(() {
     final Uint8List hash = _blobOf(key);
+    final List<Uint8List> entityHashes = <Uint8List>[
+      for (final String entityKey in entities.keys) _blobOf(entityKey),
+    ];
     final List<String> removed = <String>[];
+    final Set<String> changed = <String>{};
     _db.execute('BEGIN IMMEDIATE');
     try {
+      final List<Uint8List> replaced = _unlink(hash);
       _db.execute(
         'INSERT OR REPLACE INTO results '
-        '(op_hash, data, fetched_at_ms, size_bytes, write_id) '
-        'VALUES (?, ?, ?, ?, ?)',
+        '(op_hash, data, refs, fetched_at_ms, size_bytes, write_id) '
+        'VALUES (?, ?, ?, ?, ?, ?)',
         <Object?>[
           hash,
           entry.dataJson,
+          entry.refsJson,
           entry.fetchedAtMs,
           entry.sizeBytes,
           entry.writeId,
         ],
       );
-      int size =
-          _db
-                  .select('SELECT coalesce(sum(size_bytes), 0) FROM results')
-                  .first
-                  .columnAt(0)
-              as int;
+      int i = 0;
+      for (final Map<String, Object?> fields in entities.values) {
+        final Uint8List entityHash = entityHashes[i++];
+        _mergeEntity(entityHash, fields);
+        for (final sqlite.Row row in _db.select(
+          'SELECT op_hash FROM result_entities WHERE entity_hash = ?',
+          <Object?>[entityHash],
+        )) {
+          changed.add(_hexOf(row.columnAt(0) as Uint8List));
+        }
+        _db.execute(
+          'INSERT OR IGNORE INTO result_entities (op_hash, entity_hash) '
+          'VALUES (?, ?)',
+          <Object?>[hash, entityHash],
+        );
+      }
+      _dropUnreferenced(replaced);
+      int size = _size();
       while (size > _maxSizeBytes) {
         // The result fetched longest ago, the new one excepted; among equals, the one stored
         // first.
         final sqlite.ResultSet oldest = _db.select(
-          'SELECT op_hash, size_bytes FROM results WHERE op_hash != ? '
+          'SELECT op_hash FROM results WHERE op_hash != ? '
           'ORDER BY fetched_at_ms, rowid LIMIT 1',
           <Object?>[hash],
         );
@@ -393,30 +455,117 @@ final class _SqlitePartition implements CachePartition {
           break;
         }
         final Uint8List oldestHash = oldest.first.columnAt(0) as Uint8List;
-        _db.execute('DELETE FROM results WHERE op_hash = ?', <Object?>[
-          oldestHash,
-        ]);
-        size -= oldest.first.columnAt(1) as int;
+        _deleteResult(oldestHash);
         removed.add(_hexOf(oldestHash));
+        size = _size();
       }
       _db.execute('COMMIT');
     } on Object {
       _rollBack(_db);
       rethrow;
     }
-    return removed;
+    changed
+      ..remove(key)
+      ..removeAll(removed);
+    return (removed: removed, changed: changed.toList());
   });
+
+  /// The size of the results and entities together.
+  int _size() =>
+      _db
+              .select(
+                'SELECT (SELECT coalesce(sum(size_bytes), 0) FROM results) + '
+                '(SELECT coalesce(sum(size_bytes), 0) FROM entities)',
+              )
+              .first
+              .columnAt(0)
+          as int;
+
+  /// Merges [fields] into the entity [entityHash], the new values over the old.
+  void _mergeEntity(Uint8List entityHash, Map<String, Object?> fields) {
+    final sqlite.ResultSet rows = _db.select(
+      'SELECT data FROM entities WHERE entity_hash = ?',
+      <Object?>[entityHash],
+    );
+    Map<String, Object?> merged = fields;
+    if (rows.isNotEmpty) {
+      Object? old;
+      try {
+        old = jsonDecode(rows.first.columnAt(0) as String);
+      } on FormatException {
+        old = null;
+      }
+      if (old is Map<String, Object?>) {
+        merged = <String, Object?>{...old, ...fields};
+      }
+    }
+    final String text = jsonEncode(merged);
+    _db.execute(
+      'INSERT OR REPLACE INTO entities (entity_hash, data, size_bytes) '
+      'VALUES (?, ?, ?)',
+      <Object?>[entityHash, text, text.length],
+    );
+  }
+
+  /// Removes the links of the result [hash]; returns the entities it referred to.
+  List<Uint8List> _unlink(Uint8List hash) {
+    final List<Uint8List> entities = <Uint8List>[
+      for (final sqlite.Row row in _db.select(
+        'SELECT entity_hash FROM result_entities WHERE op_hash = ?',
+        <Object?>[hash],
+      ))
+        row.columnAt(0) as Uint8List,
+    ];
+    _db.execute('DELETE FROM result_entities WHERE op_hash = ?', <Object?>[
+      hash,
+    ]);
+    return entities;
+  }
+
+  /// Removes those of [entities] that no result refers to.
+  void _dropUnreferenced(List<Uint8List> entities) {
+    for (final Uint8List entityHash in entities) {
+      _db.execute(
+        'DELETE FROM entities WHERE entity_hash = ? AND NOT EXISTS '
+        '(SELECT 1 FROM result_entities WHERE entity_hash = ?)',
+        <Object?>[entityHash, entityHash],
+      );
+    }
+  }
+
+  /// Removes the result [hash] and the entities only it referred to.
+  void _deleteResult(Uint8List hash) {
+    final List<Uint8List> entities = _unlink(hash);
+    _db.execute('DELETE FROM results WHERE op_hash = ?', <Object?>[hash]);
+    _dropUnreferenced(entities);
+  }
 
   @override
   void delete(String key) => _guarded(() {
-    _db.execute('DELETE FROM results WHERE op_hash = ?', <Object?>[
-      _blobOf(key),
-    ]);
+    final Uint8List hash = _blobOf(key);
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      _deleteResult(hash);
+      _db.execute('COMMIT');
+    } on Object {
+      _rollBack(_db);
+      rethrow;
+    }
   });
 
   @override
   void clear() => _guarded(() {
-    _db.execute('DELETE FROM results');
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      _db
+        ..execute('DELETE FROM result_entities')
+        ..execute('DELETE FROM entities')
+        ..execute('DELETE FROM results');
+      _db.execute('COMMIT');
+    } on Object {
+      _rollBack(_db);
+      rethrow;
+    }
   });
 
   @override
@@ -445,6 +594,8 @@ final class _SqlitePartition implements CachePartition {
         try {
           db
             ..execute('PRAGMA busy_timeout = $busyTimeoutMs')
+            ..execute('DELETE FROM result_entities')
+            ..execute('DELETE FROM entities')
             ..execute('DELETE FROM results')
             ..select('PRAGMA wal_checkpoint(TRUNCATE)');
           emptied = true;

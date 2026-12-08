@@ -196,6 +196,15 @@ List<GraphqlPathSegment> errorPathOf(Object? raw) {
   return path;
 }
 
+/// A segment of an entity path in `extensions.dataConnect`: a `String`, or an integral,
+/// non-negative number within ±(2^53 − 1) as an `int`; null for anything else.
+Object? entityPathSegmentOf(Object? raw) => switch (raw) {
+  String() => raw,
+  int() when raw >= 0 && raw <= maxSafeInteger => raw,
+  double() when _isIndex(raw) => raw.toInt(),
+  _ => null,
+};
+
 bool _isIndex(double value) =>
     value.isFinite &&
     value >= 0 &&

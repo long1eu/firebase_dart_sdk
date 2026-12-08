@@ -5,8 +5,10 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_data_connect_dart/src/cache/cache_store.dart';
+import 'package:firebase_data_connect_dart/src/cache/entities.dart';
 import 'package:firebase_data_connect_dart/src/cache/memory_cache_store.dart';
 import 'package:firebase_data_connect_dart/src/retry.dart';
+import 'package:firebase_data_connect_dart/src/transport/transport.dart';
 import 'package:meta/meta.dart';
 
 /// The lowercase hexadecimal SHA-256 of the UTF-8 bytes of [text]: how every name reaches a
@@ -49,8 +51,9 @@ typedef CacheHit = ({
   String? uid,
 });
 
-/// The query cache of one `DataConnect` instance: whole results by `operationId`, for one
-/// identity at a time.
+/// The query cache of one `DataConnect` instance: results by `operationId`, for one identity at
+/// a time; whole, or with their entities cut out and shared when the response names them
+/// (docs/data_connect_entity_cache.md).
 ///
 /// An identity is the scope of the instance, the Auth provider object of the app and the id of
 /// its signed-in user (or none). The cache holds at most one [IdentityPartition], the only object
@@ -234,7 +237,40 @@ final class QueryCache {
     if (!identical(partition, _current)) {
       return null;
     }
+    return _read(
+      partition,
+      cacheKeyOf(operationId),
+      staleAllowed: staleAllowed,
+    );
+  }
+
+  /// The entry of [operationId] in [partition] when it is still the one this object wrote for
+  /// the request number [sequence], fresh or not; else null. For the streams of `subscribe()`
+  /// that last showed that request, after another response changed one of its entities.
+  CacheHit? readRewritten(
+    IdentityPartition partition,
+    String operationId,
+    int sequence,
+  ) {
+    if (!identical(partition, _current)) {
+      return null;
+    }
     final String key = cacheKeyOf(operationId);
+    final _Written? written = partition._written[key];
+    if (written == null ||
+        written.writeId == null ||
+        written.sequence != sequence) {
+      return null;
+    }
+    return _read(partition, key, staleAllowed: true, writeId: written.writeId);
+  }
+
+  CacheHit? _read(
+    IdentityPartition partition,
+    String key, {
+    required bool staleAllowed,
+    String? writeId,
+  }) {
     final CacheEntry? entry;
     try {
       entry = partition._rows.read(key);
@@ -247,19 +283,38 @@ final class QueryCache {
       partition._written.remove(key);
       return null;
     }
+    if (writeId != null && entry.writeId != writeId) {
+      return null;
+    }
     if (!staleAllowed && !_isFresh(partition, key, entry)) {
       return null;
     }
-    final Object? data;
+    final Object? skeleton;
     try {
-      data = jsonDecode(entry.dataJson);
+      skeleton = jsonDecode(entry.dataJson);
     } on FormatException {
       _drop(partition, key);
       return null;
     }
-    if (data is! Map<String, Object?>) {
+    if (skeleton is! Map<String, Object?>) {
       _drop(partition, key);
       return null;
+    }
+    final String? refsJson = entry.refsJson;
+    final Map<String, Object?> data;
+    if (refsJson == null) {
+      data = skeleton;
+    } else {
+      final Map<String, Object?>? rebuilt = _rebuild(
+        partition,
+        key,
+        skeleton,
+        refsJson,
+      );
+      if (rebuilt == null) {
+        return null;
+      }
+      data = rebuilt;
     }
     return (
       data: data,
@@ -269,6 +324,57 @@ final class QueryCache {
       ),
       uid: partition._uid,
     );
+  }
+
+  /// The result of [skeleton] with its entities put back; null, with the entry removed when it
+  /// cannot be rebuilt (an entity or a field of one is missing, or a text is damaged), or when
+  /// the store failed.
+  Map<String, Object?>? _rebuild(
+    IdentityPartition partition,
+    String key,
+    Map<String, Object?> skeleton,
+    String refsJson,
+  ) {
+    final List<Object?> refs;
+    final List<String> keys;
+    try {
+      final Object? decoded = jsonDecode(refsJson);
+      if (decoded is! List<Object?>) {
+        throw const FormatException('refs is not a list');
+      }
+      refs = decoded;
+      keys = entityKeysOf(refs);
+    } on FormatException {
+      _drop(partition, key);
+      return null;
+    }
+    final Map<String, String> texts;
+    try {
+      texts = partition._rows.readEntities(keys);
+    } on Object catch (error) {
+      _failed(partition, error);
+      return null;
+    }
+    final Map<String, Map<String, Object?>> entities =
+        <String, Map<String, Object?>>{};
+    Map<String, Object?>? rebuilt;
+    try {
+      texts.forEach((String entityKey, String text) {
+        final Object? fields = jsonDecode(text);
+        if (fields is! Map<String, Object?>) {
+          throw const FormatException('an entity is not an object');
+        }
+        entities[entityKey] = fields;
+      });
+      rebuilt = rebuildResult(skeleton, refs, entities);
+    } on FormatException {
+      rebuilt = null;
+    }
+    if (rebuilt == null) {
+      // A missing entity or field is a miss, as on Android; the entry cannot serve again.
+      _drop(partition, key);
+    }
+    return rebuilt;
   }
 
   bool _isFresh(IdentityPartition partition, String key, CacheEntry entry) {
@@ -292,38 +398,36 @@ final class QueryCache {
   }
 
   /// Stores [data], which arrived at [fetchTime] for a request that started with [captured] as
-  /// the current partition in [startGeneration], as request number [sequence].
+  /// the current partition in [startGeneration], as request number [sequence], with the
+  /// entities that [entityIds] name cut out (docs/data_connect_entity_cache.md).
   ///
   /// Nothing is stored when [captured] is no longer the current partition: the caller calls
   /// [partitionFor] with the caller of now first, so a changed identity has replaced it. Nor
-  /// when an entry of a request that started later was written already, nor when the text is
-  /// larger than a quarter of the bound (the entry of the id is then removed: it is older than
-  /// what the server answered last).
-  void write(
+  /// when an entry of a request that started later was written already. Nor when the text is
+  /// larger than a quarter of the bound, or the entity ids were [entityIdsMalformed] or do not
+  /// fit [data]: the entry of the id is then removed, it is older than what the server answered
+  /// last.
+  ///
+  /// Returns the keys of the other entries whose entities the write changed.
+  List<String> write(
     IdentityPartition captured,
     int startGeneration,
     String operationId,
     Map<String, Object?> data,
     DateTime fetchTime,
-    int sequence,
-  ) {
+    int sequence, {
+    List<EntityIdsAtPath> entityIds = const <EntityIdsAtPath>[],
+    bool entityIdsMalformed = false,
+  }) {
     if (!identical(captured, _current)) {
-      return;
+      return const <String>[];
     }
     final String key = cacheKeyOf(operationId);
     final _Written? previous = captured._written[key];
     if (previous != null && sequence < previous.sequence) {
-      return;
+      return const <String>[];
     }
-    final String text;
-    try {
-      text = jsonEncode(data);
-    } on Object {
-      // Not JSON (a non-finite number): the response is the caller's, not the cache's.
-      _drop(captured, key);
-      return;
-    }
-    if (text.length > _maxSizeBytes ~/ 4) {
+    void notStored() {
       _drop(captured, key);
       // Never fresh, but a response that started earlier still must not be stored after it.
       captured._written[key] = _Written(
@@ -332,34 +436,77 @@ final class QueryCache {
         sequence,
         _elapsed(),
       );
-      return;
+    }
+
+    NormalisedResult? normalised;
+    if (entityIdsMalformed) {
+      _warnFixed('entities', _entityWarning);
+      notStored();
+      return const <String>[];
+    }
+    try {
+      normalised = normaliseResult(data, entityIds, cacheKeyOf);
+    } on EntityMismatch {
+      _warnFixed('entities', _entityWarning);
+      notStored();
+      return const <String>[];
+    }
+    final String text;
+    final String? refsText;
+    final Map<String, Map<String, Object?>> entities;
+    int entitySize = 0;
+    try {
+      if (normalised == null) {
+        text = jsonEncode(data);
+        refsText = null;
+        entities = const <String, Map<String, Object?>>{};
+      } else {
+        text = jsonEncode(normalised.skeleton);
+        refsText = jsonEncode(normalised.refs);
+        entities = normalised.entities;
+        for (final Map<String, Object?> fields in entities.values) {
+          entitySize += jsonEncode(fields).length;
+        }
+      }
+    } on Object {
+      // Not JSON (a non-finite number): the response is the caller's, not the cache's.
+      _drop(captured, key);
+      return const <String>[];
+    }
+    if (text.length + (refsText?.length ?? 0) + entitySize >
+        _maxSizeBytes ~/ 4) {
+      notStored();
+      return const <String>[];
     }
     final String writeId =
         '${_random.nextInt(_twoTo32).toRadixString(16)}-'
         '${_random.nextInt(_twoTo32).toRadixString(16)}';
-    final List<String> removed;
+    final CacheWriteResult result;
     try {
-      removed = captured._rows.write(
+      result = captured._rows.write(
         key,
         CacheEntry(
           dataJson: text,
+          refsJson: refsText,
           fetchedAtMs: fetchTime.millisecondsSinceEpoch,
           writeId: writeId,
         ),
+        entities: entities,
       );
     } on Object catch (error) {
       captured._written.remove(key);
       _failed(captured, error);
-      return;
+      return const <String>[];
     }
     captured._failures = 0;
-    removed.forEach(captured._written.remove);
+    result.removed.forEach(captured._written.remove);
     captured._written[key] = _Written(
       writeId,
       startGeneration,
       sequence,
       _elapsed(),
     );
+    return result.changed;
   }
 
   /// Whether [provider] gives no Auth token now, so a caller without a user may be answered
@@ -479,6 +626,12 @@ final class QueryCache {
     _warnOnce('disabled', '$what; this instance runs without a cache', error);
   }
 
+  void _warnFixed(String id, String message) {
+    if (_warned.add(id)) {
+      _warn(message);
+    }
+  }
+
   void _warnOnce(String id, String what, Object error) {
     if (_warned.add(id)) {
       _warn('Data Connect cache: $what (${_nameOf(error)}).');
@@ -491,6 +644,10 @@ final class QueryCache {
       ? error.reason
       : error.runtimeType.toString();
 }
+
+const String _entityWarning =
+    'Data Connect cache: the entity ids of a response do not fit its data; '
+    'it was not stored.';
 
 /// 2^32, written out: `1 << 32` is 1 in JavaScript.
 const int _twoTo32 = 4294967296;

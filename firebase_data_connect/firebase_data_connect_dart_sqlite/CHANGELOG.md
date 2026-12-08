@@ -1,3 +1,8 @@
+## Unreleased
+
+- Schema 2: a file also holds the entities its results share (`entities`, `result_entities`), merged field by
+  field and removed with the last result that refers to them; the size bound counts each entity once.
+
 ## 0.1.0
 
 - First version: `sqliteCacheStore(directory)`, a store for `CacheSettings.store` of `firebase_data_connect_dart`

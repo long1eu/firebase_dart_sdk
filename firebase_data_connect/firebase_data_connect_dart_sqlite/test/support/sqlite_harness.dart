@@ -62,6 +62,10 @@ final class SqliteHarness implements StoreHarness {
             'SELECT data FROM results ORDER BY rowid',
           ))
             row.columnAt(0) as String,
+          for (final sqlite.Row row in db.select(
+            'SELECT data FROM entities ORDER BY rowid',
+          ))
+            row.columnAt(0) as String,
         ];
       } finally {
         // ignore: deprecated_member_use
