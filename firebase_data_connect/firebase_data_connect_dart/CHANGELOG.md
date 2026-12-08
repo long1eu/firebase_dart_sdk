@@ -1,3 +1,18 @@
+## Unreleased
+
+- New: a normalised entity cache (design note `docs/data_connect_entity_cache.md`). When a query response names its
+  entities in `extensions.dataConnect`, each is stored once per user and shared by the cached results that hold it;
+  the other results' `subscribe()` streams get the newer value, marked `DataSource.cache`. A response without that
+  metadata (all the emulator sends) is stored whole, as before. Not measured against production (P12).
+  - Fails closed: nothing of a response is stored when its metadata does not fit its data, when it carries one
+    entity with two values, when it started before a mutation or a token event, or when a later request already
+    wrote one of its entities. A rebuilt result that misses any field it received is a cache miss.
+  - An entity carries the write id of its last writer: a result is fresh only on entities this instance wrote, and
+    a write over another writer's entity replaces it. Entity ids are stored as SHA-256 digests and never logged.
+  - Store interface: `CachePartition.readEntities`, the `entities:` and `ownWriteIds:` arguments of
+    `CachePartition.write` and its `CacheWriteResult`, `CachePartition.delete` returning the removed entities,
+    `CacheEntry.refsJson` and `StoredEntity` are new.
+
 ## 0.2.0
 
 - Requires _firebase_transport_dart ^0.1.5.
@@ -16,12 +31,6 @@
     and `CacheStoreException` are the interface of a store; `firebase_data_connect_dart_sqlite` has one in SQLite
     files.
   - With a cache, the first listener of `subscribe()` gets the cached result first, then the server's.
-  - Entities: when a response names them in `extensions.dataConnect`, each is stored once per user and shared by
-    the cached results that hold it, with Android's rules; the other results' `subscribe()` streams get the newer
-    value, marked `DataSource.cache`. A response without that metadata (all the emulator sends) is stored whole,
-    and metadata that does not fit its data stores nothing. Not measured against production.
-    `CachePartition.readEntities`, the `entities:` argument and `CacheWriteResult` of `CachePartition.write`, and
-    `CacheEntry.refsJson` are new.
 - Breaking, `flutterfire.dart`: `cacheSettings` is no longer ignored. It turns the cache on;
   `CacheStorage.persistent` uses `FirebaseDataConnect.persistentCacheStore` and caches in memory, with one warning,
   while that is null. `execute(fetchPolicy:)` follows the policy, a `cacheOnly` miss has the core exception as
