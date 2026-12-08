@@ -33,6 +33,13 @@ final class ScriptedTransport implements OperationTransport {
   /// How many requests were sent.
   int count = 0;
 
+  /// The next request of each name here waits, with the answer it had when it was sent, until
+  /// its completer completes.
+  final Map<String, Completer<void>> holds = <String, Completer<void>>{};
+
+  /// Holds the next request of [name]; complete the result to let it answer.
+  Completer<void> hold(String name) => holds[name] = Completer<void>();
+
   /// Sets the answer of [name].
   void answer(
     String name,
@@ -63,6 +70,10 @@ final class ScriptedTransport implements OperationTransport {
     count++;
     tokens.takeHeaders(tokenUrl(kind), auth: AuthHeaderStyle.firebaseAuthToken);
     final Scripted scripted = answers[operationName]!;
+    final Completer<void>? held = holds.remove(operationName);
+    if (held != null) {
+      await held.future;
+    }
     return WireResponse(
       // Each response its own copy, as one decoded from the wire.
       data: jsonDecode(jsonEncode(scripted.data)) as Map<String, Object?>,
@@ -256,6 +267,21 @@ void entitySuite(String storeName, StoreHarness Function() newHarness) {
         ]),
       );
       test(
+        'one entity with two values of one field in one response',
+        () => expectNotStored(const <EntityIdsAtPath>[
+          EntityIdsAtPath(<Object>[
+            'movies',
+            0,
+            'director',
+          ], entityId: 'ENTITY-X'),
+          EntityIdsAtPath(<Object>[
+            'movies',
+            1,
+            'director',
+          ], entityId: 'ENTITY-X'),
+        ]),
+      );
+      test(
         'two entries for one path',
         () => expectNotStored(const <EntityIdsAtPath>[
           EntityIdsAtPath(<Object>['movies', 0], entityId: 'ENTITY-X'),
@@ -402,8 +428,183 @@ void entitySuite(String storeName, StoreHarness Function() newHarness) {
       await settle();
       expect(events.last.data, listMovies(title0: 'Alien (1979)'));
       expect(events.last.source, DataSource.cache);
+
+      // F5: a listener that joins later gets the same data, marked the same.
+      final Completer<QueryResult<Map<String, Object?>, Map<String, Object?>>>
+      late =
+          Completer<QueryResult<Map<String, Object?>, Map<String, Object?>>>();
+      final StreamSubscription<Object?> second =
+          ownerQuery(dc, name: 'ListMovies').subscribe().listen((
+            QueryResult<Map<String, Object?>, Map<String, Object?>> r,
+          ) {
+            if (!late.isCompleted) {
+              late.complete(r);
+            }
+          });
+      addTearDown(second.cancel);
+      final QueryResult<Map<String, Object?>, Map<String, Object?>> replayed =
+          await late.future;
+      expect(replayed.data, listMovies(title0: 'Alien (1979)'));
+      expect(replayed.source, DataSource.cache);
+    });
+
+    // F1 of the review of 2026-12-08: a response that started before a mutation, a token event
+    // or a later request must not move an entity back under a result that is fresh after it.
+    for (final String straddle in <String>[
+      'mutation',
+      'token event',
+      'later request',
+    ]) {
+      test('an entity is never moved back by a response that started before a '
+          '$straddle: nothing of that response is stored', () async {
+        final IdentityAuth auth = IdentityAuth('A');
+        final DataConnect dc = client(appWith(auth));
+        transport
+          ..answer('ListMovies', listMovies(), listMoviesIds)
+          ..answer('GetMovie', getMovie('old'), getMovieIds)
+          ..answer('Rename', <String, Object?>{'ok': true});
+        await fetch(dc, 'ListMovies');
+        final Completer<void> held = transport.hold('GetMovie');
+        final Future<Map<String, Object?>> straddling = fetch(dc, 'GetMovie');
+        await settle();
+        switch (straddle) {
+          case 'mutation':
+            await dc.executeMutation('Rename');
+          case 'token event':
+            auth.refreshToken();
+          default:
+            break;
+        }
+        transport.answer(
+          'ListMovies',
+          listMovies(title0: 'new'),
+          listMoviesIds,
+        );
+        await fetch(dc, 'ListMovies');
+        held.complete();
+        expect(await straddling, getMovie('old'), reason: 'the caller gets it');
+
+        final int sent = transport.count;
+        final QueryResult<Map<String, Object?>, Map<String, Object?>> answer =
+            await ownerQuery(dc, name: 'ListMovies').execute();
+        expect(answer.source, DataSource.cache);
+        expect(answer.data, listMovies(title0: 'new'));
+        expect(transport.count, sent);
+        expect(await cached(dc, 'GetMovie'), isNull);
+      });
+    }
+
+    // F2 of the review: what a result received is checked at every depth on a rebuild.
+    test('a result whose entity now holds another selection of an inline '
+        'object is a miss, and its entry is removed', () async {
+      final DataConnect dc = client(appWith(IdentityAuth('A')));
+      const List<EntityIdsAtPath> ids = <EntityIdsAtPath>[
+        EntityIdsAtPath(<Object>['movie'], entityId: 'ENTITY-MOVIE-1'),
+      ];
+      transport
+        ..answer('Views', <String, Object?>{
+          'movie': <String, Object?>{
+            'id': 'm1',
+            'stats': <String, Object?>{'views': 10},
+          },
+        }, ids)
+        ..answer('Likes', <String, Object?>{
+          'movie': <String, Object?>{
+            'id': 'm1',
+            'stats': <String, Object?>{'likes': 3},
+          },
+        }, ids);
+      await fetch(dc, 'Views');
+      await fetch(dc, 'Likes');
+      expect(await cached(dc, 'Views'), isNull);
+      expect(await cached(dc, 'Likes'), <String, Object?>{
+        'movie': <String, Object?>{
+          'id': 'm1',
+          'stats': <String, Object?>{'likes': 3},
+        },
+      });
+    });
+
+    // F3 of the review: the bound holds on what is stored, entity fields included.
+    test('the size bound holds when one entity gathers the fields of results '
+        'that were removed', () {
+      final CachePartition partition = harness.store().open(
+        scopeKey: cacheKeyOf('scope'),
+        userKey: cacheKeyOf('A'),
+        maxSizeBytes: 300,
+      );
+      addTearDown(partition.close);
+      final String entity = cacheKeyOf('ENTITY-WIDE');
+      for (int i = 0; i < 8; i++) {
+        partition.write(
+          cacheKeyOf('q$i'),
+          _entry('{}', null, at: i),
+          entities: <String, Map<String, Object?>>{
+            entity: <String, Object?>{'f$i': 'x' * 54},
+          },
+        );
+        final int size = <String>[
+          for (final List<String> texts in harness.dump().values) ...texts,
+        ].fold(0, (int sum, String text) => sum + text.length);
+        expect(size, lessThanOrEqualTo(300), reason: 'after write $i');
+        expect(
+          jsonDecode(partition.readEntities(<String>[entity])[entity]!),
+          containsPair('f$i', 'x' * 54),
+        );
+      }
+    });
+
+    // F4 of the review: a provider without a user that gets a token is not "nobody".
+    test('a stream shown to a caller without a token gets nothing more once '
+        'that provider holds a token', () async {
+      final _TokenLater auth = _TokenLater();
+      final DataConnect dc = client(appWith(auth));
+      transport
+        ..answer('ListMovies', listMovies(), listMoviesIds)
+        ..answer('GetMovie', getMovie('Alien (1979)'), getMovieIds);
+      final List<Object?> events = <Object?>[];
+      final StreamSubscription<Object?> subscription = ownerQuery(
+        dc,
+        name: 'ListMovies',
+      ).subscribe().listen(events.add);
+      addTearDown(subscription.cancel);
+      await settle();
+      final int shown = events.length;
+      expect(shown, greaterThan(0));
+
+      final Completer<void> held = transport.hold('GetMovie');
+      final Future<Map<String, Object?>> inFlight = fetch(dc, 'GetMovie');
+      await settle();
+      auth.giveToken();
+      held.complete();
+      await inFlight;
+      await settle();
+      expect(events, hasLength(shown));
     });
   });
+}
+
+/// A provider without a user id that has no token until [giveToken] (a service account that
+/// signs in later).
+final class _TokenLater extends AuthTokenProvider {
+  String _token = '';
+  final StreamController<AuthTokenChange> _changes =
+      StreamController<AuthTokenChange>.broadcast(sync: true);
+
+  @override
+  String? get uid => null;
+
+  void giveToken() {
+    _token = 'opaque.account.0';
+    _changes.add(AuthTokenChange(_token));
+  }
+
+  @override
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async =>
+      IdTokenResult(_token);
+
+  @override
+  Stream<AuthTokenChange> get onTokenChanged => _changes.stream;
 }
 
 CacheEntry _entry(String data, String? refs, {int at = 0}) =>

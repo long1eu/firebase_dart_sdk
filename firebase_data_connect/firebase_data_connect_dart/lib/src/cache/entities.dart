@@ -17,13 +17,15 @@ final class NormalisedResult {
   /// The data without the entities.
   final Map<String, Object?> skeleton;
 
-  /// Where each entity goes back, as JSON: a list of `{"p": path, "e": key, "f": fields}` for
-  /// one entity and `{"p": path, "l": [{"e": key, "f": fields}, ...]}` for a list of them. The
-  /// keys are [EntityKeyOf] of the ids: no id is stored in clear text.
+  /// Where each entity goes back, as JSON: a list of `{"p": path, "e": key, "s": shape}` for
+  /// one entity and `{"p": path, "l": [{"e": key, "s": shape}, ...]}` for a list of them. The
+  /// keys are [EntityKeyOf] of the ids: no id is stored in clear text. The shape is what this
+  /// result received of the entity, at every depth: an object of the shapes of its fields, a list
+  /// of the shapes of its elements, `0` for a scalar or null.
   final List<Object?> refs;
 
   /// The fields of each entity of this response, by key; an entity met at two places has the
-  /// fields of both, the later value winning.
+  /// fields of both, which agree where they overlap.
   final Map<String, Map<String, Object?>> entities;
 }
 
@@ -47,7 +49,8 @@ final class EntityMismatch implements Exception {
 ///
 /// Throws [EntityMismatch] when an entry does not fit [data]: a path that leads nowhere, an
 /// `entityId` at something that is not an object, `entityIds` at something that is not a list
-/// of objects of the same length, or two entries for one path.
+/// of objects of the same length, or two entries for one path; and when one entity is met at two
+/// places with different values of one field, at any depth (Android keeps the last).
 @internal
 NormalisedResult? normaliseResult(
   Map<String, Object?> data,
@@ -118,8 +121,11 @@ List<String> entityKeysOf(List<Object?> refs) {
 }
 
 /// [skeleton] with the entities of [refs] put back from [entities] (the stored fields by key),
-/// each with exactly the fields the result received; null when an entity or one of its fields is
-/// missing. Throws a [FormatException] when [refs] or a path in it does not fit [skeleton].
+/// each with exactly what the result received of it, at every depth; null when an entity is
+/// missing or its stored value does not have the shape the result received anywhere: a missing
+/// field, a scalar where an object or a list was, a list of another length. Android checks only
+/// the top-level field names. Throws a [FormatException] when [refs] or a path in it does not fit
+/// [skeleton].
 @internal
 Map<String, Object?>? rebuildResult(
   Map<String, Object?> skeleton,
@@ -181,38 +187,117 @@ Map<String, Object?>? rebuildResult(
   return result;
 }
 
-({String key, List<String> fields}) _placementOf(Object? raw) {
+({String key, Map<String, Object?> shape}) _placementOf(Object? raw) {
   if (raw is! Map<String, Object?>) {
     throw const FormatException('bad entity reference');
   }
   final Object? key = raw['e'];
-  final Object? fields = raw['f'];
-  if (key is! String ||
-      fields is! List<Object?> ||
-      fields.any((Object? f) => f is! String)) {
+  final Object? shape = raw['s'];
+  if (key is! String || shape is! Map<String, Object?>) {
     throw const FormatException('bad entity reference');
   }
-  return (key: key, fields: fields.cast<String>());
+  return (key: key, shape: shape);
 }
 
-/// A fresh copy of the fields [placement] names from the stored entity; null when the entity or
-/// a field is missing.
+/// A fresh copy of what [placement] received of its stored entity; null when the entity is
+/// missing or does not have that shape.
 Map<String, Object?>? _fieldsOf(
-  ({String key, List<String> fields}) placement,
+  ({String key, Map<String, Object?> shape}) placement,
   Map<String, Map<String, Object?>> entities,
 ) {
   final Map<String, Object?>? stored = entities[placement.key];
   if (stored == null) {
     return null;
   }
-  final Map<String, Object?> value = <String, Object?>{};
-  for (final String field in placement.fields) {
-    if (!stored.containsKey(field)) {
-      return null;
-    }
-    value[field] = copyJson(stored[field]);
+  final _Projected projected = _project(stored, placement.shape);
+  return projected.ok ? projected.value! as Map<String, Object?> : null;
+}
+
+/// The result of `_project`: `ok` false when the value does not have the shape.
+typedef _Projected = ({bool ok, Object? value});
+
+const _Projected _noFit = (ok: false, value: null);
+
+/// A copy of the parts of [value] that [shape] names; see [NormalisedResult.refs].
+_Projected _project(Object? value, Object? shape) {
+  switch (shape) {
+    case final Map<String, Object?> fields:
+      if (value is! Map<String, Object?>) {
+        return _noFit;
+      }
+      final Map<String, Object?> copy = <String, Object?>{};
+      for (final MapEntry<String, Object?> field in fields.entries) {
+        if (!value.containsKey(field.key)) {
+          return _noFit;
+        }
+        final _Projected inner = _project(value[field.key], field.value);
+        if (!inner.ok) {
+          return _noFit;
+        }
+        copy[field.key] = inner.value;
+      }
+      return (ok: true, value: copy);
+    case final List<Object?> elements:
+      if (value is! List<Object?> || value.length != elements.length) {
+        return _noFit;
+      }
+      final List<Object?> copy = <Object?>[];
+      for (int i = 0; i < elements.length; i++) {
+        final _Projected inner = _project(value[i], elements[i]);
+        if (!inner.ok) {
+          return _noFit;
+        }
+        copy.add(inner.value);
+      }
+      return (ok: true, value: copy);
+    case 0:
+      if (value is Map<Object?, Object?> || value is List<Object?>) {
+        return _noFit;
+      }
+      return (ok: true, value: value);
+    default:
+      throw const FormatException('bad entity shape');
   }
-  return value;
+}
+
+/// The shape of [value]; see [NormalisedResult.refs].
+Object _shapeOf(Object? value) => switch (value) {
+  final Map<String, Object?> map => <String, Object?>{
+    for (final MapEntry<String, Object?> entry in map.entries)
+      entry.key: _shapeOf(entry.value),
+  },
+  final List<Object?> list => <Object?>[
+    for (final Object? element in list) _shapeOf(element),
+  ],
+  _ => 0,
+};
+
+/// Whether the JSON values [a] and [b] are equal, at every depth.
+bool _jsonEquals(Object? a, Object? b) {
+  if (a is Map<String, Object?>) {
+    if (b is! Map<String, Object?> || a.length != b.length) {
+      return false;
+    }
+    for (final MapEntry<String, Object?> entry in a.entries) {
+      if (!b.containsKey(entry.key) ||
+          !_jsonEquals(entry.value, b[entry.key])) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (a is List<Object?>) {
+    if (b is! List<Object?> || a.length != b.length) {
+      return false;
+    }
+    for (int i = 0; i < a.length; i++) {
+      if (!_jsonEquals(a[i], b[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+  return a == b;
 }
 
 Object? _child(Object? parent, Object? segment) {
@@ -327,7 +412,15 @@ final class _Pruner {
 
   Map<String, Object?> _entity(String id, Map<String, Object?> fields) {
     final String key = _keyOf(id);
-    (entities[key] ??= <String, Object?>{}).addAll(fields);
-    return <String, Object?>{'e': key, 'f': fields.keys.toList()};
+    final Map<String, Object?> merged = entities[key] ??= <String, Object?>{};
+    fields.forEach((String field, Object? value) {
+      // Two places of one entity that disagree: two selections or argument sets of one field,
+      // or an alias. Neither can be stored as one entity.
+      if (merged.containsKey(field) && !_jsonEquals(merged[field], value)) {
+        throw const EntityMismatch();
+      }
+      merged[field] = value;
+    });
+    return <String, Object?>{'e': key, 's': _shapeOf(fields)};
   }
 }

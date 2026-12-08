@@ -451,6 +451,11 @@ final class QueryCache {
       notStored();
       return const <String>[];
     }
+    if (normalised != null &&
+        _behindItsEntities(captured, normalised, startGeneration, sequence)) {
+      notStored();
+      return const <String>[];
+    }
     final String text;
     final String? refsText;
     final Map<String, Map<String, Object?>> entities;
@@ -506,7 +511,41 @@ final class QueryCache {
       sequence,
       _elapsed(),
     );
+    if (normalised != null) {
+      for (final String entityKey in normalised.entities.keys) {
+        captured._entityWriters[entityKey] = (
+          generation: startGeneration,
+          sequence: sequence,
+        );
+      }
+    }
     return result.changed;
+  }
+
+  /// Whether a response with entities, of a request that started in [startGeneration] as request
+  /// number [sequence], would move an entity back in time: it started before the current
+  /// generation (a mutation or a token event since), or an entity it holds was last written by
+  /// this partition object from a request that started later. Its entities would then show in
+  /// results fresh after it, so nothing of it is stored (docs/data_connect_entity_cache.md,
+  /// section 4). A response without entities is stored as before: it changes no other result.
+  bool _behindItsEntities(
+    IdentityPartition partition,
+    NormalisedResult normalised,
+    int startGeneration,
+    int sequence,
+  ) {
+    if (startGeneration != partition._generation) {
+      return true;
+    }
+    for (final String entityKey in normalised.entities.keys) {
+      final ({int generation, int sequence})? last =
+          partition._entityWriters[entityKey];
+      if (last != null &&
+          (last.generation > startGeneration || last.sequence > sequence)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Whether [provider] gives no Auth token now, so a caller without a user may be answered
@@ -666,6 +705,11 @@ final class IdentityPartition {
 
   /// What this object wrote, by entry key.
   final Map<String, _Written> _written = <String, _Written>{};
+
+  /// The generation and request number of the response that last wrote each entity through this
+  /// object, by entity key. None of it is stored.
+  final Map<String, ({int generation, int sequence})> _entityWriters =
+      <String, ({int generation, int sequence})>{};
   int _generation = 0;
   int _failures = 0;
 

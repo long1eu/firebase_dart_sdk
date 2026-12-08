@@ -475,6 +475,27 @@ void main() {
       );
     });
 
+    // F6 of the review of 2026-12-08: the version alone does not make a file a cache.
+    for (final String change in <String>[
+      'DROP TABLE result_entities',
+      'DROP TABLE entities',
+      "UPDATE meta SET value = 'results' WHERE key = 'shape'",
+      'DROP TABLE meta',
+    ]) {
+      test('a file of this version whose tables or shape differ is deleted '
+          'and started empty ($change)', () {
+        open()
+          ..write(keyOf('0'), _entry('{"old":true}'))
+          ..close();
+        final sqlite.Database db = sqlite.sqlite3.open(harness.pathOf(nameOfA));
+        db.execute(change);
+        // ignore: deprecated_member_use
+        db.dispose();
+        expectStartsEmpty();
+        expect(harness.dump().values.single, <String>['{"new":true}']);
+      });
+    }
+
     test('when it cannot be deleted the open is refused', () {
       open().close();
       File(harness.pathOf(nameOfA)).writeAsStringSync('no database ' * 400);

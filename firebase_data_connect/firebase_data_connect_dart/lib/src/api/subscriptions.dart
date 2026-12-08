@@ -94,6 +94,7 @@ final class SubscriptionHub {
       group
         ..lastData = null
         ..lastFetchTime = null
+        ..lastSource = DataSource.server
         ..lastUid = null;
     }
     if (inFlight) {
@@ -147,7 +148,7 @@ final class SubscriptionHub {
     final Map<String, Object?>? last = group.lastData;
     final DateTime? lastFetchTime = group.lastFetchTime;
     if (last != null && lastFetchTime != null && group.lastUid == _uid()) {
-      listener.deliver(copyJsonObject(last), lastFetchTime, DataSource.server);
+      listener.deliver(copyJsonObject(last), lastFetchTime, group.lastSource);
     }
   }
 
@@ -207,6 +208,7 @@ final class SubscriptionHub {
       ..lastSequence = sequence
       ..lastData = copyJsonObject(data)
       ..lastFetchTime = fetchTime
+      ..lastSource = DataSource.server
       ..lastUid = uid;
     for (final _Listener<Object?, Object?> listener
         in group.listeners.toList()) {
@@ -221,7 +223,9 @@ final class SubscriptionHub {
   ///
   /// For a group whose cached entry is the one of the request it last showed, after another
   /// response changed an entity it contains. [read] returns null when the entry is another one
-  /// now, or for another user; nothing is given then.
+  /// now, or for another user; nothing is given then. Nor to a group whose data [forget] dropped
+  /// until its next [publish]: the identity it was shown to may not be the caller of now (a
+  /// provider without a user that got a token is not "nobody").
   void refreshFromCache(
     Set<String> keys,
     CacheHit? Function(String operationId, int sequence) read,
@@ -230,6 +234,7 @@ final class SubscriptionHub {
       final _Group group = entry.value;
       final int? sequence = group.lastSequence;
       if (group.listeners.isEmpty ||
+          group.lastData == null ||
           sequence == null ||
           sequence <= _droppedThrough ||
           !keys.contains(cacheKeyOf(entry.key))) {
@@ -241,7 +246,8 @@ final class SubscriptionHub {
       }
       group
         ..lastData = copyJsonObject(hit.data)
-        ..lastFetchTime = hit.fetchTime;
+        ..lastFetchTime = hit.fetchTime
+        ..lastSource = DataSource.cache;
       for (final _Listener<Object?, Object?> listener
           in group.listeners.toList()) {
         listener.deliver(
@@ -286,6 +292,10 @@ final class _Group {
       <_Listener<Object?, Object?>>[];
   Map<String, Object?>? lastData;
   DateTime? lastFetchTime;
+
+  /// Where [lastData] came from: the server, or the cache after another response changed one of
+  /// its entities.
+  DataSource lastSource = DataSource.server;
   String? lastUid;
 
   /// The [SubscriptionHub.nextSequence] of the request whose data was published last.

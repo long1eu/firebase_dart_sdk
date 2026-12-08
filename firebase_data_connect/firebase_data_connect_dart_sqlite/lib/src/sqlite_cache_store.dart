@@ -326,7 +326,8 @@ final class SqliteCacheStore implements CacheStore {
           )
           ..execute('PRAGMA user_version = $cacheSchemaVersion');
       } else if (applicationId != cacheApplicationId ||
-          userVersion != cacheSchemaVersion) {
+          userVersion != cacheSchemaVersion ||
+          !_hasShape(db)) {
         db.execute('ROLLBACK');
         return false;
       }
@@ -340,6 +341,32 @@ final class SqliteCacheStore implements CacheStore {
     db.execute('PRAGMA synchronous = NORMAL');
     return true;
   }
+}
+
+/// The tables of a cache file of this version.
+const Set<String> _tables = <String>{
+  'meta',
+  'results',
+  'entities',
+  'result_entities',
+};
+
+/// Whether [db], which says it is a cache of this version, has its tables and
+/// `meta.shape = 'entities'`. A file without them is deleted like one of another version.
+bool _hasShape(sqlite.Database db) {
+  final Set<String> tables = <String>{
+    for (final sqlite.Row row in db.select(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    ))
+      row.columnAt(0) as String,
+  };
+  if (!tables.containsAll(_tables)) {
+    return false;
+  }
+  final sqlite.ResultSet shape = db.select(
+    "SELECT value FROM meta WHERE key = 'shape'",
+  );
+  return shape.length == 1 && shape.first.columnAt(0) == 'entities';
 }
 
 /// The partition in one file.
@@ -458,6 +485,18 @@ final class _SqlitePartition implements CachePartition {
         _deleteResult(oldestHash);
         removed.add(_hexOf(oldestHash));
         size = _size();
+      }
+      if (size > _maxSizeBytes) {
+        // Only this result is left, and its entities still carry fields of the results removed:
+        // they keep what this write brought, which no other result needs any more.
+        int j = 0;
+        for (final Map<String, Object?> fields in entities.values) {
+          final String text = jsonEncode(fields);
+          _db.execute(
+            'UPDATE entities SET data = ?, size_bytes = ? WHERE entity_hash = ?',
+            <Object?>[text, text.length, entityHashes[j++]],
+          );
+        }
       }
       _db.execute('COMMIT');
     } on Object {

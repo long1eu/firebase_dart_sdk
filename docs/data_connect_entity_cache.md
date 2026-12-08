@@ -47,17 +47,28 @@ entry with the path `[]`), and they judge each element of a list on its own, so 
 and without ids is partly normalised there and stays inline here.
 
 - An object that is the value of a field and has an id is an **entity**. It is cut out of its parent and
-  stored by id; the result keeps, at that path, the id and the list of field names this result received.
+  stored by id; the result keeps, at that path, the id and the shape of what it received: the field names,
+  and inside inline objects and lists their field names and lengths, at every depth.
 - A list that is the value of a field becomes a **list of entities** only when every element has an id; a
   list with one element without an id stays inline whole (A:QueryResultDehydrator.kt:142-161).
 - The root of `data` and the direct elements of a list are never tested themselves (A:util/ProtoPrune.kt,
   `withPrunedDescendants`); the search goes on inside entities, so an entity inside an entity is cut out too.
 - Two places in one response with the same id merge their fields; then the entity is merged into the stored
   one field by field, new values over old (A:sqlite/DataConnectCacheDatabase.kt:328-366; JS does the same
-  per key, J:cache/EntityDataObject.ts:57-66).
-- Rebuilding grafts each entity back at its path with exactly the fields this result received
-  (A:QueryResultRehydrator.kt:79-117). A missing entity or a missing field is a **miss**, and the entry is
-  deleted (Android throws `EntityIdNotFoundException` / `EntityMissingFieldsException`).
+  per key, J:cache/EntityDataObject.ts:57-66). **Departure from Android:** when the two places carry one
+  field with values that differ at any depth (two selections or argument sets of one relation, or an alias),
+  nothing of the response is stored (section 5); Android keeps the last.
+- Rebuilding grafts each entity back at its path with exactly what this result received
+  (A:QueryResultRehydrator.kt:79-117). A missing entity is a **miss**, and the entry is deleted (Android throws
+  `EntityIdNotFoundException` / `EntityMissingFieldsException`). **Departure from Android:** Android checks only
+  the top-level field names; here every path the result received is checked, nested ones included. A missing
+  field anywhere, a list of another length, or a scalar where an object or list was (or the reverse) is a
+  miss, and the entry is deleted. So when query B selects `stats { likes }` of an entity whose `stats { views }`
+  query A received, A's next read is a miss, not a result without `views`. Fields the result did not receive
+  are left out. An alias of a scalar (`t: title` in one query, `t: genre` in another) cannot be told apart by
+  shape; it is an assumption to check with P12, as is that an entity id is unique across types.
+- A rebuilt result has the values it arrived with, or newer ones, up to key order: an entity's field is put
+  back after the other keys of its parent.
 
 So a result reads the newest stored value of every entity it contains: when query B brings a newer `Movie
 42`, the cached result of query A shows it too. That is the gain over today.
@@ -94,12 +105,20 @@ after it.
   operation and variables: the store receives no id in clear text. Data stays clear text, as today.
 - **One write.** A result, its entities and its links are written in one transaction, under the same rule of
   departure 16 that decides whether a response is stored at all.
-- **Freshness (departure 17).** It is per result, as today: write id, generation, both clocks. A fresh result
-  may show an entity value that a later response of the same partition wrote, also from another process of
-  the same user; that value is newer server data of the same user and does not make anything fresh.
-- **Size bound.** A partition's size counts each result's skeleton and each entity once. Results fetched
-  longest ago are removed first; an entity no remaining result refers to is removed in the same transaction
-  (Android keeps the same link, `entity_query_map`, A:sqlite/DataConnectCacheDatabaseMigrator.kt:251-257).
+- **Freshness (departure 17).** It is per result, as today: write id, generation, both clocks. An entity must
+  never move back in time under a result that is fresh: the partition object keeps, in memory, the generation
+  and request number of the response that last wrote each entity. A response with entities whose request
+  started before the current generation (a mutation or a token event since), or before the request that last
+  wrote one of its entities, stores nothing: not its result and not its entities, and the older entry of its
+  query is removed. A response without entities is stored as before (it changes no other result). Another
+  process of the same user may still write an entity a fresh result here reads; its writes are not ordered
+  with this instance's.
+- **Size bound.** A partition's size counts each result's skeleton and each entity once, with every field it
+  holds. Results fetched longest ago are removed first; an entity no remaining result refers to is removed in
+  the same transaction (Android keeps the same link, `entity_query_map`,
+  A:sqlite/DataConnectCacheDatabaseMigrator.kt:251-257). When only the new result is left and the bound is
+  still passed, its entities are cut back to the fields this write brought (no other result needs the rest),
+  which fits: a write larger than a quarter of the bound is not stored.
 - **Logging.** Nothing of the data, no entity id, no path is logged. (iOS logs whole trees at debug level,
   I:Cache/ResultTreeProcessor.swift; we do not.)
 
@@ -109,7 +128,8 @@ after it.
   is what the emulator produces, so every emulator test keeps running the path that exists now.
 - **Metadata that does not fit the data** (metadata the transport could not read, a path to nothing,
   an `entity_id` at something that is not an object, `entity_ids` at something that is not a list of objects
-  of the same length, two entries for one path): nothing of that response is stored, the older entry of the
+  of the same length, two entries for one path, one entity with two values of one field): nothing of that
+  response is stored, the older entry of the
   query is removed, the caller still gets its data, and the instance logs one warning with fixed text.
   Upstream skips such entries silently; storing a partly normalised result could merge unrelated objects, so
   we fail closed.
@@ -122,7 +142,8 @@ The file gets `PRAGMA user_version = 2`, with `meta.shape = 'entities'` and thre
 `result_entities` (result key, entity key, with an index on the entity key). The links are kept by the
 partition in the same transaction as the rows, without foreign keys.
 
-A schema-1 file is deleted, not converted, by the rule that already exists (`cacheSchemaVersion`: "a cache
+A file of version 2 is also checked for its four tables and `meta.shape = 'entities'`; one without them is
+deleted and started empty under the same rule. A schema-1 file is deleted, not converted, by the rule that already exists (`cacheSchemaVersion`: "a cache
 has nothing worth converting"; departure 18: a file of another schema version is deleted). Android migrates
 in place from 1.0.0 to 1.1.0 (A:sqlite/DataConnectCacheDatabaseMigrator.kt:266-291) and iOS refuses any major
 version but 1; deleting loses only cached data, and no user has a schema-1 file worth keeping.
@@ -140,5 +161,16 @@ the API breaks freely, since the packages have no users.
 shape); `T:cache/entity_suite.dart`, run on the memory store by `T:cache/memory_entity_test.dart` and on SQLite
 files by `firebase_data_connect_dart_sqlite/test/sqlite_entity_test.dart` (production-shaped metadata, no
 metadata, each fail-closed case through the client, the partition boundary through the client and in the store,
-the size bound counting an entity once, `subscribe()`); `firebase_data_connect_dart_sqlite/test/sqlite_cache_store_test.dart`
-"a file of schema 1 (results only, before the entities) is deleted, not converted".
+the size bound counting an entity once and holding when an entity gathers fields, `subscribe()` and a late
+listener, no entity moved back by a response that started before a mutation, a token event or a later request,
+an inline object of another selection, a provider without a user that gets a token);
+`firebase_data_connect_dart_sqlite/test/sqlite_cache_store_test.dart` "a file of schema 1 (results only, before
+the entities) is deleted, not converted" and "a file of this version whose tables or shape differ is deleted and
+started empty".
+
+## 9. Two processes on one file
+
+A result and its entities are read in two statements, not one read transaction. When another process of the
+same user replaces the result in between and drops an entity only the old version used, this process sees a
+missing entity and deletes the entry, which is now the other process's valid one. This can only lose a cache
+entry, never return wrong data: the next query asks the server.

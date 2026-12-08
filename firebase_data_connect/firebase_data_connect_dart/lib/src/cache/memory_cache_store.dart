@@ -155,6 +155,15 @@ final class _MemoryPartition implements CachePartition {
       delete(oldest);
       removed.add(oldest);
     }
+    if (_rows.size > _maxSizeBytes) {
+      // Only this entry is left, and its entities still carry fields of the results removed:
+      // they keep what this write brought, which no other result needs any more.
+      entities.forEach((String entityKey, Map<String, Object?> fields) {
+        final String text = jsonEncode(fields);
+        _rows.size += text.length - _rows.entities[entityKey]!.length;
+        _rows.entities[entityKey] = text;
+      });
+    }
     changed
       ..remove(key)
       ..removeAll(removed);

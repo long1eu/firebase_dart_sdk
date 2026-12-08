@@ -117,6 +117,33 @@ void main() {
       expect(_roundTrip(data, ids), data);
     });
 
+    test('one entity at two places with different values of one field, at '
+        'any depth, is an EntityMismatch', () {
+      for (final (Object? first, Object? second) in <(Object?, Object?)>[
+        ('a', 'b'),
+        (<Object?>[1], <Object?>[1, 2]),
+        (<String, Object?>{'v': 1}, <String, Object?>{'v': 2}),
+        (<String, Object?>{'v': 1}, <String, Object?>{'w': 1}),
+        (null, <String, Object?>{}),
+      ]) {
+        expect(
+          () => normaliseResult(
+            <String, Object?>{
+              'a': <String, Object?>{'x': first},
+              'b': <String, Object?>{'x': second},
+            },
+            const <EntityIdsAtPath>[
+              EntityIdsAtPath(<Object>['a'], entityId: 'E'),
+              EntityIdsAtPath(<Object>['b'], entityId: 'E'),
+            ],
+            _key,
+          ),
+          throwsA(isA<EntityMismatch>()),
+          reason: '$first and $second',
+        );
+      }
+    });
+
     test('an entity met twice is two copies after a rebuild', () {
       final Map<String, Object?> data = <String, Object?>{
         'a': <String, Object?>{
@@ -228,6 +255,86 @@ void main() {
       );
     });
 
+    // F2 of the review of 2026-12-08: every path the result received is checked.
+    group('what the result received is checked at every depth:', () {
+      final Map<String, Object?> data = <String, Object?>{
+        'movie': <String, Object?>{
+          'id': 'm1',
+          'stats': <String, Object?>{'views': 10},
+          'actors': <Object?>[
+            <String, Object?>{'name': 'Weaver'},
+            <String, Object?>{'name': 'Holm'},
+          ],
+        },
+      };
+      const List<EntityIdsAtPath> ids = <EntityIdsAtPath>[
+        EntityIdsAtPath(<Object>['movie'], entityId: 'M'),
+      ];
+      final NormalisedResult cut = normaliseResult(data, ids, _key)!;
+
+      Map<String, Object?>? rebuiltWith(Map<String, Object?> stored) =>
+          rebuildResult(cut.skeleton, cut.refs, <String, Map<String, Object?>>{
+            'key-of-M': stored,
+          });
+
+      test('the stored entity as it was is the result as it arrived', () {
+        expect(rebuiltWith(cut.entities['key-of-M']!), data);
+      });
+
+      test('fields and elements the result did not receive are left out', () {
+        expect(
+          rebuiltWith(<String, Object?>{
+            'id': 'm1',
+            'title': 'Alien',
+            'stats': <String, Object?>{'views': 11, 'likes': 3},
+            'actors': <Object?>[
+              <String, Object?>{'name': 'Weaver', 'age': 30},
+              <String, Object?>{'name': 'Holm'},
+            ],
+          }),
+          <String, Object?>{
+            'movie': <String, Object?>{
+              'id': 'm1',
+              'stats': <String, Object?>{'views': 11},
+              'actors': <Object?>[
+                <String, Object?>{'name': 'Weaver'},
+                <String, Object?>{'name': 'Holm'},
+              ],
+            },
+          },
+        );
+      });
+
+      final Map<String, Map<String, Object?>> misses =
+          <String, Map<String, Object?>>{
+            'a field missing inside an inline object': <String, Object?>{
+              'id': 'm1',
+              'stats': <String, Object?>{'likes': 3},
+              'actors': (data['movie']! as Map<String, Object?>)['actors'],
+            },
+            'a list of another length': <String, Object?>{
+              'id': 'm1',
+              'stats': <String, Object?>{'views': 10},
+              'actors': <Object?>[
+                <String, Object?>{'name': 'Weaver'},
+              ],
+            },
+            'a scalar where an object was': <String, Object?>{
+              'id': 'm1',
+              'stats': null,
+              'actors': (data['movie']! as Map<String, Object?>)['actors'],
+            },
+            'an object where a scalar was': <String, Object?>{
+              'id': <String, Object?>{'x': 1},
+              'stats': <String, Object?>{'views': 10},
+              'actors': (data['movie']! as Map<String, Object?>)['actors'],
+            },
+          };
+      misses.forEach((String name, Map<String, Object?> stored) {
+        test('$name is a miss', () => expect(rebuiltWith(stored), isNull));
+      });
+    });
+
     test('refs of another shape are a FormatException', () {
       expect(() => entityKeysOf(<Object?>['x']), throwsFormatException);
       expect(
@@ -235,7 +342,7 @@ void main() {
           <String, Object?>{
             'p': <Object?>['total', 'x'],
             'e': 'key-of-ENTITY-MOVIE-1',
-            'f': <Object?>[],
+            's': <String, Object?>{},
           },
         ], normalised.entities),
         throwsFormatException,

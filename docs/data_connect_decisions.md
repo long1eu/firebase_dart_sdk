@@ -301,6 +301,9 @@ read on two clocks, the monotonic clock of the run and the clock of the device, 
 - a mutation of the instance ends the freshness of everything fetched before it was sent or before it ended,
   whether it succeeded or failed;
 - a token event for the same user (a refresh, new claims) ends the freshness of everything fetched before it;
+- a response with entities (docs/data_connect_entity_cache.md) whose request started before a mutation or a token
+  event, or before a later request that wrote one of its entities, stores nothing, so that no shared entity moves
+  back under a result fresh after it;
 - the clock of the device can end the freshness of a result and can never give it: a clock set back leaves the
   decision to the monotonic clock, and a clock set forward makes the result old;
 - the default `maxAge` is zero: nothing is fresh, and `preferCache` always asks the server (as upstream).
