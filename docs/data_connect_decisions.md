@@ -293,17 +293,25 @@ Implemented in: `cache/query_cache.dart` (`QueryCache.partitionFor`, `holdsNoTok
 ### 17. What "fresh" means
 
 **What differs.** A cached result answers `preferCache` only while it is fresh, and fresh means: this instance
-fetched it, at most `maxAge` ago on the monotonic clock of the run, and since then the instance sent no mutation
-and saw no token event. So:
+fetched it, at most `maxAge` ago, and since then the instance sent no mutation and saw no token event. The age is
+read on two clocks, the monotonic clock of the run and the clock of the device, and the larger one counts. So:
 
 - a result of an earlier run of the program, or one that another instance or process stored, is never fresh,
   whatever `maxAge` is. `cacheOnly` returns it, and `subscribe()` gives it as the first event;
 - a mutation of the instance ends the freshness of everything fetched before it was sent or before it ended,
   whether it succeeded or failed;
 - a token event for the same user (a refresh, new claims) ends the freshness of everything fetched before it;
+- the clock of the device can end the freshness of a result and can never give it: a clock set back leaves the
+  decision to the monotonic clock, and a clock set forward makes the result old;
 - the default `maxAge` is zero: nothing is fresh, and `preferCache` always asks the server (as upstream).
 
-Nothing about freshness is written to a store.
+Nothing about freshness is written to a store. The time a result arrived is stored (it is its `fetchTime`), and
+it is compared only with entries this instance wrote.
+
+**Why two clocks.** The monotonic clock of the Dart VM stops while the device is suspended (`CLOCK_MONOTONIC` on
+Linux and Android, `mach_absolute_time` on macOS and iOS; from the VM sources, not measured on a device). With it
+alone, a phone that slept for eight hours with the app alive would answer `preferCache` with a result that is five
+minutes old by its count. The clock of the device does count the sleep, so a result must be young on both.
 
 **The failure it fixes.** Upstream compares the wall clock with a stored time (`JS/cache/ResultTree.ts:36-45`,
 `AND/sqlite/DataConnectCacheDatabase.kt:779-783`, `IOS/Cache/Cache.swift:113-115`): a device clock set back makes
@@ -314,7 +322,9 @@ from before it. And a result fetched with claims the user no longer has stays fr
 The cost: `preferCache` at the start of an app always asks the server. An app that wants the last result on screen
 first uses `cacheOnly` or `subscribe()`.
 
-**Pinned by.** `cache/cache_policy_test.dart`: "the wall clock does not make a result fresh or old", "a result of
+**Pinned by.** `cache/cache_policy_test.dart`: "a wall clock set back does not make a result fresh", "time the
+monotonic clock did not count (the device slept) makes a result old: the wall clock counts too", "at exactly maxAge
+on the wall clock a result is fresh", "a result of
 an earlier instance is not fresh, though the clocks say it is young", "an entry another writer stored under the same
 key is not taken for a fresh one", "at exactly maxAge a result is fresh", the groups "mutations" and "token events";
 `cache/isolation_suite.dart`: "a token event of the same user keeps the partition; preferCache asks the server,

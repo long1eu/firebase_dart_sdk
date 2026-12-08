@@ -233,9 +233,11 @@ Auth provider announced no new token. The consequences:
 - A mutation of the instance, successful or not, ends the freshness of every cached result. The cache holds whole
   results, not entities, so it cannot know which queries a mutation changed. A mutation made by another instance
   or device is not seen: choose `maxAge` with that in mind.
-- A result from an earlier run of the program is never fresh, whatever `maxAge` is; the age is measured on the
-  monotonic clock of the run, not on the device's date. To show the last result at the start of an app, use
-  `cacheOnly` or `subscribe()`. The official Android and iOS SDKs count `maxAge` across restarts.
+- A result from an earlier run of the program is never fresh, whatever `maxAge` is. To show the last result at the
+  start of an app, use `cacheOnly` or `subscribe()`. The official Android and iOS SDKs count `maxAge` across
+  restarts.
+- The age is measured on the monotonic clock of the run and on the device's date, and the larger of the two
+  counts. A device date set back does not make an old result fresh, and the hours a phone spent asleep count.
 
 **Users.** Each signed-in user has a cache of their own, and the results fetched with nobody signed in have
 another. A caller never reads the cache of a different user. When the user signs out or another user signs in,

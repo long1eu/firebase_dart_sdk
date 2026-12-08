@@ -77,8 +77,8 @@ Two points matter for a cache on disk:
 
 - **A result of an earlier run is never fresh.** `FetchPolicy.preferCache` (the default) asks the server for it,
   whatever `maxAge` is. Read it with `FetchPolicy.cacheOnly`, or with `subscribe()`, whose first event is the cached
-  result. The official Android and iOS SDKs count `maxAge` across restarts by the clock of the device; this cache
-  does not trust that clock.
+  result. The official Android and iOS SDKs count `maxAge` across restarts by the clock of the device; here that
+  clock can end the freshness of a result and never give it.
 - **A sign-out deletes the file of the user**, and so does the sign-in of another user. The results fetched with no
   user signed in have a file of their own, which stays.
 

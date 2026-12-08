@@ -221,15 +221,36 @@ void main() {
       expect((await run(dc, FetchPolicy.cacheOnly)).data['n'], 1);
     });
 
-    test('the wall clock does not make a result fresh or old', () async {
+    test('a wall clock set back does not make a result fresh', () async {
       final DataConnect dc = client();
       await run(dc, FetchPolicy.serverOnly);
-      wall = wall.add(const Duration(days: 1));
-      expect((await run(dc, FetchPolicy.preferCache)).source, DataSource.cache);
       wall = wall.subtract(const Duration(days: 3));
       expect((await run(dc, FetchPolicy.preferCache)).source, DataSource.cache);
+      // Old on the monotonic clock, and three days in the future by the wall clock.
       clock += const Duration(minutes: 6);
-      wall = wall.add(const Duration(days: 2));
+      expect(
+        (await run(dc, FetchPolicy.preferCache)).source,
+        DataSource.server,
+      );
+    });
+
+    test('time the monotonic clock did not count (the device slept) makes a '
+        'result old: the wall clock counts too', () async {
+      final DataConnect dc = client();
+      await run(dc, FetchPolicy.serverOnly);
+      wall = wall.add(const Duration(hours: 8));
+      final _Result afterSleep = await run(dc, FetchPolicy.preferCache);
+      expect(afterSleep.source, DataSource.server);
+      expect(transport.count, 2);
+      expect((await run(dc, FetchPolicy.preferCache)).source, DataSource.cache);
+    });
+
+    test('at exactly maxAge on the wall clock a result is fresh', () async {
+      final DataConnect dc = client();
+      await run(dc, FetchPolicy.serverOnly);
+      wall = wall.add(const Duration(minutes: 5));
+      expect((await run(dc, FetchPolicy.preferCache)).source, DataSource.cache);
+      wall = wall.add(const Duration(milliseconds: 1));
       expect(
         (await run(dc, FetchPolicy.preferCache)).source,
         DataSource.server,
@@ -270,9 +291,10 @@ void main() {
       final DataConnect dc = client();
       final _Result first = await run(dc, FetchPolicy.serverOnly);
       expect(first.fetchTime, DateTime.utc(2026, 12, 8, 10));
-      wall = wall.add(const Duration(hours: 2));
+      wall = wall.add(const Duration(minutes: 2));
       clock += const Duration(minutes: 1);
       final _Result cached = await run(dc, FetchPolicy.preferCache);
+      expect(cached.source, DataSource.cache);
       expect(cached.fetchTime, DateTime.utc(2026, 12, 8, 10));
       expect(cached.fetchTime.isUtc, isTrue);
     });

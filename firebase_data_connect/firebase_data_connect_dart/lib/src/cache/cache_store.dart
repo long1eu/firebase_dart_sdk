@@ -53,8 +53,9 @@ final class CacheSettings {
   /// The largest [maxSizeBytes]: 1 GiB.
   static const int largestMaxSizeBytes = 1024 * 1024 * 1024;
 
-  /// How long a result answers [FetchPolicy.preferCache] without a request, counted on a
-  /// monotonic clock from the arrival of its response.
+  /// How long a result answers [FetchPolicy.preferCache] without a request, counted from the
+  /// arrival of its response on a monotonic clock and on the clock of the device; the larger
+  /// age counts.
   ///
   /// Zero (the default) means never: every `preferCache` asks the server, and the cache serves
   /// [FetchPolicy.cacheOnly] and the first event of `subscribe()`. A result also stops being

@@ -68,7 +68,9 @@ typedef CacheHit = ({
 ///
 /// Freshness is kept here, in memory, per partition object, and never in the store: which
 /// entries this object wrote ([CacheEntry.writeId]), when on the monotonic clock, and in which
-/// generation. An entry of an earlier run, or one another process stored, is never fresh.
+/// generation. An entry of an earlier run, or one another process stored, is never fresh. The
+/// wall clock can only end the freshness of an entry: the monotonic clock of a device stops
+/// while it sleeps, so the age since [CacheEntry.fetchedAtMs] must be within `maxAge` too.
 ///
 /// No failure of the store leaves this class: a failed read is a miss, a failed write is
 /// skipped, and after a failed open or three failures in a row the instance has no cache. A
@@ -76,16 +78,19 @@ typedef CacheHit = ({
 @internal
 final class QueryCache {
   /// The cache of the scope [scopeKey] with [settings], which were checked by [checkSettings].
-  /// [elapsed] is the monotonic clock of freshness; [warn] receives the warnings.
+  /// [elapsed] is the monotonic clock of freshness and [now] the wall clock, the one the fetch
+  /// times are read from; [warn] receives the warnings.
   QueryCache({
     required CacheSettings settings,
     required String scopeKey,
     required Duration Function() elapsed,
+    required DateTime Function() now,
     required void Function(String message) warn,
   }) : _maxAge = settings.maxAge,
        _store = settings.store ?? MemoryCacheStore(),
        _scopeKey = scopeKey,
        _elapsed = elapsed,
+       _now = now,
        _warn = warn {
     _maxSizeBytes = settings.maxSizeBytes ?? _store.defaultMaxSizeBytes;
   }
@@ -100,6 +105,7 @@ final class QueryCache {
   final CacheStore _store;
   final String _scopeKey;
   final Duration Function() _elapsed;
+  final DateTime Function() _now;
   final void Function(String message) _warn;
   late final int _maxSizeBytes;
   final Random _random = Random();
@@ -218,8 +224,8 @@ final class QueryCache {
   /// and [staleAllowed] is false.
   ///
   /// Fresh means all of: this partition object wrote the entry that is stored now; its request
-  /// started in the current generation; and at most `maxAge` passed on the monotonic clock
-  /// since it was written. A `maxAge` of zero makes nothing fresh.
+  /// started in the current generation; and at most `maxAge` passed since it was written, on
+  /// the monotonic clock and on the wall clock both. A `maxAge` of zero makes nothing fresh.
   CacheHit? read(
     IdentityPartition partition,
     String operationId, {
@@ -270,10 +276,19 @@ final class QueryCache {
       return false;
     }
     final _Written? written = partition._written[key];
-    return written != null &&
-        written.writeId == entry.writeId &&
-        written.generation == partition._generation &&
-        _elapsed() - written.at <= _maxAge;
+    if (written == null ||
+        written.writeId != entry.writeId ||
+        written.generation != partition._generation ||
+        _elapsed() - written.at > _maxAge) {
+      return false;
+    }
+    // The monotonic clock stops while the device sleeps; the wall clock does not. An entry
+    // must be young on both, so the wall clock can only make it less fresh: one set back gives
+    // a small or negative age here and leaves the decision to the monotonic clock above.
+    final Duration wallAge = _now().toUtc().difference(
+      DateTime.fromMillisecondsSinceEpoch(entry.fetchedAtMs, isUtc: true),
+    );
+    return wallAge <= _maxAge;
   }
 
   /// Stores [data], which arrived at [fetchTime] for a request that started with [captured] as

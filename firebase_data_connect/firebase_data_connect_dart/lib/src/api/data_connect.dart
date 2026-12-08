@@ -274,6 +274,7 @@ final class DataConnect {
       elapsed: elapsed,
     );
     final Duration Function() clock = elapsed ?? _stopwatchClock();
+    final DateTime Function() wallClock = now ?? _utcNow;
     return DataConnect._(
       app,
       connector,
@@ -281,7 +282,7 @@ final class DataConnect {
       tokenSource: tokenSource,
       requestTimeout: requestTimeout,
       elapsed: clock,
-      now: now ?? _utcNow,
+      now: wallClock,
       transportFactory: transportFactory ?? createTransport,
       logger: warn,
       cache: cache == null
@@ -300,6 +301,7 @@ final class DataConnect {
                 secure: config.secure,
               ),
               elapsed: clock,
+              now: wallClock,
               warn: warn,
             ),
     );
