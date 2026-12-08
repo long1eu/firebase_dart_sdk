@@ -64,10 +64,19 @@ abstract class AuthTokenProvider {
 
   /// The id of the signed-in user, or null when nobody is signed in or the token does not belong to
   /// a Firebase user (a service account).
+  ///
+  /// Keep it cheap and never throw: the Realtime Database reads it for every request, not only when an
+  /// event arrives.
   String? get uid;
 
   /// Emits after a sign-in, a sign-out (an empty token) and a refresh of the token. A provider
   /// without users can return an empty stream.
+  ///
+  /// Every change of [uid] is announced in the step in which it happens, before the provider does
+  /// anything else (a write to a storage, a request), so that code which is not a listener never reads
+  /// a [uid] whose event has not been delivered. A provider that learns of a user before it has
+  /// the token emits a placeholder token (not empty, not a credential); the listener asks
+  /// [getAccessToken] for the real one.
   ///
   /// An event is a signal, not the token to send: see [AuthTokenChange]. By the time a listener
   /// runs, [uid] and [getAccessToken] already answer for the new state.

@@ -1,3 +1,7 @@
+## Unreleased
+
+- Docs: `AuthTokenProvider.onTokenChanged` says that every change of `uid` is announced in the step it happens, before the provider does anything else, and that a token that is not empty may be a placeholder. `uid` is read by the Realtime Database for every request: keep it cheap and non-throwing. No code change.
+
 ## 0.3.0
 
 - Renamed `GetTokenResult` to `IdTokenResult` (matching FlutterFire).
