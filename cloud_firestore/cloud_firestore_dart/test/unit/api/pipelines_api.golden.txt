@@ -21,6 +21,74 @@ class AliasedWindowFunction
   final windowFunction: WindowFunction
   new AliasedWindowFunction(WindowFunction windowFunction, String alias)
   toString(): String
+abstract class BasePipeline
+  addFields(List<Selectable> fields, {Map<String, Object> rawOptions}): X0
+  addWindowFields(WindowSpec window, List<Object> fields, {Map<String, Object> rawOptions}): X0
+  aggregate(List<AliasedAggregate> accumulators, {List<Object> groups, Map<String, Object> rawOptions}): X0
+  checkExecutable(): void @internal
+  checkNoWriteStage(): void @internal
+  define(List<AliasedExpression> variables, {Map<String, Object> rawOptions}): X0
+  delete({Map<String, Object> rawOptions}): X0
+  distinct(List<Object> groups, {Map<String, Object> rawOptions}): X0
+  final stages: List<Stage> @internal
+  findNearest(Object field, Object vector, DistanceMeasure distanceMeasure, {int limit, String distanceField, Map<String, Object> rawOptions}): X0
+  get source: BasePipelineSource<X0> @internal
+  insert({Object collection, Object documentId, Map<String, Object> rawOptions}): X0
+  limit(int limit, {Map<String, Object> rawOptions}): X0
+  new BasePipeline(List<Stage> stages) @internal
+  offset(int offset, {Map<String, Object> rawOptions}): X0
+  rawStage(String name, List<Object> args, {Map<String, Object> options}): X0
+  removeFields(List<Object> fields, {Map<String, Object> rawOptions}): X0
+  replaceWith(Object fieldOrExpression, {Map<String, Object> rawOptions}): X0
+  sample({int documents, double percentage, Map<String, Object> rawOptions}): X0
+  search(Object query, {List<Ordering> sort, List<Selectable> addFields, String languageCode, int retrievalDepth, int offset, int limit, Map<String, Object> rawOptions}): X0
+  select(List<Object> selections, {Map<String, Object> rawOptions}): X0
+  sort(List<Ordering> orderings, {Map<String, Object> rawOptions}): X0
+  toArrayExpression(): Expression
+  toExecuteRequest(PipelineEncoder encoder, {bool atomic, PipelineIndexMode indexMode, PipelineExplainOptions explainOptions, Map<String, Object> rawOptions}): ExecutePipelineRequest @internal
+  toProto(PipelineEncoder encoder): Pipeline @internal
+  toScalarExpression(): Expression
+  toString(): String
+  union(X0 other, {Map<String, Object> rawOptions}): X0
+  unnest(Selectable selectable, {String indexField, Map<String, Object> rawOptions}): X0
+  update({List<Selectable> transformedFields, Map<String, Object> rawOptions}): X0
+  upsert({List<Selectable> additionalFields, Object collection, Object documentId, Map<String, Object> rawOptions}): X0
+  where(BooleanExpression condition, {Map<String, Object> rawOptions}): X0
+  withStages(List<Stage> stages): X0 @internal
+abstract class BasePipelineResult
+  data(): Map<String, Object>
+  final createTime: Timestamp
+  final updateTime: Timestamp
+  get id: String
+  get owner: Object @internal
+  get ref: X0
+  get(Object field): Object
+  new BasePipelineResult(ObjectValue _fields, {DocumentKey key, Timestamp createTime, Timestamp updateTime}) @internal
+  referenceFor(DocumentKey key): X0 @internal
+  toString(): String
+abstract class BasePipelineSnapshot
+  final executionTime: Timestamp
+  final explainStats: PipelineExplainStats
+  final pipeline: X0
+  final results: List<X1>
+  new BasePipelineSnapshot(dynamic pipeline, List<dynamic> results, {Timestamp executionTime, PipelineExplainStats explainStats}) @internal
+  toString(): String
+abstract class BasePipelineSource
+  collection(Object collection, {String forceIndex, Map<String, Object> rawOptions}): X0
+  collectionGroup(String collectionId, {String forceIndex, Map<String, Object> rawOptions}): X0
+  collectionPath(Object collection, String method): String @internal
+  collectionReferencePath(Object collection): String @internal
+  database({Map<String, Object> rawOptions}): X0
+  documentReferencePath(Object document): String @internal
+  documents(List<Object> documents, {Map<String, Object> rawOptions}): X0
+  fromAggregation(Query query, List<AggregateField> aggregateFields, Map<String, AggregateField> aliases): X0 @internal
+  fromCoreQuery(Query query): X0 @internal
+  get modelDatabaseId: DatabaseId @internal
+  literals(List<Map<String, Object>> documents, {Map<String, Object> rawOptions}): X0
+  new BasePipelineSource() @internal
+  start(Stage stage): X0 @internal
+  subcollection(String path, {Map<String, Object> rawOptions}): X0
+  validateDatabase(DatabaseId other, String type): void @internal
 class BooleanExpression extends Expression
   and(BooleanExpression other, [List<BooleanExpression> others]): BooleanExpression
   conditional(Object thenValue, Object elseValue): FunctionExpression
@@ -199,39 +267,12 @@ enum OrderingDirection
   static final ascending: OrderingDirection
   static final descending: OrderingDirection
   static final values: List<OrderingDirection>
-class Pipeline
-  addFields(List<Selectable> fields, {Map<String, Object> rawOptions}): Pipeline
-  addWindowFields(WindowSpec window, List<Object> fields, {Map<String, Object> rawOptions}): Pipeline
-  aggregate(List<AliasedAggregate> accumulators, {List<Object> groups, Map<String, Object> rawOptions}): Pipeline
-  checkExecutable(): void @internal
-  define(List<AliasedExpression> variables, {Map<String, Object> rawOptions}): Pipeline
-  delete({Map<String, Object> rawOptions}): Pipeline
-  distinct(List<Object> groups, {Map<String, Object> rawOptions}): Pipeline
+class Pipeline extends BasePipeline<Pipeline>
   execute({bool atomic, PipelineIndexMode indexMode, PipelineExplainOptions explainOptions, Map<String, Object> rawOptions}): Future<PipelineSnapshot>
   final firestore: FirebaseFirestore
-  final stages: List<Stage> @internal
-  findNearest(Object field, Object vector, DistanceMeasure distanceMeasure, {int limit, String distanceField, Map<String, Object> rawOptions}): Pipeline
-  insert({Object collection, Object documentId, Map<String, Object> rawOptions}): Pipeline
-  limit(int limit, {Map<String, Object> rawOptions}): Pipeline
+  get source: PipelineSource @internal
   new Pipeline(FirebaseFirestore firestore, List<Stage> stages) @internal
-  offset(int offset, {Map<String, Object> rawOptions}): Pipeline
-  rawStage(String name, List<Object> args, {Map<String, Object> options}): Pipeline
-  removeFields(List<Object> fields, {Map<String, Object> rawOptions}): Pipeline
-  replaceWith(Object fieldOrExpression, {Map<String, Object> rawOptions}): Pipeline
-  sample({int documents, double percentage, Map<String, Object> rawOptions}): Pipeline
-  search(Object query, {List<Ordering> sort, List<Selectable> addFields, String languageCode, int retrievalDepth, int offset, int limit, Map<String, Object> rawOptions}): Pipeline
-  select(List<Object> selections, {Map<String, Object> rawOptions}): Pipeline
-  sort(List<Ordering> orderings, {Map<String, Object> rawOptions}): Pipeline
-  toArrayExpression(): Expression
-  toExecuteRequest(PipelineEncoder encoder, {bool atomic, PipelineIndexMode indexMode, PipelineExplainOptions explainOptions, Map<String, Object> rawOptions}): ExecutePipelineRequest @internal
-  toProto(PipelineEncoder encoder): Pipeline @internal
-  toScalarExpression(): Expression
-  toString(): String
-  union(Pipeline other, {Map<String, Object> rawOptions}): Pipeline
-  unnest(Selectable selectable, {String indexField, Map<String, Object> rawOptions}): Pipeline
-  update({List<Selectable> transformedFields, Map<String, Object> rawOptions}): Pipeline
-  upsert({List<Selectable> additionalFields, Object collection, Object documentId, Map<String, Object> rawOptions}): Pipeline
-  where(BooleanExpression condition, {Map<String, Object> rawOptions}): Pipeline
+  withStages(List<Stage> stages): Pipeline @internal
 enum PipelineExplainMode
   final serverName: String @internal
   new PipelineExplainMode(int #index, String #name, String serverName)
@@ -261,34 +302,21 @@ enum PipelineIndexMode
   new PipelineIndexMode(int #index, String #name, String serverName)
   static final recommended: PipelineIndexMode
   static final values: List<PipelineIndexMode>
-class PipelineResult
-  data(): Map<String, Object>
-  final createTime: Timestamp
-  final updateTime: Timestamp
-  get id: String
-  get ref: DocumentReference<Map<String, Object>>
-  get(Object field): Object
-  new PipelineResult(FirebaseFirestore _firestore, ObjectValue _fields, {DocumentKey key, Timestamp createTime, Timestamp updateTime}) @internal
-  toString(): String
-class PipelineSnapshot
-  final executionTime: Timestamp
-  final explainStats: PipelineExplainStats
-  final pipeline: Pipeline
-  final results: List<PipelineResult>
+class PipelineResult extends BasePipelineResult<DocumentReference<Map<String, Object>>>
+  get owner: Object @internal
+  new PipelineResult(FirebaseFirestore _firestore, ObjectValue fields, {DocumentKey key, Timestamp createTime, Timestamp updateTime}) @internal
+  referenceFor(DocumentKey key): DocumentReference<Map<String, Object>> @internal
+class PipelineSnapshot extends BasePipelineSnapshot<Pipeline, PipelineResult>
   new PipelineSnapshot(Pipeline pipeline, List<PipelineResult> results, {Timestamp executionTime, PipelineExplainStats explainStats}) @internal
-  toString(): String
-class PipelineSource
-  collection(Object collection, {String forceIndex, Map<String, Object> rawOptions}): Pipeline
-  collectionGroup(String collectionId, {String forceIndex, Map<String, Object> rawOptions}): Pipeline
+class PipelineSource extends BasePipelineSource<Pipeline>
+  collectionReferencePath(Object collection): String @internal
   createFrom(Query<Object> query): Pipeline
   createFromAggregateQuery(AggregateQuery aggregateQuery): Pipeline
   createFromVectorQuery(VectorQuery<dynamic> vectorQuery): Pipeline
-  database({Map<String, Object> rawOptions}): Pipeline
-  documents(List<Object> documents, {Map<String, Object> rawOptions}): Pipeline
-  literals(List<Map<String, Object>> documents, {Map<String, Object> rawOptions}): Pipeline
+  documentReferencePath(Object document): String @internal
+  get modelDatabaseId: DatabaseId @internal
   new PipelineSource(FirebaseFirestore _firestore) @internal
-  static collectionPath(FirebaseFirestore firestore, Object collection, String method): String @internal
-  subcollection(String path, {Map<String, Object> rawOptions}): Pipeline
+  start(Stage stage): Pipeline @internal
 abstract class Selectable
   get alias: String
   get expression: Expression
@@ -341,7 +369,7 @@ map(Map<String, Object> entries): FunctionExpression
 nor(BooleanExpression first, BooleanExpression second, [List<BooleanExpression> more]): BooleanExpression
 not(BooleanExpression condition): BooleanExpression
 or(BooleanExpression first, BooleanExpression second, [List<BooleanExpression> more]): BooleanExpression
-pipelineResultEqual(PipelineResult left, PipelineResult right): bool
+pipelineResultEqual(BasePipelineResult<Object> left, BasePipelineResult<Object> right): bool
 rand(): FunctionExpression
 rank(): WindowFunction
 score(): FunctionExpression

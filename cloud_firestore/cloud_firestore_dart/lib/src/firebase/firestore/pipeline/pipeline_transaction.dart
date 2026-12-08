@@ -13,21 +13,12 @@
 // limitations under the License.
 
 import 'package:cloud_firestore_dart/src/firebase/firestore/firestore.dart';
-import 'package:cloud_firestore_dart/src/firebase/firestore/firestore_error.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/pipeline/explain_options.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/pipeline/expression.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/pipeline/pipeline.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/pipeline/pipeline_result.dart';
-import 'package:cloud_firestore_dart/src/firebase/firestore/pipeline/stage.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/transaction.dart';
 import 'package:cloud_firestore_dart/src/proto/index.dart' as proto;
-
-const Set<String> _writeStages = <String>{
-  'delete',
-  'update',
-  'insert',
-  'upsert',
-};
 
 /// Adds [execute] to [Transaction]. Importing
 /// `package:cloud_firestore_dart/pipelines.dart` makes it available.
@@ -65,17 +56,9 @@ extension TransactionPipelines on Transaction {
         'Provided pipeline is from a different Cloud Firestore instance.',
       );
     }
-    pipeline.checkExecutable();
-    for (final Stage stage in pipeline.stages) {
-      if (_writeStages.contains(stage.name)) {
-        throw FirestoreException(
-          message:
-              'A pipeline with a ${stage.name} stage cannot run in a transaction: '
-              'read-only transactions cannot write.',
-          errorCode: FirestoreErrorCode.invalidArgument,
-        );
-      }
-    }
+    pipeline
+      ..checkExecutable()
+      ..checkNoWriteStage();
     final PipelineEncoder encoder = PipelineEncoder(firestore.modelDatabaseId);
     final proto.ExecutePipelineRequest request = pipeline.toExecuteRequest(
       encoder,

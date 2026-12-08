@@ -24,6 +24,9 @@
 ///
 /// A program that only imports this library does not contain the sync engine,
 /// the local store or the SQLite layer of the main library.
+///
+/// Pipelines (preview, Enterprise edition only) are in a library of their own,
+/// `package:cloud_firestore_dart/lite_pipelines.dart`.
 library;
 
 export 'src/firebase/firestore/aggregate_field.dart'
@@ -49,7 +52,8 @@ export 'src/firebase/firestore/lite/firestore.dart' hide liteTransportOverride;
 export 'src/firebase/firestore/lite/query.dart';
 export 'src/firebase/firestore/lite/settings.dart' show Settings;
 export 'src/firebase/firestore/lite/snapshot.dart';
-export 'src/firebase/firestore/lite/transaction.dart';
+export 'src/firebase/firestore/lite/transaction.dart'
+    hide LiteTransactionInternal;
 export 'src/firebase/firestore/lite/write_batch.dart';
 export 'src/firebase/firestore/log_level.dart' show LogLevel;
 export 'src/firebase/firestore/max_key.dart';

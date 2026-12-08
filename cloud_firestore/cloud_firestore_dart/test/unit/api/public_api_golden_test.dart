@@ -24,6 +24,9 @@ import 'package:cloud_firestore_dart/indexeddb_cache.dart';
 // Loaded so that the lite library can be found by the mirror system.
 // ignore: unused_import
 import 'package:cloud_firestore_dart/lite.dart' as lite;
+// Loaded so that the Lite pipelines library can be found by the mirror system.
+// ignore: unused_import
+import 'package:cloud_firestore_dart/lite_pipelines.dart' as lite_pipelines;
 // Loaded so that the pipelines library can be found by the mirror system.
 // ignore: unused_import
 import 'package:cloud_firestore_dart/pipelines.dart';
@@ -261,6 +264,22 @@ void main() {
         reason: 'The Firestore Lite API changed. If intended, regenerate with '
             'UPDATE_GOLDEN=1 dart test test/unit/api/public_api_golden_test.dart '
             'and review the diff of test/unit/api/lite_api.golden.txt.');
+  });
+
+  test('exported Firestore Lite pipelines API matches the golden listing', () {
+    final File golden = File('test/unit/api/lite_pipelines_api.golden.txt');
+    final String actual = describePublicApi('lite_pipelines.dart');
+    if (Platform.environment['UPDATE_GOLDEN'] == '1') {
+      golden.writeAsStringSync(actual);
+      return;
+    }
+    expect(golden.existsSync(), isTrue,
+        reason: 'Missing golden file. Run with UPDATE_GOLDEN=1.');
+    expect(actual, golden.readAsStringSync(),
+        reason: 'The Firestore Lite pipelines API changed. If intended, '
+            'regenerate with UPDATE_GOLDEN=1 dart test '
+            'test/unit/api/public_api_golden_test.dart and review the diff of '
+            'test/unit/api/lite_pipelines_api.golden.txt.');
   });
 
   test('exported IndexedDB cache API matches the golden listing', () {

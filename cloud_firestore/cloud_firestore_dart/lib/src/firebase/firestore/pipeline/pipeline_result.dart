@@ -27,7 +27,10 @@ import 'package:cloud_firestore_dart/src/proto/index.dart' as proto;
 import 'package:meta/meta.dart';
 import 'package:protobuf/protobuf.dart' show InvalidProtocolBufferException;
 
-/// One row produced by a pipeline.
+/// One row produced by a pipeline: what the [PipelineResult] of
+/// `package:cloud_firestore_dart/pipelines.dart` and the one of
+/// `package:cloud_firestore_dart/lite_pipelines.dart` have in common. [R] is
+/// the document reference type of the library.
 ///
 /// A result is a document while the pipeline only filters, sorts and limits;
 /// then [ref], [id], [createTime] and [updateTime] are set. After a stage that
@@ -39,20 +42,26 @@ import 'package:protobuf/protobuf.dart' show InvalidProtocolBufferException;
 ///
 /// **Preview, Enterprise only**: the Pipelines API is experimental, may change
 /// in any release and needs a Firestore Enterprise edition database.
-class PipelineResult {
+abstract class BasePipelineResult<R extends Object> {
   /// A result with the decoded fields of one row. Created by the SDK.
   @internal
-  PipelineResult(
-    this._firestore,
+  BasePipelineResult(
     this._fields, {
     DocumentKey? key,
     this.createTime,
     this.updateTime,
   }) : _key = key;
 
-  final FirebaseFirestore _firestore;
   final ObjectValue _fields;
   final DocumentKey? _key;
+
+  /// The database instance this result was read from.
+  @internal
+  Object get owner;
+
+  /// A reference of this library to the document [key].
+  @internal
+  R referenceFor(DocumentKey key);
 
   /// When the document was created, or null if this result is not a document.
   final Timestamp? createTime;
@@ -63,14 +72,9 @@ class PipelineResult {
 
   /// The document this result was read from, or null if this result is not a
   /// document.
-  DocumentReference<Map<String, Object?>>? get ref {
+  R? get ref {
     final DocumentKey? key = _key;
-    return key == null
-        ? null
-        : DocumentReferenceInternal.create<Map<String, Object?>>(
-            key,
-            _firestore,
-          );
+    return key == null ? null : referenceFor(key);
   }
 
   /// The id of the document, or null if this result is not a document.
@@ -104,10 +108,7 @@ class PipelineResult {
     } else if (value is ArrayValue) {
       return value.internalValue.map(_convertValue).toList();
     } else if (value is ReferenceValue) {
-      return DocumentReferenceInternal.create<Map<String, Object?>>(
-        value.value,
-        _firestore,
-      );
+      return referenceFor(value.value);
     } else {
       return value.value;
     }
@@ -124,37 +125,78 @@ class PipelineResult {
   String toString() => 'PipelineResult{ref: ${_key?.path}, data: ${data()}}';
 }
 
+/// One row produced by a pipeline.
+///
+/// A result is a document while the pipeline only filters, sorts and limits;
+/// then `ref`, `id`, `createTime` and `updateTime` are set. After a stage that
+/// builds new rows (`select`, `aggregate`, `distinct`, `unnest`, ...) a result
+/// is a plain map and those are null.
+///
+/// **Preview, Enterprise only**: the Pipelines API is experimental, may change
+/// in any release and needs a Firestore Enterprise edition database.
+class PipelineResult
+    extends BasePipelineResult<DocumentReference<Map<String, Object?>>> {
+  /// A result with the decoded fields of one row. Created by the SDK.
+  @internal
+  PipelineResult(
+    this._firestore,
+    super.fields, {
+    super.key,
+    super.createTime,
+    super.updateTime,
+  });
+
+  final FirebaseFirestore _firestore;
+
+  @internal
+  @override
+  Object get owner => _firestore;
+
+  @internal
+  @override
+  DocumentReference<Map<String, Object?>> referenceFor(DocumentKey key) =>
+      DocumentReferenceInternal.create<Map<String, Object?>>(key, _firestore);
+}
+
 /// Whether [left] and [right] are the same row: the same document (or both
-/// not documents) of the same [FirebaseFirestore] instance, with equal data. The read
+/// not documents) of the same database instance, with equal data. The read
 /// times are not compared.
-bool pipelineResultEqual(PipelineResult left, PipelineResult right) {
+bool pipelineResultEqual(
+  BasePipelineResult<Object> left,
+  BasePipelineResult<Object> right,
+) {
   if (identical(left, right)) {
     return true;
   }
   return left._key == right._key &&
-      (left._key == null || identical(left._firestore, right._firestore)) &&
+      (left._key == null || identical(left.owner, right.owner)) &&
       left._fields == right._fields;
 }
 
-/// The results of executing a pipeline.
+/// The results of executing a pipeline: what the [PipelineSnapshot] of
+/// `package:cloud_firestore_dart/pipelines.dart` and the one of
+/// `package:cloud_firestore_dart/lite_pipelines.dart` have in common.
 ///
 /// **Preview, Enterprise only**: the Pipelines API is experimental, may change
 /// in any release and needs a Firestore Enterprise edition database.
-class PipelineSnapshot {
+abstract class BasePipelineSnapshot<
+  P extends BasePipeline<P>,
+  R extends BasePipelineResult<Object>
+> {
   /// The [results] of [pipeline]. Created by the SDK.
   @internal
-  PipelineSnapshot(
+  BasePipelineSnapshot(
     this.pipeline,
-    List<PipelineResult> results, {
+    List<R> results, {
     this.executionTime,
     this.explainStats,
-  }) : results = List<PipelineResult>.unmodifiable(results);
+  }) : results = List<R>.unmodifiable(results);
 
   /// The pipeline that produced these results.
-  final Pipeline pipeline;
+  final P pipeline;
 
   /// The results, in the order the server returned them.
-  final List<PipelineResult> results;
+  final List<R> results;
 
   /// The time at which the results are valid. Null when the server did not
   /// report one.
@@ -164,13 +206,28 @@ class PipelineSnapshot {
   /// reported nothing.
   ///
   /// The server only explains a pipeline when asked to with the
-  /// `explainOptions` of `Pipeline.execute`. The Enterprise emulator never
-  /// sends an explanation.
+  /// `explainOptions` of `execute`. The Enterprise emulator never sends an
+  /// explanation.
   final PipelineExplainStats? explainStats;
 
   @override
   String toString() =>
       'PipelineSnapshot{executionTime: $executionTime, size: ${results.length}}';
+}
+
+/// The results of executing a pipeline.
+///
+/// **Preview, Enterprise only**: the Pipelines API is experimental, may change
+/// in any release and needs a Firestore Enterprise edition database.
+class PipelineSnapshot extends BasePipelineSnapshot<Pipeline, PipelineResult> {
+  /// The [results] of [pipeline]. Created by the SDK.
+  @internal
+  PipelineSnapshot(
+    super.pipeline,
+    super.results, {
+    super.executionTime,
+    super.explainStats,
+  });
 }
 
 /// The explanation of a pipeline execution, as sent by the server.
@@ -220,8 +277,59 @@ PipelineSnapshot decodePipelineResponses(
   RemoteSerializer serializer,
   List<proto.ExecutePipelineResponse> responses,
 ) {
+  return decodePipelineRows<PipelineSnapshot, PipelineResult>(
+    serializer,
+    responses,
+    row:
+        (
+          ObjectValue fields,
+          DocumentKey? key,
+          Timestamp? createTime,
+          Timestamp? updateTime,
+        ) => PipelineResult(
+          firestore,
+          fields,
+          key: key,
+          createTime: createTime,
+          updateTime: updateTime,
+        ),
+    snapshot:
+        (
+          List<PipelineResult> results,
+          Timestamp? executionTime,
+          PipelineExplainStats? explainStats,
+        ) => PipelineSnapshot(
+          pipeline,
+          results,
+          executionTime: executionTime,
+          explainStats: explainStats,
+        ),
+  );
+}
+
+/// Decodes the responses of an `ExecutePipeline` call: every document becomes
+/// a [row], and the rows, the execution time and the explanation a
+/// [snapshot]. Shared by the main library and Firestore Lite.
+@internal
+S decodePipelineRows<S, R>(
+  RemoteSerializer serializer,
+  List<proto.ExecutePipelineResponse> responses, {
+  required R Function(
+    ObjectValue fields,
+    DocumentKey? key,
+    Timestamp? createTime,
+    Timestamp? updateTime,
+  )
+  row,
+  required S Function(
+    List<R> results,
+    Timestamp? executionTime,
+    PipelineExplainStats? explainStats,
+  )
+  snapshot,
+}) {
   Timestamp? executionTime;
-  final List<PipelineResult> results = <PipelineResult>[];
+  final List<R> results = <R>[];
   PipelineExplainStats? explainStats;
   for (final proto.ExecutePipelineResponse response in responses) {
     // Like the other SDKs, report the time of the first response.
@@ -236,26 +344,18 @@ PipelineSnapshot decodePipelineResponses(
     }
     for (final proto.Document document in response.results) {
       results.add(
-        PipelineResult(
-          firestore,
+        row(
           serializer.decodeMapFields(document.fields),
-          key: document.name.isEmpty
-              ? null
-              : serializer.decodeKey(document.name),
-          createTime: document.hasCreateTime()
+          document.name.isEmpty ? null : serializer.decodeKey(document.name),
+          document.hasCreateTime()
               ? serializer.decodeTimestamp(document.createTime)
               : null,
-          updateTime: document.hasUpdateTime()
+          document.hasUpdateTime()
               ? serializer.decodeTimestamp(document.updateTime)
               : null,
         ),
       );
     }
   }
-  return PipelineSnapshot(
-    pipeline,
-    results,
-    executionTime: executionTime,
-    explainStats: explainStats,
-  );
+  return snapshot(results, executionTime, explainStats);
 }

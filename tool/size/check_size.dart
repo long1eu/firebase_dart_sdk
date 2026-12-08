@@ -1,15 +1,17 @@
-// Compiles the two sample applications next to this file to JavaScript and
+// Compiles the three sample applications next to this file to JavaScript and
 // checks the result. Run it through tool/check_size.sh.
 //
 //   dart tool/size/check_size.dart <package_config.json> <output directory>
 //
-// For both applications it prints the size of the JavaScript, raw and
+// For every application it prints the size of the JavaScript, raw and
 // gzipped, and how much of it is code of cloud_firestore_dart. For the lite
 // application it also checks, with the `--dump-info` output of the compiler,
 //   - that no code of the local store, the sync engine, the remote store or
-//     the WebChannel transport is in the program, and
+//     the WebChannel transport is in the program, nor any pipeline code, and
 //   - that the program is within the budget below.
-// The full application is checked against a budget of its own.
+// The lite pipelines application (lite.dart and lite_pipelines.dart) gets the
+// same check of its content, except for the pipeline code, and a budget of
+// its own. The full application is checked against a budget of its own.
 //
 // Exits with 1 when a check fails.
 
@@ -36,8 +38,17 @@ const int liteGzipBudget = 140000;
 const int fullBudget = 803000;
 const int fullGzipBudget = 244000;
 
+/// The budget of the lite pipelines application, in the same units. Measured
+/// with Dart 3.12.2 when the entry point was added: 477,784 and 146,906
+/// (the lite application then: 438,832 and 135,189). The budget is those
+/// numbers plus about 10%, rounded up to a thousand.
+/// Same rules as the lite budget.
+const int litePipelinesBudget = 526000;
+const int litePipelinesGzipBudget = 162000;
+
 /// Libraries of the main library that a lite program must not contain code
-/// of, as parts of their URI.
+/// of, as parts of their URI. This also holds for a program that imports
+/// `lite_pipelines.dart`.
 const List<String> forbiddenInLite = <String>[
   '/firestore/local/',
   '/firestore/core/sync_engine.dart',
@@ -48,6 +59,13 @@ const List<String> forbiddenInLite = <String>[
   '/firestore/remote/datastore/web/web_channel',
   '/firestore/bundle/',
   'package:sqlite3/',
+];
+
+/// Libraries that only `lite_pipelines.dart` brings in: a program that imports
+/// only `lite.dart` must not contain code of them.
+const List<String> pipelinesOnly = <String>[
+  '/firestore/pipeline/',
+  '/firestore/lite/pipeline.dart',
 ];
 
 class Build {
@@ -126,13 +144,20 @@ Future<void> main(List<String> arguments) async {
   }
   Directory(arguments[1]).createSync(recursive: true);
   final Build lite = await build('lite', arguments[0], arguments[1]);
+  final Build litePipelines = await build(
+    'lite_pipelines',
+    arguments[0],
+    arguments[1],
+  );
   final Build full = await build('full', arguments[0], arguments[1]);
 
   print('Dart ${Platform.version.split(' ').first}, dart compile js -O2');
-  print('app    JavaScript    gzipped    of it cloud_firestore_dart');
-  for (final Build build in <Build>[lite, full]) {
+  print(
+    'app               JavaScript    gzipped    of it cloud_firestore_dart',
+  );
+  for (final Build build in <Build>[lite, litePipelines, full]) {
     print(
-      '${build.name.padRight(6)} '
+      '${build.name.padRight(17)} '
       '${thousands(build.size).padLeft(10)} '
       '${thousands(build.gzipSize).padLeft(10)} '
       '${thousands(build.packageSize).padLeft(10)}',
@@ -140,20 +165,47 @@ Future<void> main(List<String> arguments) async {
   }
 
   final List<String> failures = <String>[];
-  final List<String> unexpected = <String>[
-    for (final MapEntry<String, int> library in lite.libraries.entries)
-      if (library.value > 0 && forbiddenInLite.any(library.key.contains))
+  List<String> unexpectedIn(Build build, List<String> forbidden) => <String>[
+    for (final MapEntry<String, int> library in build.libraries.entries)
+      if (library.value > 0 && forbidden.any(library.key.contains))
         '${library.key} (${library.value})',
   ]..sort();
+  final List<String> unexpected = unexpectedIn(lite, <String>[
+    ...forbiddenInLite,
+    ...pipelinesOnly,
+  ]);
   if (unexpected.isEmpty) {
     print(
-      'lite: no code of the local store, the sync engine, the remote store '
-      'or WebChannel',
+      'lite: no code of the local store, the sync engine, the remote store, '
+      'WebChannel or the pipelines',
     );
   } else {
     failures.add(
       'The lite application contains code that Firestore Lite must not pull '
       'in:\n  ${unexpected.join('\n  ')}',
+    );
+  }
+  final List<String> unexpectedWithPipelines = unexpectedIn(
+    litePipelines,
+    forbiddenInLite,
+  );
+  if (unexpectedWithPipelines.isEmpty) {
+    print(
+      'lite_pipelines: no code of the local store, the sync engine, the '
+      'remote store or WebChannel',
+    );
+  } else {
+    failures.add(
+      'The lite pipelines application contains code that Firestore Lite must '
+      'not pull in:\n  ${unexpectedWithPipelines.join('\n  ')}',
+    );
+  }
+  // The pipeline check of the lite application is only worth something while
+  // it sees the pipeline code where it is.
+  if (unexpectedIn(litePipelines, pipelinesOnly).isEmpty) {
+    failures.add(
+      'The lite pipelines application has no pipeline code: the dump-info '
+      'check no longer sees what it is looking for.',
     );
   }
   // The check of the dump is only worth something while it can tell the two
@@ -179,6 +231,20 @@ Future<void> main(List<String> arguments) async {
       'over the budget of ${thousands(liteGzipBudget)}.',
     );
   }
+  if (litePipelines.size > litePipelinesBudget) {
+    failures.add(
+      'The lite pipelines application is ${thousands(litePipelines.size)} '
+      'characters of JavaScript, over the budget of '
+      '${thousands(litePipelinesBudget)}.',
+    );
+  }
+  if (litePipelines.gzipSize > litePipelinesGzipBudget) {
+    failures.add(
+      'The lite pipelines application is ${thousands(litePipelines.gzipSize)} '
+      'bytes gzipped, over the budget of '
+      '${thousands(litePipelinesGzipBudget)}.',
+    );
+  }
   if (full.size > fullBudget) {
     failures.add(
       'The full application is ${thousands(full.size)} characters of '
@@ -195,6 +261,11 @@ Future<void> main(List<String> arguments) async {
     print(
       'lite: within the budget of ${thousands(liteBudget)} '
       '(${thousands(liteGzipBudget)} gzipped)',
+    );
+    print(
+      'lite_pipelines: within the budget of '
+      '${thousands(litePipelinesBudget)} '
+      '(${thousands(litePipelinesGzipBudget)} gzipped)',
     );
     print(
       'full: within the budget of ${thousands(fullBudget)} '

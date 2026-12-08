@@ -17,7 +17,6 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/core/filter/filter.d
 import 'package:cloud_firestore_dart/src/firebase/firestore/core/order_by.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/core/query.dart'
     as core;
-import 'package:cloud_firestore_dart/src/firebase/firestore/firestore.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/model/value/field_value.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/pipeline/expression.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/pipeline/pipeline.dart';
@@ -163,11 +162,14 @@ BooleanExpression _cursorCondition(
   return condition;
 }
 
-/// Converts a classic [query] to the equivalent pipeline.
+/// Converts a classic [query] to the equivalent pipeline, started from
+/// [source] (a `PipelineSource` of the main library or of Firestore Lite).
 @internal
-Pipeline queryToPipeline(FirebaseFirestore firestore, core.Query query) {
-  final PipelineSource source = PipelineSource(firestore);
-  Pipeline pipeline;
+P queryToPipeline<P extends BasePipeline<P>>(
+  BasePipelineSource<P> source,
+  core.Query query,
+) {
+  P pipeline;
   if (query.isCollectionGroupQuery) {
     pipeline = source.collectionGroup(query.collectionGroup!);
   } else if (query.isDocumentQuery) {
@@ -199,7 +201,7 @@ Pipeline queryToPipeline(FirebaseFirestore firestore, core.Query query) {
       )
       .toList(growable: false);
 
-  Pipeline applyCursors(Pipeline pipeline) {
+  P applyCursors(P pipeline) {
     final Bound? startAt = query.getStartAt();
     if (startAt != null) {
       pipeline = pipeline.where(

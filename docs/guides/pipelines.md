@@ -203,6 +203,30 @@ final PipelineSnapshot inSnapshot = await firestore.runTransaction(
 Pipelines run only in read-only transactions, in the snapshot that all reads of the transaction
 see. Read-write transactions, and pipelines with write stages, are rejected.
 
+## With Firestore Lite
+
+[Firestore Lite](lite.md) has its own entry point, `package:cloud_firestore_dart/lite_pipelines.dart`
+(the JS SDK's `firebase/firestore/lite/pipelines`). It has the same stages and expressions, and
+`pipeline()` on the Lite `FirebaseFirestore`:
+
+```dart lite
+import 'package:cloud_firestore_dart/lite.dart';
+import 'package:cloud_firestore_dart/lite_pipelines.dart';
+
+final PipelineSnapshot lite = await firestore
+    .pipeline()
+    .collection('books')
+    .where(field('genre').equal('Fantasy'))
+    .execute();
+print(lite.results.map((PipelineResult result) => result.ref?.path).toList());
+```
+
+`execute()` is one `ExecutePipeline` call, over gRPC natively and REST on the web, and results
+refer to Lite `DocumentReference`s. `createFrom` and `createFromAggregateQuery` take Lite queries
+(there is no `createFromVectorQuery`: Lite has no vector queries), and `transaction.execute` works
+in read-only Lite transactions. A program that imports only `lite.dart` contains none of the
+pipeline code.
+
 ## Explain
 
 ```dart

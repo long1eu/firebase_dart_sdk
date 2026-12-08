@@ -1,3 +1,18 @@
+## Unreleased
+
+- Pipelines for Firestore Lite (preview, Enterprise edition only): the new library
+  `package:cloud_firestore_dart/lite_pipelines.dart`, the counterpart of the JS SDK's
+  `firebase/firestore/lite/pipelines`. Import it next to `lite.dart` for `firestore.pipeline()` on the Lite
+  instance, with every stage and expression of `pipelines.dart`; `execute()` is one `ExecutePipeline` call, over
+  gRPC natively and REST (`:executePipeline`) on the web. Results are `PipelineResult`s with Lite
+  `DocumentReference`s; `createFrom` and `createFromAggregateQuery` take Lite queries, and `transaction.execute`
+  runs a pipeline in a read-only Lite transaction. A program that imports only `lite.dart` does not grow:
+  `tool/check_size.sh` checks that it has no pipeline code, and that a program with `lite_pipelines.dart` has no
+  sync engine, cache or WebChannel. See docs/guides/lite.md#pipelines.
+- Pipelines: `Pipeline`, `PipelineSource`, `PipelineResult` and `PipelineSnapshot` now extend `BasePipeline`,
+  `BasePipelineSource`, `BasePipelineResult` and `BasePipelineSnapshot`, which hold the stages, sources and result
+  accessors shared with Lite. The methods are unchanged; `pipelineResultEqual` takes the base type.
+
 ## 0.4.2
 
 - Requires grpc 5.2.1 and http2 3 (through `_firebase_transport_grpc_dart`). http2 3.1 fixed the reset race that

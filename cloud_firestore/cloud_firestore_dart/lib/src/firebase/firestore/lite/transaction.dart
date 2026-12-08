@@ -170,3 +170,13 @@ class Transaction {
     return this;
   }
 }
+
+/// Members of the Firestore Lite [Transaction] for the SDK itself (the
+/// pipelines of `lite_pipelines.dart`). Not exported by the public libraries.
+extension LiteTransactionInternal on Transaction {
+  /// The transaction of the core that sends the requests.
+  core.Transaction get coreTransaction => _transaction;
+
+  /// The instance this transaction runs on.
+  FirebaseFirestore get firestore => _firestore;
+}

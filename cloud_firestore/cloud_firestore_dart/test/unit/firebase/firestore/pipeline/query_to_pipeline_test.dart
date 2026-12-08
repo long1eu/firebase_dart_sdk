@@ -19,6 +19,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/core/filter/filter.d
 import 'package:cloud_firestore_dart/src/firebase/firestore/core/query.dart'
     as core;
 import 'package:cloud_firestore_dart/src/firebase/firestore/model/value/field_value.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/pipeline/pipeline_source.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/pipeline/query_to_pipeline.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/query.dart';
 import 'package:cloud_firestore_dart/src/proto/google/firestore/v1/index.dart'
@@ -30,7 +31,7 @@ import '../../../../util/test_util.dart' as util;
 import 'pipeline_test_util.dart';
 
 List<pb.Pipeline_Stage> convert(core.Query query) =>
-    stagesOf(queryToPipeline(fakeFirestore, query));
+    stagesOf(queryToPipeline(PipelineSource(fakeFirestore), query));
 
 pb.Value exists(String field) => fn('exists', <pb.Value>[fieldRef(field)]);
 

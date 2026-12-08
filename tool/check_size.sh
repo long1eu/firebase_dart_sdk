@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Compiles the two sample applications of tool/size (the same program with Firestore Lite and
-# with the main library) with `dart compile js -O2` and prints their sizes, raw and gzipped.
-# Fails if the lite application contains code of the local store, the sync engine, the remote
-# store or the WebChannel transport (read from the compiler's --dump-info output), or if it
-# grew past the budget stated in tool/size/check_size.dart.
+# Compiles the three sample applications of tool/size (the same program with Firestore Lite,
+# with Firestore Lite plus lite_pipelines.dart, and with the main library) with
+# `dart compile js -O2` and prints their sizes, raw and gzipped. Fails if either lite
+# application contains code of the local store, the sync engine, the remote store or the
+# WebChannel transport (read from the compiler's --dump-info output), if the plain lite
+# application contains pipeline code, or if one grew past its budget stated in
+# tool/size/check_size.dart.
 #
 # Usage: tool/check_size.sh
 #
