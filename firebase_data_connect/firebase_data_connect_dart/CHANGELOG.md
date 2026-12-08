@@ -1,5 +1,25 @@
 ## Unreleased
 
+- New: an optional cache of whole query results. `DataConnect(..., cache: CacheSettings(maxAge:, maxSizeBytes:,
+  store:))` on every constructor; `QueryRef.execute({fetchPolicy})` and `executeQuery(..., fetchPolicy:)` with
+  `FetchPolicy.preferCache` (the default), `cacheOnly` and `serverOnly`; `QueryResult.source` (`DataSource.server`
+  or `DataSource.cache`); `DataConnect.clearCache()`; the error code `DataConnectExceptionCode.cacheMiss`. Without
+  `CacheSettings` nothing changes: every query goes to the server, and `cacheOnly` throws `cacheMiss`.
+  - Fresh means fetched by this instance at most `maxAge` ago (zero by default), with no mutation of the instance
+    and no token event since. A result of an earlier run is never fresh; `cacheOnly` and the first event of
+    `subscribe()` return it.
+  - One cache per signed-in user and one for nobody. A response is stored only for the user its request started
+    with and whose token it carried; the cache of a user is deleted at sign-out and when another user signs in. A
+    caller with a token and no user id has no cache.
+  - In memory by default (16 MiB per user, oldest results out first). `CacheStore`, `CachePartition`, `CacheEntry`
+    and `CacheStoreException` are the interface of a store; `firebase_data_connect_dart_sqlite` has one in SQLite
+    files.
+  - With a cache, the first listener of `subscribe()` gets the cached result first, then the server's.
+- Breaking, `flutterfire.dart`: `cacheSettings` is no longer ignored. It turns the cache on;
+  `CacheStorage.persistent` uses `FirebaseDataConnect.persistentCacheStore` and caches in memory, with one warning,
+  while that is null. `execute(fetchPolicy:)` follows the policy, a `cacheOnly` miss has the core exception as
+  `cause`, and a negative `maxAge` is an `ArgumentError`.
+- New dependency: `crypto` (the cache keys are SHA-256 digests).
 - Security fix: a call made with no signed-in user could be sent with the Auth token of a user who signed in and
   out again while the call waited for its tokens (the App Check token was still awaited), and the answer could reach
   the `subscribe()` streams after the sign-out. In the same way a call made for one user could carry the token of

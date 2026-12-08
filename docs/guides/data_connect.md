@@ -11,10 +11,10 @@ and testing, generated code and the web. How the client compares with the offici
 [data_connect_parity.md](../data_connect_parity.md); why it differs and which alternatives were rejected is in
 [data_connect_decisions.md](../data_connect_decisions.md).
 
-What 0.1.0 does not do: server-pushed (realtime) subscriptions, and the normalised entity cache that the official
-SDKs have. The emulator never pushes after the first result and sends no entity metadata, so neither could be
-tested here. `QueryRef.subscribe()` exists and emits the results this instance fetched
-([below](#subscribe)). The client was written against the emulator and the SDK sources; it has not run against a
+What the client does not do: server-pushed (realtime) subscriptions, and the normalised entity cache that the
+official SDKs have. The emulator never pushes after the first result and sends no entity metadata, so neither could
+be tested here. `QueryRef.subscribe()` exists and emits the results this instance fetched
+([below](#subscribe)), and there is an optional cache of whole query results ([below](#the-cache)). The client was written against the emulator and the SDK sources; it has not run against a
 production project yet. A [production kit](../../tool/verify_production_data_connect/README.md) that runs checks
 against your own project, with the owner's approval, is planned; its program is not written yet.
 
@@ -173,13 +173,87 @@ the Auth provider's `onTokenChanged` (a sign-in, sign-out, user switch or new to
 before it. A caller that stops waiting, for example with its own `timeout`, leaves the request running for the
 others; it ends at `requestTimeout`, or after up to about twice that when the Auth retry sends it again.
 
-### No cache
+### The cache
 
-There is no cache in 0.1.0, so `execute()` has no fetch policy: every call goes to the server (or joins an
-identical request in flight). The core library has no `QueryFetchPolicy` and no `DataSource`; they will be added
-with the cache. The JS SDK answers a repeated `preferCache` query from an implicit in-memory map of the last
-result; this client does not. The FlutterFire-shaped library (`flutterfire.dart`) keeps both names for generated
-code.
+Without settings there is no cache: every `execute()` goes to the server (or joins an identical request in
+flight). Pass `CacheSettings` to keep the last result of each query, per operation name and variables:
+
+```dart
+final DataConnect cached = DataConnect(
+  app,
+  connector: const ConnectorConfig(
+    location: 'us-central1',
+    serviceId: 'my-service',
+    connector: 'my-connector',
+  ),
+  cache: const CacheSettings(maxAge: Duration(minutes: 5)),
+);
+final QueryRef<Map<String, Object?>, void> movies = cached.query<Map<String, Object?>, void>(
+  'ListMovies',
+  decode: (Map<String, Object?> data) => data,
+);
+
+// preferCache (the default): the cache when this instance fetched the result in the last five
+// minutes, else the server.
+final QueryResult<Map<String, Object?>, void> first = await movies.execute();
+final QueryResult<Map<String, Object?>, void> second = await movies.execute();
+print('${first.source} then ${second.source}'); // DataSource.server then DataSource.cache
+
+// serverOnly: always the server; the result is stored.
+await movies.execute(fetchPolicy: FetchPolicy.serverOnly);
+
+// cacheOnly: never the server. A result of any age, or the error code cacheMiss.
+try {
+  final QueryResult<Map<String, Object?>, void> offline = await movies.execute(
+    fetchPolicy: FetchPolicy.cacheOnly,
+  );
+  print('fetched ${offline.fetchTime}');
+} on DataConnectException catch (e) {
+  if (e.errorCode != DataConnectExceptionCode.cacheMiss) {
+    rethrow;
+  }
+}
+```
+
+| Policy | A fresh result is cached | A result that is not fresh is cached | Nothing is cached |
+|---|---|---|---|
+| `preferCache` (default) | the cache, no request | the server; its failure is thrown, the old result is not returned | the server |
+| `cacheOnly` | the cache | the cache | throws `cacheMiss`, no request |
+| `serverOnly` | the server | the server | the server |
+
+`QueryResult.source` says where a result came from, and `fetchTime` of a cache hit is the time its data arrived.
+`DataConnect.executeQuery` takes `fetchPolicy` too. Only a successful result without GraphQL errors is stored;
+errors and mutation results never are.
+
+**Fresh** means: this instance fetched the result at most `maxAge` ago, and since then it sent no mutation and the
+Auth provider announced no new token. The consequences:
+
+- The default `maxAge` is zero: nothing is fresh, `preferCache` always asks the server, and the cache serves
+  `cacheOnly` and the first event of `subscribe()` only.
+- A mutation of the instance, successful or not, ends the freshness of every cached result. The cache holds whole
+  results, not entities, so it cannot know which queries a mutation changed. A mutation made by another instance
+  or device is not seen: choose `maxAge` with that in mind.
+- A result from an earlier run of the program is never fresh, whatever `maxAge` is; the age is measured on the
+  monotonic clock of the run, not on the device's date. To show the last result at the start of an app, use
+  `cacheOnly` or `subscribe()`. The official Android and iOS SDKs count `maxAge` across restarts.
+
+**Users.** Each signed-in user has a cache of their own, and the results fetched with nobody signed in have
+another. A caller never reads the cache of a different user. When the user signs out or another user signs in,
+the cache of the user who left is deleted (the official SDKs keep it). A response that arrives after its user
+changed is returned to its caller and not stored. A caller that holds a token without a user id (a service
+account, or an Auth provider that does not tell who the user is) has no cache. `clearCache()` deletes the cached
+results of the instance's app, connector and server address, for every user.
+
+**Where it is kept.** In memory by default: at most 16 MiB of JSON text per user (`CacheSettings.maxSizeBytes`,
+1 MiB to 1 GiB), the results fetched longest ago removed first, and gone when the program ends. On the web that is
+the only choice. On the Dart VM and in Flutter the package
+[`firebase_data_connect_dart_sqlite`](../../firebase_data_connect/firebase_data_connect_dart_sqlite/README.md)
+keeps it in SQLite files: `CacheSettings(store: sqliteCacheStore(directory))`. Those files hold the results in
+clear text, one file per user, deleted at sign-out; its README says what protects them and what does not. When a
+store cannot be used, the instance logs one warning and works without a cache.
+
+The cache is not the normalised entity cache of the official SDKs: two queries that return the same row hold two
+copies, and a new result of one does not change the other.
 
 ### Subscribe
 
@@ -188,6 +262,9 @@ instance fetches. Each call makes a new stream; any number of listeners may list
 
 - The first listener of an `operationId` on the instance causes one fetch and receives its result or its error. A
   failed first fetch is an error event on that listener's stream only, and the stream stays open.
+- With a [cache](#the-cache), that first listener gets the cached result of its user before the fetch answers,
+  whatever its age (`source` is `DataSource.cache`), and then the server's. The fetch of a stream always asks the
+  server.
 - While a listener exists, every successful `execute()` or `executeQuery` of a reference with the same id on this
   instance hands its data to every listener, each decoded by its own reference, each with its own copy.
 - A listener that joins later first gets the last data, unless the signed-in user changed, the Auth provider
@@ -343,8 +420,9 @@ would change. Your app then depends on `firebase_data_connect_dart` and `meta`.
 
 The generated connector class finds its instance with `FirebaseDataConnect.instanceFor`, which uses the default app
 of `firebase_app_dart`; initialise it first. Both libraries define `ConnectorConfig`, `OperationRef`, `QueryRef`, `MutationRef` and
-`QueryResult`; an app imports one, or the other with a prefix. `QueryFetchPolicy` and `DataSource` exist only in
-the FlutterFire-shaped library.
+`QueryResult`; an app imports one, or the other with a prefix. Both also define `CacheSettings` and `DataSource`
+(the FlutterFire-shaped ones have FlutterFire's fields); `QueryFetchPolicy` and `CacheStorage` exist only in the
+FlutterFire-shaped library, `FetchPolicy` and `CacheStore` only in the core.
 
 ```dart
 import 'package:firebase_app_dart/firebase_app_dart.dart';
@@ -368,7 +446,11 @@ Future<void> generatedSetup() async {
 Where it differs from FlutterFire (the full list is in [data_connect_parity.md](../data_connect_parity.md)):
 
 - `subscribe()` emits only what this instance fetched, and logs that once.
-- `cacheSettings` is accepted and ignored with a warning; `cacheOnly` fails with the error code `cacheMiss`.
+- `cacheSettings` turns on the cache of whole query results described [above](#the-cache), not FlutterFire's
+  entity cache. `CacheStorage.persistent` (the default off the web) needs a store: set
+  `FirebaseDataConnect.persistentCacheStore`, for example to `sqliteCacheStore(directory)` of
+  `firebase_data_connect_dart_sqlite`, before the first instance is made. Without one the cache is in memory and one
+  warning is logged. `cacheOnly` on a miss fails with the error code `cacheMiss`.
 - `DataConnectError` extends `firebase_app_dart`'s `FirebaseException`, so `on FirebaseException` with the
   FlutterFire class does not catch it, and `error.cause` holds the core `DataConnectException`.
 - A reference made before `useDataConnectEmulator` uses the emulator; streams from before the switch end with
@@ -395,9 +477,11 @@ verification kit measures. An `httpClient` can be passed for tests.
 - One `DataConnect` is one connector. Two instances are two connections (one HTTP/2 connection each on the VM).
 - Bodies over 16 MiB, nesting deeper than 100 levels and non-finite numbers fail with `invalid-response`.
 - No realtime subscriptions, no entity cache, no `Vector` values.
+- The cache holds whole query results: a mutation does not update a cached result (it ends its freshness), and a
+  result of an earlier run never answers `preferCache`. Nothing is persistent on the web.
 - Integers beyond ±(2^53 − 1) are refused in variables (on dart2js a number that large is sent as a `double`) and arrive rounded in results.
 - Generated code on the VM needs the rewrite command after each generate.
-- Realtime and the cache need production measurements first; the facts to probe are P1, P2 and P12 in
+- Realtime and the entity cache need production measurements first; the facts to probe are P1, P2, P12 and P16 in
   [data_connect_decisions.md](../data_connect_decisions.md).
 
 ## Troubleshooting

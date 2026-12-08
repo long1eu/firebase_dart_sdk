@@ -10,11 +10,11 @@ has the rules every product client follows. The comparison with the official SDK
 
 The document has five parts:
 
-1. departures from the upstream SDKs (numbers 1 to 10, 12, 13 and 15);
+1. departures from the upstream SDKs (numbers 1 to 10, 12, 13 and 15 to 18);
 2. a departure from the repository's shared rules (number 11);
-3. a departure from the core client's first design (number 14), so the entries are numbers 1 to 15;
-4. the alternatives considered, D1 to D17;
-5. the facts still to be measured against a real service, P1 to P15.
+3. a departure from the core client's first design (number 14), so the entries are numbers 1 to 18;
+4. the alternatives considered, D1 to D18;
+5. the facts still to be measured against a real service, P1 to P16.
 
 Which SDK each area follows:
 
@@ -95,22 +95,24 @@ production writes `3` or `3.0` is fact P5; the rule handles both.
 
 Implemented in: `value/json_values.dart` (`resultNumber`, `normalizedResult`), used by both `transport/grpc/struct_codec.dart` and `transport/rest/rest_decode.dart`.
 
-### 4. `cacheOnly` with no cache
+### 4. `cacheOnly` on a miss, and with no cache
 
-**What differs.** The core library has no fetch policy and no `DataSource` while there is no cache: `execute()`
-always asks the server. The FlutterFire-shaped library keeps `QueryFetchPolicy`, and its `cacheOnly` throws
-`DataConnectError` of kind `cacheMiss` without a network call; `preferCache` and `serverOnly` go to the server and
-report `DataSource.server`.
+**What differs.** `FetchPolicy.cacheOnly` throws a `DataConnectException` with the code `cacheMiss` and sends
+nothing when the cache has no result for the caller, and also when the instance has no cache (no `CacheSettings`,
+or a store that could not be used). Without a cache `preferCache` and `serverOnly` go to the server and report
+`DataSource.server`. The FlutterFire-shaped library maps its `QueryFetchPolicy` to the core's and reports the
+miss as a `DataConnectError` of kind `cacheMiss`.
 
 **The failure it fixes.** FlutterFire sends `cacheOnly` to the server (`FF/lib/src/core/ref.dart:281-296`); iOS
-returns null data, which typed code cannot tell from an empty result. JS answers a later `preferCache` from an
-implicit last-result map that never expires (`JS/core/query/QueryManager.ts:77-91,262-271`); that is not done here.
-The core API does not offer values it cannot honour: they are added, as an additive change, with the cache.
+returns null data, which typed code cannot tell from an empty result; JS throws `other`, which an application cannot
+tell from any other failure. JS also answers a later `preferCache` from an implicit last-result map that never
+expires when no cache is configured (`JS/core/query/QueryManager.ts:77-91,262-271`); that is not done here.
 
-**Pinned by.** `query_execute_test.dart`: "execute asks the server again: no result is kept", "the core library
-exports no cache vocabulary"; `compat/compat_test.dart`: "through a ref: cacheOnly is cacheMiss with no call".
+**Pinned by.** `cache/cache_policy_test.dart`: the group "without a cache" and "nothing cached: preferCache and
+serverOnly ask the server, cacheOnly is cache-miss without a request"; `query_execute_test.dart`: "execute asks the
+server again: no result is kept"; `compat/compat_test.dart`: "through a ref: cacheOnly is cacheMiss with no call".
 
-Implemented in: `api/refs.dart` (`QueryRef.execute`); the compat policy is `compat/refs.dart`.
+Implemented in: `api/data_connect.dart` (`DataConnect.fetchQuery`); the compat mapping is `compat/refs.dart`.
 
 ### 5. REST error codes from the body first
 
@@ -257,6 +259,112 @@ in `_firebase_transport_grpc_dart/test/channel_test.dart`.
 
 Implemented in: `transport/grpc/grpc_transport.dart` (`GrpcTransport._failureOf`).
 
+### 16. The cache of a user is bound to the start of a request
+
+**What differs.** The cache has one partition per user id and one for requests made with nobody signed in. A cache
+read answers only from the partition of the user who is signed in when the call is made. A response is stored only
+when three things hold: the user is the same when the response arrives as when the request started; no change of
+user was seen in between (a switch to another user and back counts); and the Auth token the request carried named
+that user, or it carried no Auth token and nobody is signed in. Otherwise the caller still gets its response and
+nothing is stored. A caller that holds a token and has no user id (an access token of a service account, a provider
+that does not say who the user is) has no cache: it reads nothing and stores nothing, decided for each request. A
+caller with nobody signed in asks its provider for the token before a cache read, and gets no cache when the provider
+fails or does not answer within two seconds. An instance whose provider cannot report changes of user has no cache.
+
+What the runner reports about the token of the attempt that got the answer (`RequestTokens.authUserId`, departure 1)
+is what the third condition reads; the cache keeps no second record of who the user is.
+
+**The failure it fixes.** JS and iOS store a response under whoever is signed in when it arrives
+(`JS/cache/Cache.ts:109-116`, `IOS/Cache/Cache.swift:89,139-173`): a response that A's request started and that
+arrives after B signed in is B's cached result from then on. Android stores it under the user captured before the
+call (`AND/core/DataConnectGrpcRPCs.kt:235,258`), which is right but writes into the cache of a user who has
+already signed out.
+
+**Pinned by.** `cache/isolation_suite.dart` (rules I1 to I9 by name, run by `cache/memory_isolation_test.dart` and,
+on real SQLite files, by `firebase_data_connect_dart_sqlite/test/sqlite_isolation_test.dart`);
+`cache/isolation_sweep.dart` (every position of an announced or silent change of user around one request, with ID
+tokens and with opaque tokens); `cache/grpc_cache_identity_test.dart` (the same cases against a `package:grpc`
+server that answers with the user its Auth header names); `cache/cache_policy_test.dart`: "a provider that does not
+answer keeps a caller without a user from the cache after two seconds".
+
+Implemented in: `cache/query_cache.dart` (`QueryCache.partitionFor`, `holdsNoToken`), `api/data_connect.dart`
+(the store rule after a query), `retry.dart` (`RunOutcome`).
+
+### 17. What "fresh" means
+
+**What differs.** A cached result answers `preferCache` only while it is fresh, and fresh means: this instance
+fetched it, at most `maxAge` ago on the monotonic clock of the run, and since then the instance sent no mutation
+and saw no token event. So:
+
+- a result of an earlier run of the program, or one that another instance or process stored, is never fresh,
+  whatever `maxAge` is. `cacheOnly` returns it, and `subscribe()` gives it as the first event;
+- a mutation of the instance ends the freshness of everything fetched before it was sent or before it ended,
+  whether it succeeded or failed;
+- a token event for the same user (a refresh, new claims) ends the freshness of everything fetched before it;
+- the default `maxAge` is zero: nothing is fresh, and `preferCache` always asks the server (as upstream).
+
+Nothing about freshness is written to a store.
+
+**The failure it fixes.** Upstream compares the wall clock with a stored time (`JS/cache/ResultTree.ts:36-45`,
+`AND/sqlite/DataConnectCacheDatabase.kt:779-783`, `IOS/Cache/Cache.swift:113-115`): a device clock set back makes
+an old result fresh for as long as the user likes. No upstream SDK connects mutations with the cache
+(`JS/api/Mutation.ts:80-124`), so with a `maxAge` of five minutes a list read after the user's own insert is the list
+from before it. And a result fetched with claims the user no longer has stays fresh upstream.
+
+The cost: `preferCache` at the start of an app always asks the server. An app that wants the last result on screen
+first uses `cacheOnly` or `subscribe()`.
+
+**Pinned by.** `cache/cache_policy_test.dart`: "the wall clock does not make a result fresh or old", "a result of
+an earlier instance is not fresh, though the clocks say it is young", "an entry another writer stored under the same
+key is not taken for a fresh one", "at exactly maxAge a result is fresh", the groups "mutations" and "token events";
+`cache/isolation_suite.dart`: "a token event of the same user keeps the partition; preferCache asks the server,
+cacheOnly still answers (I8)", "close keeps the results; the next instance reads them with cacheOnly only".
+
+Implemented in: `cache/query_cache.dart` (`IdentityPartition`: the write id, generation and time of each entry it
+wrote, in memory).
+
+### 18. A user's cache is deleted when the user leaves; the rules of a cache file
+
+**What differs.** When the signed-in user changes to another user or to nobody, the partition of the user who left
+is deleted: the memory store forgets it and the SQLite store deletes the file. The sign-in of a user also deletes
+the files that other users left in the same scope (a sign-out that happened while no instance was running). The
+results fetched with nobody signed in are kept across sign-ins. `clearCache()` deletes every partition of the
+instance's scope, and `clearSqliteCache(directory)` every cache file in a directory.
+
+The SQLite store (`firebase_data_connect_dart_sqlite`) writes clear text, as Android and iOS do, and holds to these
+rules, each of which means "no cache" when it cannot be met, never a cache with weaker protection:
+
+- a file is named by SHA-256 digests of the scope and of the user id; the store is given digests, never an
+  operation name or variables;
+- on macOS and Linux the directory is created with mode 0700 and a file with mode 0600, set before SQLite opens it;
+  an existing directory that its group or others can write to is refused, and so is a file whose mode cannot be set;
+- a directory or file that is a link is refused on every platform;
+- a file that is not a cache of this schema version, or is damaged, is deleted and never moved aside;
+- one user's results are bounded in size (16 MiB in memory, 64 MiB in SQLite by default), oldest first out.
+
+When a store fails, the instance logs one warning with a fixed text and the type of the failure, never a path or a
+user id, and goes on without a cache; after three failures in a row it stops using the store.
+
+**The failure it fixes.** No upstream SDK deletes anything at sign-out: on Android the rows of every user who ever
+signed in stay in one database that Auto Backup copies (`AND/CacheSettings.kt:53-56`), and on iOS every user's file
+stays under `Documents`. On a shared device the next user of the app, or anyone who reads its backup, finds them.
+
+What it does not fix: deletion removes the file, not the blocks of a flash disk; a user who signs out while no
+instance runs keeps a file until the next sign-in, `clearCache()` or `clearSqliteCache`; and on Android, iOS and
+Windows no mode is set, so the app sandbox or the user profile is the only protection there. Nothing of the SQLite
+store has run on those three platforms.
+
+**Pinned by.** `cache/isolation_suite.dart`: "a sign-out deletes the partition of the user when it is announced,
+before any query (I3)", "a switch to another user deletes the partition of the first (I3)", "the sign-in of B
+deletes the file A left while no instance ran (I4)", "clearCache deletes every partition of the scope, and a
+response in flight is not stored after it"; `cache/cache_policy_test.dart`: the group "the store";
+`firebase_data_connect_dart_sqlite/test/file_rules_test.dart`, `test/sqlite_cache_store_test.dart` and
+`test/two_processes_test.dart` (two isolates and two processes on one file; a file deleted by another process's
+sign-in while this one has it open).
+
+Implemented in: `cache/query_cache.dart`, `cache/memory_cache_store.dart`; the SQLite store is
+`firebase_data_connect_dart_sqlite/lib/src/sqlite_cache_store.dart` and `cache_files.dart`.
+
 ## Departure from the shared rules
 
 ### 11. The API key in the REST URL
@@ -308,7 +416,7 @@ Each row gives the reason against every candidate not chosen.
 | D3 | Message classes on the web | (a) generated classes via proto3 JSON on both platforms; (b) generated classes on the VM, a JSON decoder on the web | (b) | (a) puts `package:protobuf` into every web build, round-trips data through `Struct` doubles, and drops unknown error-extension keys on the web too, where (b) keeps them |
 | D4 | gRPC channel | (a) the shared `_firebase_transport_grpc_dart`; (b) copy Firestore's three files into this package | (a) | Against (b): a third copy of the keepalive code, outside the package the shared design owns |
 | D5 | Service stubs | (a) generate them; (b) messages only | (b) | Calls go through `GrpcCaller` with an `RpcMethod`, so stubs would be dead generated code |
-| D6 | Entity cache in 0.1.0 | (a) none; (b) memory; (c) persistent | (a) | The emulator sends no entity metadata, so neither (b) nor (c) could be tested locally; (c) also needs a store per platform. Queries are correct without a cache |
+| D6 | Entity cache in 0.1.0 | (a) none; (b) memory; (c) persistent | (a) | Superseded by D18 after 0.1.0. The reason at the time: the emulator sends no entity metadata, so neither (b) nor (c) could be tested locally; (c) also needs a store per platform. Queries are correct without a cache |
 | D7 | Unary retry rule | (a) Android's (force both, always retry); (b) JS's (force Auth, retry if this call's token is new); (c) no retry (iOS); (d) departure 1 | (d) | Against (a): an attestation per failure; against (b): a token revoked server-side is never refreshed; against (c): one expired token fails the call |
 | D8 | Package name | (a) `firebase_data_connect_dart`; (b) `firebase_dataconnect_dart` | (a) | The repository names packages `<FlutterFire name>_dart`, and FlutterFire's is `firebase_data_connect` |
 | D9 | `x-client-version` | (a) `dart/<ver>`; (b) `flutter/<ver>` (FlutterFire); (c) `web/<ver>` on the web (JS) | (a) | (b) is wrong for programs without Flutter; (c) is wrong on the VM and different per platform. Acceptance is fact P8 |
@@ -320,6 +428,7 @@ Each row gives the reason against every candidate not chosen.
 | D15 | Fetch policies with no cache | (a) JS (implicit last-result map); (b) Android (server; `cacheOnly` throws); (c) iOS (server; `cacheOnly` returns null) | (b) | Two SDKs go to the server for `preferCache`; a throw with a public code is the only `cacheOnly` result typed code can handle |
 | D16 | App mapping in the override package | (a) Storage's `dartAppFor`; (b) Database's; (c) a shared library | (b)'s behaviour, through a copy of Storage's | When this row was written, (a) could not add a token provider to an app another package created; Storage's copy has since gained that, and differs from Database's only by `TokenOnChangeProvider`, which puts the token into the change events for the realtime connection. Data Connect reads those events as signals only, so the override package copies Storage's (as the Functions adapter does) and is listed among its copies. (c) cannot live in the pure-Dart shared packages and would change five adapters |
 | D17 | gRPC buffering before the size cap | (a) accept it; (b) check the announced length in the shared connection wrapper | (b), falling back to (a) | Against (a) when (b) is possible: a peer could make the client allocate up to 4 GiB. (b) is built: `InboundLimitStream` in `_firebase_transport_grpc_dart` follows the gRPC framing of the incoming data and ends the call with `RESOURCE_EXHAUSTED` before the buffer is allocated, which the client reports as `invalid-response`. It was checked in the source and not measured against a hostile peer |
+| D18 | The shape of the cache | (a) a normalised entity cache, as upstream; (b) whole query results per operation and variables, with the store behind an interface (memory in the core, SQLite in a sibling package, nothing persistent on the web); (c) a store inside the core package | (b) | Against (a): it is built on entity metadata that the emulator does not send and nobody has seen from production (P12); it can follow once that is measured, behind the same store interface. Against (c): every user of the client would depend on `package:sqlite3`, and the web build cannot. With (b) a mutation cannot update a cached result, so it ends the freshness of all of them (departure 17). The server's max age is not read (P16), as on Android |
 
 ## Facts still to be measured
 
@@ -342,3 +451,4 @@ as noted.
 | P12 | Entity metadata with and without `clientCache` | B | the cache release |
 | P14 | `UNAUTHENTICATED` on a mutation is returned before the operation runs | B | departure 1 for mutations |
 | P15 | The form of a refusal caused by App Check, so that the App Check token can be invalidated when the backend names it | B | departure 1 |
+| P16 | Whether a production response carries a max age (`extensions.dataConnect[].maxAge`, or iOS's `ttl`), and for which connectors | B | reading the server's max age (D18) |
