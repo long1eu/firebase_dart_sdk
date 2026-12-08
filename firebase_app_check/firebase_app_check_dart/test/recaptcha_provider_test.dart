@@ -547,6 +547,35 @@ void main() {
       });
     });
 
+    test('a late token is dropped by the mint step itself, also when the '
+        'monotonic clock says that time is left', () {
+      fakeAsync((FakeAsync async) {
+        final Completer<String> check = Completer<String>();
+        // Clocks that do not follow fake time: the deadline timer fires at 7 s while the
+        // monotonic clock stands still, so "time left" is 7 s and the check for it lets the late
+        // token through. Only the guard of the mint step stands between that token and a request.
+        final AppCheckRig rig = AppCheckRig.recaptcha(
+          presenter: FakeRecaptchaPresenter((_) => check.future),
+          script: <ScriptStep>[ScriptStep.token(fakeAppCheckToken)],
+          clocks: FakeClocks(),
+          useStore: false,
+          autoRefresh: false,
+        );
+        final List<AppCheckToken> announced = <AppCheckToken>[];
+        rig.appCheck.onTokenChange.listen(announced.add);
+        final _Outcome outcome = _Outcome(rig.appCheck.getToken());
+        async.elapse(const Duration(seconds: 7));
+        expect(outcome.failure.code, 'recaptcha-error');
+        expect(outcome.failure.message, _timeout);
+
+        check.complete('fake-late-recaptcha-token');
+        async.elapse(const Duration(seconds: 30));
+        expect(rig.client.requests, isEmpty, reason: 'not exchanged');
+        expect(announced, isEmpty, reason: 'not cached');
+        rig.tearDownInFake(async);
+      });
+    });
+
     test('a presenter that fails after the deadline changes nothing', () {
       fakeAsync((FakeAsync async) {
         final Completer<String> check = Completer<String>();

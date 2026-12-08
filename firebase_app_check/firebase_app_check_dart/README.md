@@ -115,8 +115,11 @@ final FirebaseAppCheck appCheck = FirebaseAppCheck(
   checks with a real key (a real exchange, a refused one, the time to the first token, two keys on one page, a page
   with the content security policy below) are still to be done; until then treat it as a preview.
 - Nothing is loaded when the provider or `FirebaseAppCheck` is created. Google's script
-  (`https://www.google.com/recaptcha/enterprise.js`) is added to the page at the first token request, once per site
-  key. Every App Check token uses a new reCAPTCHA token with the action `fire_app_check`, as the official JS SDK.
+  (`https://www.google.com/recaptcha/enterprise.js`) is added to the page at the first token request. While the
+  checks work it is loaded once per site key. After a check that reCAPTCHA refused, the next attempt loads the
+  script again; the script element of the earlier load is removed first, so the page holds at most one script
+  element of this package per site key (Google's script may add elements of its own). Every App Check token uses a
+  new reCAPTCHA token with the action `fire_app_check`, as the official JS SDK.
 - One token request has 7 seconds for the script, the reCAPTCHA token and the exchange together. A script that is
   still loading when the time ends keeps loading (for up to 30 seconds), so a later request finds it. On a slow first
   load the first request can fail with `recaptcha-error`; the automatic refresh and the next request try again.

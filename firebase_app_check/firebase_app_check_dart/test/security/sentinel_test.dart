@@ -9,6 +9,10 @@
 // window of each one is searched for (in any case), so a part of a secret is caught as well as the
 // whole (5.11 rule 7: "or part of one"). Print output is captured and must stay empty, and no store
 // write may hold the debug token or the API key. None of them is a real token or key.
+//
+// Part three does the same for the reCAPTCHA Enterprise provider: the reCAPTCHA token of the page
+// is a credential like the debug token, and what a page-defined `grecaptcha` throws is page text.
+// Neither may reach a log line, an exception, a seam result, an object text or the store.
 import 'dart:async';
 import 'dart:convert';
 
@@ -17,7 +21,11 @@ import 'package:firebase_app_check_dart/firebase_app_check_dart.dart';
 import 'package:firebase_app_check_dart/src/app_check_token.dart';
 import 'package:firebase_app_check_dart/src/token_record.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
+import 'package:firebase_app_check_dart/src/provider.dart'
+    show uncheckedRecaptchaEnterpriseProvider;
 import 'package:http/http.dart' as http;
+import 'package:secure_flow/secure_flow.dart'
+    show RecaptchaFailure, RecaptchaFailureReason, RecaptchaRequest;
 import 'package:test/test.dart';
 
 import '../support/fakes.dart';
@@ -41,6 +49,15 @@ const String _callbackSentinel = 'Cb3hY7nQ2wX9zK5rV8mT';
 /// The marker in the text of the client's exception (T5b).
 const String _markerSentinel = 'Mk4tB9xQ7wZ2jF6d';
 
+/// The reCAPTCHA token the presenter returns.
+const String _recaptchaSentinel = 'Rc6uD3jW8eF1oA7iG4bS9yH2xM5kP0qV';
+
+/// The text of what the presenter (a page-defined `grecaptcha`) throws.
+const String _pageSentinel = 'Pg2fU6cJ9aE4oW7i';
+
+/// The reCAPTCHA site key. It is public, and still no text of the package repeats it.
+const String _siteKeySentinel = '6LSk3nV7dZ1qY9tB5hX2mC8wJ4rF0gUe';
+
 const List<String> _sentinels = <String>[
   _debugSentinel,
   _apiKeySentinel,
@@ -48,6 +65,9 @@ const List<String> _sentinels = <String>[
   _serverSentinel,
   _callbackSentinel,
   _markerSentinel,
+  _recaptchaSentinel,
+  _pageSentinel,
+  _siteKeySentinel,
 ];
 
 /// The window length: a part of a secret this long is a leak.
@@ -68,11 +88,14 @@ List<String> _windowsOf(List<String> secrets) {
 /// What no printable text may contain, compared in lower case.
 final List<String> _needles = _windowsOf(_sentinels);
 
-/// What no store write may contain: the debug token and the API key. (The store keeps the App
-/// Check token by design.)
+/// What no store write may contain: the debug token, the API key, the reCAPTCHA token, the page
+/// text and the site key. (The store keeps the App Check token by design.)
 final List<String> _storeNeedles = _windowsOf(<String>[
   _debugSentinel,
   _apiKeySentinel,
+  _recaptchaSentinel,
+  _pageSentinel,
+  _siteKeySentinel,
 ]);
 
 /// The labels of [texts] that hold one of [needles], with the needle.
@@ -110,6 +133,17 @@ final class _LeakyError implements Exception {
   String toString() =>
       '_LeakyError in $where: $_callbackSentinel $_tokenSentinel '
       '$_debugSentinel key=$_apiKeySentinel $_exchangeUrl';
+}
+
+/// An exception whose text quotes the reCAPTCHA token and page text, as a page-defined
+/// `grecaptcha` could throw.
+final class _LeakyPageError implements Exception {
+  const _LeakyPageError();
+
+  @override
+  String toString() =>
+      '_LeakyPageError: $_pageSentinel $_recaptchaSentinel $_siteKeySentinel '
+      'key=$_apiKeySentinel';
 }
 
 /// Every text a caller can print, collected from the outcomes of one scenario.
@@ -416,6 +450,36 @@ void _expectExactRequestFailedLines(AppCheckRig rig, String code) {
     expect(line, isNot(contains('Error')), reason: 'no cause type');
     expect(line, isNot(contains('_Leaky')), reason: 'no cause type');
   }
+}
+
+/// A reCAPTCHA Enterprise rig with the sentinel site key and API key and a [ScriptedStore]. Its
+/// presenter answers with [answer], or with the reCAPTCHA sentinel; its script is [steps] copies
+/// of [step].
+AppCheckRig _recaptchaRig(
+  FakeAsync async, {
+  required ScriptStep Function() step,
+  Future<String> Function(RecaptchaRequest request)? answer,
+  int steps = 8,
+}) => AppCheckRig.recaptcha(
+  siteKey: _siteKeySentinel,
+  presenter: FakeRecaptchaPresenter(answer ?? (_) async => _recaptchaSentinel),
+  options: _sentinelOptions(),
+  fakeTime: async,
+  store: ScriptedStore(),
+  script: <ScriptStep>[for (int i = 0; i < steps; i++) step()],
+);
+
+/// The sentinels did reach the request: the reCAPTCHA token in the body, the API key in the
+/// header; the site key went to the presenter only.
+void _expectRecaptchaSent(AppCheckRig rig) {
+  expect(rig.client.requests, isNotEmpty);
+  expect(
+    rig.client.jsonOf(0)['recaptcha_enterprise_token'],
+    _recaptchaSentinel,
+  );
+  expect(rig.client.bodyOf(0), isNot(contains(_siteKeySentinel)));
+  expect(rig.client.requests.first.headers['X-Goog-Api-Key'], _apiKeySentinel);
+  expect(rig.presenter!.requests.first.siteKey, _siteKeySentinel);
 }
 
 /// A custom rig with the sentinel API key, no store, calling [getToken].
@@ -951,6 +1015,328 @@ void main() {
         exposure.text('log', line.message);
       }
       exposure.expectClean();
+    });
+  });
+
+  group('every failure of 5.9, reCAPTCHA Enterprise provider', () {
+    test('the reCAPTCHA sentinel is a token the provider accepts', () {
+      expect(_recaptchaSentinel, matches(RegExp(r'^[A-Za-z0-9_-]+$')));
+      _scenario(
+        build: (FakeAsync async) =>
+            _recaptchaRig(async, step: () => ScriptStep.token(_tokenSentinel)),
+        before: (FakeAsync async, AppCheckRig rig, _Exposure exposure) {
+          final ScriptedStore store = rig.scriptedStore;
+          store.failures[StoreOp.write] = const _LeakyError('the store write');
+          store.failures[StoreOp.update] = const _LeakyError(
+            'the store update',
+          );
+        },
+        expectedCodes: const <String>{},
+        after: (AppCheckRig rig, _Exposure exposure) {
+          _expectRecaptchaSent(rig);
+          expect(rig.logger.text, contains('App Check token store failed'));
+        },
+      );
+    });
+
+    test('a success: the store gets the App Check token and nothing of the '
+        'reCAPTCHA token', () {
+      _withoutPrint(
+        () => fakeAsync((FakeAsync async) {
+          final AppCheckRig rig = _recaptchaRig(
+            async,
+            step: () => ScriptStep.token(_tokenSentinel),
+          );
+          final _Exposure exposure = _Exposure()
+            ..outcome('getToken', _run(async, rig.appCheck.getToken()))
+            ..outcome(
+              'getLimitedUseToken',
+              _run(async, rig.appCheck.getLimitedUseToken()),
+            );
+          async.elapse(const Duration(seconds: 1));
+          _collectObjects(
+            rig,
+            exposure,
+            const <AppCheckToken>[],
+            const <AppCheckTokenResult>[],
+          );
+          _expectRecaptchaSent(rig);
+          expect(
+            rig.scriptedStore.values.values.join(),
+            contains(_tokenSentinel),
+            reason: 'the store received a write, so its check saw one',
+          );
+          exposure.expectClean();
+          _expectStoreClean(rig.store);
+          rig.tearDownInFake(async);
+        }),
+      );
+    });
+
+    test('fetch-network-error', () {
+      _scenario(
+        build: (FakeAsync async) => _recaptchaRig(
+          async,
+          step: () => ScriptStep.fail(const _LeakyError('the client')),
+        ),
+        expectedCodes: <String>{'fetch-network-error', 'throttled'},
+        after: (AppCheckRig rig, _Exposure _) {
+          _expectRecaptchaSent(rig);
+          _expectExactRequestFailedLines(rig, 'fetch-network-error');
+        },
+      );
+    });
+
+    test('fetch-timeout', () {
+      _scenario(
+        build: (FakeAsync async) =>
+            _recaptchaRig(async, step: ScriptStep.pending),
+        expectedCodes: <String>{'fetch-timeout', 'throttled'},
+        after: (AppCheckRig rig, _Exposure _) {
+          _expectRecaptchaSent(rig);
+          _expectExactRequestFailedLines(rig, 'fetch-timeout');
+        },
+      );
+    });
+
+    test('fetch-status-error, with the echoed reCAPTCHA token redacted', () {
+      _scenario(
+        build: (FakeAsync async) => _recaptchaRig(
+          async,
+          step: () => ScriptStep.respond(
+            403,
+            body: jsonEncode(<String, Object>{
+              'error': <String, Object>{
+                'code': 403,
+                'message':
+                    '$_serverSentinel: token $_recaptchaSentinel '
+                    '(${_recaptchaSentinel.toUpperCase()}) has a low score.',
+                'status': 'PERMISSION_DENIED',
+              },
+            }),
+          ),
+        ),
+        expectedCodes: <String>{'fetch-status-error', 'throttled'},
+        after: (AppCheckRig rig, _Exposure exposure) {
+          _expectRecaptchaSent(rig);
+          final FirebaseAppCheckException error = exposure.exceptions
+              .firstWhere(
+                (FirebaseAppCheckException e) => e.serverMessage != null,
+              );
+          expect(
+            error.serverMessage,
+            '$_serverSentinel: token <redacted> (<redacted>) has a low score.',
+          );
+          expect(rig.logger.text, contains('(HTTP 403, PERMISSION_DENIED)'));
+        },
+      );
+    });
+
+    final Map<String, (ScriptStep Function(), String)> parseErrors =
+        <String, (ScriptStep Function(), String)>{
+          'a body that is not JSON': (
+            () => ScriptStep.respond(
+              200,
+              body: 'not json: $_tokenSentinel $_recaptchaSentinel',
+            ),
+            'a body that is not JSON',
+          ),
+          'the reCAPTCHA token as the token': (
+            () => ScriptStep.respond(200, body: _tokenBody(_recaptchaSentinel)),
+            'an invalid token',
+          ),
+          'the reCAPTCHA token inside a longer token': (
+            () => ScriptStep.respond(
+              200,
+              body: _tokenBody('eyJ.${_recaptchaSentinel.toUpperCase()}.sig'),
+            ),
+            'an invalid token',
+          ),
+          'an oversized body': (
+            () => ScriptStep.respond(
+              200,
+              body: _tokenBody(_recaptchaSentinel).padRight(17 * 1024),
+            ),
+            'an oversized body',
+          ),
+        };
+    parseErrors.forEach((String name, (ScriptStep Function(), String) row) {
+      final (ScriptStep Function() step, String problem) = row;
+      test('fetch-parse-error: $name', () {
+        _scenario(
+          build: (FakeAsync async) => _recaptchaRig(async, step: step),
+          expectedCodes: <String>{'fetch-parse-error', 'throttled'},
+          after: (AppCheckRig rig, _Exposure exposure) {
+            _expectRecaptchaSent(rig);
+            expect(
+              exposure.messages,
+              contains('The App Check server answered with $problem.'),
+            );
+          },
+        );
+      });
+    });
+
+    // What the presenter (the page) can do instead of giving a usable token. Whatever it throws
+    // quotes every secret; nothing of it may be kept.
+    final Map<String, Future<String> Function(RecaptchaRequest)> stepFailures =
+        <String, Future<String> Function(RecaptchaRequest)>{
+          for (final RecaptchaFailureReason reason
+              in RecaptchaFailureReason.values)
+            'a RecaptchaFailure (${reason.name})': (_) async =>
+                throw RecaptchaFailure(
+                  reason,
+                  'page text $_pageSentinel $_recaptchaSentinel '
+                  'key=$_apiKeySentinel',
+                ),
+          'an Exception': (_) async => throw const _LeakyPageError(),
+          'an Error thrown before a future exists': (_) =>
+              throw StateError('$_pageSentinel $_recaptchaSentinel'),
+          'something that is not an Exception or Error':
+              // ignore: only_throw_errors
+              (_) async => throw '$_pageSentinel $_recaptchaSentinel',
+          'an empty token': (_) async => '',
+          'a token over 16 KiB': (_) async => _recaptchaSentinel * 600,
+          'a check that never answers': (_) => Completer<String>().future,
+        };
+    stepFailures.forEach((
+      String name,
+      Future<String> Function(RecaptchaRequest) answer,
+    ) {
+      test('recaptcha-error: $name', () {
+        _scenario(
+          build: (FakeAsync async) => _recaptchaRig(
+            async,
+            answer: answer,
+            step: () => ScriptStep.token(_tokenSentinel),
+          ),
+          expectedCodes: <String>{'recaptcha-error', 'throttled'},
+          after: (AppCheckRig rig, _Exposure exposure) {
+            expect(rig.client.requests, isEmpty, reason: 'nothing was sent');
+            expect(rig.presenter!.requests, isNotEmpty);
+            for (final FirebaseAppCheckException error in exposure.exceptions) {
+              expect(error.cause, isNull, reason: 'no cause is kept');
+              expect(error.serverMessage, isNull);
+            }
+            expect(
+              exposure.messages.where(
+                (String m) => m.startsWith('The App Check reCAPTCHA provider '),
+              ),
+              isNotEmpty,
+            );
+            _expectExactRequestFailedLines(rig, 'recaptcha-error');
+          },
+        );
+      });
+    });
+
+    test('recaptcha-error: the time ends, and the late token goes nowhere', () {
+      _withoutPrint(
+        () => fakeAsync((FakeAsync async) {
+          final Completer<String> check = Completer<String>();
+          final AppCheckRig rig = _recaptchaRig(
+            async,
+            answer: (_) => check.future,
+            step: () => ScriptStep.token(_tokenSentinel),
+          );
+          final List<AppCheckToken> events = <AppCheckToken>[];
+          final List<AppCheckTokenResult> seamEvents = <AppCheckTokenResult>[];
+          rig.appCheck.onTokenChange.listen(events.add);
+          rig.appCheck.tokenProvider.onTokenChanged.listen(seamEvents.add);
+          final _Exposure exposure = _Exposure()
+            ..outcome('getToken', _run(async, rig.appCheck.getToken()));
+          check.complete(_recaptchaSentinel);
+          async.elapse(const Duration(seconds: 30));
+          expect(rig.client.requests, isEmpty, reason: 'the late token');
+          expect(events, isEmpty);
+          // The next request is a new check, and its token is exchanged.
+          exposure.outcome(
+            'seam getToken',
+            _run(
+              async,
+              rig.appCheck.tokenProvider.getToken(forceRefresh: false),
+            ),
+          );
+          _collectObjects(rig, exposure, events, seamEvents);
+
+          expect(exposure.codes, contains('recaptcha-error'));
+          exposure.expectClean();
+          _expectStoreClean(rig.store);
+          rig.tearDownInFake(async);
+        }),
+      );
+    });
+
+    test('app-check-closed while the check or the exchange waits', () {
+      for (final bool duringCheck in <bool>[true, false]) {
+        _withoutPrint(
+          () => fakeAsync((FakeAsync async) {
+            final Completer<String> check = Completer<String>();
+            final AppCheckRig rig = _recaptchaRig(
+              async,
+              answer: duringCheck ? (_) => check.future : null,
+              step: ScriptStep.pending,
+            );
+            final _Exposure exposure = _Exposure();
+            final AppCheckTokenProvider seam = rig.appCheck.tokenProvider;
+            ({Object? value, Object? error})? public;
+            ({Object? value, Object? error})? fromSeam;
+            rig.appCheck.getToken().then<void>(
+              (AppCheckToken token) => public = (value: token, error: null),
+              onError: (Object error) => public = (value: null, error: error),
+            );
+            seam
+                .getToken(forceRefresh: false)
+                .then<void>(
+                  (AppCheckTokenResult result) =>
+                      fromSeam = (value: result, error: null),
+                );
+            async.elapse(const Duration(seconds: 1));
+            _run(async, rig.appCheck.close());
+            if (duringCheck) {
+              check.complete(_recaptchaSentinel);
+              async.elapse(const Duration(seconds: 10));
+            }
+
+            exposure
+              ..outcome('waiting getToken', public!)
+              ..outcome('waiting seam getToken', fromSeam!);
+            _collectObjects(
+              rig,
+              exposure,
+              const <AppCheckToken>[],
+              const <AppCheckTokenResult>[],
+            );
+
+            expect(exposure.codes, contains('app-check-closed'));
+            if (duringCheck) {
+              expect(rig.client.requests, isEmpty);
+            } else {
+              _expectRecaptchaSent(rig);
+            }
+            exposure.expectClean();
+            _expectStoreClean(rig.store);
+            rig.tearDownInFake(async);
+          }),
+        );
+      }
+    });
+
+    test('a malformed site key (ArgumentError) and the provider text', () {
+      const String badKey = 'Bk8 $_pageSentinel<script>';
+      final _Exposure exposure = _Exposure();
+      try {
+        uncheckedRecaptchaEnterpriseProvider(badKey);
+        fail('expected an ArgumentError');
+      } on ArgumentError catch (error) {
+        exposure.outcome('constructor', (value: null, error: error));
+      }
+      exposure
+        ..text(
+          'provider',
+          '${uncheckedRecaptchaEnterpriseProvider(_siteKeySentinel)}',
+        )
+        ..expectClean();
     });
   });
 
