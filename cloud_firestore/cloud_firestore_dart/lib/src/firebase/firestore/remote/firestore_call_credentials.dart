@@ -91,6 +91,16 @@ class FirestoreCallCredentials {
       throw const GrpcError.unavailable(
         'The signed-in user changed while the request was being authorized',
       );
+    } on TimeoutException catch (_) {
+      // The provider did not answer in time: the token is not bad, so not unauthenticated (which would make the next
+      // attempt a forced refresh against a provider that is already not answering).
+      Log.w(
+        tag,
+        'Failed to get token: the auth provider did not answer in time',
+      );
+      throw const GrpcError.unavailable(
+        'The auth provider did not answer in time',
+      );
     } catch (e, stackTrace) {
       // The text of the provider's error is logged and passed on with anything that looks like a token removed
       // (a provider may quote the token it could not use). The stack trace only goes to the debug log.

@@ -65,6 +65,17 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
     _tokenSubscription?.cancel();
     _tokenSubscription = null;
     _wasUnsubscribed = true;
+    _cancelPendingPublish();
+  }
+
+  /// The last listener left (the client's shutdown): a delayed publication is dropped with its timer, and the
+  /// requests that wait for it fail at once.
+  void _cancelPendingPublish() {
+    _pendingPublishTimer?.cancel();
+    _pendingPublishTimer = null;
+    final Completer<void>? pending = _pendingPublish;
+    _pendingPublish = null;
+    pending?.complete();
   }
 
   /// Stream that will receive credential changes (sign-in / sign-out, token
@@ -95,7 +106,8 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
 
   /// The delayed publication of an unannounced user, while one is waiting: requests that find the provider on another
   /// user meanwhile wait for it instead of publishing themselves.
-  Future<void>? _pendingPublish;
+  Completer<void>? _pendingPublish;
+  Timer? _pendingPublishTimer;
 
   /// The listener registered with FirebaseApp; used to stop receiving auth
   /// changes once changeListener is removed.
@@ -104,15 +116,25 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
     _onUserChange.add(getUser());
   }
 
-  /// Fetches the token for the user last published on [onChange] when the request asked for it (the request's
-  /// user).
+  /// Fetches the token for the request's user: the user last published on [onChange] at the moment this getter is
+  /// called (for a stream, when gRPC asks for its metadata, which may be after the stream was started).
   ///
   /// Second line against a provider that shows a new user before it announces it, or never announces it (a failed
-  /// write of a sign-in): the provider's uid is compared with the request's user before and after each fetch. When
-  /// they differ the provider's user is published on [onChange] (unless the provider announced it itself), so the
-  /// client switches to it, and the request fails with [CredentialsUserChangedException]: a token fetched while the
-  /// user changed is never given to a request of the earlier user. The request is tried again after the switch and
-  /// fetches the token of the new user. A provider that names no user (a null uid throughout) is never compared.
+  /// write of a sign-in): the provider's uid and the last published user are compared with the request's user before
+  /// and after each fetch. When they differ the provider's user is published on [onChange] (unless the provider
+  /// announced it itself), so the client switches to it, and the request fails with
+  /// [CredentialsUserChangedException] instead of getting the token.
+  ///
+  /// What holds, and what does not:
+  /// - No write of the earlier user's queue goes out with the new user's token. A stream started for the earlier
+  ///   user whose token is asked for after the new user was published opens as the new user, but only its handshake
+  ///   or listen goes on it before the client's switch closes it; the queued writes are not sent on it.
+  /// - The Listen and Write streams retry the failed request after the switch. A unary call (Lite, an aggregation,
+  ///   the reads of a transaction) gets `UNAVAILABLE` as its result.
+  /// - A change from A to B and back to A inside one fetch, with nothing announced, is not seen: the uid is A at
+  ///   both comparisons, and the token is not read (no claim is used), so the request may get B's token.
+  ///
+  /// A provider that names no user (a null uid throughout) is never compared.
   @override
   Future<String?> get token async {
     final String? requestUid = _onUserChange.value.uid;
@@ -180,9 +202,9 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
   /// Publishes the user the provider shows now. The first of a run at once; from the second on after
   /// [_uidChangeDelay], with one warning per run.
   Future<void> _publishUnannouncedUser() {
-    final Future<void>? pending = _pendingPublish;
+    final Completer<void>? pending = _pendingPublish;
     if (pending != null) {
-      return pending;
+      return pending.future;
     }
     _uidChangesInARow++;
     if (_uidChangesInARow == 1) {
@@ -196,15 +218,15 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
             'switching after a delay',
       );
     }
-    final Future<void> delayed = Future<void>.delayed(
-      _uidChangeDelay(_uidChangesInARow),
-      () {
-        _pendingPublish = null;
-        _publishCurrentUser();
-      },
-    );
+    final Completer<void> delayed = Completer<void>();
     _pendingPublish = delayed;
-    return delayed;
+    _pendingPublishTimer = Timer(_uidChangeDelay(_uidChangesInARow), () {
+      _pendingPublishTimer = null;
+      _pendingPublish = null;
+      _publishCurrentUser();
+      delayed.complete();
+    });
+    return delayed.future;
   }
 
   void _publishCurrentUser() {

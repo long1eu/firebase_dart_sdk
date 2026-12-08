@@ -16,6 +16,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/cha
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/datastore.dart'
     show Datastore;
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/firestore_transport.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/remote/firestore_call_credentials.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/util/timer_task.dart';
 import 'package:cloud_firestore_dart/src/proto/index.dart' as proto;
 import 'package:fake_async/fake_async.dart';
@@ -81,6 +82,25 @@ class SwitchingAuth extends AuthTokenProvider {
 }
 
 /// A provider that names no user (a service account): uid is always null and every fetch gives a new token.
+/// Answers with the token of the user shown when the fetch started, and shows A again when it answers (review probe
+/// P8): only the comparison before the fetch sees B.
+class AtStartAuth extends AuthTokenProvider {
+  @override
+  String? uid = 'a';
+
+  @override
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) async {
+    final String at = uid!;
+    await Future<void>.delayed(Duration.zero);
+    uid = 'a';
+    return IdTokenResult(tokenOf(at));
+  }
+
+  @override
+  Stream<AuthTokenChange> get onTokenChanged =>
+      const Stream<AuthTokenChange>.empty();
+}
+
 class OpaqueAuth extends AuthTokenProvider {
   int fetches = 0;
 
@@ -327,6 +347,101 @@ void main() {
           print: (_, _, _, String line) => printed.add(line),
         ),
       );
+    });
+  });
+
+  group('the checks and the mapping', () {
+    test('B shown when the fetch starts and A again when it answers, with the '
+        'token of B: the check before the fetch gives no token', () async {
+      final AtStartAuth auth = AtStartAuth();
+      final FirebaseAuthCredentialsProvider provider =
+          FirebaseAuthCredentialsProvider(auth);
+      auth.uid = 'b';
+      Object? outcome;
+      try {
+        outcome = subOf(await provider.token);
+      } on Object catch (e) {
+        outcome = e;
+      }
+      expect(outcome, isA<CredentialsUserChangedException>());
+    });
+
+    test('a request that meets a change of user fails with unavailable, not '
+        'unauthenticated', () async {
+      final SwitchingAuth auth = SwitchingAuth('a');
+      final FirebaseAuthCredentialsProvider provider =
+          FirebaseAuthCredentialsProvider(auth);
+      auth.duringFetch = () {
+        auth.duringFetch = null;
+        auth.uid = 'b';
+        auth.announce();
+      };
+      final Map<String, String> metadata = <String, String>{};
+      Object? error;
+      try {
+        await FirestoreCallCredentials(
+          provider,
+        ).getRequestMetadata(metadata, '');
+      } on Object catch (e) {
+        error = e;
+      }
+      expect(error, isA<GrpcError>());
+      expect((error! as GrpcError).code, grpc.StatusCode.unavailable);
+      expect(metadata, isEmpty);
+    });
+
+    test('a fetch that times out fails with unavailable, not unauthenticated '
+        '(which would force a refresh)', () {
+      fakeAsync((FakeAsync async) {
+        final SwitchingAuth auth = SwitchingAuth('a')..hang = true;
+        final FirebaseAuthCredentialsProvider provider =
+            FirebaseAuthCredentialsProvider(auth);
+        final FirestoreCallCredentials credentials = FirestoreCallCredentials(
+          provider,
+        );
+        Object? error;
+        unawaited(
+          credentials
+              .getRequestMetadata(<String, String>{}, '')
+              .then((_) {}, onError: (Object e) => error = e),
+        );
+        async.elapse(const Duration(seconds: 31));
+        expect(error, isA<GrpcError>());
+        expect((error! as GrpcError).code, grpc.StatusCode.unavailable);
+      });
+    });
+
+    test('the last listener leaving drops a delayed publication: no timer is '
+        'left and the waiting request fails at once', () {
+      fakeAsync((FakeAsync async) {
+        final SwitchingAuth auth = SwitchingAuth('a');
+        final FirebaseAuthCredentialsProvider provider =
+            FirebaseAuthCredentialsProvider(auth);
+        final List<User> users = <User>[];
+        final StreamSubscription<User> sub = provider.onChange.listen(
+          users.add,
+        );
+        async.flushMicrotasks();
+
+        // The first unannounced user is published at once, the second waits.
+        auth.uid = 'b';
+        unawaited(provider.token.then((_) {}, onError: (Object _) {}));
+        async.flushMicrotasks();
+        auth.uid = 'c';
+        Object? outcome;
+        unawaited(
+          provider.token.then((_) {}, onError: (Object e) => outcome = e),
+        );
+        async.flushMicrotasks();
+        expect(outcome, isNull);
+        expect(async.pendingTimers, isNotEmpty);
+
+        unawaited(sub.cancel());
+        async.flushMicrotasks();
+        expect(async.pendingTimers, isEmpty);
+        expect(outcome, isA<CredentialsUserChangedException>());
+        expect(users, <User>[const User('a'), const User('b')]);
+      });
     });
   });
 
