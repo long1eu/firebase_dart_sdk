@@ -73,6 +73,34 @@ final class RequestTokens {
   /// Whether an Auth token is held.
   bool get hasAuthToken => _authToken != null;
 
+  /// The id of the Firebase user the Auth token names, read from the claims of the token that
+  /// [takeHeaders] sends, without verifying them. A product compares it with the user a request
+  /// was made for: an Auth provider answers for whoever is signed in when it answers.
+  ///
+  /// - Null when there is no Auth token, or when the token names no Firebase user: a token that
+  ///   is not a JWT or whose payload cannot be read (an OAuth 2.0 access token), and a JWT
+  ///   without `user_id` and without a `firebase` claim (the ID token of a Google service
+  ///   account has a `sub` only). Nothing tells whose such a token is.
+  /// - The `user_id` claim; for a token with a `firebase` claim and no `user_id`, the `sub`
+  ///   claim.
+  /// - The empty string, which is no user's id, when the token is a Firebase ID token by these
+  ///   claims and the id is not a string or is empty: the token is some user's, and matches no
+  ///   caller.
+  late final String? authUserId = _userIdOf(_authToken);
+
+  static String? _userIdOf(String? token) {
+    if (token == null) {
+      return null;
+    }
+    final Map<String, Object?> claims = IdTokenResult(token).claims;
+    final bool firebaseToken = claims['firebase'] is Map;
+    if (!claims.containsKey('user_id') && !firebaseToken) {
+      return null;
+    }
+    final Object? id = claims['user_id'] ?? claims['sub'];
+    return id is String ? id : '';
+  }
+
   /// The token headers for a request to [destination], with the Auth token in the style [auth].
   ///
   /// The map holds the tokens as plain strings: put it on the request at once and never store it.

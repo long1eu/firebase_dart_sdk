@@ -2,14 +2,16 @@
 // flight: the caller read before and after is the same, so only the announcements of the Auth
 // provider (and what the instance saw of it before) tell that the token may be another user's.
 //
-// The rule (OperationRunner): an Auth token is sent only when it was fetched in a wait in which
-// the provider announced nothing; a call made with no user never carries the token of a provider
-// that showed a user id before. The hub: a response of a request that started before the user
+// The rule (OperationRunner): a token that names a user (`user_id`) is sent only on a call made
+// for that user, whatever the provider announced. A token that names nobody is sent only when it
+// was fetched in a wait in which the provider announced nothing, and a call made with no user
+// never carries such a token of a provider that showed a user id before. The hub: a response of a request that started before the user
 // changed is not published, also when the same user is signed in again.
 import 'dart:async';
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
     show RpcStatus;
+import 'package:fake_async/fake_async.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';
 import 'package:firebase_data_connect_dart/src/retry.dart';
@@ -18,6 +20,7 @@ import 'package:test/test.dart';
 
 import 'support/fake_tokens.dart';
 import 'support/fake_transport.dart';
+import 'support/unsigned_jwt.dart';
 
 const ConnectorConfig _connector = ConnectorConfig(
   location: 'us-central1',
@@ -466,6 +469,314 @@ void main() {
       expect(events, <Object?>[
         <String, Object?>{'owner': 'user-a'},
       ]);
+    });
+  });
+
+  // A provider may show a new user on `uid` and `getAccessToken` before it announces it, and
+  // never announce a user who was removed again before that. The fakes here change `uid` and
+  // the answer without an event.
+  group('silent changes: the token says whose it is', () {
+    final String tokenA = unsignedJwtFor('user-a');
+    final String tokenB = unsignedJwtFor('user-b');
+
+    test('user-a to user-b and back, nothing announced: user-b\'s token is '
+        'thrown away and the call goes out with user-a\'s', () async {
+      final FirebaseApp app = newTestApp();
+      final FakeAuthProvider auth = FakeAuthProvider(tokenA, 'user-a');
+      installAuth(app, auth);
+      final FakeAppCheckProvider appCheck = FakeAppCheckProvider();
+      app.appCheckProvider = appCheck;
+      final FakeTransport transport = FakeTransport();
+      final DataConnect dc = _dataConnect(app, transport);
+      addTearDown(dc.close);
+      // The instance has seen user-a and watches the provider.
+      await dc.executeMutation('Warm');
+      auth
+        ..calls.clear()
+        ..holdCalls();
+      appCheck.holdCalls();
+
+      final Future<Map<String, Object?>> result = dc.executeMutation(
+        'UpdateProfile',
+      );
+      await pumpEventQueue();
+      auth.uid = 'user-b';
+      auth.waiting.single.complete(IdTokenResult(tokenB));
+      await pumpEventQueue();
+      auth
+        ..uid = 'user-a'
+        ..giveToken(tokenA);
+      appCheck
+        ..giveToken(fakeAppCheckToken)
+        ..waiting.single.complete(const AppCheckTokenResult(fakeAppCheckToken));
+
+      await result;
+      expect(transport.calls.skip(1).map((FakeCall call) => call.authToken), [
+        tokenA,
+      ]);
+      expect(auth.calls, <bool>[false, false]);
+    });
+
+    test('the provider keeps answering with user-b\'s token: aborted after '
+        '${OperationRunner.maxTokenRounds} fetches, nothing sent', () async {
+      final FirebaseApp app = newTestApp();
+      final FakeAuthProvider auth = FakeAuthProvider(tokenB, 'user-a');
+      installAuth(app, auth);
+      final FakeTransport transport = FakeTransport();
+      final DataConnect dc = _dataConnect(app, transport);
+      addTearDown(dc.close);
+
+      await expectLater(
+        dc.executeMutation('UpdateProfile'),
+        _throwsCode('aborted'),
+      );
+      expect(transport.calls, isEmpty);
+      expect(auth.calls, hasLength(OperationRunner.maxTokenRounds));
+    });
+
+    test('no user to user-b and back at the start, nothing announced, no '
+        'user id ever shown: sent without the Auth token', () async {
+      final FirebaseApp app = newTestApp();
+      final FakeAuthProvider auth = FakeAuthProvider('');
+      installAuth(app, auth);
+      final FakeAppCheckProvider appCheck = FakeAppCheckProvider();
+      app.appCheckProvider = appCheck;
+      auth.holdCalls();
+      appCheck.holdCalls();
+      final FakeTransport transport = FakeTransport();
+      final DataConnect dc = _dataConnect(app, transport);
+      addTearDown(dc.close);
+      final QueryRef<Map<String, Object?>, void> ref = _ref(dc);
+
+      final Future<QueryResult<Map<String, Object?>, void>> result = ref
+          .execute();
+      await pumpEventQueue();
+      // user-b is signed in while the provider answers; the instance does not read `uid` then.
+      auth.uid = 'user-b';
+      auth.waiting.single.complete(IdTokenResult(tokenB));
+      await pumpEventQueue();
+      auth.uid = null;
+      appCheck.waiting.single.complete(
+        const AppCheckTokenResult(fakeAppCheckToken),
+      );
+
+      await result;
+      expect(transport.calls.single.authToken, isNull);
+      expect(transport.calls.single.tokens.hasAuthToken, isFalse);
+      expect(transport.calls.single.appCheckToken, fakeAppCheckToken);
+      expect(auth.calls, <bool>[false], reason: 'stripped, not fetched again');
+    });
+
+    test('a provider without a user id whose token names a user: never sent '
+        'on a call made with no user', () async {
+      final FirebaseApp app = newTestApp();
+      final FakeAuthProvider auth = FakeAuthProvider(tokenB);
+      installAuth(app, auth);
+      final FakeTransport transport = FakeTransport();
+      final DataConnect dc = _dataConnect(app, transport);
+      addTearDown(dc.close);
+
+      await dc.executeMutation('UpdateProfile');
+      expect(transport.calls.single.authToken, isNull);
+    });
+
+    test('a token with a sub and no user_id (a Google service account) on a '
+        'provider without a user id: sent', () async {
+      final String serviceAccount = unsignedJwt(
+        sub: '1234567890',
+        claims: <String, Object?>{'iss': 'https://accounts.google.com'},
+      );
+      final FirebaseApp app = newTestApp();
+      final FakeAuthProvider auth = FakeAuthProvider(serviceAccount);
+      installAuth(app, auth);
+      final FakeTransport transport = FakeTransport();
+      final DataConnect dc = _dataConnect(app, transport);
+      addTearDown(dc.close);
+
+      await dc.executeMutation('UpdateProfile');
+      await dc.executeQuery('ListItems');
+      expect(transport.calls.map((FakeCall call) => call.authToken), <String>[
+        serviceAccount,
+        serviceAccount,
+      ]);
+    });
+
+    test('a token with a sub and a firebase claim names a user: not sent on a '
+        'call made with no user', () async {
+      final FirebaseApp app = newTestApp();
+      final FakeAuthProvider auth = FakeAuthProvider(
+        unsignedJwt(
+          sub: 'user-b',
+          claims: <String, Object?>{
+            'firebase': <String, Object?>{'sign_in_provider': 'anonymous'},
+          },
+        ),
+      );
+      installAuth(app, auth);
+      final FakeTransport transport = FakeTransport();
+      final DataConnect dc = _dataConnect(app, transport);
+      addTearDown(dc.close);
+
+      await dc.executeMutation('UpdateProfile');
+      expect(transport.calls.single.authToken, isNull);
+    });
+
+    test('a token that names the caller is sent although the provider '
+        'announces in every wait', () async {
+      final FirebaseApp app = newTestApp();
+      final FakeAuthProvider auth = FakeAuthProvider(tokenA, 'user-a');
+      installAuth(app, auth);
+      auth.answer = (bool _) async {
+        auth.changeUser('user-a', tokenA);
+        return IdTokenResult(tokenA);
+      };
+      final FakeTransport transport = FakeTransport();
+      final DataConnect dc = _dataConnect(app, transport);
+      addTearDown(dc.close);
+
+      await dc.executeMutation('UpdateProfile');
+      expect(transport.calls.single.authToken, tokenA);
+      expect(auth.calls, <bool>[false]);
+    });
+  });
+
+  test('a later round waits only for what is left of the budget: a provider '
+      'that hangs in round 2 ends the call at requestTimeout', () {
+    fakeAsync((FakeAsync async) {
+      final FirebaseApp app = newTestApp();
+      final FakeAuthProvider auth = FakeAuthProvider('token-a', 'user-a');
+      installAuth(app, auth);
+      int asked = 0;
+      auth.answer = (bool _) {
+        if (asked++ > 0) {
+          return Completer<IdTokenResult>().future;
+        }
+        // Round 1 takes 5 s of the 8 s and is not quiet.
+        return Future<IdTokenResult>.delayed(const Duration(seconds: 5), () {
+          auth.changeUser('user-a', 'token-a');
+          return IdTokenResult('token-a');
+        });
+      };
+      final FakeTransport transport = FakeTransport();
+      final DataConnect dc = DataConnect.test(
+        app,
+        connector: _connector,
+        requestTimeout: const Duration(seconds: 8),
+        transportFactory: transport.create,
+        elapsed: () => async.elapsed,
+      );
+      Object? error;
+      dc
+          .executeMutation('UpdateProfile')
+          .then<void>((_) {}, onError: (Object e) => error = e);
+
+      async.elapse(const Duration(milliseconds: 7999));
+      expect(asked, 2);
+      expect(error, isNull);
+      async.elapse(const Duration(milliseconds: 1));
+      expect(
+        error,
+        isA<DataConnectException>().having(
+          (e) => e.code,
+          'code',
+          'deadline-exceeded',
+        ),
+      );
+      expect(transport.calls, isEmpty);
+      unawaited(dc.close());
+      async.flushMicrotasks();
+    });
+  });
+
+  group('a replaced provider that is back', () {
+    test('another provider was watched in between: the wait is not quiet, '
+        'and the tokens are fetched again', () async {
+      // While the second provider was watched, the events of the first were not heard.
+      final FirebaseApp app = newTestApp();
+      final FakeAuthProvider first = FakeAuthProvider('token-x');
+      installAuth(app, first);
+      first.holdCalls();
+      final FakeTransport transport = FakeTransport();
+      final DataConnect dc = _dataConnect(app, transport);
+      addTearDown(dc.close);
+
+      final Future<Map<String, Object?>> result = dc.executeMutation(
+        'UpdateProfile',
+      );
+      await pumpEventQueue();
+      final Completer<IdTokenResult> firstAnswer = first.waiting.single;
+
+      // A call under a second provider: the instance watches that one now.
+      installAuth(app, FakeAuthProvider('token-y'));
+      await dc.executeMutation('Other');
+      expect(transport.calls.single.authToken, 'token-y');
+
+      installAuth(app, first);
+      first.giveToken('token-x2');
+      firstAnswer.complete(IdTokenResult('token-x'));
+
+      await result;
+      expect(transport.calls.last.operationName, 'UpdateProfile');
+      expect(transport.calls.last.authToken, 'token-x2');
+      expect(first.calls, <bool>[false]);
+    });
+
+    test('the provider that is back is listened to again before the next '
+        'fetch: what it announces then is heard', () async {
+      final FirebaseApp app = newTestApp();
+      final FakeAuthProvider first = FakeAuthProvider('token-x');
+      installAuth(app, first);
+      first.holdCalls();
+      final FakeTransport transport = FakeTransport();
+      final DataConnect dc = _dataConnect(app, transport);
+      addTearDown(dc.close);
+
+      final Future<Map<String, Object?>> result = dc.executeMutation(
+        'UpdateProfile',
+      );
+      await pumpEventQueue();
+      final Completer<IdTokenResult> firstAnswer = first.waiting.single;
+      installAuth(app, FakeAuthProvider('token-y'));
+      await dc.executeMutation('Other');
+
+      installAuth(app, first);
+      int asked = 0;
+      first.answer = (bool _) async {
+        asked++;
+        if (asked == 1) {
+          // The second fetch of the call is not quiet either.
+          first.changeUser(null, 'token-x2');
+        }
+        return IdTokenResult('token-x${asked + 1}');
+      };
+      firstAnswer.complete(IdTokenResult('token-x'));
+
+      await result;
+      expect(transport.calls.last.authToken, 'token-x3');
+      expect(asked, 2);
+    });
+
+    test('nothing ran in between: the first provider was heard all along, '
+        'and its token is sent', () async {
+      final FirebaseApp app = newTestApp();
+      final FakeAuthProvider first = FakeAuthProvider('token-x');
+      installAuth(app, first);
+      first.holdCalls();
+      final FakeTransport transport = FakeTransport();
+      final DataConnect dc = _dataConnect(app, transport);
+      addTearDown(dc.close);
+
+      final Future<Map<String, Object?>> result = dc.executeMutation(
+        'UpdateProfile',
+      );
+      await pumpEventQueue();
+      final Completer<IdTokenResult> firstAnswer = first.waiting.single;
+      installAuth(app, FakeAuthProvider('token-y'));
+      installAuth(app, first);
+      firstAnswer.complete(IdTokenResult('token-x'));
+
+      await result;
+      expect(transport.calls.single.authToken, 'token-x');
     });
   });
 }

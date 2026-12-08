@@ -285,7 +285,12 @@ final class DataConnect {
       elapsed: elapsed,
       isClosed: _isClosedOrClose,
       caller: _caller,
-      authEvents: () => _authEvents,
+      authEvents: () {
+        // A provider that is not listened to cannot be heard: one installed since the last
+        // reading is watched, and counted, now.
+        _watchAuth();
+        return _authEvents;
+      },
       hadUser: (Object provider) => _hadUser[provider] ?? false,
     );
     _deleteSubscription = app.onDeleteApp.listen((String _) => _closeQuietly());
@@ -323,7 +328,9 @@ final class DataConnect {
   String? _watchedUid;
 
   /// How many events (and errors) the watched providers announced, plus one per replaced
-  /// provider. [OperationRunner] compares it before and after a token wait.
+  /// provider: while another provider was watched, the events of the first were not heard, so a
+  /// wait across a replacement there and back is not quiet. [OperationRunner] compares it before
+  /// and after a token wait.
   int _authEvents = 0;
 
   /// The Auth providers that ever showed a user id to this instance: providers with users, whose
@@ -460,7 +467,7 @@ final class DataConnect {
   /// ran out of time; `aborted`, with nothing sent for the new user, when the signed-in user or
   /// the Auth provider changed while the call waited for its tokens or before its retry (a call
   /// made with no user is sent without an Auth token instead when a user signs in meanwhile), or
-  /// when the Auth provider announced a change during each of its token fetches. No
+  /// when no token fetch gave a token known to be the signed-in user's (see [OperationRunner]). No
   /// such exception has a `cause`, and its message names only the failure.
   /// Throws a [StateError] when the app has no app id, or on the web no API key; nothing is sent
   /// then.
@@ -578,6 +585,10 @@ final class DataConnect {
   /// that user was signed out, also when the same user is signed in again by the time the
   /// response arrives. A new token of the same user leaves them, as the Auth retry of a request
   /// causes one itself.
+  ///
+  /// This relies on the announcements: a change of user there and back that the provider never
+  /// announced is not seen here. The request itself went out for its user (see
+  /// [OperationRunner]), and its response is published while that user is signed in.
   void _forgetToken() {
     _authEvents++;
     _sharedQueries.clear();

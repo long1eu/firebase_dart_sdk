@@ -1,3 +1,11 @@
+## Unreleased
+
+- `RequestTokens.authUserId`: the id of the Firebase user the Auth token names (its `user_id` claim, or `sub` when
+  the token has a `firebase` claim), read without verifying the token; null for a token that names no Firebase user
+  (not a JWT, or a JWT with a `sub` only, as the ID token of a Google service account). A product compares it with
+  the user a request was made for, because an Auth provider answers a token request for whoever is signed in when
+  it answers. `withoutAuth()` gives tokens whose `authUserId` is null.
+
 ## 0.1.4
 
 - No change in the API: the token source reads the `IdTokenResult` of `firebase_app_dart` 0.3.0 (was

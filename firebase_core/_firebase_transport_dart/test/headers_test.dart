@@ -3,6 +3,8 @@
 //
 // The "refusal names the header only" case of 11.4 is dropped by ruling M8 of code review 1: the
 // package has no function that refuses a header; products and GrpcCaller test their own.
+import 'dart:convert';
+
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 import 'package:_firebase_transport_dart/testing.dart';
 import 'package:test/test.dart';
@@ -302,6 +304,81 @@ void _forTestingTests() {
     expect(none.takeHeaders(url, auth: AuthHeaderStyle.bearer), isEmpty);
     expect(none.sameTokensAs(fakeRequestTokens(origin: origin)), isTrue);
     expect(none.sameTokensAs(tokens), isFalse);
+  });
+
+  group('authUserId: whose the Auth token is', () {
+    final Uri origin = Uri.parse('https://api.example.test');
+    String jwt(Map<String, Object?> payload) {
+      String segment(Map<String, Object?> json) =>
+          base64Url.encode(utf8.encode(jsonEncode(json))).replaceAll('=', '');
+      return '${segment(<String, Object?>{'alg': 'none', 'typ': 'JWT'})}'
+          '.${segment(payload)}.';
+    }
+
+    String? userOf(String? token) =>
+        fakeRequestTokens(origin: origin, authToken: token).authUserId;
+
+    test('no token, an opaque token and an unreadable JWT name nobody', () {
+      expect(userOf(null), isNull);
+      expect(userOf('ya29.FAKE-ACCESS-TOKEN'), isNull);
+      expect(userOf('FAKE-AUTH-TOKEN'), isNull);
+      expect(userOf('aaaa.bbbb.cccc'), isNull);
+    });
+
+    test('user_id is the user, before sub', () {
+      expect(userOf(jwt(<String, Object?>{'user_id': 'user-a'})), 'user-a');
+      expect(
+        userOf(jwt(<String, Object?>{'sub': 'other', 'user_id': 'user-a'})),
+        'user-a',
+      );
+    });
+
+    test('sub alone is not a Firebase user: a Google service account', () {
+      expect(
+        userOf(
+          jwt(<String, Object?>{
+            'iss': 'https://accounts.google.com',
+            'sub': '1234567890',
+            'email': 'account@demo.iam.gserviceaccount.com',
+          }),
+        ),
+        isNull,
+      );
+    });
+
+    test('sub is the user of a token with a firebase claim', () {
+      expect(
+        userOf(
+          jwt(<String, Object?>{
+            'sub': 'user-a',
+            'firebase': <String, Object?>{'sign_in_provider': 'anonymous'},
+          }),
+        ),
+        'user-a',
+      );
+    });
+
+    test('a Firebase ID token without a readable id is the empty string: '
+        'some user, matching nobody', () {
+      expect(
+        userOf(jwt(<String, Object?>{'firebase': <String, Object?>{}})),
+        '',
+      );
+      expect(userOf(jwt(<String, Object?>{'user_id': 42})), '');
+    });
+
+    test('withoutAuth names nobody, and the value survives takeHeaders', () {
+      final RequestTokens tokens = fakeRequestTokens(
+        origin: origin,
+        authToken: jwt(<String, Object?>{'user_id': 'user-a'}),
+      );
+      expect(tokens.withoutAuth().authUserId, isNull);
+      final RequestTokens sent = fakeRequestTokens(
+        origin: origin,
+        authToken: jwt(<String, Object?>{'user_id': 'user-a'}),
+      )..takeHeaders(origin, auth: AuthHeaderStyle.bearer);
+      expect(sent.authUserId, 'user-a');
+    });
   });
 
   test(
