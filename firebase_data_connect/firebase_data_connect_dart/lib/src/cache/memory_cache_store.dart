@@ -117,12 +117,15 @@ final class _MemoryPartition implements CachePartition {
     CacheEntry entry, {
     Map<String, Map<String, Object?>> entities =
         const <String, Map<String, Object?>>{},
+    Map<String, String> ownWriteIds = const <String, String>{},
   }) {
     // The entities first: deleting the old entry must not drop one this write keeps.
     entities.forEach((String entityKey, Map<String, Object?> fields) {
       final String? old = _rows.entities[entityKey];
+      final String? own = ownWriteIds[entityKey];
+      final bool replace = own != null && _rows.writerOf[entityKey] != own;
       final Map<String, Object?> merged = <String, Object?>{
-        ...?_objectOf(old),
+        if (!replace) ...?_objectOf(old),
         ...fields,
       };
       final String text = jsonEncode(merged);

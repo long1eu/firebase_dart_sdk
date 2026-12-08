@@ -344,33 +344,37 @@ final class SqliteCacheStore implements CacheStore {
   }
 }
 
-/// The tables of a cache file of this version.
-const Set<String> _tables = <String>{
-  'meta',
-  'results',
-  'entities',
-  'result_entities',
+/// The tables of a cache file of this version and their columns.
+const Map<String, Set<String>> _columns = <String, Set<String>>{
+  'meta': <String>{'key', 'value'},
+  'results': <String>{
+    'op_hash',
+    'data',
+    'refs',
+    'fetched_at_ms',
+    'size_bytes',
+    'write_id',
+  },
+  'entities': <String>{'entity_hash', 'data', 'size_bytes', 'write_id'},
+  'result_entities': <String>{'op_hash', 'entity_hash'},
 };
 
-/// Whether [db], which says it is a cache of this version, has its tables, the `write_id` of
-/// its entities and `meta.shape = 'entities'`. A file without them is deleted like one of
-/// another version; so is one whose tables cannot be read as these.
+/// Whether [db], which says it is a cache of this version, has exactly the columns of its four
+/// tables and `meta.shape = 'entities'`. A file without them is deleted like one of another
+/// version; so is one whose tables cannot be read as these (SQLITE_ERROR).
 bool _hasShape(sqlite.Database db) {
   try {
-    final Set<String> tables = <String>{
-      for (final sqlite.Row row in db.select(
-        "SELECT name FROM sqlite_master WHERE type = 'table'",
-      ))
-        row.columnAt(0) as String,
-    };
-    if (!tables.containsAll(_tables)) {
-      return false;
-    }
-    final bool entityWriters = db
-        .select('PRAGMA table_info(entities)')
-        .any((sqlite.Row column) => column['name'] == 'write_id');
-    if (!entityWriters) {
-      return false;
+    for (final MapEntry<String, Set<String>> table in _columns.entries) {
+      final Set<String> columns = <String>{
+        for (final sqlite.Row column in db.select(
+          'PRAGMA table_info(${table.key})',
+        ))
+          column['name'] as String,
+      };
+      if (columns.length != table.value.length ||
+          !columns.containsAll(table.value)) {
+        return false;
+      }
     }
     final sqlite.ResultSet shape = db.select(
       "SELECT value FROM meta WHERE key = 'shape'",
@@ -378,7 +382,6 @@ bool _hasShape(sqlite.Database db) {
     return shape.length == 1 && shape.first.columnAt(0) == 'entities';
   } on sqlite.SqliteException catch (e) {
     if (e.resultCode == sqlite.SqlError.SQLITE_ERROR) {
-      // A table of another make: no column `key` in `meta`, say.
       return false;
     }
     rethrow;
@@ -448,6 +451,7 @@ final class _SqlitePartition implements CachePartition {
     CacheEntry entry, {
     Map<String, Map<String, Object?>> entities =
         const <String, Map<String, Object?>>{},
+    Map<String, String> ownWriteIds = const <String, String>{},
   }) => _guarded(() {
     final Uint8List hash = _blobOf(key);
     final List<Uint8List> entityHashes = <Uint8List>[
@@ -473,9 +477,15 @@ final class _SqlitePartition implements CachePartition {
         ],
       );
       int i = 0;
-      for (final Map<String, Object?> fields in entities.values) {
+      for (final MapEntry<String, Map<String, Object?>> entity
+          in entities.entries) {
         final Uint8List entityHash = entityHashes[i++];
-        _mergeEntity(entityHash, fields, entry.writeId);
+        _mergeEntity(
+          entityHash,
+          entity.value,
+          entry.writeId,
+          ownWriteIds[entity.key],
+        );
         for (final sqlite.Row row in _db.select(
           'SELECT op_hash FROM result_entities WHERE entity_hash = ?',
           <Object?>[entityHash],
@@ -546,18 +556,19 @@ final class _SqlitePartition implements CachePartition {
           as int;
 
   /// Merges [fields] into the entity [entityHash], the new values over the old, as the write
-  /// [writeId].
+  /// [writeId]; replaces it when its stored write id is not [own], the caller's last write of it.
   void _mergeEntity(
     Uint8List entityHash,
     Map<String, Object?> fields,
     String writeId,
+    String? own,
   ) {
     final sqlite.ResultSet rows = _db.select(
-      'SELECT data FROM entities WHERE entity_hash = ?',
+      'SELECT data, write_id FROM entities WHERE entity_hash = ?',
       <Object?>[entityHash],
     );
     Map<String, Object?> merged = fields;
-    if (rows.isNotEmpty) {
+    if (rows.isNotEmpty && (own == null || rows.first.columnAt(1) == own)) {
       Object? old;
       try {
         old = jsonDecode(rows.first.columnAt(0) as String);

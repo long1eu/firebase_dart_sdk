@@ -131,7 +131,10 @@ abstract interface class CachePartition {
   ///
   /// - merges each of [entities] (fields by entity key) into the stored entity of its key, field
   ///   by field, the new values over the old, records [CacheEntry.writeId] of [entry] as the
-  ///   entity's `writeId`, and makes [key] refer to exactly these entities;
+  ///   entity's `writeId`, and makes [key] refer to exactly these entities. An entity whose stored
+  ///   `writeId` is not the one [ownWriteIds] gives for its key (the caller's last write of it)
+  ///   is replaced by the new fields instead: another writer wrote it since, and none of its
+  ///   fields may pass for the caller's. A key [ownWriteIds] does not name is merged;
   /// - removes the entries fetched longest ago ([CacheEntry.fetchedAtMs]), never [key], while
   ///   the entries and entities together are larger than the bound, and every entity no entry
   ///   refers to any more.
@@ -142,6 +145,7 @@ abstract interface class CachePartition {
     String key,
     CacheEntry entry, {
     Map<String, Map<String, Object?>> entities,
+    Map<String, String> ownWriteIds,
   });
 
   /// Removes the entry under [key], if any, and the entities only it referred to; returns the

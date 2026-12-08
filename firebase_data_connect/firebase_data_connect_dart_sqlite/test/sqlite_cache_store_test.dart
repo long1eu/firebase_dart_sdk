@@ -481,6 +481,15 @@ void main() {
       'DROP TABLE entities',
       "UPDATE meta SET value = 'results' WHERE key = 'shape'",
       'DROP TABLE meta',
+      // T2 and T3 of the final re-check: every column is checked.
+      'ALTER TABLE entities DROP COLUMN write_id',
+      'ALTER TABLE results DROP COLUMN refs',
+      'ALTER TABLE result_entities ADD COLUMN extra',
+      'DROP TABLE meta; CREATE TABLE meta (value)',
+      // A table check that fails with SQLITE_ERROR: a view over a table that is gone.
+      'DROP TABLE meta; CREATE TABLE gone (x); '
+          'CREATE VIEW meta AS SELECT x AS key, x AS value FROM gone; '
+          'DROP TABLE gone',
     ]) {
       test('a file of this version whose tables or shape differ is deleted '
           'and started empty ($change)', () {
@@ -495,6 +504,32 @@ void main() {
         expect(harness.dump().values.single, <String>['{"new":true}']);
       });
     }
+
+    test('a file locked by another connection is refused, and kept with its '
+        'rows', () {
+      open()
+        ..write(keyOf('0'), _entry('{"kept":true}'))
+        ..close();
+      final sqlite.Database holder = sqlite.sqlite3.open(
+        harness.pathOf(nameOfA),
+      );
+      try {
+        holder.execute('BEGIN IMMEDIATE');
+        expect(
+          () => harness.store().open(
+            scopeKey: scope,
+            userKey: userA,
+            maxSizeBytes: _mib,
+          ),
+          throwsA(isA<CacheStoreException>()),
+        );
+        holder.execute('ROLLBACK');
+      } finally {
+        // ignore: deprecated_member_use
+        holder.dispose();
+      }
+      expect(open().read(keyOf('0'))!.dataJson, '{"kept":true}');
+    });
 
     test('when it cannot be deleted the open is refused', () {
       open().close();

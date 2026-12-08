@@ -672,6 +672,37 @@ void entitySuite(String storeName, StoreHarness Function() newHarness) {
       });
     });
 
+    // T1 of the final re-check: a later write of this instance does not adopt the fields
+    // another writer left in an entity.
+    test('a write here after another writer replaces the entity: a result '
+        'here that needs the other writer\'s fields asks the server', () async {
+      final FirebaseApp app = appWith(IdentityAuth('A'));
+      final DataConnect one = client(app);
+      final DataConnect two = client(app);
+      transport
+        ..answer('ListMovies', listMovies(title0: 'old'), listMoviesIds)
+        ..answer('GetMovie', getMovie('new'), getMovieIds)
+        ..answer('Rename', <String, Object?>{'ok': true})
+        ..answer('Rating', <String, Object?>{
+          'movie': <String, Object?>{'id': 'm1', 'rating': 9},
+        }, getMovieIds);
+      final Completer<void> held = transport.hold('ListMovies');
+      final Future<Map<String, Object?>> straddling = fetch(two, 'ListMovies');
+      await settle();
+      await one.executeMutation('Rename');
+      await fetch(one, 'GetMovie');
+      held.complete();
+      await straddling;
+      await fetch(one, 'Rating');
+
+      final int sent = transport.count;
+      final QueryResult<Map<String, Object?>, Map<String, Object?>> answer =
+          await ownerQuery(one, name: 'GetMovie').execute();
+      expect(answer.source, DataSource.server);
+      expect(answer.data, getMovie('new'));
+      expect(transport.count, sent + 1);
+    });
+
     // F4 of the review: a provider without a user that gets a token is not "nobody".
     test('a stream shown to a caller without a token gets nothing more once '
         'that provider holds a token', () async {

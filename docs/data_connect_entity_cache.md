@@ -123,7 +123,12 @@ after it.
   processes). A result is fresh only when, besides the rules above, each entity it reads carries the write id
   this partition object last wrote it with: its own write, or a later write of this instance that the rule
   above ordered. Otherwise `preferCache` asks the server; `cacheOnly` and `subscribe()` still answer with what
-  is stored. This keeps the rule of whole results: data another writer stored is never fresh here.
+  is stored. A write here does not adopt what another writer left either: when the stored write id of an
+  entity is not the one this partition object last wrote it with, the write replaces the entity with its own
+  fields instead of merging, and a result here that needs a dropped field misses. (An entity this object never
+  wrote is merged: no result here can be fresh on it until this write, which brings every field its own result
+  reads.) With both rules, every field a fresh result here reads was written by this instance, in an order the
+  rule above checked: data another writer stored is never fresh here.
 - **Size bound.** A partition's size counts each result's skeleton and each entity once, with every field it
   holds. Results fetched longest ago are removed first; an entity no remaining result refers to is removed in
   the same transaction (Android keeps the same link, `entity_query_map`,
@@ -154,7 +159,7 @@ The file gets `PRAGMA user_version = 2`, with `meta.shape = 'entities'` and thre
 `result_entities` (result key, entity key, with an index on the entity key). The links are kept by the
 partition in the same transaction as the rows, without foreign keys.
 
-A file of version 2 is also checked for its four tables, the `write_id` of `entities` and `meta.shape = 'entities'`; one without them is
+A file of version 2 is also checked for the exact columns of its four tables (`PRAGMA table_info`) and `meta.shape = 'entities'`; one without them is
 deleted and started empty under the same rule. A schema-1 file is deleted, not converted, by the rule that already exists (`cacheSchemaVersion`: "a cache
 has nothing worth converting"; departure 18: a file of another schema version is deleted). Android migrates
 in place from 1.0.0 to 1.1.0 (A:sqlite/DataConnectCacheDatabaseMigrator.kt:266-291) and iOS refuses any major

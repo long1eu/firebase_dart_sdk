@@ -926,11 +926,17 @@ final class _RecordingPartition implements CachePartition {
     CacheEntry entry, {
     Map<String, Map<String, Object?>> entities =
         const <String, Map<String, Object?>>{},
+    Map<String, String> ownWriteIds = const <String, String>{},
   }) {
     _store.names.add(key);
     _check();
     keys.add(key);
-    return _inner.write(key, entry, entities: entities);
+    return _inner.write(
+      key,
+      entry,
+      entities: entities,
+      ownWriteIds: ownWriteIds,
+    );
   }
 
   @override

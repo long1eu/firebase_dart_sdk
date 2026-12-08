@@ -652,9 +652,15 @@ final class _FailingPartition implements CachePartition {
     CacheEntry entry, {
     Map<String, Map<String, Object?>> entities =
         const <String, Map<String, Object?>>{},
+    Map<String, String> ownWriteIds = const <String, String>{},
   }) {
     _check();
-    return _inner.write(key, entry, entities: entities);
+    return _inner.write(
+      key,
+      entry,
+      entities: entities,
+      ownWriteIds: ownWriteIds,
+    );
   }
 
   @override

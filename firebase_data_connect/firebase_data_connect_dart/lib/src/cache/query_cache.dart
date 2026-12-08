@@ -515,6 +515,11 @@ final class QueryCache {
           writeId: writeId,
         ),
         entities: entities,
+        ownWriteIds: <String, String>{
+          for (final String entityKey in entities.keys)
+            if (captured._entityWriters[entityKey] case final _EntityWriter own)
+              entityKey: own.writeId,
+        },
       );
     } on Object catch (error) {
       captured._written.remove(key);
