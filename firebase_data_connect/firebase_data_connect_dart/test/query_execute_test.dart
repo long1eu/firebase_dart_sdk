@@ -64,17 +64,24 @@ void main() {
     expect(second.data, <String, Object?>{'n': 2});
   });
 
-  test('the core library exports no cache vocabulary', () {
-    final String barrel = File(
-      'lib/firebase_data_connect_dart.dart',
-    ).readAsStringSync();
-    for (final String name in <String>[
-      'QueryFetchPolicy',
-      'DataSource',
-      'cacheOnly',
-      'preferCache',
-    ]) {
-      expect(barrel, isNot(contains(name)), reason: name);
-    }
-  }, testOn: 'vm'); // Reads a source file.
+  test(
+    'the core library exports its own cache vocabulary, not FlutterFire\'s',
+    () {
+      final String barrel = File(
+        'lib/firebase_data_connect_dart.dart',
+      ).readAsStringSync();
+      for (final String name in <String>['QueryFetchPolicy', 'CacheStorage']) {
+        expect(barrel, isNot(contains(name)), reason: name);
+      }
+      for (final String name in <String>[
+        'FetchPolicy',
+        'DataSource',
+        'CacheSettings',
+        'CacheStore',
+      ]) {
+        expect(barrel, contains(name), reason: name);
+      }
+    },
+    testOn: 'vm',
+  ); // Reads a source file.
 }

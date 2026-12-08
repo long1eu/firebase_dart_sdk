@@ -27,7 +27,8 @@ import '../support/fake_transport.dart';
 const String _subscribeWarning =
     'server push is not supported in $packageVersion; this stream shows results this app fetches';
 const String _cacheWarning =
-    'cache not supported in $packageVersion; queries go to the server';
+    'CacheStorage.persistent needs FirebaseDataConnect.persistentCacheStore; '
+    'the cache is in memory';
 
 /// True when compiled to JavaScript.
 const bool _onWeb = bool.fromEnvironment('dart.library.js_interop');
@@ -139,6 +140,7 @@ void main() {
       core.DataConnectExceptionCode.unimplemented: DataConnectErrorCode.other,
       core.DataConnectExceptionCode.dataLoss: DataConnectErrorCode.other,
       core.DataConnectExceptionCode.partialError: DataConnectErrorCode.other,
+      core.DataConnectExceptionCode.cacheMiss: DataConnectErrorCode.cacheMiss,
     };
 
     test('has a row for every core code', () {
@@ -278,7 +280,15 @@ void main() {
                 'dataConnectErrorCode',
                 DataConnectErrorCode.cacheMiss,
               )
-              .having((DataConnectError e) => e.cause, 'cause', isNull),
+              .having(
+                (DataConnectError e) => e.cause,
+                'cause',
+                isA<core.DataConnectException>().having(
+                  (core.DataConnectException e) => e.code,
+                  'code',
+                  'cache-miss',
+                ),
+              ),
         ),
       );
       expect(transport.calls, isEmpty);
@@ -736,33 +746,109 @@ void main() {
   });
 
   group('warnings', () {
-    test('cache types warn once', () async {
-      final List<String> logs = <String>[];
-      final FirebaseApp app = newTestApp();
-      final FakeTransport transport = FakeTransport();
-      final FirebaseDataConnect dc = FirebaseDataConnect.instanceFor(
-        app: app,
-        connectorConfig: _config(),
-        cacheSettings: CacheSettings(maxAge: const Duration(minutes: 5)),
-        transportFactory: transport.create,
-        logger: logs.add,
-      );
-      expect(logs, <String>[_cacheWarning]);
-      expect(
-        FirebaseDataConnect.instanceFor(
+    test(
+      'persistent storage without a store caches in memory, with one warning',
+      () async {
+        final List<String> logs = <String>[];
+        final FirebaseApp app = newTestApp();
+        final FakeTransport transport = FakeTransport()
+          ..respond(<String, Object?>{'n': 1});
+        final FirebaseDataConnect dc = FirebaseDataConnect.instanceFor(
           app: app,
           connectorConfig: _config(),
-          cacheSettings: CacheSettings(),
-        ),
-        same(dc),
+          cacheSettings: CacheSettings(
+            storage: CacheStorage.persistent,
+            maxAge: const Duration(minutes: 5),
+          ),
+          transportFactory: transport.create,
+          logger: logs.add,
+        );
+        expect(logs, <String>[_cacheWarning]);
+        expect(
+          FirebaseDataConnect.instanceFor(
+            app: app,
+            connectorConfig: _config(),
+            cacheSettings: CacheSettings(),
+          ),
+          same(dc),
+        );
+        final QueryRef<Map<String, Object?>, void> ref = dc.query(
+          'Op',
+          _decodeMap,
+          emptySerializer,
+          null,
+        );
+        final QueryResult<Map<String, Object?>, void> first = await ref
+            .execute();
+        expect(first.source, DataSource.server);
+        // The second answer is the cache's: no request.
+        final QueryResult<Map<String, Object?>, void> second = await ref
+            .execute();
+        expect(second.source, DataSource.cache);
+        expect(second.data, <String, Object?>{'n': 1});
+        expect(transport.calls, hasLength(1));
+        expect(logs, <String>[_cacheWarning]);
+      },
+    );
+
+    test('memory storage warns nothing', () {
+      final List<String> logs = <String>[];
+      FirebaseDataConnect.instanceFor(
+        app: newTestApp(),
+        connectorConfig: _config(),
+        cacheSettings: CacheSettings(storage: CacheStorage.memory),
+        logger: logs.add,
       );
-      await dc.query('Op', _decodeMap, emptySerializer, null).execute();
-      expect(logs, <String>[_cacheWarning]);
+      expect(logs, isEmpty);
+    });
+
+    test('a negative maxAge is an ArgumentError', () {
       expect(
-        transport.calls,
-        hasLength(1),
-        reason: 'the query went to the server',
+        () => FirebaseDataConnect.instanceFor(
+          app: newTestApp(),
+          connectorConfig: _config(),
+          cacheSettings: CacheSettings(maxAge: const Duration(seconds: -1)),
+        ),
+        throwsArgumentError,
       );
+    });
+
+    test('the three policies are the core client\'s', () async {
+      final FakeTransport transport = FakeTransport()
+        ..respond(<String, Object?>{'n': 1})
+        ..respond(<String, Object?>{'n': 2});
+      final FirebaseDataConnect dc = FirebaseDataConnect.instanceFor(
+        app: newTestApp(),
+        connectorConfig: _config(),
+        cacheSettings: CacheSettings(
+          storage: CacheStorage.memory,
+          maxAge: const Duration(minutes: 5),
+        ),
+        transportFactory: transport.create,
+        logger: (_) {},
+      );
+      final QueryRef<Map<String, Object?>, void> ref = dc.query(
+        'Op',
+        _decodeMap,
+        emptySerializer,
+        null,
+      );
+      await expectLater(
+        ref.execute(fetchPolicy: QueryFetchPolicy.cacheOnly),
+        throwsA(_compatError(DataConnectErrorCode.cacheMiss)),
+      );
+      expect((await ref.execute()).source, DataSource.server);
+      final QueryResult<Map<String, Object?>, void> cached = await ref.execute(
+        fetchPolicy: QueryFetchPolicy.cacheOnly,
+      );
+      expect(cached.source, DataSource.cache);
+      expect(cached.data, <String, Object?>{'n': 1});
+      final QueryResult<Map<String, Object?>, void> server = await ref.execute(
+        fetchPolicy: QueryFetchPolicy.serverOnly,
+      );
+      expect(server.source, DataSource.server);
+      expect(server.data, <String, Object?>{'n': 2});
+      expect(transport.calls, hasLength(2));
     });
 
     test('no cacheSettings, no warning', () {

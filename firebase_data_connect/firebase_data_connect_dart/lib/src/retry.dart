@@ -102,7 +102,8 @@ final class OperationRunner {
   final bool Function(Object provider) _hadUser;
 
   /// Sends the operation [operationName] of [kind] over [transport] and gives what the last
-  /// attempt returned: a response, or the failure of the transport.
+  /// attempt returned (a response, or the failure of the transport) with what that attempt
+  /// carried: whether an Auth token, and the user it names ([RequestTokens.authUserId]).
   ///
   /// Throws a [DataConnectException] when an attempt could not be sent: `client-closed`,
   /// `deadline-exceeded` when its budget ran out during the token wait, or the code of a token
@@ -111,7 +112,7 @@ final class OperationRunner {
   /// user got no Auth token (a sign-in during a call made with no user is not such a change; see
   /// the class). Such a failure is not retried, and
   /// its `cause` is null.
-  Future<WireResult> run(
+  Future<RunOutcome> run(
     OperationTransport transport,
     OperationKind kind,
     String operationName,
@@ -126,17 +127,18 @@ final class OperationRunner {
     );
     final _Attempt first = await _prepare(call, first: true);
     final WireResult result = await _send(call, first);
+    final RunOutcome outcome = RunOutcome._(result, first.tokens);
     if (!_isAuthRefusal(result) || !first.tokens.hasAuthToken) {
-      return result;
+      return outcome;
     }
     // The refusal is the old caller's: it must not force a refresh of the new one's token.
     _checkCaller(call);
     _tokenSource.invalidate(TokenKind.auth);
     final _Attempt second = await _prepare(call, first: false);
     if (second.tokens.sameTokensAs(first.tokens)) {
-      return result;
+      return outcome;
     }
-    return _send(call, second);
+    return RunOutcome._(await _send(call, second), second.tokens);
   }
 
   /// Starts the budget of an attempt and fetches its tokens, again while the Auth provider
@@ -288,6 +290,28 @@ final class OperationRunner {
     }
     return result;
   }
+}
+
+/// What [OperationRunner.run] returns: the result of the attempt that was sent last, and what
+/// that attempt carried.
+///
+/// The cache reads the second part: a response is stored for a caller without a user only when
+/// its attempt carried no Auth token, and for a user only when it carried a token that does not
+/// name another user.
+final class RunOutcome {
+  RunOutcome._(this.result, RequestTokens tokens)
+    : sentWithAuth = tokens.hasAuthToken,
+      authUserId = tokens.authUserId;
+
+  /// The response, or the failure of the transport.
+  final WireResult result;
+
+  /// Whether the attempt carried an Auth token.
+  final bool sentWithAuth;
+
+  /// [RequestTokens.authUserId] of the attempt: the user its Auth token names, or null when it
+  /// carried none or the token names nobody.
+  final String? authUserId;
 }
 
 /// Who a call is made for: the Auth provider of the app (the app itself when it has none) and the

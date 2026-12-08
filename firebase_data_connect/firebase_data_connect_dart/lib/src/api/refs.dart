@@ -1,4 +1,5 @@
 import 'package:firebase_data_connect_dart/src/api/data_connect.dart';
+import 'package:firebase_data_connect_dart/src/cache/cache_store.dart';
 import 'package:firebase_data_connect_dart/src/errors.dart';
 import 'package:firebase_data_connect_dart/src/transport/transport.dart';
 import 'package:firebase_data_connect_dart/src/value/canonical_json.dart';
@@ -134,19 +135,45 @@ final class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
     super.encodeVariables,
   }) : super._();
 
-  /// Runs the query on the server and returns its result.
+  /// Runs the query and returns its result, from the cache or from the server as [fetchPolicy]
+  /// says; [QueryResult.source] tells which.
   ///
-  /// This version has no cache: every call asks the server. A successful result also reaches the
-  /// streams of [subscribe] for this [operationId].
+  /// - [FetchPolicy.preferCache] (the default) returns the cached result while it is fresh
+  ///   (`CacheSettings.maxAge`) and else asks the server. When the server fails the call fails:
+  ///   a result that is no longer fresh is not returned.
+  /// - [FetchPolicy.cacheOnly] returns the cached result, however old, and never sends a
+  ///   request; without one it throws `cache-miss`.
+  /// - [FetchPolicy.serverOnly] asks the server.
+  ///
+  /// An instance without a cache (`DataConnect(cache: null)`, the default) asks the server for
+  /// the first and the last, and throws `cache-miss` for `cacheOnly`. The cache answers only
+  /// with results that were fetched for the caller of now: the same signed-in user, or nobody.
+  ///
+  /// A successful result from the server is written to the cache and also reaches the streams
+  /// of [subscribe] for this [operationId]. A result from the cache reaches no stream.
   ///
   /// While an identical query of this instance is in flight (same [operationId] and signed-in
   /// user) this call joins its request instead of sending one: every caller gets the same
   /// response, with the same [QueryResult.fetchTime], or the same error. A call may so get a
   /// response to a request sent before it was called. No call joins a request started before the
   /// last Auth token change or before a mutation of this instance was sent.
-  Future<QueryResult<Data, Variables>> execute() async {
-    final FetchedData fetched = await _fetch();
-    return _resultOf(fetched.data, fetched.fetchTime);
+  ///
+  /// Throws a `DataConnectException` with `cache-miss` for [FetchPolicy.cacheOnly] without a
+  /// cached result, and `codec-failed` when `decode` throws, on cached data too (the entry
+  /// stays).
+  Future<QueryResult<Data, Variables>> execute({
+    FetchPolicy fetchPolicy = FetchPolicy.preferCache,
+  }) async {
+    final FetchedQuery fetched = await dataConnect.fetchQuery(
+      operationName,
+      _checkedVariables(),
+      fetchPolicy,
+    );
+    return _resultOf(
+      _dataOf(fetched.response),
+      fetched.fetchTime,
+      fetched.source,
+    );
   }
 
   /// The results of this query that this instance fetches, as a broadcast stream.
@@ -156,7 +183,9 @@ final class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
   ///
   /// - The stream is a broadcast stream: any number of listeners, and a listener that cancels does
   ///   not end the others. Listen to the stream a call returns; each call makes a new stream.
-  /// - The first listener of an [operationId] on the instance runs the query once. After that,
+  /// - The first listener of an [operationId] on the instance runs the query once, on the
+  ///   server. With a cache it first gets the cached result of the caller, however old, as an
+  ///   event with [DataSource.cache], unless the server answered before. After that,
   ///   every successful [execute] (or `DataConnect.executeQuery`) of a reference with the same id
   ///   emits on every listener's stream, read by that stream's reference's `decode`, each with its
   ///   own copy of the data.
@@ -193,14 +222,16 @@ final class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
     return (data: _dataOf(fetched.response), fetchTime: fetched.fetchTime);
   }
 
-  /// The result of [data] fetched at [fetchTime], read by `decode` from its own copy; throws
-  /// `codec-failed` when it throws.
+  /// The result of [data] fetched at [fetchTime] from [source], read by `decode` from its own
+  /// copy; throws `codec-failed` when it throws.
   QueryResult<Data, Variables> _resultOf(
     Map<String, Object?> data,
     DateTime fetchTime,
+    DataSource source,
   ) => QueryResult<Data, Variables>(
     data: _decodeData(data),
     fetchTime: fetchTime,
+    source: source,
     ref: this,
   );
 }
@@ -246,14 +277,15 @@ MutationRef<Data, Variables> newMutationRef<Data, Variables>(
 Future<FetchedData> fetchQueryData(QueryRef<Object?, Object?> ref) =>
     ref._fetch();
 
-/// The result of [data] of the query [ref], fetched at [fetchTime], read by `decode`; throws
-/// `codec-failed` when it throws.
+/// The result of [data] of the query [ref], fetched at [fetchTime] from [source], read by
+/// `decode`; throws `codec-failed` when it throws.
 @internal
 QueryResult<Data, Variables> queryResultOf<Data, Variables>(
   QueryRef<Data, Variables> ref,
   Map<String, Object?> data,
   DateTime fetchTime,
-) => ref._resultOf(data, fetchTime);
+  DataSource source,
+) => ref._resultOf(data, fetchTime, source);
 
 /// A mutation of a connector.
 ///
@@ -293,20 +325,25 @@ typedef FetchedData = ({Map<String, Object?> data, DateTime fetchTime});
 /// The result of a query.
 @immutable
 final class QueryResult<Data, Variables> {
-  /// A result with [data], fetched at [fetchTime], for [ref].
+  /// A result with [data], fetched at [fetchTime] from [source], for [ref].
   const QueryResult({
     required this.data,
     required this.fetchTime,
+    required this.source,
     required this.ref,
   });
 
   /// The data, as the reference's `decode` read it.
   final Data data;
 
-  /// When the response arrived, by this device's clock, in UTC. Callers that shared one request,
-  /// and the `subscribe()` streams it reached, get the same time; a stream that joins later gets
-  /// the time of the data it is given.
+  /// When the response arrived from the server, by this device's clock, in UTC. Callers that
+  /// shared one request, and the `subscribe()` streams it reached, get the same time; a stream
+  /// that joins later gets the time of the data it is given, and a result from the cache has
+  /// the time its data arrived, which may be in an earlier run of the program.
   final DateTime fetchTime;
+
+  /// Whether the data came from the cache of the instance or from the server.
+  final DataSource source;
 
   /// The query that produced it.
   final QueryRef<Data, Variables> ref;

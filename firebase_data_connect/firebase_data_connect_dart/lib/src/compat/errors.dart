@@ -229,6 +229,7 @@ DataConnectErrorCode _codeOf(core.DataConnectExceptionCode code) {
     core.DataConnectExceptionCode.codecFailed ||
     core.DataConnectExceptionCode.invalidResponse =>
       DataConnectErrorCode.codecFailed,
+    core.DataConnectExceptionCode.cacheMiss => DataConnectErrorCode.cacheMiss,
     _ => DataConnectErrorCode.other,
   };
 }

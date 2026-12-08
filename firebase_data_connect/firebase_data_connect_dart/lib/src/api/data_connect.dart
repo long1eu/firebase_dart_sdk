@@ -6,6 +6,8 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_data_connect_dart/src/api/connector_config.dart';
 import 'package:firebase_data_connect_dart/src/api/refs.dart';
 import 'package:firebase_data_connect_dart/src/api/subscriptions.dart';
+import 'package:firebase_data_connect_dart/src/cache/cache_store.dart';
+import 'package:firebase_data_connect_dart/src/cache/query_cache.dart';
 import 'package:firebase_data_connect_dart/src/environment_stub.dart'
     if (dart.library.io) 'package:firebase_data_connect_dart/src/environment_io.dart'
     as environment;
@@ -23,9 +25,13 @@ const String _emulatorHostVariable = 'FIREBASE_DATA_CONNECT_EMULATOR_HOST';
 
 /// One connector of one app.
 ///
-/// There is no global cache: each constructor call makes a new instance with its own connection,
+/// Instances are not shared: each constructor call makes a new instance with its own connection,
 /// which is opened by the first call and closed by [close]. Operations run over gRPC on the VM and
 /// over REST on the web.
+///
+/// With `cache` the instance keeps the results of its queries for `QueryRef.execute` with a
+/// [FetchPolicy] and for the first event of `QueryRef.subscribe`; see [CacheSettings]. Without
+/// it (the default) every query asks the server.
 ///
 /// Each call sends the Auth token of `app.authProvider` and the App Check token of
 /// `app.appCheckProvider`, when the app has them. When the service refuses a call that carried an
@@ -53,7 +59,10 @@ final class DataConnect {
   /// type names, never a token or a URL. Without one they go to the log of `dart:developer`
   /// under the name `firebase_data_connect_dart`.
   ///
+  /// [cache] turns the query cache on (see [CacheSettings]); null, the default, means no cache.
+  ///
   /// Throws an [ArgumentError] when:
+  /// - [cache] has a negative `maxAge`, or a `maxSizeBytes` outside 1 MiB to 1 GiB;
   /// - the project id of [app] is missing, has a `/`, is `.` or `..`, or is not printable ASCII;
   /// - a part of [connector] is not 1 to 63 characters of `a-z`, `0-9` and `-`, or starts or
   ///   ends with `-`;
@@ -69,6 +78,7 @@ final class DataConnect {
     Duration requestTimeout = const Duration(seconds: 60),
     http.Client? httpClient,
     void Function(String message)? logger,
+    CacheSettings? cache,
   }) => DataConnect._create(
     app,
     connector: connector,
@@ -78,6 +88,7 @@ final class DataConnect {
     requestTimeout: requestTimeout,
     httpClient: httpClient,
     logger: logger,
+    cache: cache,
   );
 
   /// An instance for the [connector] of the project of [app], served by the Data Connect emulator
@@ -104,6 +115,7 @@ final class DataConnect {
     Duration requestTimeout = const Duration(seconds: 60),
     http.Client? httpClient,
     void Function(String message)? logger,
+    CacheSettings? cache,
   }) => DataConnect._create(
     app,
     connector: connector,
@@ -113,6 +125,7 @@ final class DataConnect {
     requestTimeout: requestTimeout,
     httpClient: httpClient,
     logger: logger,
+    cache: cache,
   );
 
   /// [DataConnect.emulator] at the `host:port` (or `[ipv6]:port`) of the environment variable
@@ -135,6 +148,7 @@ final class DataConnect {
     Duration requestTimeout = const Duration(seconds: 60),
     http.Client? httpClient,
     void Function(String message)? logger,
+    CacheSettings? cache,
   }) {
     final String? value = environment.environmentVariable(
       _emulatorHostVariable,
@@ -151,6 +165,7 @@ final class DataConnect {
       requestTimeout: requestTimeout,
       httpClient: httpClient,
       logger: logger,
+      cache: cache,
     );
   }
 
@@ -168,6 +183,7 @@ final class DataConnect {
     Duration requestTimeout = const Duration(seconds: 60),
     http.Client? httpClient,
     void Function(String message)? logger,
+    CacheSettings? cache,
     Duration Function()? elapsed,
     DateTime Function()? now,
     OperationTransport Function(TransportConfig config)? transportFactory,
@@ -180,6 +196,7 @@ final class DataConnect {
     requestTimeout: requestTimeout,
     httpClient: httpClient,
     logger: logger,
+    cache: cache,
     elapsed: elapsed,
     now: now,
     transportFactory: transportFactory,
@@ -203,12 +220,16 @@ final class DataConnect {
     required Duration requestTimeout,
     required http.Client? httpClient,
     required void Function(String message)? logger,
+    required CacheSettings? cache,
     Duration Function()? elapsed,
     DateTime Function()? now,
     OperationTransport Function(TransportConfig config)? transportFactory,
   }) {
     if (requestTimeout <= Duration.zero) {
       throw ArgumentError('requestTimeout must be positive');
+    }
+    if (cache != null) {
+      QueryCache.checkSettings(cache);
     }
     // A warning must not depend on the application passing a logger: the clear-text warning of a
     // remote emulator is the only sign that tokens leave the machine unencrypted.
@@ -252,16 +273,35 @@ final class DataConnect {
       // ignore: invalid_use_of_visible_for_testing_member
       elapsed: elapsed,
     );
+    final Duration Function() clock = elapsed ?? _stopwatchClock();
     return DataConnect._(
       app,
       connector,
       config: config,
       tokenSource: tokenSource,
       requestTimeout: requestTimeout,
-      elapsed: elapsed ?? _stopwatchClock(),
+      elapsed: clock,
       now: now ?? _utcNow,
       transportFactory: transportFactory ?? createTransport,
       logger: warn,
+      cache: cache == null
+          ? null
+          : QueryCache(
+              settings: cache,
+              // Production and each emulator address are scopes of their own, and so is each
+              // app name and each connector.
+              scopeKey: cacheScopeKey(
+                appName: app.name,
+                projectId: projectId,
+                location: connector.location,
+                serviceId: connector.serviceId,
+                connector: connector.connector,
+                hostAndPort: '${config.host}:${config.port}',
+                secure: config.secure,
+              ),
+              elapsed: clock,
+              warn: warn,
+            ),
     );
   }
 
@@ -276,9 +316,11 @@ final class DataConnect {
     required OperationTransport Function(TransportConfig config)
     transportFactory,
     required void Function(String message) logger,
+    required QueryCache? cache,
   }) : _config = config,
        _transportFactory = transportFactory,
-       _logger = logger {
+       _logger = logger,
+       _cache = cache {
     _runner = OperationRunner(
       tokenSource: tokenSource,
       requestTimeout: requestTimeout,
@@ -305,6 +347,9 @@ final class DataConnect {
   final TransportConfig _config;
   final OperationTransport Function(TransportConfig config) _transportFactory;
   final void Function(String message) _logger;
+
+  /// The query cache; null without `cache` settings.
+  final QueryCache? _cache;
   late final OperationRunner _runner;
   late final StreamSubscription<String> _deleteSubscription;
 
@@ -342,6 +387,7 @@ final class DataConnect {
   late final SubscriptionHub subscriptions = SubscriptionHub(
     uid: _uid,
     beforeJoin: _watchAuthOfJoin,
+    cached: _cache == null ? null : _cachedForSubscribe,
   );
 
   final Completer<void> _closeDone = Completer<void>();
@@ -374,13 +420,17 @@ final class DataConnect {
   /// `String` keys, nested up to 100 deep; a double must be finite and an `int` within
   /// ±(2^53 − 1). Anything else is an [ArgumentError] that names the path of the value.
   ///
+  /// [fetchPolicy] is that of `QueryRef.execute`.
+  ///
   /// Throws a [DataConnectOperationException] when the response lists GraphQL errors, and a
   /// [DataConnectException] for every other failure; `client-closed` when [close] runs while it is
-  /// in flight. Throws an [ArgumentError] when [operationName] is empty, and a [StateError] after
+  /// in flight; `cache-miss` for [FetchPolicy.cacheOnly] without a cached result. Throws an
+  /// [ArgumentError] when [operationName] is empty, and a [StateError] after
   /// [close], or when the app has no app id, or on the web no API key.
   Future<Map<String, Object?>> executeQuery(
     String operationName, {
     Map<String, Object?>? variables,
+    FetchPolicy fetchPolicy = FetchPolicy.preferCache,
   }) async {
     final QueryRef<Map<String, Object?>, Map<String, Object?>> ref =
         query<Map<String, Object?>, Map<String, Object?>>(
@@ -389,7 +439,7 @@ final class DataConnect {
           variables: variables,
           encodeVariables: _sameMap,
         );
-    return (await ref.execute()).data;
+    return (await ref.execute(fetchPolicy: fetchPolicy)).data;
   }
 
   /// Runs the mutation [operationName] with [variables] and gives the `data` map of the response.
@@ -476,33 +526,210 @@ final class DataConnect {
     OperationKind kind,
     String operationName,
     Map<String, Object?>? variables,
+  ) async => (await _send(kind, operationName, variables)).response;
+
+  /// [send], with what the attempt that was answered carried (see [RunOutcome]).
+  Future<_Sent> _send(
+    OperationKind kind,
+    String operationName,
+    Map<String, Object?>? variables,
   ) async {
     if (_isClosedOrClose()) {
       throw _closedError();
     }
-    if (kind == OperationKind.mutation) {
+    final bool mutation = kind == OperationKind.mutation;
+    if (mutation) {
       // A query that starts after this mutation must not get a response the service produced
-      // before it.
+      // before it, and no cached result whose request started before it is fresh.
       _sharedQueries.clear();
+      _cache?.mutated();
     }
-    _checkOptionsPresent();
-    // The runner counts what the provider announces during its token waits.
-    _watchAuth();
-    final OperationTransport transport = _transport ??= _transportFactory(
-      _config,
-    );
-    final WireResult result = await _runner.run(
-      transport,
-      kind,
-      operationName,
-      variables,
-    );
-    switch (result) {
-      case WireResponse():
-        return result;
-      case WireFailure():
-        throw exceptionOfFailure(result);
+    try {
+      _checkOptionsPresent();
+      // The runner counts what the provider announces during its token waits.
+      _watchAuth();
+      final OperationTransport transport = _transport ??= _transportFactory(
+        _config,
+      );
+      final RunOutcome outcome = await _runner.run(
+        transport,
+        kind,
+        operationName,
+        variables,
+      );
+      final WireResult result = outcome.result;
+      switch (result) {
+        case WireResponse():
+          return (
+            response: result,
+            sentWithAuth: outcome.sentWithAuth,
+            authUserId: outcome.authUserId,
+          );
+        case WireFailure():
+          throw exceptionOfFailure(result);
+      }
+    } finally {
+      if (mutation) {
+        // Whatever the outcome (a timeout too): a query that straddled the mutation is not
+        // fresh either.
+        _cache?.mutated();
+      }
     }
+  }
+
+  /// The result of the query [operationName] with [variables] by [policy]: from the cache, or
+  /// from the server through [sendQuery].
+  ///
+  /// Without a cache, [FetchPolicy.preferCache] and [FetchPolicy.serverOnly] ask the server.
+  /// [FetchPolicy.cacheOnly] never sends: it throws `cache-miss` when the cache has no entry
+  /// for the caller, or the instance has no cache. A cache hit joins no request and reaches no
+  /// `subscribe()` stream.
+  ///
+  /// Throws a [StateError] after [close], and what [sendQuery] throws.
+  @internal
+  Future<FetchedQuery> fetchQuery(
+    String operationName,
+    Map<String, Object?>? variables,
+    FetchPolicy policy,
+  ) async {
+    if (_isClosedOrClose()) {
+      throw _closedError();
+    }
+    if (policy != FetchPolicy.serverOnly) {
+      final CacheHit? hit = _cache == null
+          ? null
+          : await _readCache(
+              operationIdOf(operationName, variables),
+              staleAllowed: policy == FetchPolicy.cacheOnly,
+            );
+      if (hit != null) {
+        return (
+          response: WireResponse(
+            data: hit.data,
+            errors: const <GraphqlError>[],
+          ),
+          fetchTime: hit.fetchTime,
+          source: DataSource.cache,
+        );
+      }
+      if (policy == FetchPolicy.cacheOnly) {
+        throw DataConnectException(
+          DataConnectExceptionCode.cacheMiss,
+          message: _cache == null
+              ? 'This instance has no cache, so cacheOnly never has a result.'
+              : 'The cache has no result of this query for the caller.',
+        );
+      }
+    }
+    final FetchedResponse fetched = await sendQuery(operationName, variables);
+    return (
+      response: fetched.response,
+      fetchTime: fetched.fetchTime,
+      source: DataSource.server,
+    );
+  }
+
+  /// The cached entry of [operationId] for the caller of now, fresh or (with [staleAllowed])
+  /// not; null for a miss and when the cache may not answer this caller.
+  ///
+  /// For a signed-in user the caller is read, its partition taken and the entry read in one
+  /// synchronous turn. A caller without a user is answered only after its Auth provider said
+  /// that it holds no token ([QueryCache.holdsNoToken]); that is a wait, so the caller is read
+  /// again after it and the read made in that turn. A user who signed in meanwhile gets a miss.
+  ///
+  /// Throws `client-closed` when the instance closes during that wait.
+  ///
+  /// [onHit] is called with a hit in the turn of its read, before this future completes.
+  Future<CacheHit?> _readCache(
+    String operationId, {
+    required bool staleAllowed,
+    void Function(CacheHit hit)? onHit,
+  }) async {
+    final QueryCache cache = _cache!;
+    if (!_watchAuthForCache()) {
+      return null;
+    }
+    final Caller caller = _caller();
+    IdentityPartition? partition = cache.partitionFor(caller);
+    if (partition == null) {
+      return null;
+    }
+    final Object provider = caller.provider;
+    // An app without an Auth provider answers as its own and has no token to give.
+    if (caller.uid == null &&
+        provider is AuthTokenProvider &&
+        !identical(provider, app)) {
+      final bool tokenless = await cache.holdsNoToken(provider);
+      if (_isClosedOrClose()) {
+        throw clientClosedException();
+      }
+      if (!_watchAuthForCache()) {
+        return null;
+      }
+      final Caller now = _caller();
+      partition = cache.partitionFor(now);
+      if (!tokenless ||
+          partition == null ||
+          now.uid != null ||
+          !identical(now.provider, provider)) {
+        return null;
+      }
+    }
+    final CacheHit? hit = cache.read(
+      partition,
+      operationId,
+      staleAllowed: staleAllowed,
+    );
+    if (hit != null) {
+      onHit?.call(hit);
+    }
+    return hit;
+  }
+
+  /// Hands the cached entry of [operationId], however old, to [deliver] for the first listener
+  /// of a `subscribe()` group, in the turn it was read for the caller of that turn. Never
+  /// throws.
+  Future<void> _cachedForSubscribe(
+    String operationId,
+    void Function(Map<String, Object?> data, DateTime fetchTime) deliver,
+  ) async {
+    if (_isClosedOrClose()) {
+      return;
+    }
+    try {
+      await _readCache(
+        operationId,
+        staleAllowed: true,
+        onHit: (CacheHit hit) => deliver(hit.data, hit.fetchTime),
+      );
+    } on Object {
+      // Closed during the wait, or a decode of the stream's own: nothing from the cache.
+    }
+  }
+
+  /// [_watchAuth] before a cache read. When the provider cannot be listened to, a sign-out
+  /// would not be seen: the instance then runs without a cache, and false is returned.
+  bool _watchAuthForCache() {
+    try {
+      _watchAuth();
+      return true;
+    } on Object catch (error) {
+      _cache?.disableUnwatched(error);
+      return false;
+    }
+  }
+
+  /// Deletes every cached result of this instance's scope (this app, connector and server
+  /// address): those of the signed-in user, those fetched with nobody signed in, and what
+  /// earlier users left in the store, in memory and on disk.
+  ///
+  /// Responses of requests in flight are not stored afterwards. Does nothing without a cache.
+  /// A store that cannot delete logs a warning; nothing is thrown for it.
+  ///
+  /// Throws a [StateError] after [close].
+  Future<void> clearCache() async {
+    _checkOpen();
+    _cache?.clear();
   }
 
   /// Sends the query [operationName] with [variables], or joins the request of an identical
@@ -526,13 +753,17 @@ final class DataConnect {
     }
     _watchAuth();
     final String operationId = operationIdOf(operationName, variables);
-    final (String?, String) key = (_uid(), operationId);
+    final Caller caller = _caller();
+    final (String?, String) key = (caller.uid, operationId);
     final Future<FetchedResponse>? shared = _sharedQueries[key];
     if (shared != null) {
       return shared;
     }
     final Future<FetchedResponse> request = _sendQuery(
-      key.$1,
+      caller,
+      // The partition of the caller the runner reads in this turn: the only one the response
+      // may be stored in.
+      _cache?.partitionFor(caller),
       operationId,
       operationName,
       variables,
@@ -554,7 +785,8 @@ final class DataConnect {
   /// A token change ends every share and drops the data kept for later `subscribe()` listeners:
   /// both came from the token before. A replaced provider does the same and also keeps the
   /// responses of its requests in flight from the streams: two providers may both have no user
-  /// id, so the id cannot tell their data apart.
+  /// id, so the id cannot tell their data apart. The cache follows both
+  /// ([QueryCache.authChanged]).
   ///
   /// The provider counts as watched only once the listen succeeded. When it throws (a
   /// single-subscription stream that is already listened to), the error reaches the caller and
@@ -567,6 +799,8 @@ final class DataConnect {
     _sharedQueries.clear();
     subscriptions.forget(inFlight: true);
     _authEvents++;
+    // The partition of the provider before is left now; a user's is deleted.
+    _cache?.authChanged(_caller());
     unawaited(_authSubscription?.cancel());
     _authSubscription = null;
     _watchedAuth = null;
@@ -595,9 +829,13 @@ final class DataConnect {
     if (_isClosedOrClose()) {
       return;
     }
-    final String? uid = _uid();
+    final Caller caller = _caller();
+    final String? uid = caller.uid;
     subscriptions.forget(inFlight: uid != _watchedUid);
     _watchedUid = uid;
+    // Another user, or none: the partition of the user before is deleted now. The same user: a
+    // new generation, so nothing fetched under the token before is fresh.
+    _cache?.authChanged(caller);
   }
 
   /// [_watchAuth] for a `subscribe()` stream that gets its first listener: what the hub kept
@@ -610,36 +848,90 @@ final class DataConnect {
   }
 
   Future<FetchedResponse> _sendQuery(
-    String? uid,
+    Caller caller,
+    IdentityPartition? partition,
     String operationId,
     String operationName,
     Map<String, Object?>? variables,
   ) async {
     final int sequence = subscriptions.nextSequence();
-    final WireResponse response = await send(
+    final int? generation = partition?.generation;
+    final _Sent sent = await _send(
       OperationKind.query,
       operationName,
       variables,
     );
+    final WireResponse response = sent.response;
     final DateTime fetchTime = now();
     final Map<String, Object?>? data = response.data;
     if (response.errors.isEmpty && data != null) {
-      // A provider replaced while the request was in flight is noticed here at the latest. [uid]
-      // was read in the synchronous turn in which the runner read the caller of the call, and the
-      // runner sent it only for that caller (without an Auth token when there was no user).
+      // A provider replaced while the request was in flight is noticed here at the latest.
+      // [caller] was read in the synchronous turn in which the runner read the caller of the
+      // call, and the runner sent it only for that caller (without an Auth token when there was
+      // no user).
       _watchAuth();
       subscriptions.publish(
         operationId,
         data,
         fetchTime,
-        uid: uid,
+        uid: caller.uid,
         sequence: sequence,
       );
+      if (partition != null && generation != null) {
+        _store(
+          caller,
+          partition,
+          generation,
+          sent,
+          operationId,
+          sequence,
+          data,
+          fetchTime,
+        );
+      }
     }
     return (response: response, fetchTime: fetchTime);
   }
 
-  /// Closes the connection.
+  /// Stores the data of a query response in [partition], the partition of [caller] when the
+  /// request started.
+  ///
+  /// Not stored:
+  /// - when the caller of now has another partition: the user or the provider changed while the
+  ///   request was in flight (a change there and back that was announced left the partition
+  ///   too). The callers of the request still get their response;
+  /// - for a caller without a user, when the attempt carried an Auth token: a provider with a
+  ///   token and no user id (a service account) never adds to what callers without a token
+  ///   read;
+  /// - for a user, when the attempt carried no Auth token or one that names another user. The
+  ///   runner sends no such attempt; this is the second check, on the same
+  ///   [RunOutcome.authUserId].
+  void _store(
+    Caller caller,
+    IdentityPartition partition,
+    int generation,
+    _Sent sent,
+    String operationId,
+    int sequence,
+    Map<String, Object?> data,
+    DateTime fetchTime,
+  ) {
+    final QueryCache cache = _cache!;
+    if (!identical(cache.partitionFor(_caller()), partition)) {
+      return;
+    }
+    final String? uid = caller.uid;
+    final String? tokenUser = sent.authUserId;
+    final bool asMade = uid == null
+        ? !sent.sentWithAuth
+        : sent.sentWithAuth && (tokenUser == null || tokenUser == uid);
+    if (!asMade) {
+      return;
+    }
+    cache.write(partition, generation, operationId, data, fetchTime, sequence);
+  }
+
+  /// Closes the connection. The cache is closed and its stored results are kept.
   ///
   /// Calls in flight throw a [DataConnectException] with the code `client-closed`, and the streams
   /// of `subscribe()` obtained before get that error and close, also when they are listened to
@@ -673,6 +965,7 @@ final class DataConnect {
     unawaited(_deleteSubscription.cancel());
     unawaited(_authSubscription?.cancel());
     await subscriptions.close();
+    _cache?.close();
     await _transport?.close();
   }
 
@@ -779,3 +1072,19 @@ void _developerLog(String message) =>
 /// A response of the service and the time it arrived.
 @internal
 typedef FetchedResponse = ({WireResponse response, DateTime fetchTime});
+
+/// What `QueryRef.execute` gets for a fetch policy: a response of the service, or a cached
+/// result in the shape of one, the time it arrived from the service, and which of the two it is.
+@internal
+typedef FetchedQuery = ({
+  WireResponse response,
+  DateTime fetchTime,
+  DataSource source,
+});
+
+/// A response and what the attempt it answers carried.
+typedef _Sent = ({
+  WireResponse response,
+  bool sentWithAuth,
+  String? authUserId,
+});

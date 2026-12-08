@@ -1,20 +1,22 @@
 // The cache value types of FlutterFire firebase_data_connect 0.4.2 (commit 6a80b1b),
-// lib/src/cache/cache_data_types.dart. Apache License 2.0; see NOTICE. 0.1.0 has no cache: a
-// CacheSettings is accepted and ignored with a warning.
+// lib/src/cache/cache_data_types.dart. Apache License 2.0; see NOTICE. They are mapped onto the
+// cache of the core client (lib/src/cache/).
 
 import 'package:firebase_data_connect_dart/src/environment_stub.dart'
     if (dart.library.io) 'package:firebase_data_connect_dart/src/environment_io.dart';
 
-/// Where a cache would keep its results.
+/// Where the cache keeps its results.
 enum CacheStorage {
-  /// On disk.
+  /// On disk, in the store set as `FirebaseDataConnect.persistentCacheStore`. Without one the
+  /// cache is in memory, with one warning.
   persistent,
 
   /// In memory.
   memory,
 }
 
-/// Cache settings. Accepted and ignored in 0.1.0: every query goes to the server.
+/// Cache settings: a client made with them caches whole query results (the core client's
+/// cache; see its `CacheSettings`).
 class CacheSettings {
   const CacheSettings._internal({required this.storage, required this.maxAge});
 
@@ -31,22 +33,23 @@ class CacheSettings {
     );
   }
 
-  /// Where the results would be kept.
+  /// Where the results are kept.
   final CacheStorage storage;
 
-  /// How long a result would be used before it is fetched again.
+  /// How long a result answers [QueryFetchPolicy.preferCache] before it is fetched again. A
+  /// result of an earlier run of the program is never fresh.
   final Duration maxAge;
 }
 
-/// Where a query is answered from. With no cache in 0.1.0, [preferCache] and [serverOnly] go to
-/// the server and [cacheOnly] fails with `DataConnectErrorCode.cacheMiss`.
+/// Where a query is answered from. On a client without cache settings, [preferCache] and
+/// [serverOnly] go to the server and [cacheOnly] fails with `DataConnectErrorCode.cacheMiss`.
 enum QueryFetchPolicy {
-  /// The cache when it holds a fresh result, else the server.
+  /// The cache when it holds a fresh result, else the server; a server failure is thrown.
   preferCache,
 
-  /// Only the cache.
+  /// Only the cache, however old its result; `cacheMiss` without one.
   cacheOnly,
 
-  /// Only the server.
+  /// Only the server; the result is written to the cache.
   serverOnly,
 }

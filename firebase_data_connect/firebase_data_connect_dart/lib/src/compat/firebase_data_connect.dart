@@ -6,6 +6,7 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_data_connect_dart/src/api/connector_config.dart'
     as core;
 import 'package:firebase_data_connect_dart/src/api/data_connect.dart' as core;
+import 'package:firebase_data_connect_dart/src/cache/cache_store.dart' as core;
 import 'package:firebase_data_connect_dart/src/compat/cache_types.dart';
 import 'package:firebase_data_connect_dart/src/compat/connector_config.dart';
 import 'package:firebase_data_connect_dart/src/compat/errors.dart';
@@ -20,8 +21,9 @@ import 'package:meta/meta.dart';
 
 const String _subscribeWarning =
     'server push is not supported in $packageVersion; this stream shows results this app fetches';
-const String _cacheWarning =
-    'cache not supported in $packageVersion; queries go to the server';
+const String _persistentCacheWarning =
+    'CacheStorage.persistent needs FirebaseDataConnect.persistentCacheStore; '
+    'the cache is in memory';
 
 /// Builds the transport of a core client; for tests.
 typedef TransportFactory = OperationTransport Function(TransportConfig config);
@@ -36,8 +38,9 @@ class FirebaseDataConnect {
   /// package; applications call [instanceFor].
   ///
   /// Throws an [ArgumentError] naming the part when a part of [connectorConfig] is not a host
-  /// label (1 to 63 of `a-z`, `0-9` and `-`, not starting or ending with `-`). A non-null
-  /// [cacheSettings] is ignored, with one warning. [transportFactory], [logger] and [isAndroid]
+  /// label (1 to 63 of `a-z`, `0-9` and `-`, not starting or ending with `-`), or when
+  /// [cacheSettings] has a negative `maxAge`. A non-null [cacheSettings] turns the cache on (see
+  /// [persistentCacheStore]). [transportFactory], [logger] and [isAndroid]
   /// are for tests: the core client's transport, the sink of the warnings (by default
   /// `dart:developer`'s `log`), and whether the host is Android.
   @protected
@@ -59,7 +62,19 @@ class FirebaseDataConnect {
        _isAndroid = isAndroid ?? environment.isAndroid {
     _logOnce = LogOnce(_logger);
     if (cacheSettings != null) {
-      _logOnce('cache', _cacheWarning);
+      if (cacheSettings.maxAge.isNegative) {
+        throw ArgumentError('cacheSettings.maxAge must not be negative');
+      }
+      final core.CacheStore? store =
+          cacheSettings.storage == CacheStorage.persistent
+          ? persistentCacheStore
+          : null;
+      if (cacheSettings.storage == CacheStorage.persistent && store == null) {
+        _logOnce('cache', _persistentCacheWarning);
+      }
+      _cache = core.CacheSettings(maxAge: cacheSettings.maxAge, store: store);
+    } else {
+      _cache = null;
     }
     _deletion = app.onDeleteApp.listen((String _) => _onAppDeleted());
   }
@@ -70,11 +85,18 @@ class FirebaseDataConnect {
   static final Map<FirebaseApp, Map<String, FirebaseDataConnect>> _instances =
       Map<FirebaseApp, Map<String, FirebaseDataConnect>>.identity();
 
+  /// Where a client made with `CacheSettings(storage: CacheStorage.persistent)` keeps its
+  /// results: for example `sqliteCacheStore(directory)` of
+  /// `package:firebase_data_connect_dart_sqlite`. Set it once, before the first [instanceFor];
+  /// a client reads it when it is made. While it is null, such a client caches in memory and
+  /// logs one warning.
+  static core.CacheStore? persistentCacheStore;
+
   /// The client of [connectorConfig] in [app] (by default `Firebase.app()`), created at the first
   /// call for that app object and configuration and returned by later calls.
   ///
-  /// [sdkType] defaults to [CallerSDKType.core]. A non-null [cacheSettings] is ignored, with one
-  /// warning: 0.1.0 has no cache. Throws an [ArgumentError] before any operation when a part of
+  /// [sdkType] defaults to [CallerSDKType.core]. A non-null [cacheSettings] turns the cache on,
+  /// for a new instance only. Throws an [ArgumentError] before any operation when a part of
   /// [connectorConfig] is not a host label. [transportFactory], [logger] and [isAndroid] are for
   /// tests (see [FirebaseDataConnect.forApp]) and apply only to a new instance.
   static FirebaseDataConnect instanceFor({
@@ -135,6 +157,9 @@ class FirebaseDataConnect {
   final void Function(String message) _logger;
   final bool _isAndroid;
   late final LogOnce _logOnce;
+
+  /// The cache of the core clients of this instance; null without cache settings.
+  late final core.CacheSettings? _cache;
   late final StreamSubscription<String> _deletion;
   final Map<String, _TrackedQuery> _trackedQueries = <String, _TrackedQuery>{};
   EmulatorHost? _emulator;
@@ -155,6 +180,7 @@ class FirebaseDataConnect {
               connector: _connector,
               callerSdkType: _callerSdkType,
               logger: _logger,
+              cache: _cache,
             )
           : core.DataConnect.emulator(
               app,
@@ -164,6 +190,7 @@ class FirebaseDataConnect {
               secure: _emulatorSecure,
               callerSdkType: _callerSdkType,
               logger: _logger,
+              cache: _cache,
             );
     }
     // Forwards this class's own test seam to the core client's.
@@ -175,6 +202,7 @@ class FirebaseDataConnect {
       emulatorSecure: _emulatorSecure,
       callerSdkType: _callerSdkType,
       logger: _logger,
+      cache: _cache,
       transportFactory: transportFactory,
     );
   }

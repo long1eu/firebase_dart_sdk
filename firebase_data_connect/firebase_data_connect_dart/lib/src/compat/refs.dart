@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_data_connect_dart/src/api/refs.dart' as core;
+import 'package:firebase_data_connect_dart/src/cache/cache_store.dart' as core;
 import 'package:firebase_data_connect_dart/src/compat/cache_types.dart';
 import 'package:firebase_data_connect_dart/src/compat/errors.dart';
 import 'package:firebase_data_connect_dart/src/compat/firebase_data_connect.dart';
@@ -17,7 +18,7 @@ import 'package:firebase_data_connect_dart/src/value/json_values.dart';
 /// New values may be added in any minor release: a `switch` over this enum needs a `default` (or
 /// wildcard) branch.
 enum DataSource {
-  /// The cache (never in 0.1.0).
+  /// The cache of the client.
   cache,
 
   /// The server.
@@ -125,23 +126,24 @@ class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
     super.variables,
   );
 
-  /// Executes the query. With no cache in 0.1.0, [QueryFetchPolicy.preferCache] and
+  /// Executes the query by [fetchPolicy], which is the core client's `FetchPolicy` of the same
+  /// name. On a client without cache settings, [QueryFetchPolicy.preferCache] and
   /// [QueryFetchPolicy.serverOnly] go to the server, and [QueryFetchPolicy.cacheOnly] throws a
-  /// [DataConnectError] of kind [DataConnectErrorCode.cacheMiss] without a call (the core client
-  /// has no fetch policy). Every failure is a [DataConnectError] (see [compatFailureOf]).
+  /// [DataConnectError] of kind [DataConnectErrorCode.cacheMiss] without a call, as it does with
+  /// a cache that has no result. Every failure is a [DataConnectError] (see [compatFailureOf]).
   @override
   Future<QueryResult<Data, Variables>> execute({
     QueryFetchPolicy fetchPolicy = QueryFetchPolicy.preferCache,
   }) async {
-    if (fetchPolicy == QueryFetchPolicy.cacheOnly) {
-      throw DataConnectError(
-        DataConnectErrorCode.cacheMiss,
-        'This version has no cache, so cacheOnly never has a result.',
-      );
-    }
     try {
       final core.QueryResult<Data, Map<String, Object?>> result =
-          await _coreRef().execute();
+          await _coreRef().execute(
+            fetchPolicy: switch (fetchPolicy) {
+              QueryFetchPolicy.preferCache => core.FetchPolicy.preferCache,
+              QueryFetchPolicy.cacheOnly => core.FetchPolicy.cacheOnly,
+              QueryFetchPolicy.serverOnly => core.FetchPolicy.serverOnly,
+            },
+          );
       return _resultOf(result);
     } on Object catch (error, stackTrace) {
       Error.throwWithStackTrace(compatFailureOf<Data>(error), stackTrace);
@@ -206,7 +208,10 @@ class QueryRef<Data, Variables> extends OperationRef<Data, Variables> {
     return QueryResult<Data, Variables>(
       dataConnect,
       result.data,
-      DataSource.server,
+      switch (result.source) {
+        core.DataSource.cache => DataSource.cache,
+        core.DataSource.server => DataSource.server,
+      },
       this,
     );
   }
