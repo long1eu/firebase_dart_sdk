@@ -741,6 +741,70 @@ void main() {
     });
   });
 
+  group('an answer that is not a string is noToken on both compilers', () {
+    Matcher noToken() => throwsA(
+      isA<RecaptchaFailure>().having(
+        (RecaptchaFailure e) => e.reason,
+        'reason',
+        RecaptchaFailureReason.noToken,
+      ),
+    );
+
+    for (final (String, JSAny? Function()) c in <(String, JSAny? Function())>[
+      ('a number', () => 42.toJS),
+      ('an object', JSObject.new),
+      ('null', () => null),
+    ]) {
+      test('Enterprise execute resolves with ${c.$1}', () async {
+        globalContext['grecaptcha'] = JSObject()
+          ..['enterprise'] = (JSObject()
+            ..['ready'] = ((JSFunction ready) {
+              ready.callAsFunction();
+            }).toJS
+            ..['execute'] = ((JSString siteKey, JSObject options) {
+              return Future<JSAny?>.value(c.$2()).toJS;
+            }).toJS);
+        int verified = 0;
+        final List<RecaptchaFailure> errors = <RecaptchaFailure>[];
+        final InPageRecaptchaPresenter presenter = InPageRecaptchaPresenter(
+          scriptAddress: _loader,
+          onVerified: () => verified++,
+          onError: errors.add,
+        );
+        await expectLater(
+          presenter.recaptcha(
+            RecaptchaRequest.enterprise(
+              siteKey: 'not-a-string-key',
+              action: 'verify',
+            ),
+          ),
+          noToken(),
+        );
+        expect(verified, 0);
+        expect(errors.single.reason, RecaptchaFailureReason.noToken);
+      });
+
+      test('the v2 callback is called with ${c.$1}', () async {
+        final _FakeGrecaptcha fake = _install(_FakeGrecaptcha());
+        int verified = 0;
+        final InPageRecaptchaPresenter presenter = InPageRecaptchaPresenter(
+          scriptAddress: _loader,
+          containerId: 'recaptcha-box',
+          onVerified: () => verified++,
+        );
+        final Future<String> token = presenter.recaptcha(
+          RecaptchaRequest.v2(siteKey: _siteKey),
+        );
+        final Future<void> checked = expectLater(token, noToken());
+        await _pump();
+        await _pump();
+        fake.parameters.last.callMethod<JSAny?>('callback'.toJS, c.$2());
+        await checked;
+        expect(verified, 0);
+      });
+    }
+  });
+
   group('grecaptcha members that are not functions', () {
     // What `<form id="grecaptcha"><input name="render"><input name="execute">` gives a page:
     // an object whose `render` and `execute` are objects.

@@ -52,12 +52,10 @@ extension type _Enterprise._(JSObject _) implements JSObject {
   /// Calls [callback] once the API is ready.
   external void ready(JSFunction callback);
 
-  /// A token for [siteKey] and `{action}`.
+  /// A token for [siteKey] and `{action}`. The page defines the function, so what the promise
+  /// resolves with is checked before it is used as a string.
   @JS('execute')
-  external JSPromise<JSString> executeAction(
-    JSString siteKey,
-    JSObject options,
-  );
+  external JSPromise<JSAny?> executeAction(JSString siteKey, JSObject options);
 }
 
 /// The loads of Google's scripts, shared by every presenter of the page: one v2 script per page,
@@ -316,11 +314,17 @@ class InPageRecaptchaPresenter implements RecaptchaPresenter {
       ..['error-callback'] = _onError.toJS;
   }
 
-  void _onToken(JSString token) {
-    onVerified?.call();
+  void _onToken([JSAny? answer]) {
+    final String? token = _stringOrNull(answer);
     final Completer<String>? pending = _pending;
     _pending = null;
-    pending?.complete(token.toDart);
+    if (token == null) {
+      onError?.call(_notAString);
+      pending?.completeError(_notAString);
+      return;
+    }
+    onVerified?.call();
+    pending?.complete(token);
   }
 
   void _onExpired() => onExpired?.call();
@@ -352,16 +356,14 @@ class InPageRecaptchaPresenter implements RecaptchaPresenter {
     final Completer<void> ready = Completer<void>();
     enterprise.ready((() => ready.complete()).toJS);
     await ready.future;
-    final String token;
+    final JSAny? answer;
     try {
-      token =
-          (await enterprise
-                  .executeAction(
-                    request.siteKey.toJS,
-                    JSObject()..['action'] = request.action!.toJS,
-                  )
-                  .toDart)
-              .toDart;
+      answer = await enterprise
+          .executeAction(
+            request.siteKey.toJS,
+            JSObject()..['action'] = request.action!.toJS,
+          )
+          .toDart;
     } on Object {
       // The next check loads the script of this key again (the JS SDK's forceRefresh).
       _enterpriseKeys.remove(request.siteKey);
@@ -373,9 +375,26 @@ class InPageRecaptchaPresenter implements RecaptchaPresenter {
       onError?.call(failure);
       throw failure;
     }
+    final String? token = _stringOrNull(answer);
+    if (token == null) {
+      onError?.call(_notAString);
+      throw _notAString;
+    }
     onVerified?.call();
     return token;
   }
+
+  static const RecaptchaFailure _notAString = RecaptchaFailure(
+    RecaptchaFailureReason.noToken,
+    'reCAPTCHA answered with something that is not a string.',
+  );
+
+  /// [value] as a Dart string when it is a JavaScript string, else null. A compiler to JavaScript
+  /// does not check the type of what a page function hands over; one to WebAssembly throws on it.
+  static String? _stringOrNull(JSAny? value) =>
+      value != null && value.typeofEquals('string')
+      ? (value as JSString).toDart
+      : null;
 
   Future<void> _loadV2(String? languageCode) {
     if (_v2Api != null) {

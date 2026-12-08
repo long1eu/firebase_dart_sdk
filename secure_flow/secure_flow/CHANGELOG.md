@@ -19,6 +19,10 @@
   it again. The v2 load is no longer remembered after it ended: the functions of the page say whether it is loaded.
 - `InPageRecaptchaPresenter`: the address of the script (and `scriptAddress`) is computed before the load timer and
   the global callback exist, so a `scriptAddress` that throws leaves nothing behind.
+- `InPageRecaptchaPresenter`: an answer of the page that is not a string (what `grecaptcha.enterprise.execute`
+  resolves with, or what the v2 widget passes to its callback) is a `RecaptchaFailure` with `noToken`. Before, code
+  compiled to JavaScript passed such a value on as if it were a `String`, and code compiled to WebAssembly failed
+  with a type error.
 - Tests: two overlapping Enterprise checks each get their own token from one script load, and one that fails does
   not fail the other.
 
