@@ -114,6 +114,12 @@ final class ScriptedTokens implements RealtimeTokenSource {
     return value;
   }
 
+  /// What [authUid] answers: the user of [auth], or null for a source that names no user.
+  String? uid;
+
+  @override
+  String? get authUid => uid;
+
   @override
   Stream<String?> get authChanges => _authChanges.stream;
 
@@ -175,9 +181,10 @@ ConnectionTimings shrunkTimings({
   Duration reconnectMax = const Duration(milliseconds: 1),
   Duration reconnectResetAfter = const Duration(minutes: 1),
   Duration requestTimeout = const Duration(minutes: 1),
+  Duration connectTimeout = const Duration(seconds: 5),
 }) => ConnectionTimings(
   keepAlive: const Duration(minutes: 5),
-  connectTimeout: const Duration(seconds: 5),
+  connectTimeout: connectTimeout,
   healthyTimeout: const Duration(minutes: 5),
   idleProbeAfter: const Duration(minutes: 5),
   reconnectMin: reconnectMin,

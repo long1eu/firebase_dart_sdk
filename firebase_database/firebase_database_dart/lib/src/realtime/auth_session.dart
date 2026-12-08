@@ -37,6 +37,14 @@ abstract interface class RealtimeTokenSource {
   /// The auth token for the next connection, or null when nobody is signed in (8.1).
   Future<String?> authToken({required bool forceRefresh});
 
+  /// The uid of the user whose token [authToken] returns now; null when nobody is signed in and
+  /// for a source that names no user (no provider, a service account, a mock user token).
+  ///
+  /// The connection keeps it beside the credential it sends. On a change event it compares the
+  /// two and drops a credential of another user before it fetches the new one, and it does not
+  /// use a token when this value changed while the token was fetched.
+  String? get authUid;
+
   /// The App Check token for the next connection, or null when there is no App Check.
   Future<String?> appCheckToken({required bool forceRefresh});
 
@@ -44,6 +52,10 @@ abstract interface class RealtimeTokenSource {
   /// refresh. A non-null value is only a signal: the connection fetches the token with
   /// [authToken] and never sends the value of the event (an `AuthTokenChange` may carry a marker
   /// in place of the token, shim review H1).
+  ///
+  /// The events must reach the listener in the step in which [authUid] changes (a synchronous
+  /// stream): the connection sends `unauth` inside the event, so that no request issued after it
+  /// leaves under the previous user's credential.
   Stream<String?> get authChanges;
 
   /// Every change of the App Check token.
@@ -125,6 +137,9 @@ final class ProviderTokenSource implements RealtimeTokenSource {
       );
     }
   }
+
+  @override
+  String? get authUid => _auth?.uid;
 
   @override
   Stream<String?> get authChanges {
@@ -239,6 +254,10 @@ final class AuthSession {
   final StreamController<void> _mustClose = StreamController<void>.broadcast();
 
   String? _authToken;
+
+  /// The uid the token source showed for [_authToken]; null without a token. Set and cleared only
+  /// together with [_authToken], so the two cannot drift.
+  String? _authUid;
   String? _appCheckToken;
   bool _connected = false;
 
@@ -274,9 +293,13 @@ final class AuthSession {
   /// The auth [token] changed (or was fetched for the next connection). Non-null while connected:
   /// a new `auth` on the same connection; null while connected: `unauth`; offline: only stored
   /// (4.7, 8.3). An empty token counts as null.
-  void authChanged(String? token) {
+  ///
+  /// [uid] is what [RealtimeTokenSource.authUid] showed for [token]; it is kept with the token
+  /// and forgotten with it (null is stored for a null token, whatever [uid] is).
+  void authChanged(String? token, {required String? uid}) {
     final String? current = _nonEmpty(token);
     _authToken = current;
+    _authUid = current == null ? null : uid;
     if (!_connected) {
       return;
     }
@@ -301,6 +324,13 @@ final class AuthSession {
       _send(_protocol.unappCheck, <String, Object?>{}, null);
     }
   }
+
+  /// Whether an auth credential is held: sent on the live connection, or stored for the next.
+  bool get hasAuthCredential => _authToken != null;
+
+  /// The uid of the credential held ([authChanged]); null when none is held, and for a credential
+  /// of a source that names no user.
+  String? get authUid => _authUid;
 
   /// Whether the next token fetch must force a refresh (8.1 step 1).
   bool get forceRefreshNext => _forceRefreshNext;
@@ -372,6 +402,7 @@ final class AuthSession {
   /// close the connection.
   void _authRevoked(String status, String? explanation) {
     _authToken = null;
+    _authUid = null;
     _forceRefreshNext = true;
     _tokens.notifyInvalid(TokenKind.auth);
     if (countsAsInvalidToken(status)) {

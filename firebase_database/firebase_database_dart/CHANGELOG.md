@@ -1,3 +1,34 @@
+## Unreleased
+
+- Security: a token change event for another user no longer leaves the earlier user's credential on the open
+  connection while the new token is fetched. The connection now keeps the uid of the user beside the credential it
+  holds. On a non-empty change event it compares that uid with the provider's (`AuthTokenProvider.uid`; a uid and no
+  uid differ) and, when they differ, sends `unauth` inside the event, before the fetch. Until the new token arrives
+  the connection runs as nobody: a write is refused with `permission_denied` and a new listen on a protected path is
+  cancelled by the server; neither is held back. Before, a write issued after the event and before the fetch
+  returned left under the earlier user's credential, and when the fetch failed the connection stayed that user's.
+  A refresh of the same user keeps the credential during the fetch, as before.
+- Security: the uid is also compared before every request that is not a credential request, and before the state
+  is sent on a new connection. When the provider shows another user than the one of the credential held, `unauth`
+  goes first and the token is fetched, as for an event. This covers a request issued inside the event by a token
+  listener that the provider calls before the connection's (one registered before the first database operation),
+  and a provider that shows a new user before it announces it.
+- The uid is read before and after every token fetch (for a change event and for a connection attempt). A token
+  fetched while the provider's user changed is not sent: the credential is dropped and the token is fetched again,
+  at once the first time and with the reconnect backoff from the second time in a row (one warning), so a provider
+  whose `uid` changes in every fetch costs a delay.
+- A failed fetch after a change event is tried again with the reconnect backoff while a connection is up or being
+  set up, until it succeeds, another event comes or the database is closed. The fetch is bounded by the connect
+  timeout (30 seconds) and counts as failed when it runs over. The first failure of a run is logged at
+  warning (the type of the error only), the following ones at debug. Before, the failure was logged at debug and
+  the token came only with the next event or connection.
+- Not covered, as in the JavaScript SDK: a write of the earlier user that the server has not acknowledged when the
+  connection drops is sent again after the reconnect, under the credential of whoever is signed in then. Sign-out
+  does not empty the queue of unacknowledged writes.
+- `RealtimeTokenSource` (in `src/`) has a new member `authUid`, and its `authChanges` must deliver an event in the
+  step in which the provider emits it. The connection now reads `AuthTokenProvider.uid` for every request, so the
+  getter must be cheap and must not throw.
+
 ## 0.3.0
 
 - Matching FlutterFire: `DatabaseReference.onDisconnect` is a method (`onDisconnect()`), `Query.startKeepingSynced()`

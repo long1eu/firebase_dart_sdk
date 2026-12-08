@@ -83,7 +83,9 @@ final class FakeDatabaseServer {
   ///
   /// The tokens come through the client's token source, as the real connection gets them: a change
   /// event of the auth provider is a signal, and the token recorded is the one the source then fetches
-  /// with `getAccessToken`, never the payload of the event.
+  /// with `getAccessToken`, never the payload of the event. The fake connection does not drop the
+  /// credential when the user changes: a switch of users shows the new token only, with no null
+  /// entry for the `unauth` the real connection sends before it fetches.
   List<String?> get receivedAuthTokens =>
       List<String?>.unmodifiable(_authTokens);
 

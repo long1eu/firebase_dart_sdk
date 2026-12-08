@@ -151,6 +151,12 @@ final class FakeTokenSource implements RealtimeTokenSource {
     return appCheck;
   }
 
+  /// What [authUid] answers: the user of [auth], or null for a source that names no user.
+  String? uid;
+
+  @override
+  String? get authUid => uid;
+
   @override
   Stream<String?> get authChanges => _authChanges.stream;
 

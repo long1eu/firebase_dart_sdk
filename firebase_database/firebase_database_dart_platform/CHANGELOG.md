@@ -1,3 +1,17 @@
+## Unreleased
+
+- Security: `TokenOnChangeProvider`, the wrapper this package installs around the app's token provider, passes the
+  provider's change events on as they are, in the step in which the provider emits them. Before, it answered each
+  non-empty event with a token it fetched itself, so the connection saw a switch of users only after that fetch, and
+  never when the fetch failed: a write issued in between left under the earlier user's credential. With
+  `firebase_database_dart` after 0.3.0 the connection sends `unauth` inside the event when the user differs, then
+  fetches the token itself; until it arrives the connection runs as nobody (writes are refused with
+  `permission_denied`, new listens on protected paths are cancelled). The marker in the events of
+  `FlutterFireAuthTokenProvider` is still never sent as a token: the connection reads a non-empty event as a signal.
+- For the release: this entry holds only with the `firebase_database_dart` that drops the credential at the event
+  (the release after 0.3.0). The constraint in `pubspec.yaml` is still `^0.3.0`; raise its lower bound to that
+  release in the release commit, and remove this note.
+
 ## 0.2.3
 
 - No change in the API: `onDisconnect()` and `keepSynced` call the new methods of `firebase_database_dart` 0.3.0

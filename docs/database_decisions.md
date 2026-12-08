@@ -153,7 +153,17 @@ is refreshed on the live connection (a new `auth` request, no reconnect; `unauth
 that arrives while the connection is down is used on the next one. A change event of the provider
 (`onTokenChanged`) is a signal, not a carrier: the connection fetches the token from the provider
 (`forceRefresh: false`), and an empty token in the event means signed out. The adapter never forwards a placeholder
-as a token (section 22). Token changes are versioned: a token
+as a token (section 22). The connection keeps the uid of the provider beside the credential it holds. On a non-empty
+event whose uid differs from it (a uid and no uid differ) it sends `unauth` inside the event, before the fetch, so
+nothing leaves under the earlier user's credential from the event on; until the token arrives the connection is
+nobody's (writes are refused, not held). A refresh of the same user keeps the credential. The uid is read again
+after each fetch, and a token fetched across a change of user is dropped and fetched again (at once the first time,
+on the backoff from the second time in a row). The uid is compared once more before every request that is not a
+credential request and before the replay on a new connection, which covers a listener called before the
+connection's and a provider that shows a user before it announces it. A fetch after an event is bounded by the
+connect timeout; a failed one is tried again on the reconnect backoff while a connection is up or being set up. Writes of the earlier user
+that are unacknowledged at a reconnect are sent again under the new credential, as in the JavaScript SDK.
+Token changes are versioned: a token
 fetched for a connection attempt is dropped when the token changed during the fetch, so a sign-out during a
 fetch wins. The fetch is bounded by the connect timeout and counts as a failed attempt when it runs over.
 
@@ -990,9 +1000,11 @@ Choices:
   is written (the app's URL, a trailing slash, another case of the host). The clients of a FlutterFire app are closed
   when its `firebase_app_dart` app is deleted, on every platform, and a re-created app gets a new client with the
   settings the `FirebaseDatabase` object had.
-- **Tokens.** The adapter installs the app's token provider behind a wrapper (`TokenOnChangeProvider`), so a change
-  event never carries a placeholder: each non-empty event is answered with the token of `getAccessToken`, an empty
-  event means signed out, and the client fetches the token on any change event in any case (section 4).
+- **Tokens.** The adapter installs the app's token provider behind a wrapper (`TokenOnChangeProvider`) that passes
+  every member through; the change events reach the connection in the step in which the provider emits them. An empty
+  event means signed out, and on any other event the client fetches the token itself, so a placeholder in an event is
+  never sent (section 4). The wrapper must not fetch on its own: the connection drops the credential of another user
+  inside the event, and an event delivered after a fetch would leave that credential in use meanwhile.
 - **No implicit environment.** The adapter reads no emulator environment variable: the emulator is used only after
   `useDatabaseEmulator`. The client's warnings and errors are printed with `debugPrint` even when logging is off; its
   debug and info lines only after `setLoggingEnabled(true)`.

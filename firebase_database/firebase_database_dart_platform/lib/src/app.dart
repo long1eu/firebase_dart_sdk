@@ -65,11 +65,11 @@ dart_app.FirebaseOptions dartOptionsOf(core.FirebaseOptions options) {
 /// another one for the new app).
 ///
 /// The token provider of [tokenProviderFor] is installed as a
-/// [TokenOnChangeProvider] around it, so that its change events carry the
-/// token; a provider that another package installed stays as it is (the
-/// Realtime Database connection fetches the token after each change event
-/// itself). The provider taken back when the FlutterFire app is deleted is
-/// that [TokenOnChangeProvider].
+/// [TokenOnChangeProvider] around it, which marks it as installed by this
+/// package and passes everything through; a provider that another package
+/// installed stays as it is. The Realtime Database connection fetches the
+/// token after each change event itself. The provider taken back when the
+/// FlutterFire app is deleted is that [TokenOnChangeProvider].
 ///
 /// Without [tokenProviderFor] the token provider is the signed-in user of
 /// the auth implementation registered with `HostAuth` of `firebase_app_dart`
@@ -538,30 +538,28 @@ dart_app.AuthTokenProvider? _withTokenOnChange(
     ? provider
     : TokenOnChangeProvider(provider);
 
-/// [provider] with change events that carry the token itself.
+/// [provider] as this package installs it: every member is [provider]'s.
 ///
 /// The contract of `AuthTokenChange` in `firebase_app_dart`: an empty token
 /// means signed out; any other event means the token or the user changed,
-/// and the token is the one [dart_app.AuthTokenProvider.getAccessToken]
-/// returns now. Providers differ in what a non-empty event holds:
-/// `FirebaseAuthDart.userAuthFor` emits the new ID token,
-/// `FlutterFireAuthTokenProvider` of `cloud_firestore_dart_flutterfire` a
-/// fixed marker (its source reports the change without the token). The
-/// Realtime Database connection takes a non-empty event as the moment to
-/// fetch and send a token, so this class answers each non-empty event with the token of
-/// [provider]'s `getAccessToken(forceRefresh: false)`, in event order; an
-/// empty event passes as it is. When that call says nobody is signed in the
-/// event becomes a sign-out; when it fails otherwise the event is dropped
-/// with a `debugPrint`, and the connection fetches the token itself at its
-/// next connect.
+/// and may hold a placeholder in place of the token
+/// (`FlutterFireAuthTokenProvider` of `cloud_firestore_dart_flutterfire`
+/// emits a fixed marker). The Realtime Database connection takes a non-empty
+/// event as a signal only: inside the event it compares [uid] with the user
+/// of the credential it holds and sends `unauth` when they differ, then it
+/// fetches the token with [getAccessToken] and sends that.
 ///
-/// [uid] and [getAccessToken] are those of [provider].
+/// For this the connection must get each event in the step in which the user
+/// changes, so [onTokenChanged] is the stream of [provider] itself: nothing
+/// is held back, replaced or dropped. Up to 0.2.3 this class answered each
+/// non-empty event with the fetched token, which delivered the event after
+/// the fetch, or never when the fetch failed; until then the connection kept
+/// the credential of the earlier user.
 class TokenOnChangeProvider extends dart_app.AuthTokenProvider {
-  /// The provider that answers the change events of [provider] with its
-  /// token.
+  /// [provider], installed by this package.
   TokenOnChangeProvider(this.provider);
 
-  /// The provider of the user and the tokens.
+  /// The provider of the user, the tokens and the change events.
   final dart_app.AuthTokenProvider provider;
 
   @override
@@ -571,32 +569,9 @@ class TokenOnChangeProvider extends dart_app.AuthTokenProvider {
   @override
   String? get uid => provider.uid;
 
-  /// The events of [provider], each non-empty one replaced by the current
-  /// token (see the class documentation).
+  /// The stream of [provider], as it is: an event reaches a listener of this
+  /// stream in the same synchronous step as a listener of [provider]'s.
   @override
   Stream<dart_app.AuthTokenChange> get onTokenChanged =>
-      provider.onTokenChanged.asyncExpand(_withToken);
-
-  Stream<dart_app.AuthTokenChange> _withToken(
-    dart_app.AuthTokenChange change,
-  ) async* {
-    if (change.token.isEmpty) {
-      yield change;
-      return;
-    }
-    try {
-      final dart_app.IdTokenResult result = await provider.getAccessToken(
-        forceRefresh: false,
-      );
-      yield dart_app.AuthTokenChange(result.token);
-    } on dart_app.FirebaseNoSignedInUserException {
-      yield const dart_app.AuthTokenChange('');
-    } on Object catch (error) {
-      debugPrint(
-        'firebase_database_dart_platform: the token provider failed after a '
-        'token change (${error.runtimeType}); the Realtime Database '
-        'connection fetches the token again when it reconnects.',
-      );
-    }
-  }
+      provider.onTokenChanged;
 }

@@ -54,7 +54,7 @@ final class _Rig {
 
   /// Stores the tokens offline, as before an attempt, then connects.
   void connect({String? auth, String? appCheck}) {
-    session.authChanged(auth);
+    session.authChanged(auth, uid: null);
     session.appCheckChanged(appCheck);
     session.onConnected();
   }
@@ -135,9 +135,9 @@ void main() {
 
     test('offline changes are only stored', () {
       final _Rig rig = _Rig();
-      rig.session.authChanged(_idToken);
+      rig.session.authChanged(_idToken, uid: null);
       rig.session.appCheckChanged('ac-1');
-      rig.session.authChanged(null);
+      rig.session.authChanged(null, uid: null);
       expect(rig.sender.sent, isEmpty);
       rig.session.onConnected();
       expect(rig.sender.actions, <String>['appcheck']);
@@ -157,7 +157,7 @@ void main() {
     test('a new token is a new auth on the same connection', () async {
       final _Rig rig = _Rig();
       rig.connect(auth: _idToken);
-      rig.session.authChanged(_idToken2);
+      rig.session.authChanged(_idToken2, uid: null);
       expect(rig.sender.actions, <String>['auth', 'auth']);
       expect(rig.sender.sent[1].body, <String, Object?>{'cred': _idToken2});
       rig.sender.respond(1, 'ok');
@@ -168,7 +168,7 @@ void main() {
     test('a sign-out sends unauth without a callback', () {
       final _Rig rig = _Rig();
       rig.connect(auth: _idToken);
-      rig.session.authChanged(null);
+      rig.session.authChanged(null, uid: null);
       expect(rig.sender.actions, <String>['auth', 'unauth']);
       expect(rig.sender.sent[1].body, isEmpty);
       expect(rig.sender.sent[1].onResponse, isNull);
@@ -203,7 +203,7 @@ void main() {
     test('the answer to a replaced token is ignored', () async {
       final _Rig rig = _Rig();
       rig.connect(auth: _idToken);
-      rig.session.authChanged(_idToken2);
+      rig.session.authChanged(_idToken2, uid: null);
       rig.sender.respond(0, 'invalid_token', 'old token');
       await pumpEventQueue();
       expect(rig.authStatuses, isEmpty);
@@ -245,6 +245,71 @@ void main() {
       expect(rig.authStatuses, isEmpty);
       expect(rig.appCheckStatuses, isEmpty);
       expect(rig.session.forceRefreshNext, isFalse);
+    });
+  });
+
+  group('the uid of the credential held', () {
+    test('is kept with the token, offline and connected', () {
+      final _Rig rig = _Rig();
+      expect(rig.session.hasAuthCredential, isFalse);
+      expect(rig.session.authUid, isNull);
+
+      rig.session.authChanged(_idToken, uid: 'A');
+      expect(rig.session.hasAuthCredential, isTrue);
+      expect(rig.session.authUid, 'A');
+
+      rig.session.onConnected();
+      rig.session.authChanged(_idToken2, uid: 'B');
+      expect(rig.session.authUid, 'B');
+    });
+
+    test('goes with the token on unauth, also when a uid is passed', () {
+      final _Rig rig = _Rig();
+      rig.connect(auth: _idToken);
+      rig.session.authChanged(_idToken, uid: 'A');
+
+      // Breaks if authChanged stores the uid of a call that stores no token.
+      rig.session.authChanged(null, uid: 'A');
+      expect(rig.session.hasAuthCredential, isFalse);
+      expect(rig.session.authUid, isNull);
+
+      rig.session.authChanged('', uid: 'A');
+      expect(rig.session.authUid, isNull);
+    });
+
+    test('goes with the token on a revoke: an ac push and a refused auth', () {
+      final _Rig pushed = _Rig();
+      pushed.session.authChanged(_idToken, uid: 'A');
+      pushed.session.onConnected();
+      pushed.session.onAuthRevoked('expired_token', 'Auth token is expired.');
+      // Breaks if _authRevoked forgets the token and keeps its uid.
+      expect(pushed.session.hasAuthCredential, isFalse);
+      expect(pushed.session.authUid, isNull);
+
+      final _Rig refused = _Rig();
+      refused.session.authChanged(_idToken, uid: 'A');
+      refused.session.onConnected();
+      refused.sender.respond(0, 'invalid_token');
+      expect(refused.session.hasAuthCredential, isFalse);
+      expect(refused.session.authUid, isNull);
+    });
+
+    test('ProviderTokenSource.authUid is the uid of the provider, read at each '
+        'call; null without a provider', () {
+      final _UidAuth auth = _UidAuth()..user = 'A';
+      ProviderTokenSource source(AuthTokenProvider? auth) =>
+          ProviderTokenSource(
+            auth: auth,
+            forcedRefreshMinInterval: const Duration(seconds: 60),
+            now: DateTime.now,
+          );
+      final ProviderTokenSource tokens = source(auth);
+      expect(tokens.authUid, 'A');
+      auth.user = 'B';
+      expect(tokens.authUid, 'B');
+      auth.user = null;
+      expect(tokens.authUid, isNull);
+      expect(source(null).authUid, isNull);
     });
   });
 
@@ -536,6 +601,23 @@ void main() {
       expect(await token, _idToken);
     });
   });
+}
+
+/// An auth provider with a settable [uid] and no token.
+final class _UidAuth extends AuthTokenProvider {
+  /// The user shown.
+  String? user;
+
+  @override
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) =>
+      throw const FirebaseNoSignedInUserException('No user.');
+
+  @override
+  String? get uid => user;
+
+  @override
+  Stream<AuthTokenChange> get onTokenChanged =>
+      const Stream<AuthTokenChange>.empty();
 }
 
 /// An App Check provider whose result carries an error and a placeholder token.
