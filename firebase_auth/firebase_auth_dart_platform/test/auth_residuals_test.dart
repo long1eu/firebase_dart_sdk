@@ -27,6 +27,7 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
         FileAuthStorage,
         FirebaseAuthException,
         FirebaseAuth,
+        FirebaseAuthSessionNotSavedException,
         ObservableAuthStorage;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -67,6 +68,16 @@ class _Plain implements AuthStorage {
   bool failDeletes = false;
   bool failReads = false;
 
+  /// What [failDeleteAfterRefusedWrite] starts as: on for the bare store, off behind `FallbackStorage` (which
+  /// deletes the key itself after a refused write).
+  static bool olderSessionStays = false;
+
+  /// A store that refuses a session write refuses the delete that comes right after it too (the delete a client
+  /// issues when the write of a sign-in failed), so the older session stays, as these cases need it. Off: that
+  /// delete works.
+  bool failDeleteAfterRefusedWrite = olderSessionStays;
+  bool _refusedWrite = false;
+
   /// Throws an [Error] in the place of an [Exception]: `FallbackStorage` lets it through.
   bool asError = false;
   final List<_Gate> _gates = <_Gate>[];
@@ -102,6 +113,7 @@ class _Plain implements AuthStorage {
   @override
   Future<String?> read(String key) async {
     calls.add('read');
+    _refusedWrite = false;
     await _wait('read');
     if (failReads) {
       _refuse('read');
@@ -112,19 +124,23 @@ class _Plain implements AuthStorage {
   @override
   Future<void> write(String key, String? value) async {
     calls.add(value == null ? 'delete' : 'write ${_letter(value)}');
+    final bool afterRefusedWrite = _refusedWrite;
+    _refusedWrite = false;
     await _wait(value == null ? 'delete' : 'write');
     if (value == null) {
-      if (failDeletes) {
+      if (failDeletes || (afterRefusedWrite && failDeleteAfterRefusedWrite)) {
         _refuse('delete');
       }
       values.remove(key);
       return;
     }
     if (failWrites) {
+      _refusedWrite = true;
       _refuse('write');
     }
     values[key] = value;
     if (landThenFail) {
+      _refusedWrite = true;
       _refuse('write (after it landed)');
     }
   }
@@ -229,6 +245,8 @@ Future<Object?> res(Future<Object?> call) =>
 /// A short name of what a call threw: `ok`, the code of a [FirebaseAuthException], or the text of the error.
 String err(Object? error) => switch (error) {
   null => 'ok',
+  FirebaseAuthSessionNotSavedException(:final Object storageError) =>
+    'not saved (${err(storageError)})',
   FirebaseAuthException(:final String code) => 'auth/$code',
   StateError(:final String message) => 'StateError($message)',
   _ => '$error',
@@ -344,7 +362,10 @@ void main() {
     }
 
     group('[$mode]', () {
-      setUp(shared.clear);
+      setUp(() {
+        shared.clear();
+        _Plain.olderSessionStays = !shim;
+      });
 
       /// B on local; a move to the session storage; A signs in during the move; the second pass (the write of
       /// A) is refused, or lands and then fails.
@@ -708,7 +729,7 @@ void main() {
             'sessionCalls=${session.calls}',
             <String, String>{
               'plain':
-                  'signIn b: refused write; to local: refused delete; back: refused write; signOut: ok; local=null session=null sessionCalls=[write a, write b, delete, write b, read, delete]',
+                  'signIn b: not saved (refused write); to local: refused delete; back: refused write; signOut: ok; local=null session=null sessionCalls=[write a, write b, delete, delete, write b, read, delete]',
               'shim':
                   'signIn b: ok; to local: refused delete; back: ok; signOut: ok; local=null session=null sessionCalls=[write a, write b, delete, delete, delete, delete]',
               'shim-shared':
@@ -1272,7 +1293,7 @@ void main() {
                 <String, Object>{
                   'no read / signOut': <String, String>{
                     'plain':
-                        'sign-in of c: refused write; move: ok; signOut: ok; local=null session=null two=a localCalls=[write a, write b, write c, delete]',
+                        'sign-in of c: not saved (refused write); move: ok; signOut: ok; local=null session=null two=a localCalls=[write a, write b, write c, delete, delete]',
                     'shim':
                         'sign-in of c: ok; move: ok; signOut: ok; local=null session=null two=a localCalls=[write a, write b, write c, delete, delete]',
                     'shim-shared':
@@ -1280,7 +1301,7 @@ void main() {
                   },
                   'no read / setPersistence(session), then signOut': <String, String>{
                     'plain':
-                        'sign-in of c: refused write; move: ok; signOut: ok; local=null session=null two=a localCalls=[write a, write b, write c, delete]',
+                        'sign-in of c: not saved (refused write); move: ok; signOut: ok; local=null session=null two=a localCalls=[write a, write b, write c, delete, delete]',
                     'shim':
                         'sign-in of c: ok; move: ok; signOut: ok; local=null session=null two=a localCalls=[write a, write b, write c, delete, delete]',
                     'shim-shared':
@@ -1288,7 +1309,7 @@ void main() {
                   },
                   'a restore() of another signed-in instance / signOut': <String, String>{
                     'plain':
-                        'sign-in of c: refused write; move: ok; signOut: ok; local=null session=null two=a localCalls=[write a, write b, write c, read, delete]',
+                        'sign-in of c: not saved (refused write); move: ok; signOut: ok; local=null session=null two=a localCalls=[write a, write b, write c, delete, read, delete]',
                     'shim':
                         'sign-in of c: ok; move: ok; signOut: ok; local=null session=null two=a localCalls=[write a, write b, write c, delete, read, delete]',
                     'shim-shared':
@@ -1297,7 +1318,7 @@ void main() {
                   'a restore() of another signed-in instance / setPersistence(session), then signOut':
                       <String, String>{
                         'plain':
-                            'sign-in of c: refused write; move: ok; signOut: ok; local=null session=null two=a localCalls=[write a, write b, write c, read, delete]',
+                            'sign-in of c: not saved (refused write); move: ok; signOut: ok; local=null session=null two=a localCalls=[write a, write b, write c, delete, read, delete]',
                         'shim':
                             'sign-in of c: ok; move: ok; signOut: ok; local=null session=null two=a localCalls=[write a, write b, write c, delete, read, delete]',
                         'shim-shared':
@@ -1349,7 +1370,7 @@ void main() {
                 <String, Object>{
                   'no read / signOut': <String, String>{
                     'plain':
-                        'signIn c: refused write; signOut: ok; one=null two=d store=d calls=[write b, write c, write d]',
+                        'signIn c: not saved (refused write); signOut: ok; one=null two=d store=d calls=[write b, write c, delete, write d]',
                     'shim':
                         'signIn c: ok; signOut: ok; one=null two=d store=null calls=[write b, write c, delete, write d, delete]',
                     'shim-shared':
@@ -1357,7 +1378,7 @@ void main() {
                   },
                   'no read / refresh': <String, String>{
                     'plain':
-                        'signIn c: refused write; refresh: ok; one=c two=d store=d calls=[write b, write c, write d]',
+                        'signIn c: not saved (refused write); refresh: ok; one=c two=d store=d calls=[write b, write c, delete, write d]',
                     'shim':
                         'signIn c: ok; refresh: ok; one=c two=d store=d calls=[write b, write c, delete, write d]',
                     'shim-shared':
@@ -1365,7 +1386,7 @@ void main() {
                   },
                   'two.restore() / signOut': <String, String>{
                     'plain':
-                        'signIn c: refused write; signOut: ok; one=null two=d store=d calls=[write b, write c, write d, read]',
+                        'signIn c: not saved (refused write); signOut: ok; one=null two=d store=d calls=[write b, write c, delete, write d, read]',
                     'shim':
                         'signIn c: ok; signOut: ok; one=null two=d store=null calls=[write b, write c, delete, write d, read, delete]',
                     'shim-shared':
@@ -1373,7 +1394,7 @@ void main() {
                   },
                   'two.restore() / refresh': <String, String>{
                     'plain':
-                        'signIn c: refused write; refresh: ok; one=c two=d store=d calls=[write b, write c, write d, read]',
+                        'signIn c: not saved (refused write); refresh: ok; one=c two=d store=d calls=[write b, write c, delete, write d, read]',
                     'shim':
                         'signIn c: ok; refresh: ok; one=c two=d store=d calls=[write b, write c, delete, write d, read]',
                     'shim-shared':
@@ -1381,7 +1402,7 @@ void main() {
                   },
                   'three.restore() / signOut': <String, String>{
                     'plain':
-                        'signIn c: refused write; signOut: ok; one=null two=d store=d calls=[write b, write c, write d, read]',
+                        'signIn c: not saved (refused write); signOut: ok; one=null two=d store=d calls=[write b, write c, delete, write d, read]',
                     'shim':
                         'signIn c: ok; signOut: ok; one=null two=d store=null calls=[write b, write c, delete, write d, read, delete]',
                     'shim-shared':
@@ -1389,7 +1410,7 @@ void main() {
                   },
                   'three.restore() / refresh': <String, String>{
                     'plain':
-                        'signIn c: refused write; refresh: ok; one=c two=d store=d calls=[write b, write c, write d, read]',
+                        'signIn c: not saved (refused write); refresh: ok; one=c two=d store=d calls=[write b, write c, delete, write d, read]',
                     'shim':
                         'signIn c: ok; refresh: ok; one=c two=d store=d calls=[write b, write c, delete, write d, read]',
                     'shim-shared':
@@ -1420,7 +1441,10 @@ void main() {
                   }
                   await signIn(one, 'b');
                   store.failWrites = true;
-                  expect(err(await res(signIn(one, 'c'))), 'refused write');
+                  expect(
+                    err(await res(signIn(one, 'c'))),
+                    'not saved (refused write)',
+                  );
                   store.failWrites = false;
                   store.values[key] = _sessionOf('d');
                   final FirebaseAuth two = make(store);
@@ -1458,7 +1482,10 @@ void main() {
                 }
                 await signIn(one, 'b');
                 store.failWrites = true;
-                expect(err(await res(signIn(one, 'c'))), 'refused write');
+                expect(
+                  err(await res(signIn(one, 'c'))),
+                  'not saved (refused write)',
+                );
                 store.failWrites = false;
                 final FirebaseAuth two = make(store);
                 await signIn(two, 'd');
@@ -1486,7 +1513,10 @@ void main() {
             await signIn(one, 'd');
             await one.signOut();
             store.failWrites = true;
-            expect(err(await res(signIn(one, 'c'))), 'refused write');
+            expect(
+              err(await res(signIn(one, 'c'))),
+              'not saved (refused write)',
+            );
             store.failWrites = false;
             store.values[key] = _sessionOf('d');
             final FirebaseAuth two = make(store);
@@ -1507,12 +1537,15 @@ void main() {
             store.landThenFail = true;
             expect(
               err(await res(signIn(one, 'c'))),
-              'refused write (after it landed)',
+              'not saved (refused write (after it landed))',
             );
             store
               ..landThenFail = false
               ..failWrites = true;
-            expect(err(await res(signIn(one, 'd'))), 'refused write');
+            expect(
+              err(await res(signIn(one, 'd'))),
+              'not saved (refused write)',
+            );
             store.failWrites = false;
             expect(store.user(key), 'c');
             final FirebaseAuth two = make(store);
@@ -1525,21 +1558,34 @@ void main() {
 
           // C3: the same user. A written fact counts (B stays) only until the lane forgets it; after that the read
           // cannot tell the B of the other instance from this instance's own older B.
-          test('C3: B stored, C refused; two signs the same B in (a write); '
-              'signOut of one: B stays', () async {
-            final _Plain store = _Plain();
-            final FirebaseAuth one = make(store);
-            await signIn(one, 'b');
-            store.failWrites = true;
-            await res(signIn(one, 'c'));
-            store.failWrites = false;
-            final FirebaseAuth two = make(store);
-            await signIn(two, 'b');
-            store.calls.clear();
-            expect(await res(one.signOut()), isNull);
-            expect(store.calls, isEmpty);
-            expect(store.user(key), 'b');
-          });
+          // Since a refused write of a sign-in deletes the older session in the same turn, there are two cases: the
+          // delete works (nothing of this instance is left, so the B another instance writes later is not its
+          // own), or it is refused too and owed. An owed delete of B is not given up for a B written since: it
+          // cannot tell the two apart (the rule of every owed delete).
+          for (final bool deleted in <bool>[true, false]) {
+            test(
+              'C3: B stored, C refused, ${deleted ? 'B deleted with it' : 'the delete of B refused too'}; two '
+              'signs the same B in (a write); signOut of one: '
+              '${deleted ? 'B stays' : 'ACCEPTED: the owed delete removes B'}',
+              () async {
+                final _Plain store = _Plain()
+                  ..failDeleteAfterRefusedWrite = !deleted;
+                final FirebaseAuth one = make(store);
+                await signIn(one, 'b');
+                store.failWrites = true;
+                await res(signIn(one, 'c'));
+                store.failWrites = false;
+                expect(store.user(key), deleted ? null : 'b');
+                final FirebaseAuth two = make(store);
+                await signIn(two, 'b');
+                store.calls.clear();
+                expect(await res(one.signOut()), isNull);
+                expect(store.calls, deleted ? isEmpty : <String>['delete']);
+                expect(store.user(key), deleted ? 'b' : null);
+                expect(letter(two.uid), 'b');
+              },
+            );
+          }
 
           test(
             'ACCEPTED (C3): the same, and the lane forgot the write (a failed '
@@ -1569,7 +1615,8 @@ void main() {
           test('N2: a read does not downgrade what a write established: B '
               'stored, C refused; two signs B in (a write); a third instance '
               'reads; signOut of one: B stays', () async {
-            final _Plain store = _Plain();
+            // The delete that follows the refused write works: see C3.
+            final _Plain store = _Plain()..failDeleteAfterRefusedWrite = false;
             final FirebaseAuth one = make(store);
             await signIn(one, 'b');
             store.failWrites = true;
@@ -1594,7 +1641,10 @@ void main() {
             await one.restore();
             expect(letter(one.uid), 'b');
             store.failWrites = true;
-            expect(err(await res(signIn(one, 'c'))), 'refused write');
+            expect(
+              err(await res(signIn(one, 'c'))),
+              'not saved (refused write)',
+            );
             store.failWrites = false;
             final FirebaseAuth two = make(store);
             await two.restore();
@@ -1616,7 +1666,10 @@ void main() {
               await _settle();
               expect(letter(one.uid), 'b', reason: 'control: taken over');
               store.failWrites = true;
-              expect(err(await res(signIn(one, 'c'))), 'refused write');
+              expect(
+                err(await res(signIn(one, 'c'))),
+                'not saved (refused write)',
+              );
               store.failWrites = false;
               expect(letter(one.uid), 'c');
               final FirebaseAuth two = make(store);
@@ -2516,7 +2569,10 @@ void main() {
                   await two.signOut();
                 }
                 store.failWrites = true;
-                expect(err(await res(signIn(one, 'c'))), 'refused write');
+                expect(
+                  err(await res(signIn(one, 'c'))),
+                  'not saved (refused write)',
+                );
                 store.failWrites = false;
                 store.values[key] = _sessionOf('d');
                 final FirebaseAuth three = make(store);
@@ -2546,7 +2602,10 @@ void main() {
                 await two.signOut();
               }
               store.failWrites = true;
-              expect(err(await res(signIn(one, 'c'))), 'refused write');
+              expect(
+                err(await res(signIn(one, 'c'))),
+                'not saved (refused write)',
+              );
               store.failWrites = false;
               await signIn(two, 'd');
               final FirebaseAuth three = make(store);
@@ -2579,7 +2638,10 @@ void main() {
                 await two.signOut();
               }
               store.failWrites = true;
-              expect(err(await res(signIn(one, 'c'))), 'refused write');
+              expect(
+                err(await res(signIn(one, 'c'))),
+                'not saved (refused write)',
+              );
               store.failWrites = false;
               store.values[key] = _sessionOf('d');
               final FirebaseAuth three = make(store);
@@ -2608,7 +2670,10 @@ void main() {
                 await _settle();
                 expect(letter(one.uid), 'e', reason: 'control: taken over');
                 store.failWrites = true;
-                expect(err(await res(signIn(one, 'c'))), 'refused write');
+                expect(
+                  err(await res(signIn(one, 'c'))),
+                  'not saved (refused write)',
+                );
                 store.failWrites = false;
                 store.elsewhere(key, _sessionOf('d'), notify: false);
                 final FirebaseAuth three = make(store);
