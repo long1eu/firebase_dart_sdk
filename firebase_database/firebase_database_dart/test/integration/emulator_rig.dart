@@ -11,6 +11,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 import 'package:firebase_database_dart/src/core/connection/listen_hash_provider.dart';
 import 'package:firebase_database_dart/src/core/connection/listen_spec.dart';
 import 'package:firebase_database_dart/src/core/connection/server_actions.dart';
@@ -21,7 +22,6 @@ import 'package:firebase_database_dart/src/realtime/database_url.dart';
 import 'package:firebase_database_dart/src/realtime/persistent_connection.dart';
 import 'package:firebase_database_dart/src/realtime/realtime_target.dart';
 import 'package:firebase_database_dart/src/realtime/reconnect_backoff.dart';
-import 'package:firebase_database_dart/src/realtime/transport/ws_connector.dart';
 import 'package:firebase_database_dart/src/testing/recording_server_actions_delegate.dart';
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';

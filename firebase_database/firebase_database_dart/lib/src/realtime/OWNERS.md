@@ -24,10 +24,7 @@ calls `ConnectionTarget`.
 
 | File | Owner | Needs from other files | Implements |
 |---|---|---|---|
-| `transport/ws_channel.dart` | T | nothing | test plan 2.1; 2.3 (headers advisory); T4, T8 |
-| `transport/ws_channel_io.dart` | T | `ws_channel.dart` | 2.3 (headers); 3.4 (no `pingInterval`); T4, T5, T9 |
-| `transport/ws_channel_web.dart` | T | `ws_channel.dart` | 2.3 (`p`/`ac` in URL); T25, T27 |
-| `transport/ws_connector.dart` | T | `ws_channel*.dart` | conditional import (test plan 2.1) |
+| `_firebase_transport_dart`: `ws_channel.dart`, `ws_channel_io.dart`, `ws_channel_web.dart`, `ws_connector.dart` | T | nothing of this package | moved to the transport package (shared with AI Logic Live); test plan 2.1; 2.3 (headers advisory, `p`/`ac` in URL); 3.4 (no `pingInterval`); T4, T5, T8, T9, T25, T27 |
 | `framing.dart` | T | nothing (limits passed in) | 3.1, code-point splitting (probe: 65536-byte frames, UTF-8 split drops the message); T9, T10 |
 | `connection.dart` | C | T: `WsConnector`, `WsChannel`, `WsEvent`, `FrameSplitter`, `FrameAssembler`, `FramingException`; U: `RealtimeTarget`; C: `ConnectionTimings`, `RealtimeProtocol`, `Liveness`; K: `safeServerText`; core: `DatabaseLogger` | 3.2, 3.3, 3.5; T1, T2, T7, T11 |
 | `liveness.dart` | C | C: `ConnectionTimings`, `DisconnectReason` | 3.1 (keep-alive under the 120 s idle close), 3.4, dead-link probe (pong at any time) |
@@ -53,7 +50,7 @@ calls `ConnectionTarget`.
 | `test/util/ws_tap.dart` | U | U: `chaos_proxy.dart` | test plan 2.5 |
 | `test/contract/server_actions_reconnect_contract.dart` | P | core: `ServerActionsHarness` (`server_actions_contract.dart`), `ServerActions` | reconnect contract: replay order, revoked/failed listens, offline onDisconnect queue, typed `get` error, two timeouts -> `network_error`, re-auth after revoke |
 | `test/realtime/persistent_connection_contract_test.dart` | P | core: `runServerActionsContract`; P: `runServerActionsReconnectContract`; T: `FakeRtdbServer` | the seam contract against `PersistentConnection` |
-| `test/realtime/skeleton_compile_test.dart` | lead | every lib file but `ws_channel_web.dart` | references every public symbol; a builder who adds or renames a public symbol updates it |
+| `test/realtime/skeleton_compile_test.dart` | lead | every lib file, and the WebSocket names of the transport package | references every public symbol; a builder who adds or renames a public symbol updates it |
 
 The recording `ServerActionsDelegate` for the tests of P is the core's
 `lib/src/testing/recording_server_actions_delegate.dart` (A.8). P runs the core's

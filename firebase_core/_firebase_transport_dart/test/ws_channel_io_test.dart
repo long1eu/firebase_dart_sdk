@@ -1,5 +1,6 @@
-// Owner T. The dart:io channel and connector against in-process loopback servers (test plan 2.1;
-// B-3.1f, B-3.5a, B-3.5d at channel level; threat model T4, T5, T9). Real time, no network.
+// The dart:io channel and connector against in-process loopback servers: the hand-made upgrade,
+// no redirects, compression off, the message cap, the upgrade bound and the proxy rule. Real time,
+// no network. Moved from firebase_database_dart, where the ids in the test names come from.
 @TestOn('vm')
 library;
 
@@ -8,10 +9,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:_firebase_transport_dart/src/ws_channel.dart';
+import 'package:_firebase_transport_dart/src/ws_channel_io.dart';
+import 'package:_firebase_transport_dart/src/ws_connector.dart';
 import 'package:crypto/crypto.dart';
-import 'package:firebase_database_dart/src/realtime/transport/ws_channel.dart';
-import 'package:firebase_database_dart/src/realtime/transport/ws_channel_io.dart';
-import 'package:firebase_database_dart/src/realtime/transport/ws_connector.dart';
 import 'package:test/test.dart';
 
 /// A loopback WebSocket server; [onSocket] gets every upgraded socket, [requests] every request.

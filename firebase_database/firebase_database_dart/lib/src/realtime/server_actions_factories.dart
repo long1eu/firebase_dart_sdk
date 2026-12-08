@@ -6,11 +6,12 @@
 /// built here open nothing and call nothing on the delegate before `initialize`. Every call of a
 /// returned factory builds fresh state (target, token adapter, backoff, connector): two Repos
 /// never share a server host, a backoff or a subscription. No `dart:io` here: the WebSocket
-/// connector comes through the conditional import of `transport/ws_connector.dart`.
+/// connector is `platformWsConnector` of `_firebase_transport_dart` (a conditional import).
 library;
 
 import 'dart:math' as math;
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_database_dart/src/core/connection/server_actions.dart';
 import 'package:firebase_database_dart/src/core/repo.dart';
@@ -23,8 +24,6 @@ import 'package:firebase_database_dart/src/realtime/connection_timings.dart';
 import 'package:firebase_database_dart/src/realtime/persistent_connection.dart';
 import 'package:firebase_database_dart/src/realtime/realtime_target.dart';
 import 'package:firebase_database_dart/src/realtime/reconnect_backoff.dart';
-import 'package:firebase_database_dart/src/realtime/transport/ws_channel.dart';
-import 'package:firebase_database_dart/src/realtime/transport/ws_connector.dart';
 
 /// The factory of the WebSocket [PersistentConnection] of the database at [repoInfo].
 ///

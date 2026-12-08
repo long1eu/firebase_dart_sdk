@@ -8,6 +8,8 @@
 
 import 'dart:async';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show WsChannel, WsConnector, WsEvent;
 import 'package:fake_async/fake_async.dart';
 
 import 'package:firebase_database_dart/src/core/connection/listen_hash_provider.dart';
@@ -22,7 +24,6 @@ import 'package:firebase_database_dart/src/realtime/connection_timings.dart';
 import 'package:firebase_database_dart/src/realtime/persistent_connection.dart';
 import 'package:firebase_database_dart/src/realtime/realtime_target.dart';
 import 'package:firebase_database_dart/src/realtime/reconnect_backoff.dart';
-import 'package:firebase_database_dart/src/realtime/transport/ws_channel.dart';
 import 'package:firebase_database_dart/src/testing/recording_server_actions_delegate.dart';
 
 import 'fake_rtdb_server.dart';

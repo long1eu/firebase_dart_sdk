@@ -1,5 +1,5 @@
-// Owner T. The browser channel against a loopback dart:io server started with spawnHybridCode
-// (test plan 2.1; B-3.1f, B-3.5a, B-3.5d in the browser; threat model T25, T27). Run with
+// The browser channel against a loopback dart:io server started with spawnHybridCode. Moved from
+// firebase_database_dart, where the ids in the test names come from. Run with
 // `dart test -p chrome -c dart2js` and `-c dart2wasm`.
 @TestOn('browser')
 @Tags(<String>['browser'])
@@ -7,9 +7,9 @@ library;
 
 import 'dart:async';
 
-import 'package:firebase_database_dart/src/realtime/transport/ws_channel.dart';
-import 'package:firebase_database_dart/src/realtime/transport/ws_channel_web.dart';
-import 'package:firebase_database_dart/src/realtime/transport/ws_connector.dart';
+import 'package:_firebase_transport_dart/src/ws_channel.dart';
+import 'package:_firebase_transport_dart/src/ws_channel_web.dart';
+import 'package:_firebase_transport_dart/src/ws_connector.dart';
 import 'package:test/test.dart';
 import 'package:web/web.dart' as web;
 

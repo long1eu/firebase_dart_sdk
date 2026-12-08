@@ -1,13 +1,13 @@
 // Owner C. A RealtimeConnection over the fake connector, a recording delegate and a captured
 // logger, for the tests of connection.dart and liveness.dart and C's security tests.
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_database_dart/src/core/repo_info.dart';
 import 'package:firebase_database_dart/src/core/util/logger.dart';
 import 'package:firebase_database_dart/src/realtime/connection.dart';
 import 'package:firebase_database_dart/src/realtime/connection_timings.dart';
 import 'package:firebase_database_dart/src/realtime/realtime_target.dart';
-import 'package:firebase_database_dart/src/realtime/transport/ws_channel.dart';
 
 import 'fake_ws.dart';
 

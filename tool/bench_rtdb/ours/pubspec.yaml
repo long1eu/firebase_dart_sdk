@@ -6,6 +6,9 @@ environment:
 dependencies:
   bench_rtdb:
     path: ..
+  # The WebSocket connector (ioWsConnector) the stage benchmark drives directly.
+  _firebase_transport_dart:
+    path: ../../../firebase_core/_firebase_transport_dart
   firebase_app_dart:
     path: ../../../firebase_core/firebase_app_dart
   firebase_database_dart:

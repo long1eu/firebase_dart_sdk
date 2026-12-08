@@ -20,11 +20,17 @@ The package works on every platform, in the browser too. It is on pub.dev.
 - **Bounded numbers, a JSON depth guard and a one-time log.**
 - **Server-sent events.** `SseDecoder`, a `StreamTransformer` from the body's bytes to `SseEvent`s with limits on event
   and stream size; a malformed or too large body ends the stream with an `SseException` as its error.
+- **WebSockets.** `platformWsConnector` opens a `WsChannel` of whole text frames. On the VM the upgrade is made by
+  hand: it sends the caller's headers, follows no redirect, turns compression off, bounds one inbound message by its
+  bytes and the upgrade by 30 s, and takes `HTTPS_PROXY` and `NO_PROXY` for `wss` targets (never for loopback or
+  `ws`). In a browser no header is sent, so `wsConnectorSendsHeaders` is false. A `WsConnectException` never holds
+  the URL; a refused upgrade keeps its HTTP status. `package:_firebase_transport_dart/ws_io.dart` (VM only) gives
+  `ioWsConnector` with its test parameters.
 - **Tests.** `package:_firebase_transport_dart/testing.dart` has `fakeRequestTokens`; the main library has no test hooks
   of its own for tokens.
 
 The main library lists its exports by owner (failures, hosts, tokens and headers, capped send and read, guarded values,
-the runtime), each with an explicit `show`.
+WebSockets, the runtime), each with an explicit `show`.
 
 ## Rules
 

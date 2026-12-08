@@ -170,6 +170,9 @@ jobs:
               - 'firebase_database/**'
               - 'firebase_core/firebase_app_dart/lib/**'
               - 'firebase_core/firebase_app_dart/pubspec.yaml'
+              # The WebSocket connector of the client.
+              - 'firebase_core/_firebase_transport_dart/lib/**'
+              - 'firebase_core/_firebase_transport_dart/pubspec.yaml'
               - 'tool/start_database_emulator.sh'
               - 'tool/stop_database_emulator.sh'
               - 'tool/database_emulator/**'

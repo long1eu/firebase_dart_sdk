@@ -7,7 +7,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:firebase_database_dart/src/realtime/transport/ws_channel.dart';
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 
 /// A frame the code under test sent, with the virtual time it was sent at.
 final class SentFrame {

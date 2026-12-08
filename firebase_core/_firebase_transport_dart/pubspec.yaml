@@ -20,9 +20,13 @@ environment:
 resolution: workspace
 
 dependencies:
+  # SHA-1 of the WebSocket upgrade's Sec-WebSocket-Accept check (the dart:io connector).
+  crypto: ^3.0.3
   firebase_app_dart: ^0.3.0
   http: ^1.6.0
   meta: ^1.11.0
+  # The browser's WebSocket (the web connector).
+  web: ^1.1.0
 
 dev_dependencies:
   analyzer: '>=8.1.0 <14.0.0'
