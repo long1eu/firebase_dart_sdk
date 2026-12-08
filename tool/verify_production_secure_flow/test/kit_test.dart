@@ -8,6 +8,7 @@ import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
+import 'package:secure_flow/secure_flow.dart' show RecaptchaKind;
 import 'package:secure_flow/src/loopback_settings.dart';
 import 'package:test/test.dart';
 import 'package:verify_production_secure_flow/verify_production_secure_flow.dart';
@@ -513,7 +514,7 @@ void main() {
       expect(results[3].outcome, Outcome.pass, reason: harness.output);
       expect(results[3].summary, contains('the project\'s own key'));
       expect(harness.recaptcha.requests.single.siteKey, projectSiteKey);
-      expect(harness.recaptcha.requests.single.isEnterprise, isFalse);
+      expect(harness.recaptcha.requests.single.kind, RecaptchaKind.v2);
     },
   );
 
@@ -528,7 +529,7 @@ void main() {
       expect(results[4].outcome, Outcome.pass, reason: harness.output);
       expect(harness.recaptcha.requests.single.siteKey, enterpriseKey);
       expect(
-        harness.recaptcha.requests.single.enterpriseAction,
+        harness.recaptcha.requests.single.action,
         'signUpPassword',
       );
       final Map<String, Object?> signUp = harness.services

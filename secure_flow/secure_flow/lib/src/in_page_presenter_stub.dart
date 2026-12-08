@@ -37,6 +37,10 @@ class InPageRecaptchaPresenter implements RecaptchaPresenter {
   /// Maps the address of Google's script to the address loaded instead, or null.
   final Uri Function(Uri googleScript)? scriptAddress;
 
+  /// Whether the program is a web page that this presenter can render into: false on this
+  /// platform.
+  static bool get isSupported => false;
+
   @override
   SecurePresenterKind get kind => SecurePresenterKind.inPage;
 

@@ -18,6 +18,10 @@ extension type _Grecaptcha._(JSObject _) implements JSObject {
   @JS('render')
   external JSAny? get renderFunction;
 
+  /// `grecaptcha.execute` as a value.
+  @JS('execute')
+  external JSAny? get executeFunction;
+
   /// Renders a v2 widget into [container]; returns its id.
   @JS('render')
   external JSNumber renderWidget(web.Element container, JSObject parameters);
@@ -37,6 +41,14 @@ extension type _Grecaptcha._(JSObject _) implements JSObject {
 
 /// `grecaptcha.enterprise`.
 extension type _Enterprise._(JSObject _) implements JSObject {
+  /// `grecaptcha.enterprise.ready` as a value.
+  @JS('ready')
+  external JSAny? get readyFunction;
+
+  /// `grecaptcha.enterprise.execute` as a value.
+  @JS('execute')
+  external JSAny? get executeFunction;
+
   /// Calls [callback] once the API is ready.
   external void ready(JSFunction callback);
 
@@ -50,13 +62,41 @@ extension type _Enterprise._(JSObject _) implements JSObject {
 
 /// The loads of Google's scripts, shared by every presenter of the page: one v2 script per page,
 /// one Enterprise script per site key (`render=<site key>`, like the JS SDK's Enterprise verifier).
-/// A failed load is forgotten, so that the next check loads again.
+/// A failed load is forgotten, so that the next check loads again. The v2 load is kept only while
+/// it runs.
 Future<void>? _v2Load;
 final Map<String, Future<void>> _enterpriseLoads = <String, Future<void>>{};
 
 /// The Enterprise site keys whose script has loaded in this page through a presenter.
 final Set<String> _enterpriseKeys = <String>{};
 int _callbacks = 0;
+
+/// Whether [value] is a JavaScript function. A page global can be something else under the same
+/// name: an element with the id `grecaptcha` and a child named `render` is an object whose
+/// `render` is not null.
+bool _isFunction(JSAny? value) =>
+    value != null && value.typeofEquals('function');
+
+/// The v2 API of the page, when `grecaptcha.render` and `grecaptcha.execute` are functions.
+_Grecaptcha? get _v2Api {
+  final _Grecaptcha? grecaptcha = _grecaptcha;
+  return grecaptcha != null &&
+          _isFunction(grecaptcha.renderFunction) &&
+          _isFunction(grecaptcha.executeFunction)
+      ? grecaptcha
+      : null;
+}
+
+/// The Enterprise API of the page, when `grecaptcha.enterprise.ready` and
+/// `grecaptcha.enterprise.execute` are functions.
+_Enterprise? get _enterpriseApi {
+  final _Enterprise? enterprise = _grecaptcha?.enterprise;
+  return enterprise != null &&
+          _isFunction(enterprise.readyFunction) &&
+          _isFunction(enterprise.executeFunction)
+      ? enterprise
+      : null;
+}
 
 /// Renders a reCAPTCHA into the page the app runs in (a web build of the app) and returns its
 /// token, without the loopback server: the presenter of kind [SecurePresenterKind.inPage] that
@@ -72,18 +112,25 @@ int _callbacks = 0;
 ///   Enterprise verifier does; no widget is rendered (Google shows its badge) and [containerId] is
 ///   not used.
 ///
-/// Google's v2 script (`api.js`) is loaded once per page, unless the page already has
-/// `grecaptcha.render`. The Enterprise script (`enterprise.js?render=<site key>`) is loaded once
+/// Google's v2 script (`api.js`) is loaded once per page, unless the page already has the
+/// functions `grecaptcha.render` and `grecaptcha.execute` (a value of another type under those
+/// names does not count, and a script that loads without the functions it is for is
+/// [RecaptchaFailureReason.scriptLoad]). The Enterprise script (`enterprise.js?render=<site key>`) is loaded once
 /// for each site key, also when the page has `grecaptcha.enterprise` already (App Check's
 /// reCAPTCHA Enterprise provider loads it for its own key); after a failed Enterprise execute the
 /// next check loads it again, as the JS SDK's `verify(forceRefresh)` does. A script must load
 /// within [scriptTimeout] ([RecaptchaFailureReason.loadTimeout]); one that fails to load (a
 /// content security policy of the page that does not allow `https://www.google.com/recaptcha/` and
 /// `https://www.gstatic.com/recaptcha/`, no network) is [RecaptchaFailureReason.scriptLoad]. Its
-/// `<script>` element is removed after either failure.
+/// `<script>` element is removed after either failure. A page that enforces Trusted Types
+/// (`require-trusted-types-for 'script'`) is not supported: the address of the script cannot be
+/// set there, which is [RecaptchaFailureReason.scriptLoad] too, with nothing added to the page.
 ///
-/// Without a [containerId], the element of the widget is removed again after each check, so that
-/// repeated checks leave nothing in the page. One check runs at a time: a new check fails the one
+/// Enterprise checks are independent: each call is its own `execute`, and checks that overlap each
+/// get their own token.
+///
+/// Without a [containerId], the element of the v2 widget is removed again after each check, so
+/// that repeated checks leave nothing in the page. One v2 check runs at a time: a new check fails the one
 /// still waiting with [RecaptchaFailureReason.superseded] (it may have been given up after a
 /// timeout, and must not block the next one).
 class InPageRecaptchaPresenter implements RecaptchaPresenter {
@@ -119,6 +166,13 @@ class InPageRecaptchaPresenter implements RecaptchaPresenter {
   /// instead, or null to load Google's: for a mirror, or for tests that must not reach Google.
   final Uri Function(Uri googleScript)? scriptAddress;
 
+  /// Whether the program is a web page that this presenter can render into: true in a page with
+  /// a `document`, false in a web worker (and in a program that is not a web build).
+  static bool get isSupported {
+    final JSAny? document = globalContext['document'];
+    return document != null && document.typeofEquals('object');
+  }
+
   Future<JSNumber>? _rendering;
   web.Element? _element;
   RecaptchaSize _size = RecaptchaSize.invisible;
@@ -128,14 +182,16 @@ class InPageRecaptchaPresenter implements RecaptchaPresenter {
   SecurePresenterKind get kind => SecurePresenterKind.inPage;
 
   @override
-  Future<String> recaptcha(RecaptchaRequest request) =>
-      request.isEnterprise ? _enterpriseToken(request) : _v2Token(request);
+  Future<String> recaptcha(RecaptchaRequest request) => switch (request.kind) {
+    RecaptchaKind.v2 => _v2Token(request),
+    RecaptchaKind.enterprise => _enterpriseToken(request),
+  };
 
   /// Renders the v2 widget of [request] once (later calls return the same widget until [clear])
   /// and returns its id. Throws an [ArgumentError] for an Enterprise request, which has no widget,
   /// and a [StateError] when the page has no element [containerId].
   Future<int> render(RecaptchaRequest request) async {
-    if (request.isEnterprise) {
+    if (request.kind != RecaptchaKind.v2) {
       throw ArgumentError.value(
         request,
         'request',
@@ -217,11 +273,19 @@ class InPageRecaptchaPresenter implements RecaptchaPresenter {
   Future<JSNumber> _render(RecaptchaRequest request) async {
     try {
       await _loadV2(request.languageCode);
+      final _Grecaptcha? grecaptcha = _v2Api;
+      if (grecaptcha == null) {
+        throw const RecaptchaFailure(
+          RecaptchaFailureReason.scriptLoad,
+          'The reCAPTCHA script loaded without the functions grecaptcha.render and '
+          'grecaptcha.execute.',
+        );
+      }
       final web.Element element = web.HTMLDivElement();
       _container().appendChild(element);
       _element = element;
       _size = containerId == null ? RecaptchaSize.invisible : request.size;
-      return _grecaptcha!.renderWidget(element, _parameters(request));
+      return grecaptcha.renderWidget(element, _parameters(request));
     } on Object {
       _rendering = null;
       rethrow;
@@ -274,12 +338,17 @@ class InPageRecaptchaPresenter implements RecaptchaPresenter {
 
   Future<String> _enterpriseToken(RecaptchaRequest request) async {
     await _loadEnterprise(request.siteKey, request.languageCode);
-    final _Enterprise enterprise =
-        _grecaptcha?.enterprise ??
-        (throw const RecaptchaFailure(
-          RecaptchaFailureReason.scriptLoad,
-          'The reCAPTCHA Enterprise script loaded without grecaptcha.enterprise.',
-        ));
+    final _Enterprise? enterprise = _enterpriseApi;
+    if (enterprise == null) {
+      // The next check loads the script of this key again.
+      _enterpriseKeys.remove(request.siteKey);
+      unawaited(_enterpriseLoads.remove(request.siteKey));
+      throw const RecaptchaFailure(
+        RecaptchaFailureReason.scriptLoad,
+        'The reCAPTCHA Enterprise script loaded without the functions '
+        'grecaptcha.enterprise.ready and grecaptcha.enterprise.execute.',
+      );
+    }
     final Completer<void> ready = Completer<void>();
     enterprise.ready((() => ready.complete()).toJS);
     await ready.future;
@@ -289,7 +358,7 @@ class InPageRecaptchaPresenter implements RecaptchaPresenter {
           (await enterprise
                   .executeAction(
                     request.siteKey.toJS,
-                    JSObject()..['action'] = request.enterpriseAction!.toJS,
+                    JSObject()..['action'] = request.action!.toJS,
                   )
                   .toDart)
               .toDart;
@@ -309,22 +378,25 @@ class InPageRecaptchaPresenter implements RecaptchaPresenter {
   }
 
   Future<void> _loadV2(String? languageCode) {
-    if (_grecaptcha?.renderFunction != null) {
+    if (_v2Api != null) {
       return Future<void>.value();
     }
-    return _v2Load ??=
-        _load(
-          (String onload) =>
-              recaptchaV2ScriptUrl(onload: onload, languageCode: languageCode),
-        ).catchError((Object error, StackTrace stackTrace) {
-          _v2Load = null;
-          Error.throwWithStackTrace(error, stackTrace);
-        });
+    // Kept only while it runs: afterwards the functions of the page say whether it is loaded, so
+    // that a page that lost them (or a script that never defined them) gets the script again.
+    return _v2Load ??= _load(
+      (String onload) =>
+          recaptchaV2ScriptUrl(onload: onload, languageCode: languageCode),
+    ).whenComplete(() => _v2Load = null);
   }
 
   Future<void> _loadEnterprise(String siteKey, String? languageCode) {
-    if (_grecaptcha?.enterprise != null && _enterpriseKeys.contains(siteKey)) {
-      return Future<void>.value();
+    if (_enterpriseKeys.contains(siteKey)) {
+      if (_enterpriseApi != null) {
+        return Future<void>.value();
+      }
+      // The functions the key's script defined are gone: load it again.
+      _enterpriseKeys.remove(siteKey);
+      unawaited(_enterpriseLoads.remove(siteKey));
     }
     return _enterpriseLoads[siteKey] ??=
         _load(
@@ -346,9 +418,12 @@ class InPageRecaptchaPresenter implements RecaptchaPresenter {
   /// when Google's script calls it.
   Future<void> _load(Uri Function(String onload) url) {
     final String callback = '__secureFlowRecaptchaLoaded${_callbacks++}';
+    // Before the timer and the callback exist: a throw here leaves nothing behind.
+    final Uri google = url(callback);
+    final String address = (scriptAddress?.call(google) ?? google).toString();
     final Completer<void> loaded = Completer<void>();
     late final Timer timer;
-    late final web.HTMLScriptElement script;
+    web.HTMLScriptElement? script;
     void finish([RecaptchaFailure? failure]) {
       timer.cancel();
       globalContext.delete(callback.toJS);
@@ -360,7 +435,7 @@ class InPageRecaptchaPresenter implements RecaptchaPresenter {
         return;
       }
       // A slow script must not run next to the one a retry adds.
-      script.remove();
+      script?.remove();
       loaded.completeError(failure);
     }
 
@@ -374,17 +449,24 @@ class InPageRecaptchaPresenter implements RecaptchaPresenter {
       ),
     );
     globalContext[callback] = (() => finish()).toJS;
-    final Uri google = url(callback);
-    script = web.HTMLScriptElement()
-      ..src = (scriptAddress?.call(google) ?? google).toString()
-      ..async = true;
-    script.onerror = ((web.Event _) => finish(
-      const RecaptchaFailure(
-        RecaptchaFailureReason.scriptLoad,
-        'The reCAPTCHA script could not load (offline, blocked, or refused by the page).',
-      ),
-    )).toJS;
-    (web.document.head ?? web.document.documentElement!).appendChild(script);
+    const RecaptchaFailure notLoaded = RecaptchaFailure(
+      RecaptchaFailureReason.scriptLoad,
+      'The reCAPTCHA script could not load (offline, blocked, or refused by the page).',
+    );
+    final web.HTMLScriptElement element;
+    try {
+      // Setting `src` to a string throws on a page that enforces Trusted Types.
+      element = web.HTMLScriptElement()
+        ..src = address
+        ..async = true;
+    } on Object {
+      // Nothing was appended; the timer and the callback go, and the caller forgets the load.
+      finish(notLoaded);
+      return loaded.future;
+    }
+    script = element;
+    element.onerror = ((web.Event _) => finish(notLoaded)).toJS;
+    (web.document.head ?? web.document.documentElement!).appendChild(element);
     return loaded.future;
   }
 }

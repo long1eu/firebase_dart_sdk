@@ -1,7 +1,7 @@
 // InPageRecaptchaPresenter in a real browser page against a fake `window.grecaptcha`: what it
 // renders, where, with which parameters, how a token, an expiry and an error come back, and the
-// Enterprise execute. Google's scripts are never loaded (the fake is in place before each test, so
-// the presenter does not add a script), and nothing leaves the machine.
+// Enterprise execute. Google's scripts are never loaded (every presenter that would add one gets a
+// script address of the test), and nothing leaves the machine.
 //
 // dart test -p chrome test/browser/in_page_presenter_test.dart
 // dart test -p chrome --compiler dart2wasm test/browser/in_page_presenter_test.dart
@@ -13,6 +13,7 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:secure_flow/secure_flow.dart';
 import 'package:secure_flow/src/dom_web.dart' as web;
 import 'package:test/test.dart';
@@ -136,7 +137,7 @@ void main() {
       onVerified: () => verified++,
     );
     final Future<String> token = presenter.recaptcha(
-      const RecaptchaRequest(
+      RecaptchaRequest.v2(
         siteKey: _siteKey,
         size: RecaptchaSize.compact,
         theme: RecaptchaTheme.dark,
@@ -162,7 +163,7 @@ void main() {
       final _FakeGrecaptcha fake = _install(_FakeGrecaptcha(autoSolve: 'auto'));
       final InPageRecaptchaPresenter presenter = InPageRecaptchaPresenter();
       expect(
-        await presenter.recaptcha(const RecaptchaRequest(siteKey: _siteKey)),
+        await presenter.recaptcha(RecaptchaRequest.v2(siteKey: _siteKey)),
         'auto',
       );
       expect(fake.parameter('size'), 'invisible');
@@ -176,7 +177,7 @@ void main() {
   test('no theme follows the light or dark setting of the system', () async {
     final _FakeGrecaptcha fake = _install(_FakeGrecaptcha(autoSolve: 't'));
     await InPageRecaptchaPresenter().recaptcha(
-      const RecaptchaRequest(siteKey: _siteKey),
+      RecaptchaRequest.v2(siteKey: _siteKey),
     );
     final bool dark = web.mediaMatches('(prefers-color-scheme: dark)');
     expect(fake.parameter('theme'), dark ? 'dark' : 'light');
@@ -188,7 +189,7 @@ void main() {
       containerId: 'recaptcha-box',
     );
     expect(
-      await presenter.recaptcha(const RecaptchaRequest(siteKey: _siteKey)),
+      await presenter.recaptcha(RecaptchaRequest.v2(siteKey: _siteKey)),
       'done',
     );
     expect(fake.resets, <int>[1]);
@@ -199,13 +200,13 @@ void main() {
     final InPageRecaptchaPresenter presenter = InPageRecaptchaPresenter(
       containerId: 'recaptcha-box',
     );
-    const RecaptchaRequest request = RecaptchaRequest(siteKey: _siteKey);
+    final RecaptchaRequest request = RecaptchaRequest.v2(siteKey: _siteKey);
     expect(await presenter.render(request), 1);
     expect(await presenter.render(request), 1);
     expect(fake.containers, hasLength(1));
     await expectLater(
       presenter.render(
-        const RecaptchaRequest(siteKey: _siteKey, enterpriseAction: 'verify'),
+        RecaptchaRequest.enterprise(siteKey: _siteKey, action: 'verify'),
       ),
       throwsArgumentError,
     );
@@ -221,7 +222,7 @@ void main() {
       onExpired: () => expired++,
     );
     final Future<String> token = presenter.recaptcha(
-      const RecaptchaRequest(siteKey: _siteKey),
+      RecaptchaRequest.v2(siteKey: _siteKey),
     );
     await _pump();
     fake.expired();
@@ -238,7 +239,7 @@ void main() {
       onError: errors.add,
     );
     final Future<String> token = presenter.recaptcha(
-      const RecaptchaRequest(siteKey: _siteKey),
+      RecaptchaRequest.v2(siteKey: _siteKey),
     );
     await _pump();
     fake.error();
@@ -260,7 +261,7 @@ void main() {
     await expectLater(
       InPageRecaptchaPresenter(
         containerId: 'not-there',
-      ).recaptcha(const RecaptchaRequest(siteKey: _siteKey)),
+      ).recaptcha(RecaptchaRequest.v2(siteKey: _siteKey)),
       throwsStateError,
     );
   });
@@ -271,7 +272,7 @@ void main() {
       containerId: 'recaptcha-box',
     );
     final Future<String> token = presenter.recaptcha(
-      const RecaptchaRequest(siteKey: _siteKey),
+      RecaptchaRequest.v2(siteKey: _siteKey),
     );
     await _pump();
     presenter.clear();
@@ -290,9 +291,9 @@ void main() {
     );
     expect(
       await presenter.recaptcha(
-        const RecaptchaRequest(
+        RecaptchaRequest.enterprise(
           siteKey: _siteKey,
-          enterpriseAction: 'signInWithPassword',
+          action: 'signInWithPassword',
         ),
       ),
       'enterprise-token',
@@ -311,7 +312,7 @@ void main() {
         onError: errors.add,
         scriptAddress: _loader,
       ).recaptcha(
-        const RecaptchaRequest(siteKey: _siteKey, enterpriseAction: 'verify'),
+        RecaptchaRequest.enterprise(siteKey: _siteKey, action: 'verify'),
       ),
       throwsA(isA<RecaptchaFailure>()),
     );
@@ -331,7 +332,7 @@ void main() {
     // The key's script is loaded once, through a presenter that does not reach Google; the
     // presenter of the environment finds it loaded.
     await InPageRecaptchaPresenter(scriptAddress: _loader).recaptcha(
-      const RecaptchaRequest(siteKey: _siteKey, enterpriseAction: 'verify'),
+      RecaptchaRequest.enterprise(siteKey: _siteKey, action: 'verify'),
     );
     expect(
       await RecaptchaFlow.enterprise(
@@ -353,9 +354,9 @@ void main() {
       final InPageRecaptchaPresenter presenter = InPageRecaptchaPresenter(
         scriptAddress: _loader,
       );
-      const RecaptchaRequest first = RecaptchaRequest(
+      final RecaptchaRequest first = RecaptchaRequest.enterprise(
         siteKey: 'auth-key-1',
-        enterpriseAction: 'signInWithPassword',
+        action: 'signInWithPassword',
       );
       expect(await presenter.recaptcha(first), 'auth-token');
       expect(_loaded, hasLength(1));
@@ -365,10 +366,7 @@ void main() {
       expect(await presenter.recaptcha(first), 'auth-token');
       expect(_loaded, hasLength(1));
       await presenter.recaptcha(
-        const RecaptchaRequest(
-          siteKey: 'auth-key-2',
-          enterpriseAction: 'verify',
-        ),
+        RecaptchaRequest.enterprise(siteKey: 'auth-key-2', action: 'verify'),
       );
       expect(_loaded.last.queryParameters['render'], 'auth-key-2');
       // A failed execute: the next check loads the key's script again (forceRefresh).
@@ -394,7 +392,7 @@ void main() {
     final InPageRecaptchaPresenter presenter = InPageRecaptchaPresenter();
     for (int i = 0; i < 3; i++) {
       expect(
-        await presenter.recaptcha(const RecaptchaRequest(siteKey: _siteKey)),
+        await presenter.recaptcha(RecaptchaRequest.v2(siteKey: _siteKey)),
         'tok',
       );
       // The environment makes a new presenter for every run.
@@ -408,7 +406,7 @@ void main() {
     final InPageRecaptchaPresenter presenter = InPageRecaptchaPresenter(
       containerId: 'recaptcha-box',
     );
-    const RecaptchaRequest request = RecaptchaRequest(siteKey: _siteKey);
+    final RecaptchaRequest request = RecaptchaRequest.v2(siteKey: _siteKey);
     final Future<String> first = presenter.recaptcha(request);
     await _pump();
     final Future<String> second = presenter.recaptcha(request);
@@ -433,9 +431,9 @@ void main() {
     () async {
       _install(_FakeGrecaptcha(enterpriseToken: 'after-retry'));
       final int before = _headElements();
-      const RecaptchaRequest request = RecaptchaRequest(
+      final RecaptchaRequest request = RecaptchaRequest.enterprise(
         siteKey: 'unreachable-key',
-        enterpriseAction: 'verify',
+        action: 'verify',
       );
       await expectLater(
         InPageRecaptchaPresenter(
@@ -476,10 +474,7 @@ void main() {
             return Uri.dataFromString('void 0;', mimeType: 'text/javascript');
           },
         ).recaptcha(
-          const RecaptchaRequest(
-            siteKey: 'silent-key',
-            enterpriseAction: 'verify',
-          ),
+          RecaptchaRequest.enterprise(siteKey: 'silent-key', action: 'verify'),
         ),
         throwsA(
           isA<RecaptchaFailure>().having(
@@ -505,7 +500,7 @@ void main() {
     );
     expect(
       await presenter.recaptcha(
-        const RecaptchaRequest(siteKey: _siteKey, languageCode: 'ro'),
+        RecaptchaRequest.v2(siteKey: _siteKey, languageCode: 'ro'),
       ),
       'loaded',
     );
@@ -513,5 +508,313 @@ void main() {
     expect(_loaded.single.queryParameters['render'], 'explicit');
     expect(_loaded.single.queryParameters['hl'], 'ro');
     expect(fake.executed, <int>[1]);
+  });
+
+  test('isSupported is true in a page', () {
+    expect(InPageRecaptchaPresenter.isSupported, isTrue);
+  });
+
+  test('a request checks its site key and its action', () {
+    expect(
+      () => RecaptchaRequest.v2(siteKey: 'not a key'),
+      throwsA(
+        isA<ArgumentError>().having(
+          (ArgumentError e) => '$e',
+          'text',
+          isNot(contains('not a key')),
+        ),
+      ),
+    );
+    expect(
+      () => RecaptchaRequest.enterprise(siteKey: 'not a key', action: 'a'),
+      throwsArgumentError,
+    );
+    expect(
+      () => RecaptchaRequest.enterprise(siteKey: _siteKey, action: 'a b'),
+      throwsArgumentError,
+    );
+    final RecaptchaRequest enterprise = RecaptchaRequest.enterprise(
+      siteKey: _siteKey,
+      action: 'verify',
+    );
+    expect(enterprise.kind, RecaptchaKind.enterprise);
+    expect(enterprise.action, 'verify');
+    expect('$enterprise', isNot(contains(_siteKey)));
+    final RecaptchaRequest v2 = RecaptchaRequest.v2(siteKey: _siteKey);
+    expect(v2.kind, RecaptchaKind.v2);
+    expect(v2.action, isNull);
+    expect('$v2', isNot(contains(_siteKey)));
+  });
+
+  test(
+    'two overlapping Enterprise checks each get their own token, from one script',
+    () async {
+      // Each execute answers when the test says so, with its own token.
+      final List<Completer<JSString>> executes = <Completer<JSString>>[];
+      globalContext['grecaptcha'] = JSObject()
+        ..['enterprise'] = (JSObject()
+          ..['ready'] = ((JSFunction ready) {
+            ready.callAsFunction();
+          }).toJS
+          ..['execute'] = ((JSString siteKey, JSObject options) {
+            final Completer<JSString> execute = Completer<JSString>();
+            executes.add(execute);
+            return execute.future.toJS;
+          }).toJS);
+      final InPageRecaptchaPresenter presenter = InPageRecaptchaPresenter(
+        scriptAddress: _loader,
+      );
+      final RecaptchaRequest request = RecaptchaRequest.enterprise(
+        siteKey: 'overlap-key',
+        action: 'verify',
+      );
+      final int before = _headElements();
+      final Future<String> first = presenter.recaptcha(request);
+      final Future<String> second = presenter.recaptcha(request);
+      while (executes.length < 2) {
+        await _pump();
+      }
+      expect(_loaded, hasLength(1), reason: 'one script for both checks');
+      expect(_headElements(), before + 1);
+      // The second answers first: neither check replaces or fails the other.
+      executes[1].complete('for-the-second'.toJS);
+      expect(await second, 'for-the-second');
+      executes[0].complete('for-the-first'.toJS);
+      expect(await first, 'for-the-first');
+    },
+  );
+
+  test('one failed Enterprise check does not fail the one beside it', () async {
+    final List<Completer<JSString>> executes = <Completer<JSString>>[];
+    globalContext['grecaptcha'] = JSObject()
+      ..['enterprise'] = (JSObject()
+        ..['ready'] = ((JSFunction ready) {
+          ready.callAsFunction();
+        }).toJS
+        ..['execute'] = ((JSString siteKey, JSObject options) {
+          final Completer<JSString> execute = Completer<JSString>();
+          executes.add(execute);
+          return execute.future.toJS;
+        }).toJS);
+    final InPageRecaptchaPresenter presenter = InPageRecaptchaPresenter(
+      scriptAddress: _loader,
+    );
+    final RecaptchaRequest request = RecaptchaRequest.enterprise(
+      siteKey: 'overlap-key-2',
+      action: 'verify',
+    );
+    final Future<String> first = presenter.recaptcha(request);
+    final Future<String> second = presenter.recaptcha(request);
+    first.ignore();
+    while (executes.length < 2) {
+      await _pump();
+    }
+    executes[0].completeError(StateError('refused'));
+    await expectLater(
+      first,
+      throwsA(
+        isA<RecaptchaFailure>().having(
+          (RecaptchaFailure e) => e.reason,
+          'reason',
+          RecaptchaFailureReason.widget,
+        ),
+      ),
+    );
+    executes[1].complete('still-mine'.toJS);
+    expect(await second, 'still-mine');
+  });
+
+  group('a script element whose src cannot be set (Trusted Types)', () {
+    late JSObject prototype;
+    late JSObject original;
+
+    JSObject objectClass() => globalContext['Object']! as JSObject;
+
+    setUp(() {
+      prototype =
+          (globalContext['HTMLScriptElement']! as JSObject)['prototype']!
+              as JSObject;
+      original = objectClass().callMethod<JSObject>(
+        'getOwnPropertyDescriptor'.toJS,
+        prototype,
+        'src'.toJS,
+      );
+      // A setter that throws a JavaScript TypeError, as the browser does when a page that
+      // enforces Trusted Types assigns a string.
+      final JSFunction thrower = globalContext.callMethod<JSFunction>(
+        'eval'.toJS,
+        '(function (value) { throw new TypeError("This document requires TrustedScriptURL"); })'
+            .toJS,
+      );
+      objectClass().callMethod<JSAny?>(
+        'defineProperty'.toJS,
+        prototype,
+        'src'.toJS,
+        JSObject()
+          ..['configurable'] = true.toJS
+          ..['enumerable'] = true.toJS
+          ..['get'] = original['get']
+          ..['set'] = thrower,
+      );
+    });
+
+    tearDown(() {
+      objectClass().callMethod<JSAny?>(
+        'defineProperty'.toJS,
+        prototype,
+        'src'.toJS,
+        original,
+      );
+    });
+
+    for (final (String name, RecaptchaRequest Function() request)
+        in <(String, RecaptchaRequest Function())>[
+          (
+            'Enterprise',
+            () => RecaptchaRequest.enterprise(
+              siteKey: 'trusted-types-key',
+              action: 'verify',
+            ),
+          ),
+          ('v2', () => RecaptchaRequest.v2(siteKey: _siteKey)),
+        ]) {
+      test('$name: scriptLoad, no callback, no timer and no element left', () {
+        final int before = _headElements();
+        Uri? google;
+        fakeAsync((FakeAsync async) {
+          Object? error;
+          InPageRecaptchaPresenter(
+                scriptAddress: (Uri address) {
+                  google = address;
+                  return _loader(address);
+                },
+              )
+              .recaptcha(request())
+              .then<void>(
+                (String token) => fail('a token: $token'),
+                onError: (Object e) {
+                  error = e;
+                },
+              );
+          async.flushMicrotasks();
+          expect(
+            error,
+            isA<RecaptchaFailure>().having(
+              (RecaptchaFailure e) => e.reason,
+              'reason',
+              RecaptchaFailureReason.scriptLoad,
+            ),
+          );
+          expect(async.pendingTimers, isEmpty, reason: 'the load timer');
+        });
+        expect(_headElements(), before, reason: 'nothing appended');
+        expect(
+          globalContext.has(google!.queryParameters['onload']!),
+          isFalse,
+          reason: 'the global onload callback',
+        );
+      });
+    }
+
+    test('the failed load is forgotten: the next check loads again', () async {
+      final RecaptchaRequest request = RecaptchaRequest.enterprise(
+        siteKey: 'trusted-types-key-2',
+        action: 'verify',
+      );
+      final InPageRecaptchaPresenter presenter = InPageRecaptchaPresenter(
+        scriptAddress: _loader,
+      );
+      await expectLater(
+        presenter.recaptcha(request),
+        throwsA(isA<RecaptchaFailure>()),
+      );
+      // The page allows it now.
+      objectClass().callMethod<JSAny?>(
+        'defineProperty'.toJS,
+        prototype,
+        'src'.toJS,
+        original,
+      );
+      _install(_FakeGrecaptcha(enterpriseToken: 'after-the-policy'));
+      expect(await presenter.recaptcha(request), 'after-the-policy');
+      expect(_loaded, hasLength(2));
+    });
+  });
+
+  group('grecaptcha members that are not functions', () {
+    // What `<form id="grecaptcha"><input name="render"><input name="execute">` gives a page:
+    // an object whose `render` and `execute` are objects.
+    JSObject clobbered() => JSObject()
+      ..['render'] = JSObject()
+      ..['execute'] = JSObject()
+      ..['enterprise'] = (JSObject()
+        ..['ready'] = JSObject()
+        ..['execute'] = 'text'.toJS);
+
+    test('v2: the script is still loaded; without the functions it is '
+        'scriptLoad, and the next check loads again', () async {
+      globalContext['grecaptcha'] = clobbered();
+      final InPageRecaptchaPresenter presenter = InPageRecaptchaPresenter(
+        scriptAddress: _loader,
+      );
+      final int before = _headElements();
+      await expectLater(
+        presenter.recaptcha(RecaptchaRequest.v2(siteKey: _siteKey)),
+        throwsA(
+          isA<RecaptchaFailure>().having(
+            (RecaptchaFailure e) => e.reason,
+            'reason',
+            RecaptchaFailureReason.scriptLoad,
+          ),
+        ),
+      );
+      expect(_loaded.single.path, '/recaptcha/api.js');
+      // The script "defines" grecaptcha this time, as api.js does.
+      final InPageRecaptchaPresenter second = InPageRecaptchaPresenter(
+        scriptAddress: (Uri google) {
+          _install(_FakeGrecaptcha(autoSolve: 'from-the-real-script'));
+          return _loader(google);
+        },
+      );
+      expect(
+        await second.recaptcha(RecaptchaRequest.v2(siteKey: _siteKey)),
+        'from-the-real-script',
+      );
+      expect(_loaded, hasLength(2));
+      expect(_headElements(), greaterThan(before));
+    });
+
+    test('Enterprise: the script is still loaded; without the functions it is '
+        'scriptLoad, and the next check loads again', () async {
+      final RecaptchaRequest request = RecaptchaRequest.enterprise(
+        siteKey: 'clobbered-key',
+        action: 'verify',
+      );
+      // The key's script loaded before, with a working API.
+      _install(_FakeGrecaptcha(enterpriseToken: 'before'));
+      final InPageRecaptchaPresenter presenter = InPageRecaptchaPresenter(
+        scriptAddress: _loader,
+      );
+      expect(await presenter.recaptcha(request), 'before');
+      expect(_loaded, hasLength(1));
+
+      globalContext['grecaptcha'] = clobbered();
+      await expectLater(
+        presenter.recaptcha(request),
+        throwsA(
+          isA<RecaptchaFailure>().having(
+            (RecaptchaFailure e) => e.reason,
+            'reason',
+            RecaptchaFailureReason.scriptLoad,
+          ),
+        ),
+      );
+      expect(_loaded, hasLength(2), reason: 'not skipped for a non-function');
+      expect(_loaded.last.path, '/recaptcha/enterprise.js');
+
+      _install(_FakeGrecaptcha(enterpriseToken: 'after'));
+      expect(await presenter.recaptcha(request), 'after');
+      expect(_loaded, hasLength(3));
+    });
   });
 }
