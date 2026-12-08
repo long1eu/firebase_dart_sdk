@@ -3,11 +3,12 @@
 // when the provider's user changes (design note "FirebaseAuth shows only what it has announced",
 // decision D9). From the note's probe and its review's D4 probe.
 //
-// What these tests cover is the connection's side: from the event of a change of user on, nothing
-// leaves under the earlier user's credential. What the provider shows before it announces a
-// change (a sign-in during its storage write, a sign-in whose write failed, a sign-out during its
-// delete: R2, R3 and the first half of R1 of the probe) is the provider's defect; the connection
-// cannot see it, and those assertions come with the change of FirebaseAuth.
+// What these tests cover is the connection's side: from the event of a change of user on, and
+// from the moment the provider shows another uid than the one of the credential held, nothing
+// leaves under the earlier user's credential. A user that the provider shows and that it should
+// not show (a sign-in during its storage write, a sign-in whose write failed, a sign-out during
+// its delete: R2, R3 and the first half of R1 of the probe) is the provider's defect; the
+// connection cannot tell, and those assertions come with the change of FirebaseAuth.
 import 'dart:async';
 
 import 'package:firebase_app_dart/firebase_app_dart.dart';
@@ -214,8 +215,8 @@ void main() {
   });
 
   test('a sign-in of B overtaken during its storage write, the connection '
-      'dropped meanwhile: once A is announced again nothing leaves under B\'s '
-      'credential', () async {
+      'dropped meanwhile: once the provider shows A again nothing leaves '
+      'under B\'s credential, before the event and in it', () async {
     final FakeBackend backend = FakeBackend();
     final GatedStorage storage = GatedStorage();
     final FirebaseAuth auth = backend.create(storage: storage);
@@ -253,11 +254,15 @@ void main() {
     rig.connection.put('/private/of-a-2', <String, Object?>{'v': 1});
     await rig.settle();
     expect(announced, isEmpty);
-    // What the provider showed without an event went out with the reconnect. The connection
-    // cannot know better; the change of FirebaseAuth closes this.
-    expect(wireOf(rig.server), <String>[
+    expect(auth.uid, userA.uid);
+    // The reconnect went out with B, the user the provider showed then without an event: that is
+    // the provider's defect, closed by the change of FirebaseAuth. From the moment it shows A the
+    // credential of B goes before the next request, without an event.
+    // Breaks if the uid is compared at the event only: the put then follows `auth B`.
+    expect(wireOf(rig.server).take(4), <String>[
       'c1: auth ${userA.uid}',
       'c2: auth $uidB',
+      'c2: unauth',
       'c2: put /private/of-a-2',
     ]);
 
@@ -265,16 +270,12 @@ void main() {
     storage.gate = null;
     await back;
     await signInB;
-    await until(() => rig.sentAuthCredentials.length == 3);
+    await until(() => wireOf(rig.server).contains('c2: put /private/of-a-3'));
     await rig.settle();
 
     expect(announced, <String?>[userA.uid]);
-    // Breaks if the event for A leaves B's credential on the connection while A's token is
-    // fetched: the put of the listener then follows `auth B` without an unauth.
-    expect(wireOf(rig.server).sublist(3), <String>[
-      'c2: unauth',
-      'c2: put /private/of-a-3',
-      'c2: auth ${userA.uid}',
-    ]);
+    final List<String> after = wireOf(rig.server).sublist(3);
+    expect(after, contains('c2: auth ${userA.uid}'));
+    expect(after, isNot(contains('c2: auth $uidB')));
   });
 }

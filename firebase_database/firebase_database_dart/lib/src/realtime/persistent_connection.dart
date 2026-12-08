@@ -152,6 +152,10 @@ final class PersistentConnection implements ServerActions {
   final ReconnectBackoff _authRetryBackoff;
   Timer? _authRetryTimer;
   bool _warnedChangedTokenFailure = false;
+
+  /// How many token fetches in a row ended with another uid than they started with. The first of
+  /// a run is repeated at once, the following ones after a delay ([_repeatAtOnceAfterUidChange]).
+  int _uidChangesInARow = 0;
   int _appCheckVersion = 0;
   String? _latestAppCheck;
 
@@ -643,12 +647,51 @@ final class PersistentConnection implements ServerActions {
     }
   }
 
+  /// Before a request that is not a credential request leaves, and before the state is sent on a
+  /// new connection: when the token source shows another user than the one of the credential held,
+  /// the credential goes first (`unauth` on a live connection) and the token is fetched, as for a
+  /// change event. This covers what the listener of the events cannot: a request issued by a
+  /// listener that the provider calls before this connection's, and a provider that shows a new
+  /// user before it announces it.
+  void _checkCredentialUserBeforeSend() {
+    if (_session.hasAuthCredential && _session.authUid != _tokens.authUid) {
+      final int version = ++_authVersion;
+      _authRetryTimer?.cancel();
+      _authRetryTimer = null;
+      _session.authChanged(null, uid: null);
+      unawaited(_fetchChangedAuthToken(version));
+    }
+  }
+
+  /// Counts a token fetch during which the uid changed. True for the first of a run: the fetch is
+  /// repeated at once. False from the second on: the caller waits for its backoff, so a provider
+  /// whose uid changes in every fetch costs a delay and not the isolate.
+  bool _repeatAtOnceAfterUidChange() {
+    _uidChangesInARow++;
+    if (_uidChangesInARow == 1) {
+      return true;
+    }
+    _log(
+      _uidChangesInARow == 2
+          ? DatabaseLogLevel.warning
+          : DatabaseLogLevel.debug,
+      'The user of the auth provider changed during $_uidChangesInARow '
+      'token fetches in a row; trying again after a delay',
+    );
+    return false;
+  }
+
   Future<void> _fetchChangedAuthToken(int version) async {
     final DateTime startedAt = _now();
     final String? uid = _tokens.authUid;
     final String? token;
     try {
-      token = await _tokens.authToken(forceRefresh: false);
+      // Bounded as the fetch of a connection attempt is: after a change of user the connection is
+      // nobody's until a token comes, and a provider that never answers must not keep it so. A
+      // fetch that runs over fails here and is tried again; its late answer goes nowhere.
+      token = await _tokens
+          .authToken(forceRefresh: false)
+          .timeout(_timings.connectTimeout);
     } on Object catch (error) {
       if (version == _authVersion && !_shutdown) {
         // Only the type: the provider's message may hold a credential (threat model T8). A
@@ -675,9 +718,14 @@ final class PersistentConnection implements ServerActions {
       // either user's. It is not used, a credential of the earlier user goes, and the token is
       // fetched again.
       _dropCredentialOfAnotherUser();
-      unawaited(_fetchChangedAuthToken(version));
+      if (_repeatAtOnceAfterUidChange()) {
+        unawaited(_fetchChangedAuthToken(version));
+      } else {
+        _retryChangedAuthToken(version, startedAt);
+      }
       return;
     }
+    _uidChangesInARow = 0;
     _warnedChangedTokenFailure = false;
     _authRetryBackoff.reset();
     _session.authChanged(token, uid: uid);
@@ -818,9 +866,14 @@ final class PersistentConnection implements ServerActions {
         // be either user's. Neither it nor the token stored from the earlier connection is sent;
         // the attempt starts over.
         _session.authChanged(null, uid: null);
-        _scheduleConnect(Duration.zero);
+        if (_repeatAtOnceAfterUidChange()) {
+          _scheduleConnect(Duration.zero);
+        } else {
+          _scheduleReconnect();
+        }
         return;
       }
+      _uidChangesInARow = 0;
       // This token is at least as new as the one a failed fetch after a change event would get.
       _authRetryTimer?.cancel();
       _authRetryTimer = null;
@@ -903,6 +956,7 @@ final class PersistentConnection implements ServerActions {
   /// requests, outstanding gets. Stops at the first send that does not leave (the connection died
   /// inside the replay, review M4/M5); what was not sent stays for the next replay.
   void _replay(_Link link) {
+    _checkCredentialUserBeforeSend();
     if (_tokensAllowed) {
       _session.onConnected();
     }
@@ -1159,6 +1213,10 @@ final class PersistentConnection implements ServerActions {
     void Function(Map<String, Object?> body)? onResponse,
     void Function(int r)? onNumber,
   }) {
+    if (!credentialActions.contains(action)) {
+      // Before the connection is read: the unauth this may send is a request of its own.
+      _checkCredentialUserBeforeSend();
+    }
     final RealtimeConnection? connection = _connection;
     if (connection == null || !_connected) {
       return false;

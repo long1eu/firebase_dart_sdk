@@ -18,14 +18,17 @@ import '../util/persistent_connection_harness.dart';
 /// One PersistentConnection over [server], built from a RepoInfo and [tokens].
 final class CustomRig {
   /// Builds the connection; nothing connects before [start]. [useHeaders] false is the web form
-  /// (App Check token and app id in the URL query).
+  /// (App Check token and app id in the URL query). [timings] replaces `shrunkTimings()`, and the
+  /// server sends its hello after [helloDelay].
   CustomRig({
     required RepoInfo repoInfo,
     required this.tokens,
     bool useHeaders = true,
+    ConnectionTimings? timings,
+    Duration helloDelay = Duration.zero,
   }) : target = RealtimeTarget(repoInfo, useHeaders: useHeaders),
-       server = FakeRtdbServer() {
-    final ConnectionTimings timings = shrunkTimings();
+       server = FakeRtdbServer(helloDelay: helloDelay) {
+    final ConnectionTimings used = timings ?? shrunkTimings();
     connection = PersistentConnection(
       target: target,
       connectionFactory:
@@ -37,23 +40,23 @@ final class CustomRig {
           }) => RealtimeConnection(
             target,
             server.connect,
-            timings,
+            used,
             delegate,
             lastSessionId: lastSessionId,
             appId: appId,
             appCheckToken: appCheckToken,
           ),
       backoff: ReconnectBackoff(
-        min: timings.reconnectMin,
-        max: timings.reconnectMax,
-        multiplier: timings.reconnectMultiplier,
-        resetAfter: timings.reconnectResetAfter,
+        min: used.reconnectMin,
+        max: used.reconnectMax,
+        multiplier: used.reconnectMultiplier,
+        resetAfter: used.reconnectResetAfter,
         now: DateTime.now,
         random: () => 1,
       ),
       tokens: tokens,
       delegate: delegate,
-      timings: timings,
+      timings: used,
       appId: '1:123:dart:abc',
       logger: (DatabaseLogLevel level, String message) =>
           logs.add('${level.name}: $message'),

@@ -157,8 +157,11 @@ as a token (section 22). The connection keeps the uid of the provider beside the
 event whose uid differs from it (a uid and no uid differ) it sends `unauth` inside the event, before the fetch, so
 nothing leaves under the earlier user's credential from the event on; until the token arrives the connection is
 nobody's (writes are refused, not held). A refresh of the same user keeps the credential. The uid is read again
-after each fetch, and a token fetched across a change of user is dropped and fetched again. A failed fetch after an
-event is tried again on the reconnect backoff while a connection is up or being set up. Writes of the earlier user
+after each fetch, and a token fetched across a change of user is dropped and fetched again (at once the first time,
+on the backoff from the second time in a row). The uid is compared once more before every request that is not a
+credential request and before the replay on a new connection, which covers a listener called before the
+connection's and a provider that shows a user before it announces it. A fetch after an event is bounded by the
+connect timeout; a failed one is tried again on the reconnect backoff while a connection is up or being set up. Writes of the earlier user
 that are unacknowledged at a reconnect are sent again under the new credential, as in the JavaScript SDK.
 Token changes are versioned: a token
 fetched for a connection attempt is dropped when the token changed during the fetch, so a sign-out during a

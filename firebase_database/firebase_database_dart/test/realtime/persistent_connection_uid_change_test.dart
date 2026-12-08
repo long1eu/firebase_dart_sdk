@@ -56,6 +56,9 @@ final class _UserAuth extends AuthTokenProvider {
   /// When set, a fetch fails with it (read when the fetch is let through).
   Object? error;
 
+  /// Called in every fetch, after [gate] and before the fetch returns.
+  void Function()? duringFetch;
+
   /// The user of every fetch, read when the fetch started.
   final List<String?> calls = <String?>[];
 
@@ -90,6 +93,7 @@ final class _UserAuth extends AuthTokenProvider {
     final int at = serial;
     calls.add(user);
     await gate?.future;
+    duringFetch?.call();
     final Object? failure = error;
     if (failure != null) {
       return Future<Never>.error(failure);
@@ -107,8 +111,14 @@ final class _UserAuth extends AuthTokenProvider {
   Stream<AuthTokenChange> get onTokenChanged => _changes.stream;
 }
 
-CustomRig _rig(_UserAuth auth) => CustomRig(
+CustomRig _rig(
+  _UserAuth auth, {
+  ConnectionTimings? timings,
+  Duration helloDelay = Duration.zero,
+}) => CustomRig(
   repoInfo: _secure,
+  timings: timings,
+  helloDelay: helloDelay,
   tokens: ProviderTokenSource(
     auth: auth,
     forcedRefreshMinInterval: const Duration(seconds: 60),
@@ -117,9 +127,11 @@ CustomRig _rig(_UserAuth auth) => CustomRig(
 );
 
 /// A rig connected as A, with its `auth` on the wire.
-Future<(_UserAuth, CustomRig)> _connectedAsA() async {
+Future<(_UserAuth, CustomRig)> _connectedAsA({
+  ConnectionTimings? timings,
+}) async {
   final _UserAuth auth = _UserAuth('A');
-  final CustomRig rig = _rig(auth);
+  final CustomRig rig = _rig(auth, timings: timings);
   await rig.start();
   await until(() => rig.sentAuthCredentials.length == 1);
   return (auth, rig);
@@ -642,6 +654,322 @@ void main() {
     ]);
     auth.gate!.complete();
     await until(() => rig.sentAuthCredentials.length == 3);
+    await rig.connection.shutdown();
+  });
+
+  group('the provider shows another user when a request is sent, and no event '
+      'has reached the connection', () {
+    test('a token listener registered before the connection\'s writes inside '
+        'the event: the unauth goes first', () async {
+      final _UserAuth auth = _UserAuth('A');
+      late CustomRig rig;
+      // The application listens before its first database operation, so the provider calls it
+      // before the connection.
+      final StreamSubscription<AuthTokenChange> first = auth.onTokenChanged
+          .listen((AuthTokenChange change) {
+            if (auth.uid == 'B') {
+              _put(rig, '/private/of-b');
+            }
+          });
+      addTearDown(first.cancel);
+      rig = _rig(auth);
+      await rig.start();
+      await until(() => rig.sentAuthCredentials.length == 1);
+
+      auth.switchTo('B');
+      await until(() => rig.sentAuthCredentials.length == 2);
+      await rig.settle();
+
+      // Breaks if the uid is compared in the connection's listener only: the put then leaves
+      // under A's credential, in front of the unauth.
+      expect(wireOf(rig.server), <String>[
+        'c1: auth A',
+        'c1: unauth',
+        'c1: put /private/of-b',
+        'c1: auth B',
+      ]);
+      // One fetch for B: the event that follows the write starts a second one, and the first
+      // result is dropped by its version.
+      expect(auth.calls.sublist(1), everyElement('B'));
+      await rig.connection.shutdown();
+    });
+
+    for (final (String name, void Function(CustomRig rig) request, String line)
+        in <(String, void Function(CustomRig), String)>[
+          (
+            'a write',
+            (CustomRig rig) => _put(rig, '/private/of-b'),
+            'c1: put /private/of-b',
+          ),
+          (
+            'a listen',
+            (CustomRig rig) => _listen(rig, '/private/of-b'),
+            'c1: listen /private/of-b',
+          ),
+        ]) {
+      test('the user changed without an event: $name leaves after an unauth, '
+          'and the token of the new user follows', () async {
+        final (_UserAuth auth, CustomRig rig) = await _connectedAsA();
+
+        auth.becomeSilently('B');
+        request(rig);
+        await until(() => rig.sentAuthCredentials.length == 2);
+        await rig.settle();
+
+        // Breaks if nothing compares the uid when a request leaves.
+        expect(wireOf(rig.server), <String>[
+          'c1: auth A',
+          'c1: unauth',
+          line,
+          'c1: auth B',
+        ]);
+        expect(auth.calls, <String?>['A', 'B']);
+        await rig.connection.shutdown();
+      });
+    }
+
+    test(
+      'the same user: a request sends no unauth and fetches nothing',
+      () async {
+        final (_UserAuth auth, CustomRig rig) = await _connectedAsA();
+
+        _put(rig, '/private/of-a');
+        _listen(rig, '/private/of-a');
+        await rig.settle();
+
+        expect(wireOf(rig.server), <String>[
+          'c1: auth A',
+          'c1: put /private/of-a',
+          'c1: listen /private/of-a',
+        ]);
+        expect(auth.calls, <String?>['A']);
+        await rig.connection.shutdown();
+      },
+    );
+
+    test('a provider that names no user: a request never drops the '
+        'credential', () async {
+      final _UserAuth auth = _UserAuth('A', namesNoUser: true);
+      final CustomRig rig = _rig(auth);
+      await rig.start();
+      await until(() => rig.sentAuthCredentials.length == 1);
+
+      auth.becomeSilently('B');
+      _put(rig, '/x');
+      await rig.settle();
+
+      expect(wireOf(rig.server), <String>['c1: auth A', 'c1: put /x']);
+      expect(auth.calls, <String?>['A']);
+      await rig.connection.shutdown();
+    });
+
+    test('the user changed between the fetch of a connection attempt and the '
+        'hello: the fetched token is not sent on the new connection', () async {
+      final _UserAuth auth = _UserAuth('A');
+      final CustomRig rig = _rig(
+        auth,
+        helloDelay: const Duration(milliseconds: 40),
+      );
+      _listen(rig, '/private/of-b');
+      rig.connection.initialize();
+      // The socket is open, the token of A is fetched, the hello has not come.
+      await until(() => rig.server.connections == 1);
+      expect(auth.calls, <String?>['A']);
+
+      auth.becomeSilently('B');
+      await until(() => rig.sentAuthCredentials.isNotEmpty);
+      await rig.settle();
+
+      // Breaks if the state is replayed without a look at the uid: `auth A`, then the listen.
+      final List<String> wire = wireOf(rig.server);
+      expect(wire, isNot(contains('c1: auth A')));
+      expect(wire.last, 'c1: auth B');
+      expect(wire, contains('c1: listen /private/of-b'));
+      await rig.connection.shutdown();
+    });
+  });
+
+  group('a provider whose uid changes in every fetch, answering from memory', () {
+    // The delay between two tries, long against the time a fetch takes.
+    ConnectionTimings slow() => shrunkTimings(
+      reconnectMin: const Duration(milliseconds: 40),
+      reconnectMax: const Duration(milliseconds: 40),
+    );
+
+    List<String> warnings(CustomRig rig) => <String>[
+      for (final String line in rig.logs)
+        if (line.startsWith('warning:') && line.contains('fetches in a row'))
+          line,
+    ];
+
+    test('after an event: one fetch is repeated at once, the next ones wait; '
+        'the token comes when the uid holds still', () async {
+      final (_UserAuth auth, CustomRig rig) = await _connectedAsA(
+        timings: slow(),
+      );
+      int n = 0;
+      auth.duringFetch = () => auth.becomeSilently('U${n++}');
+
+      auth.refresh();
+      await Future<void>.delayed(const Duration(milliseconds: 130));
+
+      // Breaks if every mismatch fetches again at once: the delay above then never ends, or
+      // ends after many thousands of fetches.
+      final int fetches = auth.calls.length - 1;
+      expect(fetches, inInclusiveRange(3, 6));
+      expect(warnings(rig), hasLength(1));
+      expect(rig.sentAuthCredentials, <Object?>[_tokenOf('A')]);
+      expect(wireOf(rig.server), <String>['c1: auth A', 'c1: unauth']);
+
+      auth.duringFetch = null;
+      await until(() => rig.sentAuthCredentials.length == 2);
+      expect(wireOf(rig.server).last, 'c1: auth ${auth.tokenUser}');
+      await rig.connection.shutdown();
+    });
+
+    test(
+      'before the first connection: one attempt is repeated at once, the '
+      'next ones wait; the client connects when the uid holds still',
+      () async {
+        final _UserAuth auth = _UserAuth('A');
+        int n = 0;
+        auth.duringFetch = () => auth.becomeSilently('U${n++}');
+        final CustomRig rig = _rig(auth, timings: slow());
+
+        rig.connection.initialize();
+        await Future<void>.delayed(const Duration(milliseconds: 130));
+
+        expect(auth.calls.length, inInclusiveRange(3, 6));
+        expect(rig.server.connections, 0);
+        expect(warnings(rig), hasLength(1));
+
+        auth.duringFetch = null;
+        await until(() => rig.sentAuthCredentials.length == 1);
+        expect(wireOf(rig.server), <String>['c1: auth ${auth.tokenUser}']);
+        await rig.connection.shutdown();
+      },
+    );
+  });
+
+  test('one change of the uid during a fetch is answered at once, every time: '
+      'a fetch that ends well ends the run', () async {
+    // A delay no single mismatch may wait for.
+    final ConnectionTimings timings = shrunkTimings(
+      reconnectMin: const Duration(milliseconds: 300),
+      reconnectMax: const Duration(milliseconds: 300),
+    );
+    final _UserAuth auth = _UserAuth('A')..gate = Completer<void>();
+    final CustomRig rig = _rig(auth, timings: timings);
+    final Stopwatch watch = Stopwatch()..start();
+
+    // During the fetch of the first connection attempt.
+    rig.connection.initialize();
+    await until(() => auth.calls.length == 1);
+    auth.becomeSilently('B');
+    auth.gate!.complete();
+    await until(() => rig.sentAuthCredentials.length == 1);
+
+    // Twice during the fetch after a refresh event.
+    for (final (int sent, String next) in <(int, String)>[(2, 'C'), (3, 'D')]) {
+      final int fetches = auth.calls.length;
+      auth.gate = Completer<void>();
+      auth.refresh();
+      await until(() => auth.calls.length == fetches + 1);
+      auth.becomeSilently(next);
+      auth.gate!.complete();
+      await until(() => rig.sentAuthCredentials.length == sent);
+    }
+
+    // Breaks if the first mismatch of a run waits for the backoff, or if a fetch that ends well
+    // does not end the run (on either path): one of the three then takes 300 ms.
+    expect(watch.elapsedMilliseconds, lessThan(250));
+    expect(wireOf(rig.server), <String>[
+      'c1: auth B',
+      'c1: unauth',
+      'c1: auth C',
+      'c1: unauth',
+      'c1: auth D',
+    ]);
+    await rig.connection.shutdown();
+  });
+
+  test('a fetch after an event that never returns is given up after the '
+      'connect timeout and tried again; its late answer is not used', () async {
+    final (_UserAuth auth, CustomRig rig) = await _connectedAsA(
+      timings: shrunkTimings(connectTimeout: const Duration(milliseconds: 30)),
+    );
+    final Completer<void> never = Completer<void>();
+    auth.gate = never;
+
+    auth.switchTo('B');
+    // The fetch of the event and at least one more, each given up after the timeout.
+    await until(() => auth.calls.length >= 3);
+    expect(
+      rig.logs,
+      contains(
+        'warning: Failed to get the changed auth token: TimeoutException; '
+        'trying again',
+      ),
+    );
+    expect(wireOf(rig.server), <String>['c1: auth A', 'c1: unauth']);
+
+    // The provider answers again: the next try brings the token.
+    auth.gate = null;
+    await until(() => rig.sentAuthCredentials.length == 2);
+    expect(wireOf(rig.server).last, 'c1: auth B');
+
+    // The fetches given up answer now: nothing more is sent.
+    auth.serial = 7;
+    never.complete();
+    await rig.settle();
+    await rig.settle();
+    expect(rig.sentAuthCredentials, <Object?>[_tokenOf('A'), _tokenOf('B')]);
+    await rig.connection.shutdown();
+  });
+
+  test('the credential fetched for an event has its uid: a refresh after a '
+      'switch of users keeps it during the fetch', () async {
+    final (_UserAuth auth, CustomRig rig) = await _connectedAsA();
+    auth.switchTo('B');
+    await until(() => rig.sentAuthCredentials.length == 2);
+
+    auth.gate = Completer<void>();
+    auth.refresh();
+    _put(rig, '/private/of-b');
+    await rig.settle();
+
+    // Breaks if the token of an event is stored without its uid: every later event then counts
+    // as one for another user and sends an unauth.
+    expect(wireOf(rig.server), <String>[
+      'c1: auth A',
+      'c1: unauth',
+      'c1: auth B',
+      'c1: put /private/of-b',
+    ]);
+
+    auth.gate!.complete();
+    await until(() => rig.sentAuthCredentials.length == 3);
+    expect(rig.sentAuthCredentials.last, _tokenOf('B', 2));
+    await rig.connection.shutdown();
+  });
+
+  test('the retry of a failed fetch waits for the backoff', () async {
+    final (_UserAuth auth, CustomRig rig) = await _connectedAsA(
+      timings: shrunkTimings(
+        reconnectMin: const Duration(milliseconds: 150),
+        reconnectMax: const Duration(milliseconds: 150),
+      ),
+    );
+    auth.error = StateError('down');
+    final Stopwatch watch = Stopwatch()..start();
+
+    auth.switchTo('B');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    // Breaks if the retry is scheduled without a delay.
+    expect(auth.calls, <String?>['A', 'B']);
+
+    await until(() => auth.calls.length == 3);
+    expect(watch.elapsedMilliseconds, greaterThanOrEqualTo(140));
     await rig.connection.shutdown();
   });
 }

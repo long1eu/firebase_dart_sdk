@@ -8,6 +8,9 @@
   fetches the token itself; until it arrives the connection runs as nobody (writes are refused with
   `permission_denied`, new listens on protected paths are cancelled). The marker in the events of
   `FlutterFireAuthTokenProvider` is still never sent as a token: the connection reads a non-empty event as a signal.
+- For the release: this entry holds only with the `firebase_database_dart` that drops the credential at the event
+  (the release after 0.3.0). The constraint in `pubspec.yaml` is still `^0.3.0`; raise its lower bound to that
+  release in the release commit, and remove this note.
 
 ## 0.2.3
 

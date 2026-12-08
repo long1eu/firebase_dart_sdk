@@ -181,9 +181,10 @@ ConnectionTimings shrunkTimings({
   Duration reconnectMax = const Duration(milliseconds: 1),
   Duration reconnectResetAfter = const Duration(minutes: 1),
   Duration requestTimeout = const Duration(minutes: 1),
+  Duration connectTimeout = const Duration(seconds: 5),
 }) => ConnectionTimings(
   keepAlive: const Duration(minutes: 5),
-  connectTimeout: const Duration(seconds: 5),
+  connectTimeout: connectTimeout,
   healthyTimeout: const Duration(minutes: 5),
   idleProbeAfter: const Duration(minutes: 5),
   reconnectMin: reconnectMin,
