@@ -273,8 +273,35 @@ void main() {
         expect(request.followRedirects, isFalse);
       }
       requests.clear();
-      ofApp.useAuthEmulator('127.0.0.1:9099');
-      await ofApp.signInAnonymously();
+      // An instance of forApp takes the emulator as an argument: useAuthEmulator on it throws.
+      expect(
+        () => ofApp.useAuthEmulator('127.0.0.1:9099'),
+        throwsA(
+          isA<FirebaseAuthException>()
+              .having(
+                (FirebaseAuthException e) => e.code,
+                'code',
+                'emulator-config-failed',
+              )
+              .having(
+                (FirebaseAuthException e) => e.appName,
+                'appName',
+                'identity',
+              ),
+        ),
+      );
+      expect(ofApp.emulatorConfig, isNull);
+      await ofApp.dispose();
+      final FirebaseAuth onEmulator = await FirebaseAuth.forApp(
+        app,
+        emulatorHost: '127.0.0.1:9099',
+        httpClient: MockClient((http.Request request) {
+          requests.add(request);
+          return backend(request);
+        }),
+      );
+      addTearDown(onEmulator.dispose);
+      await onEmulator.signInAnonymously();
       await auth.signInAnonymously(); // without apiKeyHeaders
       expect(requests, hasLength(4));
       for (final http.Request request in requests) {
@@ -1619,7 +1646,8 @@ void main() {
           password: 'secret',
         );
         expect(jsonDecode(storage.read(key)!), <String, Object?>{
-          'version': 2,
+          'version': 3,
+          'backend': 'production',
           'uid': 'uid-of-a@example.com',
           'email': 'a@example.com',
           'isAnonymous': false,

@@ -1,3 +1,29 @@
+## Unreleased
+
+- Security: a session is bound to the backend that issued it (the real service, or one Auth emulator origin), so
+  that a refresh token is only ever sent there. Before, an instance with an `emulatorHost` restored a session of
+  the real service that was in its storage and sent its refresh token to the emulator host at the first refresh
+  (over plain HTTP by default, and the host may be off the loopback interface); the emulator refused it and the
+  stored session was deleted. `useAuthEmulator` after a restore did the same.
+  - The stored session has a `backend` (stored format version 3): `production`, or the origin of the emulator. A
+    session stored before (version 1 or 2) is one of the real service. A stored session of another backend is not
+    loaded and not deleted: the instance starts signed out and makes no request, and the value stays until a
+    sign-in on that instance writes over it. The same holds for a session another tab stores
+    (`ObservableAuthStorage`). A version 3 value without a valid `backend`, and a value of a version this
+    package does not know, is treated like a value it did not write (before, a newer version was read for the
+    fields this one knows). Older releases that read a version 3 value ignore `backend`.
+  - Breaking: `useAuthEmulator` throws a `FirebaseAuthException` with the code `emulator-config-failed` once the
+    instance was used: after a request was started, after `signOut`, `updateCurrentUser`, `setStorage` or
+    `setPersistence`, and on every instance of `forApp` (pass `emulatorHost` to `forApp`). The configuration the
+    instance already has is a no-op. This is stricter than `connectAuthEmulator` of the JS SDK, where only a
+    request counts. On a disposed instance it throws `FirebaseAuthDisposedError`.
+  - Before the instance is used, `useAuthEmulator` leaves it as a new instance constructed with that
+    `emulatorHost` would be: a session it had restored is dropped from memory (the storage is not touched), and
+    when `restore()` was called the storage is read again; `authStateReady()` completes when that has finished.
+  - `updateCurrentUser` throws `invalid-user-token` for a user of an instance of another backend.
+  - The emulator and the real service share the one stored value of a storage key: a sign-in on one writes over
+    the stored session of the other. `127.0.0.1:9099` and `localhost:9099` are two backends.
+
 ## 0.6.0
 
 - Renamed `AuthUser` to `User`, `GetTokenResult` to `IdTokenResult`, `useEmulator` to `useAuthEmulator` and `revokeToken`

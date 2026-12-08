@@ -1,5 +1,5 @@
 // The full user record: what a sign-in and a reload read, AdditionalUserInfo, UserCredential, and the stored
-// format (version 2, which still reads the sessions of 0.2).
+// format (version 3, which still reads the sessions of 0.2).
 
 import 'dart:convert';
 
@@ -322,7 +322,7 @@ void main() {
   });
 
   group('storage', () {
-    test('version 2 keeps the whole record', () async {
+    test('version 3 keeps the whole record and the backend', () async {
       backend.accounts['uid-of-ada@example.com'] = <String, Object?>{
         ...fullAccount,
         'tenantId': 'tenant-1',
@@ -334,7 +334,8 @@ void main() {
       );
       final Map<String, Object?> stored =
           jsonDecode(backend.storage.read(key)!) as Map<String, Object?>;
-      expect(stored['version'], 2);
+      expect(stored['version'], 3);
+      expect(stored['backend'], 'production');
       expect(stored['createdAt'], 1700000000000);
       expect(stored['tenantId'], 'tenant-1');
       expect(stored, isNot(contains('idToken')));
@@ -386,24 +387,26 @@ void main() {
         expect(
           (jsonDecode(backend.storage.read(key)!)
               as Map<String, Object?>)['version'],
-          2,
+          3,
         );
       },
     );
 
-    test('a newer version is read for the fields this one knows', () async {
-      backend.storage.write(
-        key,
-        jsonEncode(<String, Object?>{
-          'version': 99,
-          'uid': 'u',
-          'refreshToken': 'refresh:u',
-          'phoneNumber': '+1555',
-          'somethingNew': <String, Object?>{},
-        }),
-      );
+    test('a newer version is not loaded, and stays stored', () async {
+      final String newer = jsonEncode(<String, Object?>{
+        'version': 99,
+        'backend': 'production',
+        'uid': 'u',
+        'refreshToken': 'refresh:u',
+        'phoneNumber': '+1555',
+        'somethingNew': <String, Object?>{},
+      });
+      backend.storage.write(key, newer);
       await auth.restore();
-      expect(auth.currentUser?.phoneNumber, '+1555');
+      expect(auth.currentUser, isNull);
+      await auth.signOut();
+      expect(backend.storage.read(key), newer);
+      expect(backend.requests, isEmpty);
     });
   });
 }

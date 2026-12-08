@@ -174,6 +174,12 @@ class FirebaseAuth implements AuthTokenProvider {
   ///   scheme is optional (`host:port` is the form of `FIREBASE_AUTH_EMULATOR_HOST`), every invalid value is a
   ///   programming error thrown before any request, and [emulatorOrigin] shares the check with
   ///   `firebase_admin_dart`, so it stays an [ArgumentError]; an `ftp://` scheme is one.
+  ///
+  ///   A stored session belongs to the backend that issued it. An instance of an emulator does not restore a
+  ///   session of the real service that is in [storage], and leaves it there; an instance of the real service
+  ///   does the same with a session of an emulator, and an emulator with that of another emulator origin
+  ///   (`127.0.0.1:9099` and `localhost:9099` are two). They share the one stored value of [storageKey]: a
+  ///   sign-in on one writes over the session of the other. See [restore] and [useAuthEmulator].
   /// * [appId] (the `appId` of the app's options) is sent as `X-Firebase-gmpid`, and the token of [appCheck]
   ///   as `X-Firebase-AppCheck`, with every request, like the JS SDK does. [forApp] takes both from the app.
   /// * [apiKeyHeaders] (the `apiKeyHeaders` of the app's options) name the app to an API key that is limited to an
@@ -255,6 +261,9 @@ class FirebaseAuth implements AuthTokenProvider {
   /// second case the instance is the token provider of the app all the same, signed out, and the stored session is
   /// kept: call [restore] on it (`app.authProvider as FirebaseAuth`) to try again.
   ///
+  /// The Auth emulator is chosen here, with [emulatorHost]: on the instance this returns (or installs),
+  /// [useAuthEmulator] with another configuration throws `emulator-config-failed`.
+  ///
   /// ```dart
   /// final FirebaseAuth auth = await FirebaseAuth.forApp(
   ///   app,
@@ -287,6 +296,10 @@ class FirebaseAuth implements AuthTokenProvider {
       emulatorOptions: emulatorOptions,
       httpClient: httpClient,
     ).._app = app;
+    // Used from here on, before the first await and also when the restore below throws (the instance is installed
+    // all the same): [useAuthEmulator] with another configuration always throws on an instance of forApp, whoever
+    // was restored.
+    auth._used = true;
     try {
       await auth.restore();
     } finally {
@@ -334,31 +347,102 @@ class FirebaseAuth implements AuthTokenProvider {
   String? get emulatorHost => _emulatorHost;
   String? _emulatorHost;
 
-  /// Sends the requests from now on to the Firebase Auth emulator at [emulatorHost] (`host:port`, or
-  /// `https://host:port`), like the `emulatorHost` of the constructor (FlutterFire's `useAuthEmulator`, the JS SDK's
-  /// `connectAuthEmulator`). For an instance that is created before the emulator is known, such as the one of a
-  /// FlutterFire platform implementation.
+  /// Makes this instance one of the Firebase Auth emulator at [emulatorHost] (`host:port`, or
+  /// `https://host:port`), as if it had been constructed with that `emulatorHost` (FlutterFire's
+  /// `useAuthEmulator`, the JS SDK's `connectAuthEmulator`). For an instance that is created before the emulator is
+  /// known, such as the one of a FlutterFire platform implementation. It must be the first thing done with the
+  /// instance; an instance of [forApp] takes the emulator as an argument of [forApp] instead.
   ///
-  /// Call it before the first request: a request in flight keeps the service it was sent to, and a session restored
-  /// from the real service stays signed in until its first token refresh fails against the emulator. Throws an
-  /// [ArgumentError] for an invalid [emulatorHost], as the constructor does, and changes nothing then.
+  /// In this order:
+  ///
+  /// 1. An invalid [emulatorHost] throws an [ArgumentError], as the constructor does, and changes nothing.
+  /// 2. A disposed instance throws a [FirebaseAuthDisposedError].
+  /// 3. The configuration the instance already has (the same scheme, host, port and [options]) does nothing,
+  ///    whenever it is called.
+  /// 4. Once the instance was used, another configuration throws a [FirebaseAuthException] with the code
+  ///    `emulator-config-failed` and changes nothing. Used means: a request was started (a sign-in,
+  ///    [getAccessToken] with a session, [getRecaptchaSiteKey], [validatePassword], ...), or [signOut],
+  ///    [updateCurrentUser], [setStorage] or [setPersistence] was called, or the instance comes from [forApp].
+  ///    The constructor, [restore], reading the storage, a session taken over from another tab and listening to
+  ///    the streams are not a use. This is stricter than the JS SDK, where only a request counts
+  ///    (`packages/auth/src/core/auth/emulator.ts:72-94`).
+  /// 5. Otherwise the instance switches. A session it restored (or took over from another tab) is dropped from
+  ///    memory, with the events of a sign-out and without touching the storage, and when [restore] was ever
+  ///    called on this instance the storage is read again: [authStateReady] completes when that has finished
+  ///    (with its error, if the read failed), and [signOut] waits for it. The result is that of a new instance
+  ///    constructed with this `emulatorHost` after the same calls, whether the first restore had finished or not.
+  ///
+  /// A session belongs to the backend that issued it (the real service, or one emulator origin): the stored
+  /// session of another backend is not loaded and is left in the storage, so a session of the real service that
+  /// is stored is neither sent to the emulator nor deleted, and the reverse. `127.0.0.1:9099` and
+  /// `localhost:9099` are two backends. There is no way back from an emulator to the real service.
   void useAuthEmulator(
     String emulatorHost, {
     AuthEmulatorOptions options = const AuthEmulatorOptions(),
   }) {
     final AuthEmulatorConfig config = _emulatorConfigOf(emulatorHost, options);
+    _checkNotDisposed();
+    if (config == _emulatorConfig) {
+      return;
+    }
+    final _Session? session = _session;
+    // Not used, yet a session with an ID token: it cannot happen (every way to get an ID token is a use), and is
+    // refused all the same, so that an ID token of one backend is never left to be sent to the other.
+    if (_used || session?.idToken != null) {
+      const FirebaseAuthException error = FirebaseAuthException(
+        code: 'emulator-config-failed',
+        message:
+            'useAuthEmulator must be called before this FirebaseAuth is used: before its first request, signOut, '
+            'updateCurrentUser, setStorage and setPersistence. An instance of forApp takes emulatorHost as an '
+            'argument of forApp.',
+      );
+      final String? name = _app?.name;
+      throw name == null ? error : withAppName(error, name);
+    }
     _emulatorHost = emulatorHost;
     _emulatorConfig = config;
+    _emulatorSwitches++;
+    // A restore or a take-over that is reading the storage loads nothing: it finds another session count.
+    _generation++;
+    _signInAttempt++;
+    // What this instance may have left in the storage was learnt as an instance of the backend before.
+    _ownOn.clear();
+    if (session != null) {
+      // In memory only: the stored session stays for the backend that issued it.
+      _signOutFromStorage();
+    }
+    if (_restoreCalled) {
+      // As a new instance would after the same calls. The error of the read reaches authStateReady(), which
+      // returns the restore itself, and is not thrown here.
+      restore().ignore();
+    }
   }
 
   /// The parsed [emulatorHost] and the options it was given with, or null for the real service: the
   /// `emulatorConfig` of the JS SDK (`packages/auth/src/core/auth/emulator.ts:65-70`).
   ///
-  /// The JS SDK's `emulator-config-failed` (`connectAuthEmulator` called after the first request, or with another
-  /// configuration, `emulator.ts:72-89`) does not exist here: [useAuthEmulator] may be called at any time and the later
-  /// requests follow it.
+  /// Fixed once the instance was used: [useAuthEmulator] with another configuration then throws
+  /// `emulator-config-failed`, like `connectAuthEmulator` of the JS SDK after the first request
+  /// (`emulator.ts:72-94`).
   AuthEmulatorConfig? get emulatorConfig => _emulatorConfig;
   AuthEmulatorConfig? _emulatorConfig;
+
+  /// Whether the instance was used; never cleared. Set synchronously, before any `await`, by everything that sends
+  /// a request ([_send], [_identityToolkit], [_secureToken]), by [signOut], [updateCurrentUser], [setStorage] and
+  /// [setPersistence], and by [forApp]. Not by the constructor, [restore], a read of the storage, a session taken
+  /// over from an observable storage or a listener of the streams. See [useAuthEmulator].
+  bool _used = false;
+
+  /// Counts the switches of [useAuthEmulator]. A [restore] records it when it starts and, when it changed, loads
+  /// nothing and leaves [_restoreFailed] alone: the restore that the switch started says what the storage holds.
+  int _emulatorSwitches = 0;
+
+  /// Whether [restore] was ever called on this instance (running, finished or failed).
+  bool _restoreCalled = false;
+
+  /// The backend this instance talks to: [productionBackend], or the origin of its Auth emulator. A session
+  /// ([_Session.backend]) is only ever loaded, refreshed and taken over by an instance of its own backend.
+  String get _backend => _emulatorOrigin ?? productionBackend;
 
   /// The id of the Firebase app, sent as `X-Firebase-gmpid`; null sends none.
   final String? appId;
@@ -708,6 +792,7 @@ class FirebaseAuth implements AuthTokenProvider {
   /// `invalid-user-token` for a user of another API key or one this package did not hand out, and
   /// `tenant-id-mismatch` when the tenant of the user is not [tenantId].
   Future<void> updateCurrentUser(User? user) => _named(() async {
+    _used = true;
     _checkNotDisposed();
     if (user == null) {
       await signOut();
@@ -725,6 +810,16 @@ class FirebaseAuth implements AuthTokenProvider {
       );
     }
     final _Session session = source.$2;
+    // The backend of the session itself: the users of every instance are in one table, and the instance that
+    // handed this one out may talk to another backend than this one.
+    if (session.backend != _backend) {
+      throw const FirebaseAuthException(
+        code: 'invalid-user-token',
+        message:
+            "This user's credential isn't valid for this instance: it was issued by another backend (the real "
+            'service, or another Auth emulator).',
+      );
+    }
     if (identical(session.user, _session?.user)) {
       return;
     }
@@ -760,6 +855,14 @@ class FirebaseAuth implements AuthTokenProvider {
   /// out at the first token refresh. [userChanges] does not emit for a restored user; [authStateChanges] and
   /// [idTokenChanges] do. Throws whatever the `read` of the storage throws.
   ///
+  /// A stored session carries the backend that issued it: the real service, or the origin of an Auth emulator
+  /// (stored format version 3; a session stored before has none and is one of the real service). Only a session
+  /// of the backend this instance talks to is loaded. Any other is ignored like a value this class did not write:
+  /// nobody is signed in, no request is made, and the value stays in the storage until a sign-in on this instance
+  /// writes over it (the real service and the emulators share the one stored value of a key). So the refresh
+  /// token of the real service never goes to an emulator host, nor the reverse. A version 3 value without a
+  /// `backend`, or a value of a newer version, is ignored the same way.
+  ///
   /// A sign-in that completes while the storage is read wins: the session read is not loaded. A sign-in that fails
   /// meanwhile does not stop the restore. A [signOut] waits for the restore, then signs its user out; after a
   /// restore whose read failed, it deletes the stored session (it cannot tell whether one is there). A delete that a
@@ -767,6 +870,7 @@ class FirebaseAuth implements AuthTokenProvider {
   /// the storage is read (a `restore()` called right after it, not awaited) wins as well: the session read is not
   /// loaded, and the delete of that [signOut] goes ahead.
   Future<void> restore() {
+    _restoreCalled = true;
     final Future<void> restoring = _restore();
     _restoring = restoring;
     return _named(
@@ -779,6 +883,8 @@ class FirebaseAuth implements AuthTokenProvider {
   }
 
   Future<void> _restore() async {
+    // A switch to the emulator ([useAuthEmulator]) while this runs has started a restore of its own.
+    final int switches = _emulatorSwitches;
     // A sign-in that completes while the storage is read wins: the read session is dropped (_session is set then).
     // One that fails does not drop it, and a signOut waits for the restore.
     //
@@ -802,8 +908,15 @@ class FirebaseAuth implements AuthTokenProvider {
     try {
       stored = await _read(storage, generation: generation);
     } on Object {
-      _restoreFailed = true;
+      if (switches == _emulatorSwitches) {
+        _restoreFailed = true;
+      }
       rethrow;
+    }
+    if (switches != _emulatorSwitches) {
+      // Overtaken by a switch: nothing is loaded, and [_restoreFailed] is that of the restore the switch started
+      // (a late success here does not clear what that one has set).
+      return;
     }
     _restoreFailed = false;
     if (stored == null ||
@@ -816,16 +929,29 @@ class FirebaseAuth implements AuthTokenProvider {
     }
     // Any version of the stored format: a session stored by 0.2 has no provider data, metadata, phone number or
     // tenant until the first reload.
-    final ({User user, String refreshToken})? decoded = decodeSession(stored);
-    if (decoded == null) {
-      // Not something this class wrote: start signed out.
+    final ({User user, String refreshToken, String backend})? decoded =
+        decodeSession(stored);
+    // The backend of this instance as it is now, after the read, never one recorded before it.
+    if (decoded == null || decoded.backend != _backend) {
+      // Not something this class wrote, or the session of another backend (of the real service on an instance of
+      // an emulator, or the reverse): start signed out. The value stays stored.
       return;
     }
     _generation++;
     await _setSession(
-      _Session(decoded.user, decoded.refreshToken, null, null),
+      _Session(
+        decoded.user,
+        decoded.refreshToken,
+        null,
+        null,
+        backend: decoded.backend,
+      ),
       persist: false,
     );
+    if (switches != _emulatorSwitches) {
+      // Switched in the step above: the session was dropped again, with the events of a sign-out.
+      return;
+    }
     // authStateChanges() and idTokenChanges() tell listeners that came before; userChanges() does not emit.
     if (_open(_idTokenChanges)) {
       _idTokenChanges.add(decoded.user);
@@ -867,8 +993,11 @@ class FirebaseAuth implements AuthTokenProvider {
   /// // "Remember me" unticked: keep the session for this run only.
   /// await auth.setStorage(InMemoryAuthStorage());
   /// ```
-  Future<void> setStorage(AuthStorage storage) =>
-      _afterEarlierMoves(() => _setStorage(storage));
+  Future<void> setStorage(AuthStorage storage) {
+    // In the call, also when the move has to wait for an earlier one.
+    _used = true;
+    return _afterEarlierMoves(() => _setStorage(storage));
+  }
 
   /// The moves of this instance ([setStorage], [setPersistence]) run one after the other, in the order they were
   /// called: a move that starts while another is under way would leave from the storage that one is leaving too,
@@ -1011,8 +1140,10 @@ class FirebaseAuth implements AuthTokenProvider {
   /// // "Remember me" unticked: keep the session for this run only.
   /// await auth.setPersistence(AuthPersistence.none);
   /// ```
-  Future<void> setPersistence(AuthPersistence persistence) =>
-      _afterEarlierMoves(() => _setPersistence(persistence));
+  Future<void> setPersistence(AuthPersistence persistence) {
+    _used = true;
+    return _afterEarlierMoves(() => _setPersistence(persistence));
+  }
 
   Future<void> _setPersistence(AuthPersistence persistence) async {
     final AuthStorage target = _storageFor(persistence);
@@ -1130,6 +1261,9 @@ class FirebaseAuth implements AuthTokenProvider {
   /// It makes no request: the refresh token is not revoked on the backend (as in the other Firebase SDKs).
   /// Firestore continues without a token; the pending writes of the user stay with that user.
   Future<void> signOut() => _named(() async {
+    // Before the first await: a useAuthEmulator that follows this call without waiting for it is refused, so the
+    // delete below is not overtaken by a switch.
+    _used = true;
     _checkNotDisposed();
     await _waitForRestore();
     _checkNotDisposed();
@@ -3189,12 +3323,14 @@ class FirebaseAuth implements AuthTokenProvider {
             refreshToken is String ? refreshToken : session.refreshToken,
             idToken,
             _expiry(IdTokenResult(idToken), response['expiresIn']),
+            backend: session.backend,
           )
         : _Session(
             newUser,
             session.refreshToken,
             session.idToken,
             session.expiry,
+            backend: session.backend,
           );
     await _setSession(
       updated,
@@ -3300,6 +3436,8 @@ class FirebaseAuth implements AuthTokenProvider {
     String version = 'v1',
     Map<String, String> query = const <String, String>{},
   }) {
+    // A backend URL is resolved: the instance is used from here, before the request is sent.
+    _used = true;
     final String? emulator = _emulatorOrigin;
     final Map<String, String> parameters = <String, String>{
       ...query,
@@ -3324,6 +3462,7 @@ class FirebaseAuth implements AuthTokenProvider {
   }
 
   Uri get _secureToken {
+    _used = true;
     final String? emulator = _emulatorOrigin;
     return emulator == null
         ? Uri.https('securetoken.googleapis.com', '/v1/token', <String, String>{
@@ -3387,6 +3526,8 @@ class FirebaseAuth implements AuthTokenProvider {
     bool get = false,
     RecaptchaAction? recaptcha,
   }) async {
+    // Before the first await (the App Check token): see [_used].
+    _used = true;
     if (recaptcha != null && json != null) {
       return _recaptcha.sendEmailPassword(
         tenantId: this.tenantId,
@@ -3555,11 +3696,13 @@ class FirebaseAuth implements AuthTokenProvider {
     if (attempt != _signInAttempt) {
       throw _overtaken;
     }
+    // The backend the request of this sign-in went to: resolving its URL fixed the configuration ([_used]).
     final _Session session = _Session(
       user,
       refreshToken,
       idToken,
       _expiry(token, response['expiresIn']),
+      backend: _backend,
     );
     final int generation = await _installSession(session);
     // Disposed, or no longer current, while the session was stored: its write was dropped.
@@ -3765,6 +3908,20 @@ class FirebaseAuth implements AuthTokenProvider {
   Future<String?> _doRefresh() async {
     final _Session session = _session!;
     final int generation = _generation;
+    _used = true;
+    // The one place a refresh token leaves the process, checked in the step that builds the URL. The other rules
+    // (the stored backend, [updateCurrentUser], [useAuthEmulator]) keep a session of another backend out of this
+    // instance; if one is here all the same, it is dropped from memory and its token goes nowhere. The stored
+    // value is not touched: it may be the session of the other backend.
+    if (session.backend != _backend) {
+      _signOutFromStorage();
+      throw const FirebaseAuthException(
+        code: 'internal-error',
+        message:
+            'The session was issued by another backend than the one this FirebaseAuth talks to; the user was '
+            'signed out of this instance.',
+      );
+    }
     final Map<String, Object?> response;
     try {
       response = await _send(
@@ -3797,6 +3954,7 @@ class FirebaseAuth implements AuthTokenProvider {
       refreshToken is String ? refreshToken : session.refreshToken,
       idToken,
       _expiry(token, response['expires_in']),
+      backend: session.backend,
     );
     await _setSession(
       refreshed,
@@ -3961,7 +4119,11 @@ class FirebaseAuth implements AuthTokenProvider {
               identical(storage, _storage))) {
         lane.forgetItem(item);
       } else {
-        lane.learn(item, _Stored.of(stored).session?.user.uid, written: false);
+        lane.learn(
+          item,
+          _Stored.of(stored, _backend).session?.user.uid,
+          written: false,
+        );
       }
       return stored;
     });
@@ -4001,7 +4163,11 @@ class FirebaseAuth implements AuthTokenProvider {
     final Object item = _itemOf(storage);
     final String? value = session == null
         ? null
-        : encodeSession(session.user, session.refreshToken);
+        : encodeSession(
+            session.user,
+            session.refreshToken,
+            backend: session.backend,
+          );
     return lane.run(() async {
       final bool overtaken =
           generation != null &&
@@ -4092,7 +4258,8 @@ class FirebaseAuth implements AuthTokenProvider {
     return lane.run(() async {
       String? found;
       try {
-        found = _Stored.of(await storage.read(_storageKey)).session?.user.uid;
+        final String? read = await storage.read(_storageKey);
+        found = _Stored.of(read, _backend).session?.user.uid;
         lane.learn(item, found, written: false);
         if (found == null) {
           // Nothing is there: the write that failed did not land, or was deleted since.
@@ -4329,13 +4496,18 @@ class FirebaseAuth implements AuthTokenProvider {
     }
     final _Session? current = _session;
     if (current != null &&
-        stored == encodeSession(current.user, current.refreshToken)) {
+        stored ==
+            encodeSession(
+              current.user,
+              current.refreshToken,
+              backend: current.backend,
+            )) {
       // The storage holds this instance's own session.
       _unsaved = false;
       _failedWrites.remove(_itemOf(_storage));
       return;
     }
-    final _Stored read = _Stored.of(stored);
+    final _Stored read = _Stored.of(stored, _backend);
     final (AuthStorage, String?)? owed = _owedDeletes[_itemOf(storage)];
     final String? storedUid = read.session?.user.uid;
     if (owed != null &&
@@ -4366,7 +4538,9 @@ class FirebaseAuth implements AuthTokenProvider {
   /// Makes the session another tab stored the current one, without writing it back: signed out for
   /// null, the tokens and data of the same user, or another user. The stored state is the newest,
   /// so a session whose write failed here ([_unsaved]) is not written again.
-  void _applyStoredSession(({User user, String refreshToken})? stored) {
+  void _applyStoredSession(
+    ({User user, String refreshToken, String backend})? stored,
+  ) {
     _unsaved = false;
     _failedWrites.remove(_itemOf(_storage));
     final _Session? current = _session;
@@ -4384,6 +4558,7 @@ class FirebaseAuth implements AuthTokenProvider {
         stored.refreshToken,
         current.idToken,
         current.expiry,
+        backend: stored.backend,
       );
       _session = session;
       _sessionOfUser[session.user] = (apiKey, session);
@@ -4392,7 +4567,7 @@ class FirebaseAuth implements AuthTokenProvider {
       }
       return;
     }
-    _switchToStoredUser(stored.user, stored.refreshToken);
+    _switchToStoredUser(stored.user, stored.refreshToken, stored.backend);
   }
 
   void _signOutFromStorage() {
@@ -4409,9 +4584,15 @@ class FirebaseAuth implements AuthTokenProvider {
   /// Like [restore], for a user signed in by another tab; the ID token comes with the first
   /// refresh, so the token listeners get an empty token first, as after [updateCurrentUser] with a
   /// restored user.
-  void _switchToStoredUser(User user, String refreshToken) {
+  void _switchToStoredUser(User user, String refreshToken, String backend) {
     _generation++;
-    final _Session session = _Session(user, refreshToken, null, null);
+    final _Session session = _Session(
+      user,
+      refreshToken,
+      null,
+      null,
+      backend: backend,
+    );
     _session = session;
     // Set, not added: the storage holds this session, so an older session of this instance is gone from it.
     _ownOn[_itemOf(_storage)] = <String>{user.uid};
@@ -4468,7 +4649,7 @@ class FirebaseAuth implements AuthTokenProvider {
         !identical(session, _session)) {
       return false;
     }
-    final _Stored read = _Stored.of(stored);
+    final _Stored read = _Stored.of(stored, _backend);
     if (read.foreign || read.session?.user.uid == session.user.uid) {
       return false;
     }
@@ -4728,10 +4909,21 @@ class _BeforeStateCallback {
 }
 
 class _Session {
-  const _Session(this.user, this.refreshToken, this.idToken, this.expiry);
+  const _Session(
+    this.user,
+    this.refreshToken,
+    this.idToken,
+    this.expiry, {
+    required this.backend,
+  });
 
   final User user;
   final String refreshToken;
+
+  /// The backend that issued the session: `productionBackend`, or the origin of an Auth emulator. That of the
+  /// request of the sign-in; copied by a token refresh and an update of the user; for a restored or taken-over
+  /// session the one that was stored with it, after it was compared with the backend of the instance.
+  final String backend;
 
   /// Null after [FirebaseAuth.restore], until the first refresh.
   final String? idToken;
@@ -4739,19 +4931,25 @@ class _Session {
 }
 
 /// A value read from the storage: the [session] in it (null for none), or [foreign] when this class
-/// did not write it.
+/// did not write it or it is the session of another backend than the one of the instance that reads.
 class _Stored {
   _Stored(this.session, {required this.foreign});
 
-  factory _Stored.of(String? stored) {
+  /// [backend]: that of the reading instance, read after the storage has answered. The session of another
+  /// backend is treated exactly like a value this class did not write: never loaded, never deleted by a sign-out
+  /// with nobody signed in, written over by a later sign-in.
+  factory _Stored.of(String? stored, String backend) {
     if (stored == null) {
       return _Stored(null, foreign: false);
     }
-    final ({User user, String refreshToken})? session = decodeSession(stored);
-    return _Stored(session, foreign: session == null);
+    final ({User user, String refreshToken, String backend})? session =
+        decodeSession(stored);
+    return session == null || session.backend != backend
+        ? _Stored(null, foreign: true)
+        : _Stored(session, foreign: false);
   }
 
-  final ({User user, String refreshToken})? session;
+  final ({User user, String refreshToken, String backend})? session;
   final bool foreign;
 }
 
