@@ -35,6 +35,10 @@
 #                 when they do not run yet, and stopped again at the end; written to
 #                 test/browser/auth_emulators.txt. When they cannot be started (no firebase CLI)
 #                 that test skips itself.
+#   ENTERPRISE_EMULATOR_PORT  the Enterprise edition emulator that web_lite_pipelines_test.dart
+#                 needs (default 8181, tool/start_enterprise_emulator.sh). Not started here:
+#                 when nothing answers on that port, that test skips itself. Written to
+#                 test/browser/enterprise_emulator.txt.
 #
 # Exits non-zero if a run fails.
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -60,7 +64,7 @@ case "${1:-}" in
 esac
 case "$BROWSER" in
   safari) COMPILERS=(dart2js);;
-  -h|--help) sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
+  -h|--help) sed -n '2,39p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
 esac
 if [ $# -eq 0 ]; then
   # The files one by one, in the order of their names: the runner loads them in the order
@@ -104,7 +108,17 @@ fi
 if [ "$AUTH_READY" = 1 ]; then
   printf 'auth=127.0.0.1:%s\nfirestore=127.0.0.1:%s\n' "$AUTH_PORT" "$RULES_PORT" >"$AUTH_FILE"
 fi
-trap 'rm -f "$PORT_FILE" "$AUTH_FILE"' EXIT
+# The Enterprise edition emulator of web_lite_pipelines_test.dart, when one runs
+# (tool/start_enterprise_emulator.sh; not started here).
+ENTERPRISE_PORT="${ENTERPRISE_EMULATOR_PORT:-8181}"
+ENTERPRISE_FILE="$PKG/test/browser/enterprise_emulator.txt"
+rm -f "$ENTERPRISE_FILE"
+if curl -s -o /dev/null "http://127.0.0.1:$ENTERPRISE_PORT"; then
+  echo "127.0.0.1:$ENTERPRISE_PORT" >"$ENTERPRISE_FILE"
+else
+  echo "No Enterprise emulator on $ENTERPRISE_PORT: web_lite_pipelines_test.dart will be skipped."
+fi
+trap 'rm -f "$PORT_FILE" "$AUTH_FILE" "$ENTERPRISE_FILE"' EXIT
 
 failed=0
 summary=()

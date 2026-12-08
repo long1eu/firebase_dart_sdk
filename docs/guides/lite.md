@@ -13,8 +13,8 @@ like the main library (see [what was verified](#what-was-verified)).
   416 KB of JavaScript (128 KB gzipped) with Lite and 641 KB (196 KB gzipped) with the main
   library and a memory cache.
 
-Use the main library when you need listeners, offline behaviour, a cache, bundles, vector
-queries or pipelines.
+Use the main library when you need listeners, offline behaviour, a cache, bundles or vector
+queries. Pipelines (preview) are in both: see [Pipelines](#pipelines).
 
 The two libraries side by side, layer by layer: Lite keeps the public API, the unary calls and the
 transport, and leaves out the five layers in between that hold the cache and the listeners.
@@ -86,9 +86,9 @@ to use both in one file, import one with a prefix. The value types (`Timestamp`,
   `mockUserToken`, Firebase Auth and App Check tokens of the `FirebaseApp`.
 - **What it does not have:** snapshot streams, `Source`, snapshot metadata
   (`hasPendingWrites`, `isFromCache`), persistence and cache settings, bundles, offline
-  behaviour of any kind, vector queries (`findNearest`) and pipelines. The JS SDK has a
-  separate `firebase/firestore/lite/pipelines` entry point; this package has Pipelines only in
-  the main library (preview, `package:cloud_firestore_dart/pipelines.dart`), not for Lite.
+  behaviour of any kind and vector queries (`findNearest`; the `findNearest` stage of a
+  pipeline works). Pipelines are a separate entry point, as in the JS SDK: see
+  [Pipelines](#pipelines).
 
 ### Compared with `firebase/firestore/lite`
 
@@ -97,7 +97,6 @@ has a counterpart here, except the ones below. All of them are deliberate.
 
 | JS | Here | Why |
 |---|---|---|
-| `firebase/firestore/lite/pipelines` (`execute`, the stages and expressions) | none in Lite | Pipelines are a preview of the main library; not ported to Lite |
 | `Settings.ignoreUndefinedProperties` | none | Dart has no `undefined` |
 | `connectFirestoreEmulator(db, host, port, {mockUserToken})` | `useFirestoreEmulator(host, port, {sslEnabled})`; the mock token through `Settings().withEmulator(host, port, mockUserToken: ...)` | The FlutterFire signature, as in the main library |
 | `updateDoc(ref, 'a', 1, 'b', 2)` (field and value pairs) | `update({'a': 1, 'b': 2})` only | The FlutterFire and Android form, as in the main library |
@@ -118,6 +117,46 @@ keeps the converter of the reference, as in the JS SDK; `firestore.doc('')` thro
 `AggregateQuerySnapshot`s are equal when they hold the same results under the same names, in
 any order.
 
+## Pipelines
+
+**Preview, Enterprise edition only.** `package:cloud_firestore_dart/lite_pipelines.dart` is the
+counterpart of `firebase/firestore/lite/pipelines`: it adds `pipeline()` to the Lite
+`FirebaseFirestore` and `execute(pipeline)` to the Lite `Transaction`, with the stages and
+expressions of the main library's [Pipelines](pipelines.md). Import it next to `lite.dart`:
+
+```dart lite
+import 'package:cloud_firestore_dart/lite.dart';
+import 'package:cloud_firestore_dart/lite_pipelines.dart';
+
+final PipelineSnapshot snapshot = await firestore
+    .pipeline()
+    .collection('books')
+    .where(field('rating').greaterThan(4))
+    .aggregate([field('rating').average().as('avg')], groups: ['genre'])
+    .execute();
+for (final PipelineResult result in snapshot.results) {
+  print(result.data());
+}
+
+// A classic Lite query as a pipeline.
+final Pipeline fromQuery = firestore
+    .pipeline()
+    .createFrom(firestore.collection('books').where('genre', isEqualTo: 'Fantasy'));
+print((await fromQuery.execute()).results.length);
+```
+
+`execute()` is one `ExecutePipeline` call: over gRPC on native platforms and over REST
+(`POST .../documents:executePipeline`, all results in one response) on the web. The results are
+`PipelineResult`s whose `ref` and reference values are Lite `DocumentReference`s;
+`createFrom` and `createFromAggregateQuery` take Lite queries. A program that imports only
+`lite.dart` contains none of this code (`tool/check_size.sh` checks it).
+
+Compared with `firebase/firestore/lite/pipelines`: `execute` is a method of the pipeline (JS has
+`execute(pipeline)`), and there are the same additions as in the main library (write stages,
+`execute(atomic: ...)`, `transaction.execute(pipeline)` in read-only transactions, the
+`createFrom...` helpers). Compared with the main library's pipelines: no
+`createFromVectorQuery` (Lite has no vector queries), and no realtime pipelines in either.
+
 ## Size
 
 A program that only imports `lite.dart` does not contain the sync engine, the local
@@ -129,6 +168,12 @@ both libraries, `dart compile js -O2`, Dart 3.12.2:
 |---|---|---|---|
 | Firestore Lite | 415,850 | 128,303 | 129,045 |
 | main library, memory cache | 641,418 | 196,065 | 294,546 |
+
+The same program with a few pipelines added (`lite_pipelines.dart`: a filtered and sorted
+pipeline, `createFromAggregateQuery` and a pipeline in a read-only transaction) was 477,784
+characters (146,906 gzipped), against 438,832 (135,189) for the Lite program on the same day:
+the pipelines add about 39 KB (12 KB gzipped). Its budget is 526,000 (162,000 gzipped), and the
+same `--dump-info` check applies to it.
 
 Most of the rest is the Dart runtime and `package:protobuf`. The script fails when the lite
 program grows past 450,000 characters (140,000 bytes gzipped) or when the compiler's
@@ -150,5 +195,10 @@ program.
   references, queries, batches and transactions), vectors and mock user tokens.
 - **Chrome only.** `test/browser/web_lite_test.dart` runs the same areas in Chrome, compiled
   with dart2js and dart2wasm, against the emulator. Firefox and Safari were not tried.
+- **Pipelines** (preview): `test/integration_enterprise/lite_pipeline_test.dart` against the
+  Enterprise edition emulator, over gRPC and over REST, and
+  `test/browser/web_lite_pipelines_test.dart` in Chrome when `tool/test_browser.sh` finds that
+  emulator; `test/unit/firebase/firestore/lite/lite_pipeline_test.dart` checks that the requests
+  are those of the main library.
 - **Never against a production backend.** Lite was not run against a real Firebase project.
 

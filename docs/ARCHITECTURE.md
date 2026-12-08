@@ -54,7 +54,11 @@ Also in the tree:
   listeners: the API classes call `Datastore` directly (`remote/datastore/unary_client.dart`,
   `TransactionClient`), over gRPC or, on the web, over `remote/datastore/web/rest_transport.dart`
   (REST without WebChannel). Both `Query` classes build and validate their internal query with
-  `lib/query_builder.dart`, which depends on neither client. JS `lite-api/`.
+  `lib/query_builder.dart`, which depends on neither client. JS `lite-api/`. Its pipelines
+  (separate library `lib/lite_pipelines.dart`, `lib/lite/pipeline.dart`) subclass the shared
+  `BasePipeline`, `BasePipelineSource`, `BasePipelineResult` and `BasePipelineSnapshot` of
+  `lib/pipeline/`, so the stages and their encoding exist once; only the source, the result
+  references and `execute` (one `ExecutePipeline` call through `Datastore`) are Lite's.
 - **Persistent cache indexes** (the client-side index engine): the index value encoding in
   `lib/index/` (Android `index/FirestoreIndexValueWriter.java`), `lib/model/field_index.dart`
   and `lib/model/target_index_matcher.dart` (Android `model/FieldIndex.java`,
@@ -137,7 +141,7 @@ sequenceDiagram
 |---|---|---|---|
 | Unit | `test/unit` | nothing | `dart test test/unit` (or `./tool/test_all.sh` from the repository root: pub get, analyze, unit tests of the three packages, and analysis of `examples/`) |
 | Spec tests | `test/res/json/*.json`, run by `test/unit/firebase/firestore/spec/` on memory and SQLite persistence | nothing; part of the unit run | `dart test test/unit/firebase/firestore/spec` |
-| API goldens | `test/unit/api/` (`public_api.golden.txt`, `pipelines_api.golden.txt`, `lite_api.golden.txt`, README snippets) | nothing | `dart test test/unit/api`; regenerate with `UPDATE_GOLDEN=1` |
+| API goldens | `test/unit/api/` (`public_api.golden.txt`, `pipelines_api.golden.txt`, `lite_api.golden.txt`, `lite_pipelines_api.golden.txt`, README snippets) | nothing | `dart test test/unit/api`; regenerate with `UPDATE_GOLDEN=1` |
 | Integration, standard | `test/integration` | emulator on 127.0.0.1:8080 (`tool/start_emulator.sh`) | `tool/test_integration.sh standard` (repository root), or `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 dart test test/integration` |
 | Integration over the web transport | `test/integration`, on the VM | a private emulator on 127.0.0.1:8090 (`tool/start_private_emulator.sh`; the script starts it) | `tool/test_integration.sh standard --transport=webchannel` (also `--transport=webchannel-longpolling`), from the repository root |
 | Enterprise | `test/integration_enterprise` (BSON types, Pipelines, edition differences) | Enterprise edition emulator on 127.0.0.1:8181 (`tool/start_enterprise_emulator.sh`) | `tool/test_integration.sh enterprise`, or `FIRESTORE_ENTERPRISE_EMULATOR_HOST=127.0.0.1:8181 dart test test/integration_enterprise` |

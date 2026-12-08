@@ -10,6 +10,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:cloud_firestore_dart/lite.dart';
+import 'package:cloud_firestore_dart/lite_pipelines.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 
 late FirebaseApp app;
@@ -36,6 +37,35 @@ Future<void> liteGuide_usage_1() async {
   print(count.count);
 
   await firestore.terminate();
+}
+
+// ../../docs/guides/lite.md#pipelines/1
+Future<void> liteGuide_pipelines_1() async {
+  final PipelineSnapshot snapshot = await firestore
+      .pipeline()
+      .collection('books')
+      .where(field('rating').greaterThan(4))
+      .aggregate([field('rating').average().as('avg')], groups: ['genre'])
+      .execute();
+  for (final PipelineResult result in snapshot.results) {
+    print(result.data());
+  }
+
+  // A classic Lite query as a pipeline.
+  final Pipeline fromQuery = firestore
+      .pipeline()
+      .createFrom(firestore.collection('books').where('genre', isEqualTo: 'Fantasy'));
+  print((await fromQuery.execute()).results.length);
+}
+
+// ../../docs/guides/pipelines.md#with-firestore-lite/1
+Future<void> pipelinesGuide_with_firestore_lite_1() async {
+  final PipelineSnapshot lite = await firestore
+      .pipeline()
+      .collection('books')
+      .where(field('genre').equal('Fantasy'))
+      .execute();
+  print(lite.results.map((PipelineResult result) => result.ref?.path).toList());
 }
 
 // ../../docs/guides/server.md#request-and-response-handlers-firestore-lite/1

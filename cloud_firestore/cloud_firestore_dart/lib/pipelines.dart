@@ -28,7 +28,7 @@ export 'src/firebase/firestore/pipeline/expression.dart'
 export 'src/firebase/firestore/pipeline/functions.dart';
 export 'src/firebase/firestore/pipeline/pipeline.dart';
 export 'src/firebase/firestore/pipeline/pipeline_result.dart'
-    hide decodePipelineResponses;
+    hide decodePipelineResponses, decodePipelineRows;
 export 'src/firebase/firestore/pipeline/pipeline_source.dart';
 export 'src/firebase/firestore/pipeline/pipeline_transaction.dart';
 export 'src/firebase/firestore/pipeline/window.dart';

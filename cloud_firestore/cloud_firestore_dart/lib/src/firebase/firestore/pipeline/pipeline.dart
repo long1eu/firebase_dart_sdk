@@ -14,6 +14,7 @@
 
 import 'package:cloud_firestore_dart/src/firebase/firestore/distance_measure.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/firestore.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/firestore_error.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/pipeline/explain_options.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/pipeline/expression.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/pipeline/functions.dart';
@@ -42,54 +43,36 @@ enum PipelineIndexMode {
   final String serverName;
 }
 
-/// A query made of an ordered list of stages, executed by the server.
-///
-/// Start one with `firestore.pipeline()` and a source such as
-/// `collection('books')`, then add stages. A pipeline is immutable: every
-/// stage method returns a new pipeline.
-///
-/// ```dart
-/// final snapshot = await firestore
-///     .pipeline()
-///     .collection('books')
-///     .where(field('rating').greaterThan(4))
-///     .sort([field('rating').descending()])
-///     .limit(10)
-///     .execute();
-/// ```
-///
-/// Pipelines need a Firestore **Enterprise edition** database. They are always
-/// executed by the server: they do not read or update the local cache, do not
-/// see pending writes, fail with `unavailable` while offline and cannot be
-/// listened to.
-///
-/// Every stage accepts `rawOptions`, named options sent to the server as they
-/// are, for options this SDK has no parameter for yet.
+/// The stages of a pipeline: what the [Pipeline] of
+/// `package:cloud_firestore_dart/pipelines.dart` and the one of
+/// `package:cloud_firestore_dart/lite_pipelines.dart` have in common. [P] is
+/// the concrete pipeline type that every stage method returns.
 ///
 /// **Preview, Enterprise only**: the Pipelines API is experimental, may change
 /// in any release and needs a Firestore Enterprise edition database.
-class Pipeline {
-  /// A pipeline over [firestore] made of [stages]. Start one with
-  /// `firestore.pipeline()` instead.
+abstract class BasePipeline<P extends BasePipeline<P>> {
+  /// A pipeline made of [stages]. Start one with `firestore.pipeline()`
+  /// instead.
   @internal
-  Pipeline(this.firestore, List<Stage> stages)
-    : stages = List<Stage>.unmodifiable(stages);
-
-  /// The database this pipeline runs against.
-  final FirebaseFirestore firestore;
+  BasePipeline(List<Stage> stages) : stages = List<Stage>.unmodifiable(stages);
 
   /// The stages of this pipeline, in the order they run.
   @internal
   final List<Stage> stages;
 
-  Pipeline _append(Stage stage) =>
-      Pipeline(firestore, <Stage>[...stages, stage]);
+  /// The pipeline of the same database made of [stages].
+  @internal
+  P withStages(List<Stage> stages);
+
+  /// A source of the same database, which resolves the collection argument
+  /// of the write stages.
+  @internal
+  BasePipelineSource<P> get source;
+
+  P _append(Stage stage) => withStages(<Stage>[...stages, stage]);
 
   /// Keeps only the inputs for which [condition] holds.
-  Pipeline where(
-    BooleanExpression condition, {
-    Map<String, Object?>? rawOptions,
-  }) {
+  P where(BooleanExpression condition, {Map<String, Object?>? rawOptions}) {
     return _append(
       Stage(
         'where',
@@ -101,25 +84,19 @@ class Pipeline {
 
   /// Outputs only the given [selections]: field names (`String`), [Field]s or
   /// expressions with an alias (`field('a').add(1).as('b')`).
-  Pipeline select(List<Object> selections, {Map<String, Object?>? rawOptions}) {
+  P select(List<Object> selections, {Map<String, Object?>? rawOptions}) {
     return _expressionMapStage('select', 'select', selections, rawOptions);
   }
 
   /// Adds the given aliased expressions as [fields] to every input, keeping
   /// the existing fields.
-  Pipeline addFields(
-    List<Selectable> fields, {
-    Map<String, Object?>? rawOptions,
-  }) {
+  P addFields(List<Selectable> fields, {Map<String, Object?>? rawOptions}) {
     return _expressionMapStage('add_fields', 'addFields', fields, rawOptions);
   }
 
   /// Removes the given [fields] (`String` names or [Field]s) from every
   /// input.
-  Pipeline removeFields(
-    List<Object> fields, {
-    Map<String, Object?>? rawOptions,
-  }) {
+  P removeFields(List<Object> fields, {Map<String, Object?>? rawOptions}) {
     _requireNotEmpty(fields, 'removeFields');
     final List<Field> converted = fields
         .map((Object f) => f is Field ? f : Field.of(f))
@@ -137,7 +114,7 @@ class Pipeline {
 
   /// Sorts the inputs by [orderings], the first one being the most
   /// significant.
-  Pipeline sort(List<Ordering> orderings, {Map<String, Object?>? rawOptions}) {
+  P sort(List<Ordering> orderings, {Map<String, Object?>? rawOptions}) {
     _requireNotEmpty(orderings, 'sort');
     final List<Ordering> copy = List<Ordering>.of(orderings);
     return _append(
@@ -152,7 +129,7 @@ class Pipeline {
   }
 
   /// Keeps at most the first [limit] inputs.
-  Pipeline limit(int limit, {Map<String, Object?>? rawOptions}) {
+  P limit(int limit, {Map<String, Object?>? rawOptions}) {
     if (limit < 0) {
       throw ArgumentError.value(limit, 'limit', 'must not be negative');
     }
@@ -166,7 +143,7 @@ class Pipeline {
   }
 
   /// Skips the first [offset] inputs.
-  Pipeline offset(int offset, {Map<String, Object?>? rawOptions}) {
+  P offset(int offset, {Map<String, Object?>? rawOptions}) {
     if (offset < 0) {
       throw ArgumentError.value(offset, 'offset', 'must not be negative');
     }
@@ -191,7 +168,7 @@ class Pipeline {
   ///   groups: ['genre'],
   /// );
   /// ```
-  Pipeline aggregate(
+  P aggregate(
     List<AliasedAggregate> accumulators, {
     List<Object> groups = const <Object>[],
     Map<String, Object?>? rawOptions,
@@ -231,7 +208,7 @@ class Pipeline {
 
   /// Outputs one result for every distinct combination of [groups]: field
   /// names (`String`), [Field]s or aliased expressions.
-  Pipeline distinct(List<Object> groups, {Map<String, Object?>? rawOptions}) {
+  P distinct(List<Object> groups, {Map<String, Object?>? rawOptions}) {
     return _expressionMapStage('distinct', 'distinct', groups, rawOptions);
   }
 
@@ -260,7 +237,7 @@ class Pipeline {
   ///
   /// **Beta**: window functions are a preview feature of the server; the
   /// Enterprise emulator rejects this stage.
-  Pipeline addWindowFields(
+  P addWindowFields(
     WindowSpec window,
     List<Object> fields, {
     Map<String, Object?>? rawOptions,
@@ -335,7 +312,7 @@ class Pipeline {
   ///
   /// **Not verified against a backend**: the Enterprise emulator does not
   /// support search; the stage is encoded like the JS SDK encodes it.
-  Pipeline search(
+  P search(
     Object query, {
     List<Ordering>? sort,
     List<Selectable>? addFields,
@@ -391,7 +368,7 @@ class Pipeline {
   ///
   /// [limit] bounds the number of results. With [distanceField] the computed
   /// distance is added to every result under that name.
-  Pipeline findNearest(
+  P findNearest(
     Object field,
     Object vector,
     DistanceMeasure distanceMeasure, {
@@ -448,7 +425,7 @@ class Pipeline {
 
   /// Keeps a random sample of the inputs: either a number of [documents], or
   /// a [percentage] of them between 0 and 1. Exactly one must be given.
-  Pipeline sample({
+  P sample({
     int? documents,
     double? percentage,
     Map<String, Object?>? rawOptions,
@@ -474,7 +451,7 @@ class Pipeline {
 
   /// Appends the results of [other] to the results of this pipeline. The
   /// order of the combined results is not defined.
-  Pipeline union(Pipeline other, {Map<String, Object?>? rawOptions}) {
+  P union(P other, {Map<String, Object?>? rawOptions}) {
     return _append(
       Stage(
         'union',
@@ -493,7 +470,7 @@ class Pipeline {
   ///
   /// With [indexField] the position of the element in the array is stored
   /// under that name.
-  Pipeline unnest(
+  P unnest(
     Selectable selectable, {
     String? indexField,
     Map<String, Object?>? rawOptions,
@@ -516,10 +493,7 @@ class Pipeline {
 
   /// Replaces every input with the map that [fieldOrExpression] evaluates to:
   /// a field name (`String`) or an [Expression].
-  Pipeline replaceWith(
-    Object fieldOrExpression, {
-    Map<String, Object?>? rawOptions,
-  }) {
+  P replaceWith(Object fieldOrExpression, {Map<String, Object?>? rawOptions}) {
     final Expression expression = fieldOrExpression is String
         ? Field.of(fieldOrExpression)
         : fieldOrExpression is Expression
@@ -554,7 +528,7 @@ class Pipeline {
   ///           .toScalarExpression().as('bookCount'),
   ///     ]);
   /// ```
-  Pipeline define(
+  P define(
     List<AliasedExpression> variables, {
     Map<String, Object?>? rawOptions,
   }) {
@@ -593,7 +567,7 @@ class Pipeline {
   /// it cannot apply the stages to one document at a time, for example for
   /// [insert] and [upsert] of documents read from a collection, or after an
   /// aggregation, `unnest`, `union` or a subquery.
-  Pipeline delete({Map<String, Object?>? rawOptions}) {
+  P delete({Map<String, Object?>? rawOptions}) {
     return _append(Stage('delete', rawOptions: rawOptions));
   }
 
@@ -603,7 +577,7 @@ class Pipeline {
   /// of the given aliased expressions. Without them the documents are
   /// written as the preceding stages left them (for example after
   /// `addFields`). See [delete] for how write stages behave.
-  Pipeline update({
+  P update({
     List<Selectable> transformedFields = const <Selectable>[],
     Map<String, Object?>? rawOptions,
   }) {
@@ -630,7 +604,7 @@ class Pipeline {
   /// from. [documentId] (a field name or an [Expression]) gives the id of
   /// each new document; without it the server assigns ids. See [delete] for
   /// how write stages behave.
-  Pipeline insert({
+  P insert({
     Object? collection,
     Object? documentId,
     Map<String, Object?>? rawOptions,
@@ -649,7 +623,7 @@ class Pipeline {
   /// [additionalFields] are aliased expressions that are written on top of
   /// the input. [collection] and [documentId] are as for [insert]. See
   /// [delete] for how write stages behave.
-  Pipeline upsert({
+  P upsert({
     List<Selectable> additionalFields = const <Selectable>[],
     Object? collection,
     Object? documentId,
@@ -678,7 +652,7 @@ class Pipeline {
   ) {
     final String? path = collection == null
         ? null
-        : PipelineSource.collectionPath(firestore, collection, method);
+        : source.collectionPath(collection, method);
     final Expression? id = documentId == null
         ? null
         : fieldOrExpression(documentId);
@@ -691,11 +665,7 @@ class Pipeline {
   /// Adds a stage this SDK has no method for: [name] is the server name of
   /// the stage (snake case), [args] its positional arguments (values or
   /// [Expression]s) and [options] its named options.
-  Pipeline rawStage(
-    String name,
-    List<Object?> args, {
-    Map<String, Object?>? options,
-  }) {
+  P rawStage(String name, List<Object?> args, {Map<String, Object?>? options}) {
     final List<Object?> copy = List<Object?>.of(args);
     return _append(
       Stage(
@@ -727,6 +697,156 @@ class Pipeline {
     }
     return toExpression(arg).toProto(encoder);
   }
+
+  /// Fails if this pipeline has a write stage, which a read-only transaction
+  /// cannot run.
+  @internal
+  void checkNoWriteStage() {
+    for (final Stage stage in stages) {
+      if (_writeStages.contains(stage.name)) {
+        throw FirestoreException(
+          message:
+              'A pipeline with a ${stage.name} stage cannot run in a '
+              'transaction: read-only transactions cannot write.',
+          errorCode: FirestoreErrorCode.invalidArgument,
+        );
+      }
+    }
+  }
+
+  static const Set<String> _writeStages = <String>{
+    'delete',
+    'update',
+    'insert',
+    'upsert',
+  };
+
+  /// Fails if this pipeline cannot be executed on its own.
+  @internal
+  void checkExecutable() {
+    if (stages.isNotEmpty && stages.first.name == 'subcollection') {
+      throw StateError(
+        'This pipeline starts at a subcollection of the document of an '
+        'enclosing pipeline and cannot be executed directly. It can only '
+        'be used as part of another pipeline.',
+      );
+    }
+  }
+
+  /// Builds the request that `execute` sends.
+  @internal
+  proto.ExecutePipelineRequest toExecuteRequest(
+    PipelineEncoder encoder, {
+    bool atomic = false,
+    PipelineIndexMode? indexMode,
+    PipelineExplainOptions? explainOptions,
+    Map<String, Object?>? rawOptions,
+  }) {
+    final proto.StructuredPipeline structured = proto.StructuredPipeline()
+      ..pipeline = toProto(encoder);
+    if (indexMode != null) {
+      structured.options['index_mode'] = stringValue(indexMode.serverName);
+    }
+    if (explainOptions != null) {
+      structured.options['explain_options'] = explainOptions.toProto();
+    }
+    structured.options.addAll(encodeOptions(encoder, rawOptions));
+    final proto.ExecutePipelineRequest request = proto.ExecutePipelineRequest()
+      ..database = encoder.serializer.databaseName
+      ..structuredPipeline = structured;
+    if (atomic) {
+      request
+        ..newTransaction = (proto.TransactionOptions()
+          ..readWrite = (proto.TransactionOptions_ReadWrite()
+            ..concurrencyMode =
+                proto.TransactionOptions_ConcurrencyMode.OPTIMISTIC))
+        ..autoCommitTransaction = true;
+    }
+    return request;
+  }
+
+  /// The wire representation of the stages.
+  @internal
+  proto.Pipeline toProto(PipelineEncoder encoder) {
+    return proto.Pipeline()
+      ..stages.addAll(stages.map((Stage stage) => stage.toProto(encoder)));
+  }
+
+  P _expressionMapStage(
+    String name,
+    String method,
+    List<Object> selectables,
+    Map<String, Object?>? rawOptions,
+  ) {
+    _requireNotEmpty(selectables, method);
+    final Map<String, Expression> map = selectablesToMap(
+      selectables,
+      method: method,
+    );
+    return _append(
+      Stage(
+        name,
+        args: <pb.Value Function(PipelineEncoder)>[
+          (PipelineEncoder encoder) => encodeExpressionMap(encoder, map),
+        ],
+        rawOptions: rawOptions,
+      ),
+    );
+  }
+
+  static void _requireNotEmpty(List<Object?> values, String method) {
+    if (values.isEmpty) {
+      throw ArgumentError('$method() needs at least one argument.');
+    }
+  }
+
+  @override
+  String toString() =>
+      'Pipeline(${stages.map((Stage s) => s.name).join(' | ')})';
+}
+
+/// A query made of an ordered list of stages, executed by the server.
+///
+/// Start one with `firestore.pipeline()` and a source such as
+/// `collection('books')`, then add stages. A pipeline is immutable: every
+/// stage method returns a new pipeline.
+///
+/// ```dart
+/// final snapshot = await firestore
+///     .pipeline()
+///     .collection('books')
+///     .where(field('rating').greaterThan(4))
+///     .sort([field('rating').descending()])
+///     .limit(10)
+///     .execute();
+/// ```
+///
+/// Pipelines need a Firestore **Enterprise edition** database. They are always
+/// executed by the server: they do not read or update the local cache, do not
+/// see pending writes, fail with `unavailable` while offline and cannot be
+/// listened to.
+///
+/// Every stage accepts `rawOptions`, named options sent to the server as they
+/// are, for options this SDK has no parameter for yet.
+///
+/// **Preview, Enterprise only**: the Pipelines API is experimental, may change
+/// in any release and needs a Firestore Enterprise edition database.
+class Pipeline extends BasePipeline<Pipeline> {
+  /// A pipeline over [firestore] made of [stages]. Start one with
+  /// `firestore.pipeline()` instead.
+  @internal
+  Pipeline(this.firestore, List<Stage> stages) : super(stages);
+
+  /// The database this pipeline runs against.
+  final FirebaseFirestore firestore;
+
+  @internal
+  @override
+  Pipeline withStages(List<Stage> stages) => Pipeline(firestore, stages);
+
+  @internal
+  @override
+  PipelineSource get source => PipelineSource(firestore);
 
   /// Executes this pipeline on the server.
   ///
@@ -766,87 +886,4 @@ class Pipeline {
       responses,
     );
   }
-
-  /// Fails if this pipeline cannot be executed on its own.
-  @internal
-  void checkExecutable() {
-    if (stages.isNotEmpty && stages.first.name == 'subcollection') {
-      throw StateError(
-        'This pipeline starts at a subcollection of the document of an '
-        'enclosing pipeline and cannot be executed directly. It can only '
-        'be used as part of another pipeline.',
-      );
-    }
-  }
-
-  /// Builds the request that [execute] sends.
-  @internal
-  proto.ExecutePipelineRequest toExecuteRequest(
-    PipelineEncoder encoder, {
-    bool atomic = false,
-    PipelineIndexMode? indexMode,
-    PipelineExplainOptions? explainOptions,
-    Map<String, Object?>? rawOptions,
-  }) {
-    final proto.StructuredPipeline structured = proto.StructuredPipeline()
-      ..pipeline = toProto(encoder);
-    if (indexMode != null) {
-      structured.options['index_mode'] = stringValue(indexMode.serverName);
-    }
-    if (explainOptions != null) {
-      structured.options['explain_options'] = explainOptions.toProto();
-    }
-    structured.options.addAll(encodeOptions(encoder, rawOptions));
-    final proto.ExecutePipelineRequest request = proto.ExecutePipelineRequest()
-      ..database = encoder.serializer.databaseName
-      ..structuredPipeline = structured;
-    if (atomic) {
-      request
-        ..newTransaction = (proto.TransactionOptions()
-          ..readWrite = (proto.TransactionOptions_ReadWrite()
-            ..concurrencyMode =
-                proto.TransactionOptions_ConcurrencyMode.OPTIMISTIC))
-        ..autoCommitTransaction = true;
-    }
-    return request;
-  }
-
-  /// The wire representation of the stages.
-  @internal
-  proto.Pipeline toProto(PipelineEncoder encoder) {
-    return proto.Pipeline()
-      ..stages.addAll(stages.map((Stage stage) => stage.toProto(encoder)));
-  }
-
-  Pipeline _expressionMapStage(
-    String name,
-    String method,
-    List<Object> selectables,
-    Map<String, Object?>? rawOptions,
-  ) {
-    _requireNotEmpty(selectables, method);
-    final Map<String, Expression> map = selectablesToMap(
-      selectables,
-      method: method,
-    );
-    return _append(
-      Stage(
-        name,
-        args: <pb.Value Function(PipelineEncoder)>[
-          (PipelineEncoder encoder) => encodeExpressionMap(encoder, map),
-        ],
-        rawOptions: rawOptions,
-      ),
-    );
-  }
-
-  static void _requireNotEmpty(List<Object?> values, String method) {
-    if (values.isEmpty) {
-      throw ArgumentError('$method() needs at least one argument.');
-    }
-  }
-
-  @override
-  String toString() =>
-      'Pipeline(${stages.map((Stage s) => s.name).join(' | ')})';
 }
