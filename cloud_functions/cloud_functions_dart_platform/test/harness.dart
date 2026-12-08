@@ -33,6 +33,10 @@ final Map<String, String> tokens = <String, String>{};
 final Map<String, dart_app.AppCheckTokenProvider> appChecks =
     <String, dart_app.AppCheckTokenProvider>{};
 
+/// The FCM registration token per app name; an app without one sends no
+/// `Firebase-Instance-ID-Token` header.
+final Map<String, String> messagingTokens = <String, String>{};
+
 int _apps = 0;
 
 /// A new app, so that every test starts with fresh instances.
@@ -51,6 +55,7 @@ void registerForTests() {
         return token == null ? NoUser() : FixedToken(token);
       },
       appCheckProviderFor: (FirebaseApp app) => appChecks[app.name],
+      messagingTokenFor: (FirebaseApp app) async => messagingTokens[app.name],
     );
   });
   tearDownAll(() {

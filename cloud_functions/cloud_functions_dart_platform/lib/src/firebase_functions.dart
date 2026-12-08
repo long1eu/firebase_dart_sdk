@@ -11,6 +11,12 @@ import 'app.dart';
 import 'https_callable.dart';
 import 'slot_guard.dart';
 
+/// Returns the FCM registration token for a Functions call made for the
+/// FlutterFire [app], or null for none.
+///
+/// See `FirebaseFunctionsDart.use` for how it is called.
+typedef MessagingTokenFactory = Future<String?> Function(FirebaseApp app);
+
 /// What `FirebaseFunctionsDart.use` configures; read when an instance creates
 /// a client.
 class DartFunctionsConfig {
@@ -18,6 +24,7 @@ class DartFunctionsConfig {
   const DartFunctionsConfig({
     this.tokenProviderFor,
     this.appCheckProviderFor,
+    this.messagingTokenFor,
     this.httpClient,
   });
 
@@ -28,6 +35,10 @@ class DartFunctionsConfig {
   /// The App Check token provider of the requests of an app; null sends them
   /// without an App Check token.
   final AppCheckProviderFactory? appCheckProviderFor;
+
+  /// The FCM registration token of a call made for an app, sent in the
+  /// `Firebase-Instance-ID-Token` header; null sends no header.
+  final MessagingTokenFactory? messagingTokenFor;
 
   /// The HTTP client of every request; null uses one client shared by all
   /// instances.
@@ -160,7 +171,12 @@ class DartFirebaseFunctions extends FirebaseFunctionsPlatform {
       incarnation: incarnation,
       ownsInner: false,
     );
-    final fd.FirebaseFunctions created = target.clientOn(dartApp, httpClient);
+    final MessagingTokenFactory? tokenFor = config.messagingTokenFor;
+    final fd.FirebaseFunctions created = target.clientOn(
+      dartApp,
+      httpClient,
+      messagingToken: tokenFor == null ? null : () => tokenFor(current),
+    );
     if (_clients.isEmpty) {
       _dartApp = dartApp;
       _incarnation = incarnation;
@@ -252,8 +268,9 @@ final class _Target {
   /// emulator host.
   fd.FirebaseFunctions clientOn(
     dart_app.FirebaseApp app,
-    http.Client httpClient,
-  ) {
+    http.Client httpClient, {
+    Future<String?> Function()? messagingToken,
+  }) {
     final String? host = emulatorHost;
     if (host != null) {
       return fd.FirebaseFunctions.emulator(
@@ -262,6 +279,7 @@ final class _Target {
         port: emulatorPort!,
         region: region,
         httpClient: httpClient,
+        messagingToken: messagingToken,
       );
     }
     final Uri? domain = customDomain;
@@ -270,14 +288,21 @@ final class _Target {
         app,
         customDomain: domain,
         httpClient: httpClient,
+        messagingToken: messagingToken,
       );
     }
     return fd.FirebaseFunctions.emulatorFromEnvironment(
           app,
           region: region,
           httpClient: httpClient,
+          messagingToken: messagingToken,
         ) ??
-        fd.FirebaseFunctions(app, region: region, httpClient: httpClient);
+        fd.FirebaseFunctions(
+          app,
+          region: region,
+          httpClient: httpClient,
+          messagingToken: messagingToken,
+        );
   }
 
   /// Whether the one string of `FirebaseFunctions.instanceFor` names a custom

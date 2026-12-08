@@ -88,7 +88,7 @@ final class CallableStream {
 
   Future<void> _run(InFlightCall call) async {
     try {
-      final RequestTokens tokens = await _request.tokensFor(call);
+      final CallTokens tokens = await _request.tokensFor(call);
       // In the same synchronous step as the send (sendStreaming calls the client before its first
       // await), so a cancel, a close or an app deletion that landed as the tokens arrived sends
       // nothing; the abort handler ends the stream.
@@ -110,7 +110,7 @@ final class CallableStream {
   /// `sendStreaming` with the call's time left as the headers deadline and the timeout as the
   /// idle timeout; its [TimeoutException] becomes "No response arrived within `<t>`.".
   Future<http.StreamedResponse> _send(
-    RequestTokens tokens,
+    CallTokens tokens,
     InFlightCall call,
   ) async {
     final Duration headersDeadline = _request.timeLeft(call);
@@ -120,7 +120,8 @@ final class CallableStream {
         (Future<void> abort) => buildCallableRequest(
           url: _request.url,
           body: _request.body,
-          tokens: tokens,
+          tokens: tokens.tokens,
+          instanceIdToken: tokens.instanceIdToken,
           abort: abort,
           streaming: true,
         ),
@@ -137,7 +138,7 @@ final class CallableStream {
   /// Status first (§5.10 rule 2), then a JSON answer (rule 3), else server-sent events (rule 4).
   Future<void> _readResponse(
     http.StreamedResponse response,
-    RequestTokens tokens,
+    CallTokens tokens,
   ) async {
     _statusCode = response.statusCode;
     final bool success = _statusCode >= 200 && _statusCode < 300;

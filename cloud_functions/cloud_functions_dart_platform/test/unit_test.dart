@@ -252,6 +252,24 @@ void main() {
       expect(server.requests.single.header('authorization'), isNull);
     });
 
+    test('the FCM token of messagingTokenFor goes as '
+        'Firebase-Instance-ID-Token', () async {
+      messagingTokens[app.name] = 'fcm-token-1';
+      await functionsOf(app).httpsCallable('echo').call();
+      expect(
+        server.requests.single.header('firebase-instance-id-token'),
+        'fcm-token-1',
+      );
+    });
+
+    test('without an FCM token the call goes without the header', () async {
+      await functionsOf(app).httpsCallable('echo').call();
+      expect(
+        server.requests.single.header('firebase-instance-id-token'),
+        isNull,
+      );
+    });
+
     test('the App Check token of firebase_app_check goes as '
         'X-Firebase-AppCheck', () async {
       final FirebaseApp checked = await newApp();

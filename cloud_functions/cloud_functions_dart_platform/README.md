@@ -133,6 +133,7 @@ token, never the session token.
 | --- | --- | --- |
 | `tokenProviderFor` | the signed-in user of the registered auth implementation; no user when none is registered | Returns the token provider of a FlutterFire app in its place; called once per app, and must not return null. |
 | `appCheckProviderFor` | none: no App Check header | Returns the App Check token provider of a FlutterFire app (above); called once per app. |
+| `messagingTokenFor` | none: no `Firebase-Instance-ID-Token` header | Returns the FCM registration token of a call made for a FlutterFire app, for example `(app) => FirebaseMessaging.instance.getToken()`; asked at each call. Null, empty, an error or no answer within 10 s leaves the header off and fails no call. |
 | `httpClient` | one for all instances | The `http.Client` of the requests (tests, proxies). |
 | `useDartCore` | Linux only | Installs a small pure-Dart `firebase_core` in place of its method-channel implementation; a core another package installed is kept, also with `true`. Pass `true` for any platform (tests), `false` to never do it. |
 
@@ -193,7 +194,8 @@ the cancel never reaches this package (nor the native plugins). To end the reque
   the emulator. The emulator that the app configures with `useFunctionsEmulator` gets the ID token and the App Check
   token over plain `http` whatever its host, a LAN address included (with one warning in the log), as on Android
   and the web; iOS fails such a call with `unauthenticated`. `allowInsecureTokenAttachment` is not read.
-- **No FCM token** is sent: there is no Messaging package in this repository.
+- **The FCM token** is sent only when you pass `messagingTokenFor` (below); the official plugin reads it from
+  Firebase Messaging by itself.
 - **The stream's `timeout`** is a limit on each silence, not on the whole stream; a long stream is fine as long as the
   function sends something (it pings every 30 s by default). Use `webAbortSignal: TimeLimit(...)` for a limit on the
   whole stream.
