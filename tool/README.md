@@ -32,8 +32,8 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
 - The Flutter library packages (`cloud_firestore_dart_platform`, `cloud_firestore_dart_flutterfire`,
   `firebase_auth_dart_platform`, `firebase_auth_secure_storage_flutter`, `firebase_app_identity`,
   `firebase_flutter_dart`, `firebase_desktop_dart`, `firebase_database_dart_platform`, `firebase_storage_dart_platform`,
-  `google_sign_in_dartio`, `secure_flow_flutter`, `secure_flow_flutter_facebook` and the other
-  `*_dart_platform` packages) resolve fresh and have no committed `pubspec.lock` (libraries do not
+  `google_sign_in_dartio`, `secure_flow_flutter`, `secure_flow_flutter_facebook`, the Data Connect override package
+  `firebase_data_connect` (git only, `publish_to: none`) and the other `*_dart_platform` packages) resolve fresh and have no committed `pubspec.lock` (libraries do not
   commit one; `.gitignore` lists them). The apps keep theirs: the root workspace, `examples/`, the
   `example/` apps inside packages and the standalone tools.
 - To resolve one member on its own (as `publish_first_version.sh` and the lowest-versions step of
@@ -58,7 +58,7 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
   package, where any issue, infos included, fails it; their tests are not run, since they need an emulator. Then the
   Flutter packages (`cloud_firestore_dart_flutterfire`, `cloud_firestore_dart_platform`, `firebase_auth_dart_platform`,
   `firebase_storage_dart_platform`, `firebase_database_dart_platform`, `firebase_analytics_dart_platform`,
-  `firebase_auth_secure_storage_flutter`, `secure_flow_flutter`, `secure_flow_flutter_facebook`): `flutter pub get`,
+  `firebase_auth_secure_storage_flutter`, `secure_flow_flutter`, `secure_flow_flutter_facebook`, `firebase_data_connect`): `flutter pub get`,
   `flutter analyze` and `flutter test` (the emulator tests of the Firestore platform package run only with
   `FIRESTORE_EMULATOR_HOST`, those of the Auth one only with `FIREBASE_AUTH_EMULATOR_HOST`, those of the Database one
   only with `FIREBASE_DATABASE_EMULATOR_HOST`); a Flutter example (such as the desktop examples `flutterfire_on_linux`,
@@ -800,7 +800,7 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     `test_all.sh cloud_firestore_dart_flutterfire cloud_firestore_dart_platform firebase_auth_dart_platform
     firebase_storage_dart_platform firebase_database_dart_platform firebase_remote_config_dart_platform
     firebase_analytics_dart_platform cloud_functions_dart_platform firebase_auth_secure_storage_flutter secure_flow_flutter
-    secure_flow_flutter_facebook examples/flutter_notes examples/flutter_web_two_users`
+    secure_flow_flutter_facebook firebase_data_connect examples/flutter_notes examples/flutter_web_two_users`
     and the desktop examples (`flutterfire_on_linux`, `flutterfire_on_windows`, `flutterfire_storage_on_linux`,
     `flutterfire_database_on_linux`, `flutterfire_database_on_windows`, analyzed only; `flutterfire_analytics_on_linux` and
     `flutterfire_ab_testing_on_linux`, analyzed and their widget tests against a `MockClient`) with `TEST_ALL_REQUIRE_FLUTTER=1`
