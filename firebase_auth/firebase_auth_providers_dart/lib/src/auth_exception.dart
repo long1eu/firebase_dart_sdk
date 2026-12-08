@@ -4,6 +4,7 @@ import 'package:firebase_app_dart/firebase_app_dart.dart';
 
 import 'auth_credential.dart';
 import 'auth_error_kind.dart';
+import 'auth_user.dart';
 import 'firebase_auth.dart';
 import 'multi_factor.dart';
 import 'user_record.dart' show credentialFromResponse;
@@ -50,6 +51,7 @@ import 'user_record.dart' show credentialFromResponse;
 /// | `invalid-continue-uri`, `invalid-hosting-link-domain`, `missing-ios-bundle-id`, `missing-android-pkg-name` | an `ActionCodeSettings` value is empty |
 /// | `null-user` | the operation needs a signed-in user and nobody is signed in |
 /// | `cancelled` | a sign-in, a reauthentication or an operation of the signed-in user was overtaken by another sign-in or a sign-out |
+/// | `session-not-saved` | the sign-in succeeded and the user is signed in for this run, but the storage failed to save the session (a [FirebaseAuthSessionNotSavedException]) |
 /// | `too-many-requests` | the backend throttles this client; try again later |
 /// | `network-request-failed` | the request did not reach the backend |
 /// | `invalid-api-key` | the API key is not valid |
@@ -596,6 +598,56 @@ class FirebaseAuthMultiFactorException extends FirebaseAuthException {
   final MultiFactorResolver? resolver;
 }
 
+/// Thrown by a sign-in and by `FirebaseAuth.updateCurrentUser` when the sign-in itself succeeded and the storage
+/// then failed to save the session. Its [code] is `session-not-saved`.
+///
+/// **The user is signed in for this run**: `FirebaseAuth.currentUser` is [user], the streams have announced it
+/// and requests carry its token. Only the session was not saved, so the next start does not restore it. It is
+/// written again at the next change of the session (a token refresh that rotates the refresh token, a reload, a
+/// sign-in), and a `FirebaseAuth.setStorage` to a storage that works stores it.
+///
+/// An older session that was in the storage (of the user who was signed in before, for example) is deleted
+/// when this is thrown, so that the next start, or another tab, does not bring that user back. When the
+/// storage refuses that delete too (a locked keyring refuses both), the older session stays stored and **is
+/// restored at the next start**; the delete is owed and tried again by the next `FirebaseAuth.signOut`,
+/// `FirebaseAuth.restore` and `FirebaseAuth.setStorage`, and dropped once the session of [user] is saved.
+///
+/// To end signed out instead, call `FirebaseAuth.signOut` when you catch it.
+///
+/// It is a [FirebaseAuthException], so `on FirebaseAuthException catch (e)` with `e.code` keeps working. Its stack
+/// trace is that of the error of the storage.
+///
+/// ```dart
+/// try {
+///   await auth.signInWithEmailAndPassword(email: email, password: password);
+/// } on FirebaseAuthSessionNotSavedException catch (e) {
+///   print('Signed in as ${e.user.uid}, for this run only: the session could not be saved.');
+/// }
+/// ```
+class FirebaseAuthSessionNotSavedException extends FirebaseAuthException {
+  /// Creates the exception. The package creates them; you need this only for tests.
+  const FirebaseAuthSessionNotSavedException({
+    required this.user,
+    required this.storageError,
+    super.message = defaultMessage,
+    super.appName,
+  }) : super(code: 'session-not-saved');
+
+  /// The [message]. It does not quote the error of the storage, whose text may hold what the storage holds: read
+  /// [storageError] for it.
+  static const String defaultMessage =
+      'The user is signed in for this run, but the session was not saved: the storage failed to write it '
+      '(FirebaseAuthSessionNotSavedException.storageError). An older session in the storage was deleted; if the '
+      'storage refused that delete too, the older session is still stored and is restored at the next start.';
+
+  /// The user who is signed in: `FirebaseAuth.currentUser` when this was thrown.
+  final User user;
+
+  /// What the `write` of the storage threw, an [Error] too. Its text is not part of [message] or [toString], and
+  /// may quote what the storage holds: do not log it where a session must not be.
+  final Object storageError;
+}
+
 /// Thrown by a call on a `FirebaseAuth` after its `dispose` (the `app-deleted` condition of the JS SDK).
 ///
 /// A [StateError], since using a disposed object is a programming error; `firebase_auth_dart_platform` reports it
@@ -617,6 +669,15 @@ FirebaseAuthException withAppName(FirebaseAuthException error, String appName) {
       message: error.message,
       httpStatus: error.httpStatus,
       resolver: error.resolver,
+      appName: appName,
+    );
+  }
+  if (error.runtimeType == FirebaseAuthSessionNotSavedException) {
+    error as FirebaseAuthSessionNotSavedException;
+    return FirebaseAuthSessionNotSavedException(
+      user: error.user,
+      storageError: error.storageError,
+      message: error.message,
       appName: appName,
     );
   }

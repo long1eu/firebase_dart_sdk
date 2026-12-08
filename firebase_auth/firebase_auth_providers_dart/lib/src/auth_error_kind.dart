@@ -359,6 +359,9 @@ enum AuthErrorKind {
   /// `password-does-not-meet-requirements`.
   passwordDoesNotMeetRequirements('password-does-not-meet-requirements'),
 
+  /// `session-not-saved`.
+  sessionNotSaved('session-not-saved'),
+
   /// `unsupported-password-policy-schema-version`.
   unsupportedPasswordPolicySchemaVersion(
     'unsupported-password-policy-schema-version',

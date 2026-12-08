@@ -33,6 +33,18 @@ Matcher throwsAuth(Object code) => throwsA(
   ),
 );
 
+/// A sign-in or `updateCurrentUser` whose session the storage failed to write: the user is signed in, and the
+/// call throws a [FirebaseAuthSessionNotSavedException] that carries what the storage threw ([storageError]).
+Matcher throwsNotSaved([Object? storageError]) => throwsA(
+  isA<FirebaseAuthSessionNotSavedException>()
+      .having((FirebaseAuthException e) => e.code, 'code', 'session-not-saved')
+      .having(
+        (FirebaseAuthSessionNotSavedException e) => e.storageError,
+        'storageError',
+        storageError ?? anything,
+      ),
+);
+
 /// The fake backend. [handler] answers every request; by default [answer], which tests override per method with
 /// [on].
 class FakeBackend {

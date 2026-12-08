@@ -18,6 +18,7 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
         AuthStorage,
         FirebaseAuth,
         FirebaseAuthDisposedError,
+        FirebaseAuthSessionNotSavedException,
         ObservableAuthStorage;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -36,6 +37,13 @@ class _Refused implements Exception {
   @override
   String toString() => 'refused $operation';
 }
+
+/// What a sign-in throws whose session the storage refused to write: the user is signed in all the same.
+final Matcher _notSaved = isA<FirebaseAuthSessionNotSavedException>().having(
+  (FirebaseAuthSessionNotSavedException e) => e.storageError,
+  'storageError',
+  isA<_Refused>(),
+);
 
 /// Holds the next call of its kind (`read`, `write`: of a session, `delete`) until released.
 class _Gate {
@@ -760,10 +768,7 @@ void main() {
             await signIn(one, 'a');
             local.failWrites = true;
             // Behind FallbackStorage the refused write is not an error: the session stays in memory.
-            expect(
-              await res(signIn(one, 'b')),
-              shim ? isNull : isA<_Refused>(),
-            );
+            expect(await res(signIn(one, 'b')), shim ? isNull : _notSaved);
             local.failWrites = false;
             expect(
               await res(one.setPersistence(AuthPersistence.session)),
@@ -2224,8 +2229,9 @@ void main() {
       group(
         'a sign-in that could not be stored, then restore() and signOut() (P-1)',
         () {
-          // Y1 of the code review. Without the shim the refused write is thrown and the store keeps A; behind it the
-          // write is not an error and the sessions are in memory from then on.
+          // Y1 of the code review. Without the shim the refused write is thrown (session-not-saved) and the client
+          // deletes the earlier session A in the same turn; behind the shim the write is not an error and the
+          // sessions are in memory from then on.
           for (final String mode in <String>[
             'restore',
             'no restore',
@@ -2234,8 +2240,8 @@ void main() {
             'restore twice, then a token refresh',
           ]) {
             test(
-              'Y1, $mode: the sign-out deletes the earlier session, the next start restores '
-              'nobody',
+              'Y1, $mode: the earlier session is gone after the sign-out (without the shim: already with '
+              'the refused write), the next start restores nobody',
               () async {
                 final _Plain local = _Plain();
                 final FirebaseAuth one = make(wrap(local));
@@ -2246,16 +2252,13 @@ void main() {
                   local.failDeletes = false;
                 }
                 local.failWrites = true;
-                expect(
-                  await res(signIn(one, 'b')),
-                  shim ? isNull : isA<_Refused>(),
-                );
+                expect(await res(signIn(one, 'b')), shim ? isNull : _notSaved);
                 local.failWrites = false;
                 if (!shim) {
                   expect(
                     local.user(key),
-                    'a',
-                    reason: 'control: A is still stored',
+                    isNull,
+                    reason: 'the earlier session went with the refused write',
                   );
                 }
                 if (mode.contains('restore') && !mode.contains('no restore')) {
@@ -2298,7 +2301,7 @@ void main() {
                   final FirebaseAuth one = make(local);
                   await signIn(one, 'a');
                   local.failWrites = true;
-                  expect(await res(signIn(one, 'b')), isA<_Refused>());
+                  expect(await res(signIn(one, 'b')), _notSaved);
                   local.failWrites = false;
                   final _Gate read = local.hold('read');
                   final Future<Object?> restored = res(one.restore());
@@ -2314,6 +2317,8 @@ void main() {
                   expect(local.calls, <String>[
                     'write a',
                     'write b',
+                    // Of the earlier session, in the turn of the refused write.
+                    'delete',
                     'read',
                     'write b',
                   ]);
@@ -2335,7 +2340,7 @@ void main() {
                   expect(await res(one.signOut()), isA<_Refused>());
                   local.failDeletes = false;
                   local.failWrites = true;
-                  expect(await res(signIn(one, 'b')), isA<_Refused>());
+                  expect(await res(signIn(one, 'b')), _notSaved);
                   local.failWrites = false;
                   final _Gate read = local.hold('read');
                   final Future<Object?> restored = res(one.restore());
@@ -2356,8 +2361,8 @@ void main() {
               );
 
               test(
-                'review 2, A2: restore() issued while the refused write is under way: the sign-out '
-                'deletes',
+                'review 2, A2: restore() issued while the refused write is under way: the delete of the '
+                'earlier session comes before its read, and the sign-out deletes',
                 () async {
                   final _Plain local = _Plain();
                   final FirebaseAuth one = make(local);
@@ -2369,20 +2374,21 @@ void main() {
                   final Future<Object?> restored = res(one.restore());
                   await _settle();
                   write.release.complete();
-                  expect(await signedIn, isA<_Refused>());
+                  expect(await signedIn, _notSaved);
                   local.failWrites = false;
                   expect(await restored, isNull);
                   await _settle();
                   expect(letter(one.uid), 'b');
                   expect(
                     local.user(key),
-                    'a',
-                    reason: 'control: A is still stored',
+                    isNull,
+                    reason: 'the earlier session went with the refused write',
                   );
                   expect(await res(one.signOut()), isNull);
                   expect(local.calls, <String>[
                     'write a',
                     'write b',
+                    'delete',
                     'read',
                     'delete',
                   ]);
@@ -2400,10 +2406,12 @@ void main() {
                   await signIn(one, 'a');
                   local.failDeletes = true;
                   expect(await res(one.signOut()), isA<_Refused>());
-                  local.failDeletes = false;
                   local.failWrites = true;
-                  expect(await res(signIn(one, 'b')), isA<_Refused>());
-                  local.failWrites = false;
+                  // The delete of the earlier session that follows the refused write is refused too: A stays.
+                  expect(await res(signIn(one, 'b')), _notSaved);
+                  local
+                    ..failDeletes = false
+                    ..failWrites = false;
                   final FirebaseAuth two = make(local);
                   await two.restore();
                   expect(letter(two.uid), 'a');
@@ -2413,6 +2421,7 @@ void main() {
                     'write a',
                     'delete',
                     'write b',
+                    'delete',
                     'read',
                     'delete',
                   ]);
@@ -2422,56 +2431,75 @@ void main() {
                 },
               );
 
-              test(
-                'ACCEPTED (review 2, A3): another instance signed C in on the same storage since: the '
-                'sign-out here deletes C',
-                () async {
-                  final _Plain local = _Plain();
-                  final FirebaseAuth one = make(local);
-                  await signIn(one, 'a');
-                  local.failWrites = true;
-                  expect(await res(signIn(one, 'b')), isA<_Refused>());
-                  local.failWrites = false;
-                  final FirebaseAuth two = make(local);
-                  await signIn(two, 'c');
-                  expect(await res(one.restore()), isNull);
-                  expect(local.user(key), 'c');
-                  expect(await res(one.signOut()), isNull);
-                  await _settle();
-                  expect(local.user(key), isNull);
-                  expect(
-                    letter(two.uid),
-                    'c',
-                    reason: 'in memory, nothing stored',
-                  );
-                },
-              );
+              // Review 2, A3. The earlier session A is deleted with the refused write, so nothing of this instance
+              // is stored and what another instance stores afterwards is left alone. When that delete is refused
+              // too it is owed, and an owed delete cannot tell the C of the other instance from what it owes.
+              for (final bool deleted in <bool>[true, false]) {
+                final String premise = deleted
+                    ? 'the earlier session went with the refused write'
+                    : 'the delete of the earlier session was refused too';
+                test(
+                  '${deleted ? '' : 'ACCEPTED '}(review 2, A3), $premise: another instance signed C in on the '
+                  'same storage since: the sign-out here ${deleted ? 'leaves C' : 'deletes C'}',
+                  () async {
+                    final _Plain local = _Plain();
+                    final FirebaseAuth one = make(local);
+                    await signIn(one, 'a');
+                    local
+                      ..failWrites = true
+                      ..failDeletes = !deleted;
+                    expect(await res(signIn(one, 'b')), _notSaved);
+                    local
+                      ..failWrites = false
+                      ..failDeletes = false;
+                    expect(local.user(key), deleted ? null : 'a');
+                    final FirebaseAuth two = make(local);
+                    await signIn(two, 'c');
+                    expect(await res(one.restore()), isNull);
+                    expect(local.user(key), 'c');
+                    expect(await res(one.signOut()), isNull);
+                    await _settle();
+                    expect(local.user(key), deleted ? 'c' : null);
+                    expect(
+                      letter(two.uid),
+                      'c',
+                      reason: deleted ? null : 'in memory, nothing stored',
+                    );
+                    expect(await restart(local), deleted ? 'c' : null);
+                  },
+                );
 
-              test(
-                'ACCEPTED (review 2, A3): the same, and a token refresh here: the session that could not '
-                'be stored is written over C',
-                () async {
-                  final _Plain local = _Plain();
-                  final FirebaseAuth one = make(local);
-                  await signIn(one, 'a');
-                  local.failWrites = true;
-                  expect(await res(signIn(one, 'b')), isA<_Refused>());
-                  local.failWrites = false;
-                  final FirebaseAuth two = make(local);
-                  await signIn(two, 'c');
-                  expect(await res(one.restore()), isNull);
-                  expect(
-                    await res(one.getAccessToken(forceRefresh: true)),
-                    isNull,
-                  );
-                  await _settle();
-                  expect(local.user(key), 'b');
-                  expect(await res(one.signOut()), isNull);
-                  await _settle();
-                  expect(local.user(key), isNull);
-                  expect(letter(two.uid), 'c');
-                },
-              );
+                test(
+                  '${deleted ? '' : 'ACCEPTED '}(review 2, A3), $premise: the same, and a token refresh here: '
+                  'the session that could not be stored is ${deleted ? 'not ' : ''}written over C',
+                  () async {
+                    final _Plain local = _Plain();
+                    final FirebaseAuth one = make(local);
+                    await signIn(one, 'a');
+                    local
+                      ..failWrites = true
+                      ..failDeletes = !deleted;
+                    expect(await res(signIn(one, 'b')), _notSaved);
+                    local
+                      ..failWrites = false
+                      ..failDeletes = false;
+                    final FirebaseAuth two = make(local);
+                    await signIn(two, 'c');
+                    expect(await res(one.restore()), isNull);
+                    expect(
+                      await res(one.getAccessToken(forceRefresh: true)),
+                      isNull,
+                    );
+                    await _settle();
+                    expect(local.user(key), deleted ? 'c' : 'b');
+                    expect(letter(one.uid), 'b');
+                    expect(await res(one.signOut()), isNull);
+                    await _settle();
+                    expect(local.user(key), deleted ? 'c' : null);
+                    expect(letter(two.uid), 'c');
+                  },
+                );
+              }
 
               test(
                 'code review F3: the refused write was followed by a sign-out whose delete was dropped and '
@@ -2563,17 +2591,22 @@ void main() {
               for (final String target in <String>['none', 'session']) {
                 for (final int distance in <int>[0, 1]) {
                   test(
-                    'code review F4 (fuzz seed 1428): B is stored, the sign-in of C could not be stored, '
-                    'setPersistence($target), $distance microtasks later a restore() whose read is slow: '
-                    'the move deletes B and a new start restores nobody',
+                    'code review F4 (fuzz seed 1428): B is stored, the sign-in of C could not be stored '
+                    'and neither could B be deleted with it, setPersistence($target), $distance microtasks '
+                    'later a restore() whose read is slow: the move deletes B and a new start restores nobody',
                     () async {
                       final _Plain local = _Plain();
                       final _Plain session = _Plain();
                       final FirebaseAuth one = make(local, session: session);
                       await one.restore();
                       await signIn(one, 'b');
-                      local.failWrites = true;
-                      expect(await res(signIn(one, 'c')), isA<_Refused>());
+                      // The delete of B that follows the refused write is refused too, and owed.
+                      local
+                        ..failWrites = true
+                        ..failDeletes = true;
+                      expect(await res(signIn(one, 'c')), _notSaved);
+                      local.failDeletes = false;
+                      expect(local.user(key), 'b');
                       final _Gate read = local.hold('read');
                       final Future<Object?> moved = res(
                         one.setPersistence(
@@ -2586,8 +2619,10 @@ void main() {
                         await Future<void>.microtask(() {});
                       }
                       final Future<Object?> restored = res(one.restore());
-                      await read.entered.future;
+                      // The read of the old storage is held, when one is made: with the delete of B owed, a
+                      // move that started first deletes without reading, and the restore reads the new storage.
                       await _settle();
+                      expect(read.entered.isCompleted, distance == 0);
                       read.release.complete();
                       expect(await moved, isNull);
                       expect(await restored, isNull);

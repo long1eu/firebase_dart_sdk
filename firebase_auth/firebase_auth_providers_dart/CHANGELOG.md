@@ -1,5 +1,40 @@
 ## Unreleased
 
+- Security: a change of the signed-in user is announced in the step in which it happens. Before, `currentUser`,
+  `uid` and `getAccessToken()` answered for a new user (or for nobody) while the events of the change were still
+  waiting for the storage: for the write of the session after a sign-in, for the delete after a sign-out. In that
+  window Firestore still queued and sent writes for the previous user, and Realtime Database kept the previous
+  user's credential on its connection; a sign-in that a later sign-in or sign-out overtook during its write was
+  never announced at all.
+  - The events (`userChanges`, `onTokenChanged`, `idTokenChanges`, `authStateChanges`, in that order) are handed
+    to the listeners before the instance enters the storage and before the call that caused the change completes.
+    Code that is not a listener of the instance never reads a user from `currentUser` or `uid` whose event has
+    not been delivered.
+  - A sign-in is therefore visible before its future completes, and also when the future then throws (`cancelled`
+    for one that a later call overtook; its sign-out or the next user follows as an event).
+  - A sign-out is announced before the stored session is deleted. `await signOut()` before telling the user it is
+    done: the sign-out is not in force when the call is made (it waits for a restore in progress and for the
+    `beforeAuthStateChanged` callbacks), and the future completes when the delete is done.
+  - `restore()` emits on `onTokenChanged` too (then `idTokenChanges` and `authStateChanges`, as before), so that a
+    Realtime Database connection takes the restored user at once. So does a session another tab stored.
+  - `FirebaseAuth.tokenChangedPlaceholder` (`'firebase-auth:token-changed'`) is the token of an `onTokenChanged`
+    event for a signed-in user whose ID token is not there yet (a restored session, a session another tab stored,
+    `updateCurrentUser` with such a user). It is no credential: a listener asks `getAccessToken()` for the token.
+    The empty token is the event of a sign-out and of nothing else. Before, a session another tab stored was
+    announced with the empty token.
+  - Breaking: when the storage fails to write the session of a sign-in or of `updateCurrentUser`, the call throws
+    a `FirebaseAuthSessionNotSavedException` (code `session-not-saved`, with `user` and `storageError`; before,
+    the error of the storage). The user is signed in for this run and announced; the listeners get a turn of the
+    event loop before the call throws. An older session in the storage (of another user, or unknown) is deleted
+    in the same turn, so that the next start and other tabs do not bring the previous user back; other tabs that
+    follow the storage sign out. When the storage refuses that delete too, it is owed like the delete of a failed
+    `signOut`, and until it is paid or the session is written the previous user's session stays stored and comes
+    back at the next start. The session is written at the next new token, which settles the owed delete.
+  - A listener may call back into the instance from inside an event (`dispose`, `useAuthEmulator`, `signOut`,
+    `updateCurrentUser`, `getAccessToken`): the events of what it causes are queued behind the event being
+    delivered, every listener gets every event in the same order, and the storage is entered after the delivery.
+    Before, `dispose()` or `useAuthEmulator()` from a listener of `onTokenChanged` threw a `StateError` inside the
+    stream. A listener that changes the session on every event loops.
 - Security: a session is bound to the backend that issued it (the real service, or one Auth emulator origin), so
   that a refresh token is only ever sent there. Before, an instance with an `emulatorHost` restored a session of
   the real service that was in its storage and sent its refresh token to the emulator host at the first refresh
@@ -8,7 +43,7 @@
   - The stored session has a `backend` (stored format version 3): `production`, or the origin of the emulator. A
     session stored before (version 1 or 2) is one of the real service. A stored session of another backend is not
     loaded and not deleted: the instance starts signed out and makes no request, and the value stays until a
-    sign-in on that instance writes over it. The same holds for a session another tab stores
+    sign-in on that instance writes over it (or deletes it, when its own write fails). The same holds for a session another tab stores
     (`ObservableAuthStorage`). A version 3 value without a valid `backend`, and a value of a version this
     package does not know, is treated like a value it did not write (before, a newer version was read for the
     fields this one knows). Older releases that read a version 3 value ignore `backend`.

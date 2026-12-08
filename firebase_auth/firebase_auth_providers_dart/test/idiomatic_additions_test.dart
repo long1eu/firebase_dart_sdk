@@ -294,6 +294,7 @@ void main() {
           AuthErrorCode.passwordDoesNotMeetRequirements,
           AuthErrorKind.passwordDoesNotMeetRequirements,
         ),
+        (AuthErrorCode.sessionNotSaved, AuthErrorKind.sessionNotSaved),
         (
           AuthErrorCode.unsupportedPasswordPolicySchemaVersion,
           AuthErrorKind.unsupportedPasswordPolicySchemaVersion,

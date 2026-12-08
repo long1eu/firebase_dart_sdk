@@ -258,8 +258,9 @@ void main() {
       expect(tabB.uid, 'uid-of-b@x.com');
       expect(tabB.refreshToken, 'refresh:uid-of-b@x.com');
       expect(states, <String?>['uid-of-b@x.com']);
-      // The ID token comes with the first refresh, as after a restore.
-      expect(tokens, <String>['']);
+      // The ID token comes with the first refresh, as after a restore: the event carries the placeholder, never
+      // the empty token of a sign-out.
+      expect(tokens, <String>[FirebaseAuth.tokenChangedPlaceholder]);
       expect(storageB.writes, writes);
       // The first token of the new user is fetched with the stored refresh token.
       final String token = (await tabB.getAccessToken(

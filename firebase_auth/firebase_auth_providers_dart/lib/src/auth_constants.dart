@@ -448,6 +448,10 @@ abstract final class AuthErrorCode {
   static const String passwordDoesNotMeetRequirements =
       'password-does-not-meet-requirements';
 
+  /// `session-not-saved`: A sign-in succeeded and the user is signed in for this run, but the storage failed to
+  /// save the session (a [FirebaseAuthSessionNotSavedException]).
+  static const String sessionNotSaved = 'session-not-saved';
+
   /// `unsupported-password-policy-schema-version`: The project's password policy has a schema this client does not know.
   static const String unsupportedPasswordPolicySchemaVersion =
       'unsupported-password-policy-schema-version';

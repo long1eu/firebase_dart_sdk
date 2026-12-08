@@ -714,6 +714,18 @@ makes the tokens (`localhost` for the page of `RecaptchaFlow` on desktop).
   at the next `signOut`, `setStorage` or `restore`; if the program ends first, the next start restores the session.
   A sign-in issued right after a `signOut()` that waits for a move under way (`setStorage`, `setPersistence`) is
   cancelled (`cancelled`).
+- `await signOut()` before telling the user it is done. From the moment `currentUser` is null the listeners have
+  been told, and only then is the stored session deleted; but the sign-out is not in force when the call is made
+  (it waits for a restore in progress and for the `beforeAuthStateChanged` callbacks first).
+- A sign-in is visible (`currentUser`, the streams, `onTokenChanged`) before its future completes: the listeners
+  are told before the session is stored. When the storage fails to write the session, the sign-in (and
+  `updateCurrentUser`) throws a `FirebaseAuthSessionNotSavedException` (`session-not-saved`) with the user signed
+  in for this run; an older stored session is deleted so that the previous user does not come back at the next
+  start, and the session is written at the next new token. When the storage refuses the delete too, the previous
+  user's session stays stored until one of the two succeeds.
+- `onTokenChanged` carries `FirebaseAuth.tokenChangedPlaceholder` instead of a token for a signed-in user whose ID
+  token is not there yet (after `restore()`, or a session another tab stored); the empty token means signed out.
+  Ask `getAccessToken()` for the token.
 - The token providers are read once, when the Firestore instance is created: set them first.
 - Service account and Application Default Credentials tokens bypass security rules: use them on
   trusted machines only.
