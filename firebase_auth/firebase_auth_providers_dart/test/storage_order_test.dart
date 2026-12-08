@@ -34,6 +34,9 @@ class HeldStore implements AuthStorage {
   /// A write (also a delete) that stores its value, then throws: it may have landed, the caller cannot tell.
   bool landThenFail = false;
 
+  /// The number of next writes that land and then throw.
+  int failAfterLanding = 0;
+
   /// Every write (also a delete) throws without storing anything.
   bool failWrites = false;
 
@@ -95,7 +98,10 @@ class HeldStore implements AuthStorage {
     } else {
       values[key] = value;
     }
-    if (landThenFail) {
+    if (landThenFail || failAfterLanding > 0) {
+      if (failAfterLanding > 0) {
+        failAfterLanding--;
+      }
       throw StateError('the store failed after the write');
     }
   }
@@ -535,9 +541,14 @@ void main() {
         final FirebaseAuth one = create(store);
         await one.signInAnonymously();
         final FirebaseAuth two = create(store);
-        store.landThenFail = true;
-        await expectLater(signInB(two), throwsStateError);
-        store.landThenFail = false;
+        // The delete that follows a failed write of a sign-in is refused too, so what landed stays.
+        store
+          ..landThenFail = true
+          ..failDeletes = true;
+        await expectLater(signInB(two), throwsNotSaved(isStateError));
+        store
+          ..landThenFail = false
+          ..failDeletes = false;
         // Control: B's session did land.
         expect(store.storedUid, uidB);
         await one.signOut();
@@ -547,16 +558,35 @@ void main() {
   });
 
   group('a failed write, then signOut', () {
-    test('a sign-in write that failed after landing is deleted', () async {
-      final FirebaseAuth auth = create(store);
-      store.landThenFail = true;
-      await expectLater(signInB(auth), throwsStateError);
-      store.landThenFail = false;
-      expect(store.storedUid, uidB, reason: 'control: it landed');
-      expect(auth.uid, uidB);
-      await auth.signOut();
-      expect(store.storedUid, isNull);
-    });
+    test(
+      'a sign-in write that failed after landing is deleted in the same turn',
+      () async {
+        final FirebaseAuth auth = create(store);
+        store.failAfterLanding = 1;
+        await expectLater(signInB(auth), throwsNotSaved(isStateError));
+        expect(store.calls, <String>['write $uidB', 'delete']);
+        expect(store.storedUid, isNull);
+        expect(auth.uid, uidB);
+      },
+    );
+
+    test(
+      'a sign-in write that failed after landing, its delete refused: the sign-out deletes',
+      () async {
+        final FirebaseAuth auth = create(store);
+        store
+          ..landThenFail = true
+          ..failDeletes = true;
+        await expectLater(signInB(auth), throwsNotSaved(isStateError));
+        store
+          ..landThenFail = false
+          ..failDeletes = false;
+        expect(store.storedUid, uidB, reason: 'control: it landed');
+        expect(auth.uid, uidB);
+        await auth.signOut();
+        expect(store.storedUid, isNull);
+      },
+    );
 
     test('a failed sign-out is owed: signOut again tries again', () async {
       final FirebaseAuth auth = create(store);
@@ -1461,7 +1491,7 @@ void main() {
           instances.add(one);
           await one.signInAnonymously();
           local.failWrites = true;
-          await expectLater(signInB(one), throwsStateError);
+          await expectLater(signInB(one), throwsNotSaved(isStateError));
           local.failWrites = false;
           expect(local.storedUid, uidA, reason: 'control');
           await one.setPersistence(AuthPersistence.session);
@@ -1742,7 +1772,7 @@ void main() {
           instances.add(one);
           await signInB(one);
           plain.failSessionWrites = true;
-          await expectLater(signInC(one), throwsStateError);
+          await expectLater(signInC(one), throwsNotSaved(isStateError));
           final Completer<void> read = plain.holdNext();
           final int held = plain.lastHeld;
           final Future<void> moved = one.setPersistence(
@@ -2237,7 +2267,7 @@ void main() {
     });
 
     group('a sign-in that could not be stored, then restore() and signOut() (P-1)', () {
-      /// A stored in [store], and B signed in whose write the store refused.
+      /// A stored in [store], and B signed in whose write the store refused, and the delete of A after it.
       Future<FirebaseAuth> unsavedB({bool owed = false}) async {
         final FirebaseAuth one = create(store);
         await one.signInAnonymously();
@@ -2247,7 +2277,7 @@ void main() {
           store.failDeletes = false;
         }
         store.failWrites = true;
-        await expectLater(signInB(one), throwsStateError);
+        await expectLater(signInB(one), throwsNotSaved(isStateError));
         store.failWrites = false;
         expect(one.uid, uidB);
         expect(store.storedUid, uidA, reason: 'control: A is still stored');
@@ -2318,6 +2348,8 @@ void main() {
           expect(store.calls, <String>[
             'write $uidA',
             'write $uidB',
+            // The delete that follows the refused write of a sign-in; refused too.
+            'delete',
             'read',
             'write $uidB',
           ]);
@@ -2341,7 +2373,7 @@ void main() {
           final Future<void> restored = one.restore();
           await turns();
           write.complete();
-          await expectLater(signedIn, throwsStateError);
+          await expectLater(signedIn, throwsNotSaved(isStateError));
           store.failWrites = false;
           await restored;
           await turns();
@@ -2351,6 +2383,8 @@ void main() {
           expect(store.calls, <String>[
             'write $uidA',
             'write $uidB',
+            // The delete that follows the refused write of a sign-in; refused too.
+            'delete',
             'read',
             'delete',
           ]);
@@ -2372,6 +2406,8 @@ void main() {
             'write $uidA',
             'delete',
             'write $uidB',
+            // The delete that follows the refused write of a sign-in; refused too.
+            'delete',
             'read',
             'delete',
           ]);
@@ -2589,7 +2625,7 @@ void main() {
     Future<FirebaseAuth> unsavedBOn(HeldStore held) async {
       final FirebaseAuth other = create(held);
       held.failWrites = true;
-      await expectLater(signInB(other), throwsStateError);
+      await expectLater(signInB(other), throwsNotSaved(isStateError));
       held.failWrites = false;
       return other;
     }

@@ -352,7 +352,7 @@ void main() {
       // The client alone rethrows a failed write; the user is signed in in memory.
       await expectLater(
         auth.signInWithEmailAndPassword(email: 'b@x.com', password: 'pw'),
-        _throwsRefused,
+        throwsNotSaved(isA<_Refused>()),
       );
       expect(auth.uid, _uidB);
       store.writeElsewhere(_key, _sessionOf(_uidA));
