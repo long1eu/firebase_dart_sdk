@@ -148,7 +148,8 @@ echo "From:     $ref:$dir ($(git -C "$root" rev-parse --short "$ref"))"
 echo "Tool:     ${pub[*]}"
 if [ "${#keep[@]}" -gt 0 ]; then echo "Override: ${keep[*]} (by path, from the same export)"; fi
 echo
-"${pub[@]}" get
+# --no-example: an example may depend on unpublished siblings by path; pub publish does not resolve it.
+"${pub[@]}" get --no-example
 "${pub[@]}" publish --dry-run
 echo
 if [ "${DRY_RUN:-}" = 1 ]; then
