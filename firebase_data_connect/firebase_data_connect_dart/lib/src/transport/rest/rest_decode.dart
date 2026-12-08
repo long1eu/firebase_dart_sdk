@@ -43,13 +43,101 @@ WireResult decodeSuccessBody(Uint8List body) {
     if (decoded is! Map<String, Object?>) {
       return _invalid;
     }
+    final ({List<EntityIdsAtPath> entries, bool malformed}) ids = _entityIdsOf(
+      decoded['extensions'],
+    );
     return WireResponse(
       data: _dataOf(decoded['data']),
       errors: _errorsOf(decoded['errors']),
+      entityIds: ids.entries,
+      entityIdsMalformed: ids.malformed,
     );
   } on FormatException {
     return _invalid;
   }
+}
+
+const ({List<EntityIdsAtPath> entries, bool malformed}) _noEntityIds = (
+  entries: <EntityIdsAtPath>[],
+  malformed: false,
+);
+
+const ({List<EntityIdsAtPath> entries, bool malformed}) _malformedEntityIds = (
+  entries: <EntityIdsAtPath>[],
+  malformed: true,
+);
+
+/// The entries of `extensions.dataConnect` in [extensions] that name entity ids, with the proto3
+/// JSON names `path`, `entityId` and `entityIds`; other keys are not read. Anything of another
+/// shape, a path segment that is neither a string nor an index included, makes the whole list
+/// malformed; the response itself stays valid.
+({List<EntityIdsAtPath> entries, bool malformed}) _entityIdsOf(
+  Object? extensions,
+) {
+  if (extensions == null) {
+    return _noEntityIds;
+  }
+  if (extensions is! Map<String, Object?>) {
+    return _malformedEntityIds;
+  }
+  final Object? dataConnect = extensions['dataConnect'];
+  if (dataConnect == null) {
+    return _noEntityIds;
+  }
+  if (dataConnect is! List<Object?>) {
+    return _malformedEntityIds;
+  }
+  final List<EntityIdsAtPath> entries = <EntityIdsAtPath>[];
+  for (final Object? entry in dataConnect) {
+    if (entry is! Map<String, Object?>) {
+      return _malformedEntityIds;
+    }
+    final Object? rawId = entry['entityId'];
+    final Object? rawIds = entry['entityIds'];
+    final Object? rawPath = entry['path'];
+    if (rawId != null && rawId is! String) {
+      return _malformedEntityIds;
+    }
+    final String? entityId = rawId == null || rawId == ''
+        ? null
+        : rawId as String;
+    final List<String> entityIds = <String>[];
+    if (rawIds != null) {
+      if (rawIds is! List<Object?>) {
+        return _malformedEntityIds;
+      }
+      for (final Object? id in rawIds) {
+        if (id is! String || id.isEmpty) {
+          return _malformedEntityIds;
+        }
+        entityIds.add(id);
+      }
+    }
+    if (entityId == null && entityIds.isEmpty) {
+      continue;
+    }
+    final List<Object> path = <Object>[];
+    if (rawPath != null) {
+      if (rawPath is! List<Object?>) {
+        return _malformedEntityIds;
+      }
+      for (final Object? raw in rawPath) {
+        final Object? segment = entityPathSegmentOf(raw);
+        if (segment == null) {
+          return _malformedEntityIds;
+        }
+        path.add(segment);
+      }
+    }
+    entries.add(
+      EntityIdsAtPath(
+        path,
+        entityId: entityId,
+        entityIds: List<String>.unmodifiable(entityIds),
+      ),
+    );
+  }
+  return (entries: entries, malformed: false);
 }
 
 Map<String, Object?>? _dataOf(Object? data) {

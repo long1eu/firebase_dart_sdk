@@ -4,6 +4,7 @@ import 'package:firebase_data_connect_dart/src/proto/google/protobuf/index.dart'
 import 'package:firebase_data_connect_dart/src/proto/google/rpc/index.dart'
     as rpc;
 import 'package:firebase_data_connect_dart/src/proto/index.dart' as pb;
+import 'package:firebase_data_connect_dart/src/transport/transport.dart';
 import 'package:firebase_data_connect_dart/src/value/json_values.dart';
 import 'package:protobuf/protobuf.dart' show ProtobufEnum;
 
@@ -200,3 +201,43 @@ String _enumName(List<String> names, ProtobufEnum value) =>
     value.value >= 0 && value.value < names.length
     ? names[value.value]
     : value.name;
+
+/// The entries of [extensions] that name entity ids, and whether one could not be read: a path
+/// segment that is neither a string nor an index, or an empty text among the `entity_ids`.
+/// Entries without an id (a `max_age` only) are left out.
+({List<EntityIdsAtPath> entries, bool malformed}) decodeEntityIds(
+  pb.GraphqlResponseExtensions extensions,
+) {
+  final List<EntityIdsAtPath> entries = <EntityIdsAtPath>[];
+  for (final pb.DataConnectProperties properties in extensions.dataConnect) {
+    final String? entityId = properties.entityId.isEmpty
+        ? null
+        : properties.entityId;
+    if (entityId == null && properties.entityIds.isEmpty) {
+      continue;
+    }
+    final List<Object> path = <Object>[];
+    for (final pb.Value value in properties.path.values) {
+      final Object? segment = switch (value.whichKind()) {
+        pb.Value_Kind.stringValue => value.stringValue,
+        pb.Value_Kind.numberValue => entityPathSegmentOf(value.numberValue),
+        _ => null,
+      };
+      if (segment == null) {
+        return (entries: const <EntityIdsAtPath>[], malformed: true);
+      }
+      path.add(segment);
+    }
+    if (properties.entityIds.any((String id) => id.isEmpty)) {
+      return (entries: const <EntityIdsAtPath>[], malformed: true);
+    }
+    entries.add(
+      EntityIdsAtPath(
+        path,
+        entityId: entityId,
+        entityIds: List<String>.unmodifiable(properties.entityIds),
+      ),
+    );
+  }
+  return (entries: entries, malformed: false);
+}

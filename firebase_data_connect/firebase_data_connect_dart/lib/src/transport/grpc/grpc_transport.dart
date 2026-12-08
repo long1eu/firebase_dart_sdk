@@ -171,6 +171,7 @@ final class GrpcTransport implements OperationTransport {
       return _decode(
         response.hasData() ? response.data : null,
         response.errors,
+        response.hasExtensions() ? response.extensions : null,
       );
     }
     if (response is pb.ExecuteMutationResponse) {
@@ -182,15 +183,26 @@ final class GrpcTransport implements OperationTransport {
     return WireFailure(RpcStatus.internal);
   }
 
-  /// Decodes a response's [data] and [errors]; a value the value rules refuse is
-  /// `invalid-response`.
-  WireResult _decode(pb.Struct? data, List<pb.GraphqlError> errors) {
+  /// Decodes a response's [data] and [errors], and the entity ids of a query's [extensions]; a
+  /// value the value rules refuse is `invalid-response`. A mutation's extensions are not read
+  /// (docs/data_connect_entity_cache.md, section 3).
+  WireResult _decode(
+    pb.Struct? data,
+    List<pb.GraphqlError> errors, [
+    pb.GraphqlResponseExtensions? extensions,
+  ]) {
     try {
+      final ({List<EntityIdsAtPath> entries, bool malformed}) ids =
+          extensions == null
+          ? (entries: const <EntityIdsAtPath>[], malformed: false)
+          : decodeEntityIds(extensions);
       return WireResponse(
         data: data == null ? null : decodeStruct(data),
         errors: <GraphqlError>[
           for (final pb.GraphqlError error in errors) decodeGraphqlError(error),
         ],
+        entityIds: ids.entries,
+        entityIdsMalformed: ids.malformed,
       );
     } on FormatException {
       return WireFailure(RpcStatus.internal, invalidResponse: true);

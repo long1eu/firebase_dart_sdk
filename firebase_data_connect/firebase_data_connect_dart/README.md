@@ -11,8 +11,8 @@ source; it has not run against a production service yet. The production verifica
 (`tool/verify_production_data_connect/`) will check a real project, only after the owner's approval; its program,
 `tool/verify_production.dart`, is not written yet.
 
-Not built: server-pushed (realtime) subscriptions and the normalised entity cache. There is an optional cache of
-whole query results ([The cache](#the-cache)). See [Limits](#limits).
+Not built: server-pushed (realtime) subscriptions. There is an optional cache of query results
+([The cache](#the-cache)), which shares entities between results when a response names them. See [Limits](#limits).
 
 ## Install
 
@@ -150,7 +150,9 @@ What to know before relying on it (the [guide](https://github.com/long1eu/fireba
 - To keep the cache across restarts on the Dart VM and in Flutter, add
   [`firebase_data_connect_dart_sqlite`](https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_data_connect/firebase_data_connect_dart_sqlite)
   and pass `store: sqliteCacheStore(directory)`. Its files are clear text. On the web the cache is in memory only.
-- It caches whole results, not entities: a mutation does not update a cached list.
+- When a response names its entities (`extensions.dataConnect`), each is kept once per user and the other cached
+  results that hold it show its newer value; the emulator sends none, so there results are cached whole. This
+  metadata has not been measured from production. A mutation does not update a cached list.
 
 ## The emulator
 
@@ -245,7 +247,7 @@ Differences from FlutterFire that matter to generated code:
 - `QueryRef.subscribe()` exists, but in 0.1.0 it emits only the results this instance fetched (the first call
   fetches once, and every later `execute()` of the same query feeds the listeners). The first `subscribe()` of an
   instance logs that server push is not supported.
-- `cacheSettings` turns on [the cache](#the-cache) of whole query results, not FlutterFire's entity cache.
+- `cacheSettings` turns on [the cache](#the-cache).
   `CacheStorage.persistent` (the default off the web) uses the store in `FirebaseDataConnect.persistentCacheStore`;
   while that is null the cache is in memory and one warning is logged. `cacheOnly` on a miss throws
   `DataConnectError` with the code `cacheMiss`.
@@ -284,9 +286,9 @@ call retried after `unauthenticated` can take up to twice that.
 - A call retried after `unauthenticated` can take up to twice `requestTimeout`.
 - `QueryRef.subscribe()` emits only results this instance fetched, not changes made elsewhere.
 - Generated code on the VM needs the rewrite command after every `firebase dataconnect:sdk:generate`.
-- The cache holds whole query results per user, bounded at 16 MiB of JSON text per user in memory. It is not an
-  entity cache, it is not persistent without `firebase_data_connect_dart_sqlite`, and it never sees a change made
-  by another instance or device.
+- The cache holds query results per user, bounded at 16 MiB of JSON text per user in memory. It shares entities
+  only when a response names them (not against the emulator), it is not persistent without
+  `firebase_data_connect_dart_sqlite`, and it never sees a change made by another instance or device.
 - No `Vector` values (the generator refuses them as well).
 - The error extensions of a GraphQL error come from the copied protos on the VM and from the JSON body on the web,
   so a key newer than the protos appears on the web only.

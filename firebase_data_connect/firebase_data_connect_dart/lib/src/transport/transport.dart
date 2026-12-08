@@ -145,14 +145,49 @@ sealed class WireResult {
 
 /// The server answered with transport status OK.
 final class WireResponse extends WireResult {
-  /// A response with [data] and [errors].
-  const WireResponse({this.data, required this.errors});
+  /// A response with [data], [errors] and the entity ids of its `extensions.dataConnect`.
+  const WireResponse({
+    this.data,
+    required this.errors,
+    this.entityIds = const <EntityIdsAtPath>[],
+    this.entityIdsMalformed = false,
+  });
 
   /// The `data` object, with data depth at most 100; null when absent or JSON null.
   final Map<String, Object?>? data;
 
   /// The GraphQL errors; empty when there are none.
   final List<GraphqlError> errors;
+
+  /// The entries of `extensions.dataConnect` that name an entity id, in the order sent; empty
+  /// when the response has none (the emulator sends none).
+  final List<EntityIdsAtPath> entityIds;
+
+  /// True when `extensions.dataConnect` was there but not of the expected shape. The response is
+  /// still the caller's; the cache stores nothing of it.
+  final bool entityIdsMalformed;
+}
+
+/// One entry of a response's `extensions.dataConnect` that names entities
+/// (docs/data_connect_entity_cache.md, section 1). Its `max_age` and `action` are not read.
+@immutable
+final class EntityIdsAtPath {
+  /// An entry at [path] with [entityId] or [entityIds].
+  const EntityIdsAtPath(
+    this.path, {
+    this.entityId,
+    this.entityIds = const <String>[],
+  });
+
+  /// Where under `data` it applies: field names (`String`) and list indexes (`int`); empty for
+  /// the root.
+  final List<Object> path;
+
+  /// The id of the object at [path]; null when absent or empty (the proto3 default).
+  final String? entityId;
+
+  /// The ids of the elements of the list at [path], by index; empty when absent.
+  final List<String> entityIds;
 }
 
 /// The attempt failed: a status other than OK, or a response that could not be read.

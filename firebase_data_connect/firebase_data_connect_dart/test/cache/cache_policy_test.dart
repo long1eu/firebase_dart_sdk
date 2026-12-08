@@ -915,18 +915,35 @@ final class _RecordingPartition implements CachePartition {
   }
 
   @override
-  List<String> write(String key, CacheEntry entry) {
-    _store.names.add(key);
+  Map<String, StoredEntity> readEntities(List<String> keys) {
     _check();
-    keys.add(key);
-    return _inner.write(key, entry);
+    return _inner.readEntities(keys);
   }
 
   @override
-  void delete(String key) {
+  CacheWriteResult write(
+    String key,
+    CacheEntry entry, {
+    Map<String, Map<String, Object?>> entities =
+        const <String, Map<String, Object?>>{},
+    Map<String, String> ownWriteIds = const <String, String>{},
+  }) {
+    _store.names.add(key);
+    _check();
+    keys.add(key);
+    return _inner.write(
+      key,
+      entry,
+      entities: entities,
+      ownWriteIds: ownWriteIds,
+    );
+  }
+
+  @override
+  List<String> delete(String key) {
     _check();
     keys.remove(key);
-    _inner.delete(key);
+    return _inner.delete(key);
   }
 
   @override

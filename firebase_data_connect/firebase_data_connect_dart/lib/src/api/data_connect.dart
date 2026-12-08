@@ -938,7 +938,25 @@ final class DataConnect {
     if (!asMade) {
       return;
     }
-    cache.write(partition, generation, operationId, data, fetchTime, sequence);
+    final List<String> changed = cache.write(
+      partition,
+      generation,
+      operationId,
+      data,
+      fetchTime,
+      sequence,
+      entityIds: sent.response.entityIds,
+      entityIdsMalformed: sent.response.entityIdsMalformed,
+    );
+    if (changed.isNotEmpty) {
+      // Other results that share an entity with this one now read its new values: their
+      // streams get them, as upstream republishes them (docs/data_connect_entity_cache.md).
+      subscriptions.refreshFromCache(
+        changed.toSet(),
+        (String id, int sequence) =>
+            cache.readRewritten(partition, id, sequence),
+      );
+    }
   }
 
   /// Closes the connection. The cache is closed and its stored results are kept.

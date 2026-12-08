@@ -32,8 +32,8 @@ abstract class StoreHarness {
   /// runs of a program get of one directory.
   CacheStore store();
 
-  /// The stored texts of every partition that exists, by a name that ends with
-  /// `-<partitionNameOf(uid)>`.
+  /// The stored texts of every partition that exists (results, then entities), by a name that
+  /// ends with `-<partitionNameOf(uid)>`.
   Map<String, List<String>> dump();
 
   /// Removes what the harness made.

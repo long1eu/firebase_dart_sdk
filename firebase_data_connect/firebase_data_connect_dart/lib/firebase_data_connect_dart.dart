@@ -28,8 +28,10 @@ export 'package:firebase_data_connect_dart/src/cache/cache_store.dart'
         CacheSettings,
         CacheStore,
         CacheStoreException,
+        CacheWriteResult,
         DataSource,
-        FetchPolicy;
+        FetchPolicy,
+        StoredEntity;
 export 'package:firebase_data_connect_dart/src/errors.dart'
     show
         DataConnectException,
