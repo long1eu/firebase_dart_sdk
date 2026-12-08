@@ -131,7 +131,12 @@ sequenceDiagram
   new identity (a listener the new user may not read fails with `permission-denied`), and the
   writes a user made while offline stay in the queue of that user until that user is signed in
   again. `signIn...()` and `signOut()` complete after Firestore has heard about the change, so a
-  write issued right after them belongs to the new user.
+  write issued right after them belongs to the new user. The listeners hear about a change in the
+  step in which `currentUser` changes, before the session is written to the storage or deleted
+  from it: a sign-in is visible before its future completes, and `await signOut()` before telling
+  the user it is done. When the storage fails to write the session, the sign-in throws a
+  `FirebaseAuthSessionNotSavedException` (`session-not-saved`) with the user signed in for this
+  run, and an older stored session is deleted so that the previous user does not come back.
 - **A session that ended on the backend** (account deleted or disabled, refresh token revoked)
   signs the user out at the next refresh; `userChanges` emits null.
 - **Request headers** are those of the JS SDK: `X-Client-Version`
@@ -159,6 +164,10 @@ sequenceDiagram
   the current user). `auth.currentUser` and `auth.uid` are synchronous; `await auth.authStateReady()` waits for a
   `restore()` in progress. `beforeAuthStateChanged(callback)` can veto a sign-in or sign-out (`login-blocked`),
   and `updateCurrentUser(user)` continues the session of a user of another `FirebaseAuth`.
+  When a listener of `authStateChanges` or `idTokenChanges` signs out or switches the user, a later listener of
+  the same event already sees the new `currentUser` while the token event is still queued. A Realtime Database
+  write issued there goes out under the previous credential. Issue requests for the new state from a listener of
+  the new state's event.
 - **The user** (`User`, as in FlutterFire): `uid`, `email`, `emailVerified`, `isAnonymous`,
   `displayName`, `photoURL`, `phoneNumber`, `tenantId`, `metadata` (creation and last sign-in time) and
   `providerData`. Like the JS SDK, every sign-in reads the account (`accounts:lookup`) before it completes. The
