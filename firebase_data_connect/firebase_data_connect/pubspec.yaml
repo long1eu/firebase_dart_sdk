@@ -1,0 +1,58 @@
+name: firebase_data_connect
+description: >-
+  Unofficial override of FlutterFire's firebase_data_connect: generated Data
+  Connect code runs unchanged on firebase_data_connect_dart, the pure-Dart
+  client, on Linux, Windows and macOS (and any other platform of the app).
+version: 0.1.0
+# Taken from git through dependency_overrides only (decision D11 of
+# docs/data_connect_decisions.md): the name belongs to FlutterFire on pub.dev.
+publish_to: none
+homepage: https://github.com/long1eu/firebase_dart_sdk
+repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_data_connect/firebase_data_connect
+issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
+
+environment:
+  sdk: ^3.8.0
+  flutter: '>=3.32.0'
+
+# On Linux firebase_core has no implementation: Flutter calls
+# FirebaseDataConnectDart.registerWith before main(), which installs a small
+# pure-Dart one (the same rule as every FlutterFire adapter of this
+# repository). Nothing is registered on the other platforms. The class is in
+# a library of its own, so that the library that generated code imports keeps
+# FlutterFire's names only.
+flutter:
+  plugin:
+    platforms:
+      linux:
+        dartPluginClass: FirebaseDataConnectDart
+        dartFileName: firebase_data_connect_dart_setup.dart
+
+dependencies:
+  # An app takes this package from git, where pubspec_overrides.yaml is not
+  # read: these resolve from pub.dev. Inside the repository
+  # pubspec_overrides.yaml points them at the sibling packages.
+  firebase_app_dart: ^0.3.0
+  # The range of FlutterFire's firebase_data_connect 0.4.2.
+  firebase_core: ^5.1.0
+  firebase_core_platform_interface: ^8.1.1
+  # The FlutterFire-shaped library (flutterfire.dart) and the protected
+  # FirebaseDataConnect.forApp constructor, both since 0.1.0.
+  firebase_data_connect_dart: ^0.1.1
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  # The packages that the snippets of the README name
+  # (test/readme_snippets_test.dart). Resolved from the sibling directories
+  # through pubspec_overrides.yaml.
+  cloud_firestore_dart_flutterfire: ^0.1.9
+  firebase_app_check: ^0.5.2
+  firebase_auth_dart_platform: ^0.4.0
+  flutter_test:
+    sdk: flutter
+  # The fake Data Connect server of test/generated_code_test.dart. The
+  # versions of firebase_data_connect_dart.
+  grpc: '>=5.2.1 <5.3.0'
+  lints: ^6.1.0
+  protobuf: ^6.1.0

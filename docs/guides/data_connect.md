@@ -376,8 +376,10 @@ Where it differs from FlutterFire (the full list is in [data_connect_parity.md](
 - `FirebaseDataConnect` does not expose `cachedInstances`, `auth`, `appCheck`, `transport`, `transportOptions`,
   `options`, `cacheManager`, `checkTransport()` or `checkAndInitializeCache()`.
 
-A Flutter app can instead use the override package named `firebase_data_connect` (a later release of this
-repository), which lets the generated code compile unchanged.
+A Flutter app can instead use the override package named `firebase_data_connect`, which lets the generated code
+compile unchanged and takes the FlutterFire `FirebaseApp`. It is not on pub.dev (the name is FlutterFire's): add it
+under `dependency_overrides` from git, as its
+[README](../../firebase_data_connect/firebase_data_connect/README.md) shows.
 
 ## On the web
 

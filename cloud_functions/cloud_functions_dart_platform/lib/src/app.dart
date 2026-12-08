@@ -1,6 +1,7 @@
 // Copies of this file (same code; doc comments may differ):
 //   cloud_firestore/cloud_firestore_dart_platform/lib/src/app.dart
 //   firebase_storage/firebase_storage_dart_platform/lib/src/app.dart
+//   firebase_data_connect/firebase_data_connect/lib/src/app.dart
 // A fix here must be made in each copy.
 
 import 'dart:async';

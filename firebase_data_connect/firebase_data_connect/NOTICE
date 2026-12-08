@@ -1,0 +1,15 @@
+firebase_data_connect (the override package of firebase_dart_sdk)
+Copyright 2026 Razvan Lung (long1eu) and contributors.
+
+This package takes the name of the FlutterFire firebase_data_connect plugin
+(Copyright 2024 Google LLC, Apache License 2.0) so that code written for it,
+such as the output of the Data Connect generator, compiles unchanged. It does
+not copy FlutterFire's code: the API it offers is that of the flutterfire.dart
+library of firebase_data_connect_dart, an unofficial pure-Dart client of
+Firebase Data Connect. It depends on firebase_core and
+firebase_core_platform_interface (BSD 3-Clause license).
+
+This package is not affiliated with, endorsed by or supported by Google LLC or
+Firebase. "Firebase" is a trademark of Google LLC.
+
+Licensed under the Apache License, Version 2.0; see the LICENSE file.

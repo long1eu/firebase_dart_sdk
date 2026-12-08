@@ -266,7 +266,9 @@ done
 # firebase_auth_secure_storage_flutter has unit tests only (a fake of the plugin's channel);
 # secure_flow_flutter has unit tests only (a fake of its Apple channel; its XCTests and builds run
 # in the CI job "secure-flow-flutter-apple"); so has secure_flow_flutter_facebook (a fake of its
-# Facebook channel); google_sign_in_dartio has unit tests only (an in-memory Store, no browser).
+# Facebook channel); google_sign_in_dartio has unit tests only (an in-memory Store, no browser);
+# firebase_data_connect (the override package) compiles the generated-code fixtures of
+# firebase_data_connect_dart and runs them against a fake gRPC service, no emulator.
 for entry in "cloud_firestore_dart_flutterfire|cloud_firestore/cloud_firestore_dart_flutterfire" \
   "cloud_firestore_dart_platform|cloud_firestore/cloud_firestore_dart_platform" \
   "firebase_auth_dart_platform|firebase_auth/firebase_auth_dart_platform" \
@@ -281,7 +283,8 @@ for entry in "cloud_firestore_dart_flutterfire|cloud_firestore/cloud_firestore_d
   "google_sign_in_dartio|google_sign_in/google_sign_in_dartio" \
   "firebase_app_identity|firebase_core/firebase_app_identity" \
   "firebase_flutter_dart|firebase_core/firebase_flutter_dart" \
-  "firebase_desktop_dart|firebase_core/firebase_desktop_dart"; do
+  "firebase_desktop_dart|firebase_core/firebase_desktop_dart" \
+  "firebase_data_connect|firebase_data_connect/firebase_data_connect"; do
   IFS='|' read -r name dir <<<"$entry"
   if [ $# -gt 0 ] && ! printf '%s\n' "$@" | grep -qx "$name"; then continue; fi
   echo "=== $name ==="

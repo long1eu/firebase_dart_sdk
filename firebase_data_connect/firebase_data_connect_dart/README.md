@@ -166,8 +166,9 @@ and `package:flutter/foundation.dart`. Two ways to run it with this package:
    `package:meta/meta.dart`, and refuses (exit 1, nothing written) when a file imports another `package:flutter/`
    library. It is idempotent; `--check` writes nothing and exits 1 when a file would change. The app depends on
    `firebase_data_connect_dart` and `meta`.
-2. **In a Flutter app**: an override package named `firebase_data_connect` (a later release of this repository)
-   lets the generated code compile unchanged.
+2. **In a Flutter app**: the override package named `firebase_data_connect`
+   ([firebase_data_connect/firebase_data_connect](../firebase_data_connect/README.md)), added from git under
+   `dependency_overrides`, lets the generated code compile unchanged and maps the FlutterFire `FirebaseApp`.
 
 `package:firebase_data_connect_dart/flutterfire.dart` provides the symbols the generator uses with FlutterFire
 0.4.2's names (`FirebaseDataConnect`, `ConnectorConfig`, `CallerSDKType`, `QueryRef`, `MutationRef`,
