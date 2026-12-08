@@ -124,28 +124,29 @@ abstract interface class CachePartition {
   /// The entry stored under [key], or null.
   CacheEntry? read(String key);
 
-  /// The stored fields of the entities under [keys] as JSON object texts, by key; a key without
-  /// an entity is left out.
-  Map<String, String> readEntities(List<String> keys);
+  /// The stored entities under [keys], by key; a key without an entity is left out.
+  Map<String, StoredEntity> readEntities(List<String> keys);
 
   /// Stores [entry] under [key], replacing what is there, in one transaction:
   ///
   /// - merges each of [entities] (fields by entity key) into the stored entity of its key, field
-  ///   by field, the new values over the old, and makes [key] refer to exactly these entities;
+  ///   by field, the new values over the old, records [CacheEntry.writeId] of [entry] as the
+  ///   entity's `writeId`, and makes [key] refer to exactly these entities;
   /// - removes the entries fetched longest ago ([CacheEntry.fetchedAtMs]), never [key], while
   ///   the entries and entities together are larger than the bound, and every entity no entry
   ///   refers to any more.
   ///
-  /// Returns the keys of the entries it removed, and of the other entries that refer to one of
-  /// [entities] (their data changed).
+  /// Returns the keys of the entries and of the entities it removed, and of the other entries
+  /// that refer to one of [entities] (their data changed).
   CacheWriteResult write(
     String key,
     CacheEntry entry, {
     Map<String, Map<String, Object?>> entities,
   });
 
-  /// Removes the entry under [key], if any, and the entities only it referred to.
-  void delete(String key);
+  /// Removes the entry under [key], if any, and the entities only it referred to; returns the
+  /// keys of those entities.
+  List<String> delete(String key);
 
   /// Removes every entry and every entity.
   void clear();
@@ -163,9 +164,16 @@ typedef CacheWriteResult = ({
   /// The entries removed to keep the bound.
   List<String> removed,
 
+  /// The entities removed because no entry refers to them any more.
+  List<String> removedEntities,
+
   /// The other entries that refer to an entity the write merged into.
   List<String> changed,
 });
+
+/// One stored entity: its fields as a JSON object text, and the [CacheEntry.writeId] of the
+/// write that last merged into it.
+typedef StoredEntity = ({String json, String writeId});
 
 /// One cached result.
 @immutable
@@ -190,8 +198,9 @@ final class CacheEntry {
   /// an entry fresh.
   final int fetchedAtMs;
 
-  /// A random text the writer chose for this write. The client that wrote an entry recognises
-  /// it by this, so an entry another process stored under the same key is not taken for its own.
+  /// A random text the writer chose for this write, unique across instances and processes. The
+  /// client that wrote an entry recognises it by this, so an entry another process stored under
+  /// the same key is not taken for its own; the entities of the write carry it too.
   final String writeId;
 
   /// The size of the entry for the bound of its partition: the length of [dataJson] and

@@ -915,7 +915,7 @@ final class _RecordingPartition implements CachePartition {
   }
 
   @override
-  Map<String, String> readEntities(List<String> keys) {
+  Map<String, StoredEntity> readEntities(List<String> keys) {
     _check();
     return _inner.readEntities(keys);
   }
@@ -934,10 +934,10 @@ final class _RecordingPartition implements CachePartition {
   }
 
   @override
-  void delete(String key) {
+  List<String> delete(String key) {
     _check();
     keys.remove(key);
-    _inner.delete(key);
+    return _inner.delete(key);
   }
 
   @override

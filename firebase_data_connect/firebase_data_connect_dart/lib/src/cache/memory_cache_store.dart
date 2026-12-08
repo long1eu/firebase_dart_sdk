@@ -78,11 +78,15 @@ final class _Rows {
 
   /// The entries that refer to each entity.
   final Map<String, Set<String>> entriesOf = <String, Set<String>>{};
+
+  /// The write id of the write that last merged into each entity.
+  final Map<String, String> writerOf = <String, String>{};
   int size = 0;
 
   void clear() {
     entries.clear();
     entities.clear();
+    writerOf.clear();
     entitiesOf.clear();
     entriesOf.clear();
     size = 0;
@@ -100,10 +104,12 @@ final class _MemoryPartition implements CachePartition {
   CacheEntry? read(String key) => _rows.entries[key];
 
   @override
-  Map<String, String> readEntities(List<String> keys) => <String, String>{
-    for (final String key in keys)
-      if (_rows.entities[key] case final String text) key: text,
-  };
+  Map<String, StoredEntity> readEntities(List<String> keys) =>
+      <String, StoredEntity>{
+        for (final String key in keys)
+          if (_rows.entities[key] case final String text)
+            key: (json: text, writeId: _rows.writerOf[key]!),
+      };
 
   @override
   CacheWriteResult write(
@@ -122,8 +128,10 @@ final class _MemoryPartition implements CachePartition {
       final String text = jsonEncode(merged);
       _rows.size += text.length - (old?.length ?? 0);
       _rows.entities[entityKey] = text;
+      _rows.writerOf[entityKey] = entry.writeId;
       _rows.entriesOf.putIfAbsent(entityKey, () => <String>{});
     });
+    final List<String> removedEntities = <String>[];
     final Set<String>? replaced = _deleteEntry(key);
     _rows.entries[key] = entry;
     _rows.size += entry.sizeBytes;
@@ -135,7 +143,7 @@ final class _MemoryPartition implements CachePartition {
     }
     // Entities only the replaced entry referred to.
     if (replaced != null) {
-      _dropUnreferenced(replaced);
+      removedEntities.addAll(_dropUnreferenced(replaced));
     }
     final List<String> removed = <String>[];
     while (_rows.size > _maxSizeBytes) {
@@ -152,7 +160,7 @@ final class _MemoryPartition implements CachePartition {
       if (oldest == null) {
         break;
       }
-      delete(oldest);
+      removedEntities.addAll(delete(oldest));
       removed.add(oldest);
     }
     if (_rows.size > _maxSizeBytes) {
@@ -167,15 +175,17 @@ final class _MemoryPartition implements CachePartition {
     changed
       ..remove(key)
       ..removeAll(removed);
-    return (removed: removed, changed: changed.toList());
+    return (
+      removed: removed,
+      removedEntities: removedEntities,
+      changed: changed.toList(),
+    );
   }
 
   @override
-  void delete(String key) {
+  List<String> delete(String key) {
     final Set<String>? entities = _deleteEntry(key);
-    if (entities != null) {
-      _dropUnreferenced(entities);
-    }
+    return entities == null ? const <String>[] : _dropUnreferenced(entities);
   }
 
   /// Removes the entry under [key] and its links; returns the entities it referred to.
@@ -193,17 +203,22 @@ final class _MemoryPartition implements CachePartition {
     return entities;
   }
 
-  void _dropUnreferenced(Iterable<String> candidates) {
+  /// Removes those of [candidates] no entry refers to; returns their keys.
+  List<String> _dropUnreferenced(Iterable<String> candidates) {
+    final List<String> dropped = <String>[];
     for (final String entityKey in candidates.toList()) {
       final Set<String>? entries = _rows.entriesOf[entityKey];
       if (entries == null || entries.isEmpty) {
         _rows.entriesOf.remove(entityKey);
+        _rows.writerOf.remove(entityKey);
         final String? text = _rows.entities.remove(entityKey);
         if (text != null) {
           _rows.size -= text.length;
+          dropped.add(entityKey);
         }
       }
     }
+    return dropped;
   }
 
   @override

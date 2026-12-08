@@ -354,11 +354,11 @@ void entitySuite(String storeName, StoreHarness Function() newHarness) {
         },
       );
       expect(
-        jsonDecode(b.readEntities(<String>[entity])[entity]!),
+        jsonDecode(b.readEntities(<String>[entity])[entity]!.json),
         <String, Object?>{'title': 'of B'},
       );
       expect(
-        jsonDecode(a.readEntities(<String>[entity])[entity]!),
+        jsonDecode(a.readEntities(<String>[entity])[entity]!.json),
         <String, Object?>{'secret': 'of A'},
       );
     });
@@ -548,10 +548,128 @@ void entitySuite(String storeName, StoreHarness Function() newHarness) {
         ].fold(0, (int sum, String text) => sum + text.length);
         expect(size, lessThanOrEqualTo(300), reason: 'after write $i');
         expect(
-          jsonDecode(partition.readEntities(<String>[entity])[entity]!),
+          jsonDecode(partition.readEntities(<String>[entity])[entity]!.json),
           containsPair('f$i', 'x' * 54),
         );
       }
+    });
+
+    // R1 of the re-check: an entity under an inline list of an entity stays inline.
+    test('a row of an inline list of an entity never pairs with an entity of '
+        'another response', () async {
+      final DataConnect dc = client(appWith(IdentityAuth('A')));
+      final Map<String, Object?> credits = <String, Object?>{
+        'movie': <String, Object?>{
+          'id': 'm1',
+          'credits': <Object?>[
+            <String, Object?>{
+              'role': 'director',
+              'person': <String, Object?>{'id': 'p1', 'name': 'Scott'},
+            },
+            <String, Object?>{
+              'role': 'actor',
+              'person': <String, Object?>{'id': 'p2', 'name': 'Weaver'},
+            },
+          ],
+        },
+      };
+      transport
+        ..answer('Credits', credits, const <EntityIdsAtPath>[
+          EntityIdsAtPath(<Object>['movie'], entityId: 'ENTITY-MOVIE-1'),
+          EntityIdsAtPath(<Object>[
+            'movie',
+            'credits',
+            0,
+            'person',
+          ], entityId: 'ENTITY-PERSON-1'),
+          EntityIdsAtPath(<Object>[
+            'movie',
+            'credits',
+            1,
+            'person',
+          ], entityId: 'ENTITY-PERSON-2'),
+        ])
+        // The same movie, its credits in the other order and without the persons.
+        ..answer(
+          'Roles',
+          <String, Object?>{
+            'movie': <String, Object?>{
+              'id': 'm1',
+              'credits': <Object?>[
+                <String, Object?>{'role': 'actor'},
+                <String, Object?>{'role': 'director'},
+              ],
+            },
+          },
+          const <EntityIdsAtPath>[
+            EntityIdsAtPath(<Object>['movie'], entityId: 'ENTITY-MOVIE-1'),
+          ],
+        );
+      await fetch(dc, 'Credits');
+      expect(await cached(dc, 'Credits'), credits);
+      await fetch(dc, 'Roles');
+      expect(
+        await cached(dc, 'Credits'),
+        isNull,
+        reason: 'a miss, never {role: actor, person: Scott}',
+      );
+    });
+
+    // R2 of the re-check: another writer may end the freshness of a result here, never make
+    // its data fresh.
+    group('two instances of one user on one store:', () {
+      test('an entity another instance wrote makes a result here not fresh; '
+          'cacheOnly still answers', () async {
+        final FirebaseApp app = appWith(IdentityAuth('A'));
+        final DataConnect one = client(app);
+        final DataConnect two = client(app);
+        transport
+          ..answer('GetMovie', getMovie('one'), getMovieIds)
+          ..answer('ListMovies', listMovies(title0: 'two'), listMoviesIds);
+        await fetch(one, 'GetMovie');
+        final int before = transport.count;
+        expect(
+          (await ownerQuery(one, name: 'GetMovie').execute()).source,
+          DataSource.cache,
+          reason: 'fresh while only this instance wrote its entity',
+        );
+        expect(transport.count, before);
+
+        await fetch(two, 'ListMovies');
+        final QueryResult<Map<String, Object?>, Map<String, Object?>> answer =
+            await ownerQuery(one, name: 'GetMovie').execute();
+        expect(answer.source, DataSource.server);
+        expect(transport.count, before + 2);
+        expect(await cached(one, 'GetMovie'), isNotNull);
+      });
+
+      test('a response of another instance that started before a mutation '
+          'here never shows in a result fresh here', () async {
+        final FirebaseApp app = appWith(IdentityAuth('A'));
+        final DataConnect one = client(app);
+        final DataConnect two = client(app);
+        transport
+          ..answer('ListMovies', listMovies(title0: 'old'), listMoviesIds)
+          ..answer('GetMovie', getMovie('new'), getMovieIds)
+          ..answer('Rename', <String, Object?>{'ok': true});
+        final Completer<void> held = transport.hold('ListMovies');
+        final Future<Map<String, Object?>> straddling = fetch(
+          two,
+          'ListMovies',
+        );
+        await settle();
+        await one.executeMutation('Rename');
+        await fetch(one, 'GetMovie');
+        held.complete();
+        await straddling;
+
+        final int sent = transport.count;
+        final QueryResult<Map<String, Object?>, Map<String, Object?>> answer =
+            await ownerQuery(one, name: 'GetMovie').execute();
+        expect(answer.source, DataSource.server);
+        expect(answer.data, getMovie('new'));
+        expect(transport.count, sent + 1);
+      });
     });
 
     // F4 of the review: a provider without a user that gets a token is not "nobody".

@@ -45,7 +45,8 @@ final class EntityMismatch implements Exception {
 /// An object that is the value of a field and has an id is an entity. A list that is the value
 /// of a field is a list of entities when every element has an id; otherwise it stays inline. The
 /// root and the direct elements of lists are never tested themselves; the search goes on inside
-/// entities. Entries with an empty path are skipped, as on Android.
+/// entities, but not into an inline list inside an entity, which is kept whole. Entries with an
+/// empty path are skipped, as on Android.
 ///
 /// Throws [EntityMismatch] when an entry does not fit [data]: a path that leads nowhere, an
 /// `entityId` at something that is not an object, `entityIds` at something that is not a list
@@ -92,7 +93,11 @@ NormalisedResult? normaliseResult(
     return null;
   }
   final _Pruner pruner = _Pruner(idByPath, keyOf);
-  final Map<String, Object?> skeleton = pruner.map(data, <Object>[]);
+  final Map<String, Object?> skeleton = pruner.map(
+    data,
+    <Object>[],
+    inEntity: false,
+  );
   if (pruner.refs.isEmpty) {
     return null;
   }
@@ -346,18 +351,23 @@ final class _Pruner {
 
   String? _idAt(List<Object> path) => _idByPath[_pathKey(path)];
 
-  Map<String, Object?> map(Map<String, Object?> value, List<Object> path) {
+  /// [value] at [path] without its entities. [inEntity] is true inside the fields of an entity.
+  Map<String, Object?> map(
+    Map<String, Object?> value,
+    List<Object> path, {
+    required bool inEntity,
+  }) {
     final Map<String, Object?> kept = <String, Object?>{};
     value.forEach((String field, Object? child) {
       final List<Object> childPath = <Object>[...path, field];
       if (child is Map<String, Object?>) {
         final String? id = _idAt(childPath);
         if (id == null) {
-          kept[field] = map(child, childPath);
+          kept[field] = map(child, childPath, inEntity: inEntity);
         } else {
           refs.add(<String, Object?>{
             'p': childPath,
-            ..._entity(id, map(child, childPath)),
+            ..._entity(id, map(child, childPath, inEntity: true)),
           });
         }
       } else if (child is List<Object?>) {
@@ -368,11 +378,20 @@ final class _Pruner {
             placements.add(
               _entity(
                 _idAt(elementPath)!,
-                map(child[i]! as Map<String, Object?>, elementPath),
+                map(
+                  child[i]! as Map<String, Object?>,
+                  elementPath,
+                  inEntity: true,
+                ),
               ),
             );
           }
           refs.add(<String, Object?>{'p': childPath, 'l': placements});
+        } else if (inEntity) {
+          // An inline list of an entity is stored inside the entity, and the next writer
+          // replaces it whole, maybe in another order. An entity cut out from under it would keep
+          // a place by index in this result and pair with another row: it stays inline instead.
+          kept[field] = child;
         } else {
           kept[field] = list(child, childPath);
         }
@@ -383,13 +402,15 @@ final class _Pruner {
     return kept;
   }
 
+  /// [value] at [path], an inline list of the result's own (not inside an entity), without its
+  /// entities.
   List<Object?> list(List<Object?> value, List<Object> path) => <Object?>[
     for (int i = 0; i < value.length; i++)
       switch (value[i]) {
         final Map<String, Object?> element => map(element, <Object>[
           ...path,
           i,
-        ]),
+        ], inEntity: false),
         final List<Object?> element => list(element, <Object>[...path, i]),
         final Object? element => element,
       },

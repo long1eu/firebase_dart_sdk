@@ -53,6 +53,10 @@ and without ids is partly normalised there and stays inline here.
   list with one element without an id stays inline whole (A:QueryResultDehydrator.kt:142-161).
 - The root of `data` and the direct elements of a list are never tested themselves (A:util/ProtoPrune.kt,
   `withPrunedDescendants`); the search goes on inside entities, so an entity inside an entity is cut out too.
+  **Departure from Android:** not from under an inline list (no ids) inside an entity. That list is stored in
+  the entity and the next writer replaces it whole, maybe in another order; an entity cut out from under it
+  would keep its place by index in this result and pair with a row of another response (`movie.credits[i]`
+  with `person`). Such a subtree stays inline, whole, in the entity.
 - Two places in one response with the same id merge their fields; then the entity is merged into the stored
   one field by field, new values over old (A:sqlite/DataConnectCacheDatabase.kt:328-366; JS does the same
   per key, J:cache/EntityDataObject.ts:57-66). **Departure from Android:** when the two places carry one
@@ -65,7 +69,8 @@ and without ids is partly normalised there and stays inline here.
   field anywhere, a list of another length, or a scalar where an object or list was (or the reverse) is a
   miss, and the entry is deleted. So when query B selects `stats { likes }` of an entity whose `stats { views }`
   query A received, A's next read is a miss, not a result without `views`. Fields the result did not receive
-  are left out. An alias of a scalar (`t: title` in one query, `t: genre` in another) cannot be told apart by
+  are left out. Two queries that select different parts of one inline object of an entity (`stats { views }`
+  and `stats { likes }`) therefore make each other miss on every fetch: correct, and a cost in hits. An alias of a scalar (`t: title` in one query, `t: genre` in another) cannot be told apart by
   shape; it is an assumption to check with P12, as is that an entity id is unique across types.
 - A rebuilt result has the values it arrived with, or newer ones, up to key order: an entity's field is put
   back after the other keys of its parent.
@@ -110,15 +115,22 @@ after it.
   and request number of the response that last wrote each entity. A response with entities whose request
   started before the current generation (a mutation or a token event since), or before the request that last
   wrote one of its entities, stores nothing: not its result and not its entities, and the older entry of its
-  query is removed. A response without entities is stored as before (it changes no other result). Another
-  process of the same user may still write an entity a fresh result here reads; its writes are not ordered
-  with this instance's.
+  query is removed. A response without entities is stored as before (it changes no other result). Those
+  records are dropped with the entities they name.
+- **Another writer only ends freshness.** Another instance or process of the same user writes into the same
+  partition, and its requests are not ordered with this instance's. So every entity carries, in the store,
+  the write id of the write that last merged into it (random, 128 bits, unique across instances and
+  processes). A result is fresh only when, besides the rules above, each entity it reads carries the write id
+  this partition object last wrote it with: its own write, or a later write of this instance that the rule
+  above ordered. Otherwise `preferCache` asks the server; `cacheOnly` and `subscribe()` still answer with what
+  is stored. This keeps the rule of whole results: data another writer stored is never fresh here.
 - **Size bound.** A partition's size counts each result's skeleton and each entity once, with every field it
   holds. Results fetched longest ago are removed first; an entity no remaining result refers to is removed in
   the same transaction (Android keeps the same link, `entity_query_map`,
   A:sqlite/DataConnectCacheDatabaseMigrator.kt:251-257). When only the new result is left and the bound is
   still passed, its entities are cut back to the fields this write brought (no other result needs the rest),
-  which fits: a write larger than a quarter of the bound is not stored.
+  which fits: a write larger than a quarter of the bound is not stored. Until then, fields that no remaining
+  result reads stay in an entity and count against the bound: a cost in capacity, accepted for now.
 - **Logging.** Nothing of the data, no entity id, no path is logged. (iOS logs whole trees at debug level,
   I:Cache/ResultTreeProcessor.swift; we do not.)
 
@@ -138,11 +150,11 @@ after it.
 
 The file gets `PRAGMA user_version = 2`, with `meta.shape = 'entities'` and three tables: `results`
 (digest key, skeleton JSON, `refs` (where the entities go back; null for a result stored whole),
-`fetched_at_ms`, `size_bytes`, `write_id`), `entities` (digest key, JSON of the merged fields, `size_bytes`) and
+`fetched_at_ms`, `size_bytes`, `write_id`), `entities` (digest key, JSON of the merged fields, `size_bytes`, `write_id` of the last write) and
 `result_entities` (result key, entity key, with an index on the entity key). The links are kept by the
 partition in the same transaction as the rows, without foreign keys.
 
-A file of version 2 is also checked for its four tables and `meta.shape = 'entities'`; one without them is
+A file of version 2 is also checked for its four tables, the `write_id` of `entities` and `meta.shape = 'entities'`; one without them is
 deleted and started empty under the same rule. A schema-1 file is deleted, not converted, by the rule that already exists (`cacheSchemaVersion`: "a cache
 has nothing worth converting"; departure 18: a file of another schema version is deleted). Android migrates
 in place from 1.0.0 to 1.1.0 (A:sqlite/DataConnectCacheDatabaseMigrator.kt:266-291) and iOS refuses any major
@@ -174,3 +186,7 @@ A result and its entities are read in two statements, not one read transaction. 
 same user replaces the result in between and drops an entity only the old version used, this process sees a
 missing entity and deletes the entry, which is now the other process's valid one. This can only lose a cache
 entry, never return wrong data: the next query asks the server.
+
+An entity the other process writes is marked with that process's write id, so a result here that reads it is
+not fresh (section 4); the same holds for two `DataConnect` instances of one app in one process. Pinned by the
+group "two instances of one user on one store" of the entity suite, on the memory store and on one SQLite file.
