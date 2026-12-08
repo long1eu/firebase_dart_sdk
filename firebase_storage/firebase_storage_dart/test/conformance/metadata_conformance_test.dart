@@ -203,14 +203,15 @@ void main() {
     test(
       'md5Hash is written by uploads (after name, as in the mapping) and not by updateMetadata',
       () async {
+        // The MD5 of 'x': a wrong one fails the upload with invalid-checksum.
         const SettableMetadata withHash = SettableMetadata(
-          md5Hash: 'deadbeef',
+          md5Hash: 'ndTkYSaMgDT1yFZOFVxnpg==',
           contentType: 'text/plain',
         );
         await storage.ref('x').putString('x', metadata: withHash);
         expect(
           multipartParts(requests.single).metadata,
-          '{"name":"x","md5Hash":"deadbeef","contentType":"text/plain"}',
+          '{"name":"x","md5Hash":"ndTkYSaMgDT1yFZOFVxnpg==","contentType":"text/plain"}',
         );
         requests.clear();
         await storage.ref('x').updateMetadata(withHash);

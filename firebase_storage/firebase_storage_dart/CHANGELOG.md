@@ -1,3 +1,23 @@
+## Unreleased
+
+### Breaking changes
+
+- Every upload checks the MD5 of its data: `putData`, `putString`, `startUpload`, `startStreamUpload` and
+  `putFile` hash the data as they send it and compare the hash with the `md5Hash` that the server returns
+  for the new object. No official Firebase SDK does this, and the server does not check the `md5Hash` an
+  upload sends. An upload fails with the new code `invalid-checksum` (`StorageErrorCode.invalidChecksum`), as
+  a `FirebaseStorageChecksumException` that carries the `metadata` the server returned (the object is
+  written and not deleted) and the `md5Hash` of the data, when:
+  - the server's `md5Hash` differs (data changed on the way, a file written to during the upload, or a
+    resumed session that holds other bytes than the data passed);
+  - the server returned no `md5Hash` (fail closed; Cloud Storage and its emulator always return it);
+  - `SettableMetadata.md5Hash` is set and is not the hash of the data. Such an upload succeeded before.
+
+  There is no option to turn it off. A range sent again after a failure is hashed once. An upload resumed
+  with `existingSessionUri` reads the bytes the session already has from the data it is given (they are not
+  sent again) to hash them, so a file is read from the start and a stream is read through instead of skipped.
+- `crypto` is now a dependency (pure Dart, also on the web).
+
 ## 0.4.0
 
 - Renamed `Reference.downloadUrl()` to `getDownloadUrl()`, `metadata()` to `getMetadata()`, `getBytes` to `getData` and

@@ -7,7 +7,10 @@ import 'package:firebase_storage_dart/firebase_storage_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:crypto/crypto.dart';
+
 import 'fakes.dart';
+import 'md5_stamp.dart';
 
 /// What a chunk hook can do with a chunk upload: return a response that replaces the normal one (the chunk is
 /// then not stored, unless [FakeUploadServer.store] is called), throw (a network error), or return null to
@@ -15,7 +18,8 @@ import 'fakes.dart';
 typedef ChunkHook =
     FutureOr<http.Response?> Function(int index, Recorded request);
 
-/// An in-memory resumable upload server (one bucket `b`), strict about offsets like production.
+/// An in-memory resumable upload server (one bucket `b`), strict about offsets like production. Its object
+/// resource has the `md5Hash` of the bytes it has, as production computes it.
 final class FakeUploadServer {
   FakeUploadServer({this.chunkHook, this.queryHook});
 
@@ -63,9 +67,10 @@ final class FakeUploadServer {
     }
     final String? protocol = request.headers['x-goog-upload-protocol'];
     if (protocol == 'multipart') {
-      _received.add(_multipartData(request));
+      final List<int> data = _multipartData(request);
+      _received.add(data);
       finalized = true;
-      return _resource();
+      return _resource(data: data);
     }
     if (protocol == 'resumable' && command == 'start') {
       startMetadata = jsonDecode(request.body) as Map<String, Object?>;
@@ -123,20 +128,24 @@ final class FakeUploadServer {
     );
   }
 
-  http.Response _resource({Map<String, String>? headers}) {
+  /// The resource of the object: of [data] for a multipart upload, else of the bytes received.
+  http.Response _resource({Map<String, String>? headers, List<int>? data}) {
+    final List<int> bytes = data ?? _received.toBytes();
     return http.Response(
       jsonEncode(<String, Object?>{
         'bucket': 'b',
         'name': 'f',
         'generation': '1',
         'metageneration': '1',
-        'size': '${_received.length}',
+        'size': '${bytes.length}',
+        'md5Hash': base64Encode(md5.convert(bytes).bytes),
         'contentType':
             startMetadata['contentType'] ?? 'application/octet-stream',
       }),
       200,
       headers: <String, String>{
         'content-type': 'application/json',
+        fakeMd5Header: 'true',
         ...?headers,
       },
     );

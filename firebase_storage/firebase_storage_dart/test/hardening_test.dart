@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:firebase_app_dart/firebase_app_dart.dart';
@@ -331,7 +332,8 @@ void main() {
         md5Hash: 'XUFAKrxLKna5cZ2REBfFkg==',
         contentType: 't/p',
       );
-      await storage.ref('o').putData(Uint8List(1), metadata: metadata);
+      // The MD5 of the data: a wrong one fails the upload with invalid-checksum.
+      await storage.ref('o').putData(utf8.encode('hello'), metadata: metadata);
       await storage.ref('o').updateMetadata(metadata);
       expect(
         requests.first.body,

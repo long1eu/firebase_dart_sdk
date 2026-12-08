@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
+import 'md5_stamp.dart';
+
 int _appCount = 0;
 
 /// A new app with a unique name; delete it in a tearDown.
@@ -107,6 +109,10 @@ final class Recorded {
 
 /// A [FirebaseStorage] whose requests go to [handler] and are recorded in [requests]. The random number is
 /// always 0.5 and the time is [time] (a new [FakeTime] by default).
+///
+/// With [stampMd5] (the default), the responses that complete an upload get the `md5Hash` of the data sent,
+/// as production computes it ([Md5Stamper]), so that a handler can answer a fixed resource. Pass false to
+/// answer exactly what [handler] returns (the tests of the hash check).
 FirebaseStorage storageWith(
   FirebaseApp app,
   Future<http.Response> Function(Recorded request) handler, {
@@ -119,8 +125,10 @@ FirebaseStorage storageWith(
   Duration requestTimeout = const Duration(minutes: 1),
   int? maxUploadChunkSize,
   int maxConcurrentUploads = 8,
+  bool stampMd5 = true,
 }) {
   final FakeTime clock = time ?? FakeTime();
+  final Md5Stamper? stamper = stampMd5 ? Md5Stamper() : null;
   return FirebaseStorage.test(
     app,
     bucket: bucket,
@@ -130,7 +138,7 @@ FirebaseStorage storageWith(
     requestTimeout: requestTimeout,
     maxUploadChunkSize: maxUploadChunkSize,
     maxConcurrentUploads: maxConcurrentUploads,
-    httpClient: MockClient((http.Request request) {
+    httpClient: MockClient((http.Request request) async {
       final Recorded recorded = Recorded(
         request.method,
         request.url,
@@ -138,7 +146,29 @@ FirebaseStorage storageWith(
         request.bodyBytes,
       );
       requests?.add(recorded);
-      return handler(recorded);
+      if (stamper == null) {
+        return handler(recorded);
+      }
+      stamper.request(request.url, request.headers, request.bodyBytes);
+      final http.Response response = await handler(recorded);
+      return http.Response.bytes(
+        stamper.response(
+          request.method,
+          request.url,
+          request.headers,
+          request.bodyBytes,
+          response.statusCode,
+          response.headers,
+          response.bodyBytes,
+        ),
+        response.statusCode,
+        headers: <String, String>{
+          for (final MapEntry<String, String> e in response.headers.entries)
+            if (e.key.toLowerCase() != 'content-length') e.key: e.value,
+        },
+        reasonPhrase: response.reasonPhrase,
+        request: request,
+      );
     }),
     clock: clock.clock,
     random: () => 0.5,

@@ -11,6 +11,7 @@ import '../metadata.dart';
 import '../reference.dart';
 import '../request/requester.dart';
 import '../retry_policy.dart';
+import 'upload_hash.dart';
 import 'upload_source.dart';
 
 /// The state of an [UploadTask].
@@ -116,6 +117,13 @@ enum _Phase { running, pausing, paused, canceling, success, canceled, error }
 /// `StorageRetryPolicy`, or when the next wait would take the waits between the attempts at one chunk past its
 /// `uploadChunk` time (60 seconds by default). A success resets the wait and both times.
 ///
+/// The task hashes the data (MD5) as it sends it and, at the end, compares the hash with the `md5Hash` that
+/// the server returns for the new object; when they differ (or the server returned none, or the `md5Hash` of
+/// the `SettableMetadata` is not that of the data) [result] fails with a `FirebaseStorageChecksumException`
+/// (`invalid-checksum`), and the object stays as written. A range sent again after a failure is hashed once.
+/// A task that resumes a session of an earlier process (`existingSessionUri`) first reads the bytes that the
+/// session already has from the data it was given, to hash them; those bytes are not sent again.
+///
 /// At most `FirebaseStorage.maxConcurrentUploads` uploads of one instance run at once. A task over the limit
 /// waits its turn in [UploadState.running] with 0 bytes; [pause] and [cancel] work while it waits, and a
 /// paused task gives its turn to the next one (it queues again when resumed).
@@ -178,6 +186,9 @@ final class UploadTask {
   /// The size of the data, once known.
   int? _total;
   final SettableMetadata? _metadata;
+
+  /// The MD5 of the data handed to the client so far, by offset.
+  final UploadHasher _hasher = UploadHasher();
   final Completer<FullMetadata> _result = Completer<FullMetadata>();
   final StreamController<UploadProgress> _events =
       StreamController<UploadProgress>.broadcast();
@@ -381,6 +392,9 @@ final class UploadTask {
     if (_needStatus) {
       return _queryStatus();
     }
+    if (_hasher.hashed < _confirmed) {
+      return _hashSessionBytes();
+    }
     if (_needMetadata) {
       return _fetchMetadata();
     }
@@ -415,6 +429,7 @@ final class UploadTask {
   Future<void> _oneShot(int totalBytes) async {
     final Uint8List data = await _read(0, totalBytes);
     _throwIfStopped();
+    _hasher.add(0, data);
     final StorageRequest request = ref.multipartRequest(data, _metadata);
     final int bodyLength = request.body?.length ?? 0;
     final StorageResponse response = await _requester.send(
@@ -429,7 +444,7 @@ final class UploadTask {
             }
           : null,
     );
-    final FullMetadata metadata = ref.metadataOf(response);
+    final FullMetadata metadata = _verify(ref.metadataOf(response));
     _setProgress(totalBytes);
     _succeed(metadata);
   }
@@ -536,7 +551,24 @@ final class UploadTask {
       ),
       abortTrigger: _abortTrigger,
     );
-    _succeed(_checkSize(ref.metadataOf(response)));
+    _succeed(_verify(_checkSize(ref.metadataOf(response))));
+  }
+
+  /// Hashes the bytes that the server has and this task did not send: those of a session from
+  /// `existingSessionUri`, which an earlier process sent. They are read from the source one piece (at most
+  /// [maxChunkSize]) per step, so that a pause or a cancel stops it between two pieces.
+  Future<void> _hashSessionBytes() async {
+    final int offset = _hasher.hashed;
+    final int size = math.min(_confirmed - offset, maxChunkSize);
+    final Uint8List data = await _read(offset, size);
+    _throwIfStopped();
+    if (data.length != size) {
+      throw invalidArgument(
+        'The data stream ended after ${offset + data.length} bytes, before '
+        'the $_confirmed bytes that the upload session already has.',
+      );
+    }
+    _hasher.add(offset, data);
   }
 
   Future<void> _uploadChunk() async {
@@ -568,6 +600,9 @@ final class UploadTask {
       _ => 'upload',
     };
     _sent = math.max(_sent, offset + size);
+    if (data != null) {
+      _hasher.add(offset, data);
+    }
     final StorageResponse response;
     try {
       response = await _requester.send(
@@ -629,7 +664,7 @@ final class UploadTask {
       if (!last) {
         throw _wrongSize(offset + size);
       }
-      _succeed(_checkSize(ref.metadataOf(response)));
+      _succeed(_verify(_checkSize(ref.metadataOf(response))));
     }
   }
 
@@ -646,6 +681,8 @@ final class UploadTask {
             'The data has more than its length of $totalBytes bytes.',
           );
         }
+        // Hashed as it is handed to the client: the server cannot have more than this.
+        _hasher.add(offset + seen - event.length, event);
         yield event;
       }
       if (seen < expected) {
@@ -749,6 +786,18 @@ final class UploadTask {
       throw _wrongSize(size);
     }
     return metadata;
+  }
+
+  /// Checks the hash of the data against the `md5Hash` of [metadata]; see [verifyUploadHash].
+  FullMetadata _verify(FullMetadata metadata) {
+    final int? total = _total;
+    if (total == null || _hasher.hashed != total) {
+      throw internalError(
+        'the upload ended after ${_hasher.hashed} bytes were hashed, of '
+        '${total ?? 'an unknown number of'} bytes.',
+      );
+    }
+    return verifyUploadHash(metadata, _hasher.finish(), _metadata);
   }
 
   FirebaseStorageException _wrongSize(int serverSize) {

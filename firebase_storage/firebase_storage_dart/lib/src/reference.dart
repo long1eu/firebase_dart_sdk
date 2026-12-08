@@ -14,6 +14,7 @@ import 'metadata.dart';
 import 'request/requester.dart';
 import 'string_format.dart';
 import 'upload/multipart.dart';
+import 'upload/upload_hash.dart';
 import 'upload/upload_source.dart';
 import 'upload/upload_task.dart';
 
@@ -274,6 +275,10 @@ final class Reference {
   /// at the same path. The content type is that of [metadata], else `application/octet-stream`.
   ///
   /// It counts toward `FirebaseStorage.maxConcurrentUploads`: over the limit it waits for its turn.
+  ///
+  /// The MD5 of [data] is compared with the `md5Hash` the server returns; when they differ, the call fails
+  /// with a `FirebaseStorageChecksumException` (`invalid-checksum`), and the object stays as written. The
+  /// same goes for [putString] and the upload tasks.
   Future<FullMetadata> putData(
     Uint8List data, {
     SettableMetadata? metadata,
@@ -399,7 +404,7 @@ final class Reference {
     final StorageResponse response = await storage.uploadSlots.run(
       () => _requester.send(multipartRequest(data, metadata)),
     );
-    return metadataOf(response);
+    return verifyUploadHash(metadataOf(response), md5Base64(data), metadata);
   }
 
   /// The multipart upload of [data] with [metadata] (`multipartUpload` of the JS SDK), for `putData`,
