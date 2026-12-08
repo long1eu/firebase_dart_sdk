@@ -4,9 +4,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_database_dart/src/realtime/framing.dart';
-import 'package:firebase_database_dart/src/realtime/transport/ws_channel.dart';
 import 'package:test/test.dart';
 
 import '../util/fake_rtdb_server.dart';

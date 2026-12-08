@@ -1,10 +1,22 @@
 // Owner: lead. Compile-only check of the connection half: references every public symbol of
-// lib/src/realtime (except ws_channel_web.dart, which only compiles for the web, and
-// ws_channel_io.dart, reached through ws_connector.dart) so that a change of a cross-file signature
-// breaks this file at analysis time. Nothing here calls a stub body.
+// lib/src/realtime, and the WebSocket names it takes from _firebase_transport_dart, so that a
+// change of a cross-file signature breaks this file at analysis time. Nothing here calls a stub body.
 @TestOn('vm')
 library;
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show
+        WsBinary,
+        WsChannel,
+        WsClosed,
+        WsConnectException,
+        WsConnectFailure,
+        WsConnector,
+        WsError,
+        WsEvent,
+        WsText,
+        platformWsConnector,
+        wsConnectorSendsHeaders;
 import 'package:firebase_database_dart/src/core/connection/server_actions.dart';
 import 'package:firebase_database_dart/src/realtime/auth_session.dart';
 import 'package:firebase_database_dart/src/realtime/connection.dart';
@@ -21,8 +33,6 @@ import 'package:firebase_database_dart/src/realtime/replay.dart';
 import 'package:firebase_database_dart/src/realtime/request_table.dart';
 import 'package:firebase_database_dart/src/realtime/server_actions_factories.dart';
 import 'package:firebase_database_dart/src/realtime/server_message.dart';
-import 'package:firebase_database_dart/src/realtime/transport/ws_channel.dart';
-import 'package:firebase_database_dart/src/realtime/transport/ws_connector.dart';
 import 'package:test/test.dart';
 
 /// Top-level functions, constructors (as tear-offs), types and constants.
@@ -152,7 +162,7 @@ final List<Object?> _topLevel = <Object?>[
   decodeServerMessage,
   wirePathFromServer,
   isValidServerData,
-  // transport/ws_channel.dart
+  // _firebase_transport_dart: ws_channel.dart
   WsEvent,
   WsText.new,
   WsBinary.new,
@@ -162,7 +172,7 @@ final List<Object?> _topLevel = <Object?>[
   WsConnector,
   WsConnectFailure.values,
   WsConnectException.new,
-  // transport/ws_connector.dart
+  // _firebase_transport_dart: ws_connector.dart
   platformWsConnector,
   wsConnectorSendsHeaders,
 ];

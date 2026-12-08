@@ -8,7 +8,8 @@
 ///
 /// The exports are grouped by owner; each group names what it takes from its file, so a new
 /// public name in a file is a decision here. `package:_firebase_transport_dart/testing.dart` holds
-/// what only tests use.
+/// what only tests use; `package:_firebase_transport_dart/ws_io.dart` holds the `dart:io`
+/// WebSocket connector with its test parameters (VM only).
 library;
 
 // Failures: one sealed family, with the status mapping.
@@ -64,6 +65,21 @@ export 'src/http_rules.dart'
         sendCapped,
         sendStreaming;
 export 'src/sse.dart' show SseDecoder, SseEvent;
+
+// WebSockets: one connector for every product that holds a socket open.
+export 'src/ws_channel.dart'
+    show
+        WsBinary,
+        WsChannel,
+        WsClosed,
+        WsConnectException,
+        WsConnectFailure,
+        WsConnector,
+        WsError,
+        WsEvent,
+        WsText;
+export 'src/ws_connector.dart'
+    show platformWsConnector, wsConnectorSendsHeaders;
 
 // Guarded values: numbers and JSON.
 export 'src/bounded.dart' show maxSafeInteger, parseBoundedInt;

@@ -3,12 +3,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:firebase_database_dart/src/core/util/logger.dart';
 import 'package:firebase_database_dart/src/realtime/auth_session.dart';
 import 'package:firebase_database_dart/src/realtime/connection.dart';
 import 'package:firebase_database_dart/src/realtime/connection_timings.dart';
-import 'package:firebase_database_dart/src/realtime/transport/ws_channel.dart';
 import 'package:test/test.dart';
 
 import '../util/connection_test_rig.dart';

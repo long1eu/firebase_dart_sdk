@@ -1,5 +1,14 @@
 ## Unreleased
 
+- New: the WebSocket connector, moved from `firebase_database_dart` without a change of behaviour, for every
+  product that holds a socket open. The main library exports `WsChannel`, `WsEvent` and its subtypes,
+  `WsConnector`, `WsConnectFailure`, `WsConnectException`, `platformWsConnector` and `wsConnectorSendsHeaders`;
+  `package:_firebase_transport_dart/ws_io.dart` (VM only) exports `ioWsConnector` and `IoWsChannel`. On the VM the
+  upgrade is made by hand with the caller's headers, follows no redirect, turns compression off, bounds one inbound
+  message by its bytes and the whole upgrade by 30 s, and honours `HTTPS_PROXY` and `NO_PROXY` for `wss` targets
+  (never for loopback or `ws`); in a browser the headers are not sent and a close code the browser refuses becomes
+  1000. No exception holds the URL; a refused upgrade keeps its HTTP status.
+- New dependencies: `crypto` (the upgrade's accept check) and `web` (the browser's WebSocket).
 - `RequestTokens.authUserId`: the id of the Firebase user the Auth token names (its `user_id` claim, or `sub` when
   the token has a `firebase` claim), read without verifying the token; null for a token that names no Firebase user
   (not a JWT, or a JWT with a `sub` only, as the ID token of a Google service account). A product compares it with

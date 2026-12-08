@@ -1,10 +1,11 @@
-/// The `dart:io` WebSocket channel (owner T). Selected by `ws_connector.dart` on the VM.
+/// The `dart:io` WebSocket channel. Selected by `ws_connector.dart` on the VM.
 ///
-/// The upgrade is done by hand (threat model T4): `HttpClient.openUrl` with
-/// `followRedirects = false`, a check of 101 and `Sec-WebSocket-Accept`, `detachSocket()`, then
-/// `WebSocket.fromUpgradedSocket` with compression off (T5) and no `pingInterval` (liveness is the
-/// protocol's ping, `rtdb_protocol.md` 3.4). The bytes of one message are counted on the detached
-/// socket and the channel closes past `maxMessageBytes` (T9).
+/// The upgrade is done by hand, so that the headers are sent and a redirect is never followed:
+/// `HttpClient.openUrl` with `followRedirects = false`, a check of 101 and `Sec-WebSocket-Accept`,
+/// `detachSocket()`, then `WebSocket.fromUpgradedSocket` with compression off (a compressed
+/// message could inflate past any bound) and no `pingInterval` (liveness is the product
+/// protocol's work). The bytes of one message are counted on the detached socket and the channel
+/// closes past `maxMessageBytes`.
 ///
 /// A `wss` attempt goes through the HTTP proxy that the environment names for it, as
 /// `HttpClient.findProxyFromEnvironment` reads it (`HTTPS_PROXY`, `NO_PROXY` and their lower-case
@@ -17,13 +18,11 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:_firebase_transport_dart/src/ws_channel.dart';
 import 'package:crypto/crypto.dart';
-import 'package:firebase_database_dart/src/realtime/framing.dart';
-import 'package:firebase_database_dart/src/realtime/transport/ws_channel.dart';
 
-/// Whether this platform's connector sends upgrade headers. True on the VM: the app id and the App
-/// Check token travel as `X-Firebase-GMPID` and `X-Firebase-AppCheck` (`rtdb_protocol.md` 2.3,
-/// Android style, section 11 last row).
+/// Whether this platform's connector sends upgrade headers. True on the VM: a product's headers
+/// (as `X-Firebase-GMPID` and `X-Firebase-AppCheck`) travel with the upgrade request.
 const bool platformSendsHeaders = true;
 
 /// The connector of this platform, for `ws_connector.dart`.
@@ -41,15 +40,15 @@ WsConnector createWsConnector({required int maxMessageBytes}) =>
 /// that is `https_proxy` or `HTTPS_PROXY` unless `no_proxy` or `NO_PROXY` lists a suffix of the
 /// host. A proxy URL may hold `user:password@`, sent as `Proxy-Authorization: Basic` on the
 /// CONNECT. Always direct: a loopback target (`localhost` or a loopback IP literal), and every
-/// `ws` target, because plain text is only ever the emulator (`RealtimeTarget` refuses it for any
-/// other database) and a proxy would read its frames. Through a proxy, `HttpClient` sends
+/// `ws` target, because plain text is only ever an emulator (a product refuses it for any other
+/// host) and a proxy would read its frames. Through a proxy, `HttpClient` sends
 /// `CONNECT host:port` and runs TLS over the tunnel; the upgrade request, its headers and every
 /// frame travel inside that TLS. [environment] exists for tests.
 ///
 /// An attempt that has no open channel after [upgradeTimeout] (TCP, CONNECT, TLS and the upgrade
 /// answer together), or whose `abort` future completes first, aborts its pending request, closes
 /// a client of its own with force and fails with [WsConnectFailure.other]: a server or a proxy
-/// that accepts and stays silent leaves no socket behind (review M2), with one limit of dart:io: an
+/// that accepts and stays silent leaves no socket behind, with one limit of dart:io: an
 /// attempt that stalls inside the TLS handshake keeps its socket until the peer or the OS closes
 /// it, because dart:io offers no handle before the handshake completes (`SecureSocket.secure`
 /// detaches the socket, after which `Socket.destroy` is a no-op); the socket is destroyed as soon
@@ -107,7 +106,7 @@ final class _IoConnector {
       ),
     };
     if (url.userInfo.isNotEmpty) {
-      // dart:io would turn it into an `Authorization: Basic` header (threat model T4).
+      // dart:io would turn it into an `Authorization: Basic` header.
       throw const WsConnectException(
         WsConnectFailure.other,
         'a URL with user info is refused',
@@ -247,7 +246,7 @@ WsConnectException? _tunnelRefused(Object e, _ProxyRoute? proxy) {
   );
 }
 
-/// One upgrade in flight: its client and pending request, and whether it was stopped (review M2).
+/// One upgrade in flight: its client and pending request, and whether it was stopped.
 ///
 /// With a client of its own, the attempt opens the TCP socket (to the target or to the proxy) and,
 /// when direct, runs the TLS handshake itself (through `HttpClient.connectionFactory`), so a stop
@@ -452,7 +451,7 @@ String? _upgradeProblem(HttpHeaders headers, String key) {
     return 'the upgrade answer has a wrong Sec-WebSocket-Accept';
   }
   if (headers.value('Sec-WebSocket-Extensions') != null) {
-    // None was offered; a server that picks one anyway may compress (threat model T5).
+    // None was offered; a server that picks one anyway may compress.
     return 'the upgrade answer selects an extension that was not offered';
   }
   return null;
@@ -576,7 +575,7 @@ final class IoWsChannel implements WsChannel {
       return;
     }
     if (data is String) {
-      if (_raw == null && utf8Length(data) > _maxMessageBytes) {
+      if (_raw == null && _utf8Length(data) > _maxMessageBytes) {
         _tooLarge();
         unawaited(_socket.close(1009).catchError((Object _) {}));
         return;
@@ -634,7 +633,7 @@ final class IoWsChannel implements WsChannel {
 }
 
 /// The detached socket of an upgrade, with the size of each inbound message counted from the
-/// frame headers as the bytes arrive (threat model T9): a message whose frames announce more than
+/// frame headers as the bytes arrive: a message whose frames announce more than
 /// `maxMessageBytes` of payload destroys the socket before dart:io buffers it.
 final class _MeteredSocket extends StreamView<Uint8List> implements Socket {
   factory _MeteredSocket(Socket socket, int maxMessageBytes) {
@@ -800,3 +799,31 @@ final class _FrameMeter {
     return true;
   }
 }
+
+/// The length of [text] in UTF-8 bytes, without encoding it. A lone surrogate counts 3 bytes (it
+/// is encoded as U+FFFD). A copy of the Realtime Database's `utf8Length`: this package imports no
+/// product.
+int _utf8Length(String text) {
+  int bytes = 0;
+  final int length = text.length;
+  for (int i = 0; i < length; i++) {
+    final int unit = text.codeUnitAt(i);
+    if (unit < 0x80) {
+      bytes += 1;
+    } else if (unit < 0x800) {
+      bytes += 2;
+    } else if (_isLead(unit) &&
+        i + 1 < length &&
+        _isTrail(text.codeUnitAt(i + 1))) {
+      bytes += 4;
+      i++;
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+
+bool _isLead(int unit) => unit >= 0xD800 && unit <= 0xDBFF;
+
+bool _isTrail(int unit) => unit >= 0xDC00 && unit <= 0xDFFF;

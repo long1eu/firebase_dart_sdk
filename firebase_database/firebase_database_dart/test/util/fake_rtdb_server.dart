@@ -5,10 +5,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 import 'package:firebase_database_dart/src/core/snap/node_from_json.dart';
 import 'package:firebase_database_dart/src/realtime/framing.dart';
-
-import 'package:firebase_database_dart/src/realtime/transport/ws_channel.dart';
 
 import 'fake_ws.dart';
 

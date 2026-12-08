@@ -223,7 +223,7 @@ Status: built. Emulator behaviour for credentials measured on the emulator (v4.1
   emulator or server named by two hosts (`localhost` and `127.0.0.1`) has two.
 - On the Dart VM a secure connection honours `HTTPS_PROXY` and `NO_PROXY` (and the lower-case forms) through
   `HttpClient.findProxyFromEnvironment`, with the upgrade and every frame inside the TLS of a `CONNECT` tunnel
-  (`lib/src/realtime/transport/ws_channel_io.dart`). A loopback target and the emulator (plain `ws`) are always
+  (`lib/src/ws_channel_io.dart` of `_firebase_transport_dart`). A loopback target and the emulator (plain `ws`) are always
   direct, so a proxy never reads plain-text frames. There is no API option for proxies, and the web build uses the
   browser's own settings.
 
@@ -243,10 +243,10 @@ configured host; the host a custom domain receives in its hello has not been see
 **Pinned by.** `test/security/hosts_test.dart` and `test/security/c_hosts_test.dart` (group "server host":
 hellos and resets naming `evil.example`, `s-x.firebaseio.com@evil.example`, `s-x.firebaseio.com:444`, a path, a
 fragment, a longer suffix; "the emulator ignores h and r"); `test/security/t_hosts_test.dart`;
-`test/realtime/ws_channel_io_test.dart` (a 3xx answer to the upgrade is a failure);
+`test/ws_channel_io_test.dart` of `_firebase_transport_dart` (a 3xx answer to the upgrade is a failure);
 `test/security/url_test.dart` and `test/realtime/database_url_test.dart` (accepted and refused URLs);
-`test/security/c_limits_test.dart` (the reset loop); `test/realtime/ws_channel_io_test.dart` (group "through an HTTP
-proxy from the environment"); `test/api/api_behaviour_test.dart` (the cache key of every spelling of one URL, and of
+`test/security/c_limits_test.dart` (the reset loop); `test/ws_channel_io_test.dart` of `_firebase_transport_dart` (group
+"through an HTTP proxy from the environment"); `test/api/api_behaviour_test.dart` (the cache key of every spelling of one URL, and of
 two namespaces on one host).
 
 Status: built. The emulator sends the Host header as `h` and never redirects (measured on the emulator,
@@ -961,8 +961,8 @@ porting it removes a transport, an iframe and a JSONP surface. The browser canno
 **What we gave up.** Networks that block WebSocket cannot use the client. Web disk persistence is later.
 
 **Pinned by.** `tool/check_web_imports.dart` (run with the package directory: the main library reaches neither
-`dart:io` nor `dart:ffi`; no CI step for this package was checked); `test/realtime/browser/ws_channel_web_test.dart`
-(a browser test: the channel writes nothing to `localStorage` or `sessionStorage`) and
+`dart:io` nor `dart:ffi`; no CI step for this package was checked); `test/browser/ws_channel_web_test.dart` of
+`_firebase_transport_dart` (a browser test: the channel writes nothing to `localStorage` or `sessionStorage`) and
 `test/realtime/browser/connection_storage_test.dart` (a whole connection session, with credentials, listens, writes, a
 token change, a drop and a reconnect, leaves both storages as it found them; it compares before and after, so a
 profile that already holds data does not fail it); the browser runs of the unit suite
@@ -1238,8 +1238,8 @@ Test file names are given without their directory: `scenarios_test`, `snapshot_t
 `database_error_test`, `write_tree_test`, `write_tree_fuzz_test`, `revert_under_shadow_test`,
 `limit_window_merge_test`, `priority_merge_test`, `transaction_emptied_node_test` and `emptied_node_priority_test`
 (in `snap/`) in `test/core/`; `replay_test`, `liveness_test`, `reconnect_backoff_test`,
-`realtime_target_test`, `framing_test`, `ws_channel_io_test` and `ws_channel_web_test` (in `browser/`) in
-`test/realtime/`; `hosts_test`, `k_server_input_test` and `c_leakage_test` in `test/security/`.
+`realtime_target_test` and `framing_test` in `test/realtime/` (`ws_channel_io_test` and `ws_channel_web_test`
+are in `_firebase_transport_dart`); `hosts_test`, `k_server_input_test` and `c_leakage_test` in `test/security/`.
 
 **Why.**
 

@@ -5,8 +5,8 @@ library;
 
 import 'dart:io';
 
-import 'package:firebase_database_dart/src/realtime/transport/ws_channel.dart';
-import 'package:firebase_database_dart/src/realtime/transport/ws_channel_io.dart';
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
+import 'package:_firebase_transport_dart/ws_io.dart';
 import 'package:test/test.dart';
 
 void main() {

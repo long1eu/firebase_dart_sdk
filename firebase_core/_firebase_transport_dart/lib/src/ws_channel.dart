@@ -1,9 +1,8 @@
-/// The WebSocket abstraction of the connection half (owner T).
+/// The WebSocket abstraction shared by the products that hold a socket open.
 ///
-/// The events, the channel and the connector of `rtdb_connection_test_plan.md` section 2.1. A
-/// channel moves whole text frames: it never splits, joins or frames anything (that is
-/// `framing.dart`), and it has no timeout (the connection owns the 30 s connect guard,
-/// `rtdb_protocol.md` 1.2).
+/// The events, the channel and the connector. A channel moves whole text frames: it never splits,
+/// joins or frames anything (the product's protocol does), and it has no timeout of its own once
+/// open (the product owns its connect guard).
 library;
 
 import 'dart:typed_data';
@@ -22,13 +21,12 @@ final class WsText extends WsEvent {
   /// The text of the frame, as received.
   final String data;
 
-  /// Shows the length only: a frame holds user data (threat model T7).
+  /// Shows the length only: a frame holds user data.
   @override
   String toString() => 'WsText(${data.length} chars)';
 }
 
-/// A binary frame from the server. The connection ignores it (iOS `FWebSocketConnectionTest.m:119`,
-/// test plan U-I15).
+/// A binary frame from the server. A product whose protocol is text only ignores it.
 final class WsBinary extends WsEvent {
   /// Creates the event of the frame [data].
   const WsBinary(this.data);
@@ -48,7 +46,7 @@ final class WsClosed extends WsEvent {
   /// The close code, or null when unknown (a browser gives 1006 or nothing).
   final int? code;
 
-  /// The close reason sent by the peer, if any. Server text: cut before it is logged (T7).
+  /// The close reason sent by the peer, if any. Server text: cut it before it is logged.
   final String? reason;
 
   @override
@@ -66,37 +64,36 @@ final class WsError extends WsEvent {
   /// Where [error] was raised.
   final StackTrace stackTrace;
 
-  /// Shows the type of [error] only (threat model T8).
+  /// Shows the type of [error] only: its text may hold the URL.
   @override
   String toString() => 'WsError(${error.runtimeType})';
 }
 
-/// One open WebSocket, as the connection sees it (test plan 2.1).
+/// One open WebSocket, as the product's connection sees it.
 abstract interface class WsChannel {
   /// The events of this channel, in order. Single-subscription; ends after a [WsClosed] or a
   /// [WsError].
   Stream<WsEvent> get events;
 
   /// Sends [frame] as one text frame. Throws [StateError] when the channel is closed. Never splits
-  /// and never adds a frame count (`rtdb_protocol.md` 3.1 is done by `FrameSplitter`).
+  /// and never adds a frame count: splitting a long message is the product protocol's work.
   void sendText(String frame);
 
   /// Closes the channel with [code] and [reason]. Idempotent; completes when the close handshake
   /// ended or after a short bound.
   Future<void> close([int code = 1000, String? reason]);
 
-  /// Drops the channel without waiting for anything: the connect-timeout case (iOS
-  /// `FWebSocketConnectionTest.m:141`, C++ `web_socket_client_impl_test.cc:788`).
+  /// Drops the channel without waiting for anything: the connect-timeout case.
   void abandon();
 }
 
 /// Opens a WebSocket to [url] with the upgrade [headers].
 ///
 /// Completes when the upgrade succeeded, fails with a [WsConnectException] otherwise. The caller
-/// owns the connect timeout (`rtdb_protocol.md` 1.2); the io connector also bounds its own upgrade
-/// so that nothing it opened outlives a silent server (review M2). Only `ws` and `wss` are
-/// accepted: another scheme fails with [WsConnectFailure.badScheme] before any socket is opened
-/// (C++ U-C20). [headers] are advisory: the browser cannot send them (`rtdb_protocol.md` 2.3).
+/// owns the connect timeout; the io connector also bounds its own upgrade so that nothing it
+/// opened outlives a silent server. Only `ws` and `wss` are accepted: another scheme fails with
+/// [WsConnectFailure.badScheme] before any socket is opened. [headers] are advisory: the browser
+/// cannot send them, so a product that needs them there puts their values in the URL.
 ///
 /// When [abort] completes (or fails) before the channel is open, the attempt stops: the pending
 /// request or socket is dropped and the future fails with [WsConnectFailure.other]. A channel that
@@ -120,7 +117,7 @@ enum WsConnectFailure {
   tls,
 
   /// The server answered the upgrade with something other than 101, including a 3xx (redirects
-  /// are never followed, threat model T4).
+  /// are never followed: a redirect could carry the upgrade headers to another host).
   upgradeRejected,
 
   /// The URL scheme is not `ws` or `wss`.
@@ -132,8 +129,8 @@ enum WsConnectFailure {
 
 /// Thrown (as a failed future) by a [WsConnector].
 ///
-/// Neither [message] nor [toString] holds the URL or a header: the URL can carry the App Check
-/// token on the web (threat model T7, T8, T25).
+/// Neither [message] nor [toString] holds the URL or a header: on the web the URL can carry a
+/// token (as the App Check token of the Realtime Database).
 final class WsConnectException implements Exception {
   /// Creates the exception of [kind] with a [message] for people.
   const WsConnectException(

@@ -38,6 +38,8 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
+import 'package:_firebase_transport_dart/ws_io.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_database_dart/firebase_database_dart.dart';
 import 'package:firebase_database_dart/src/api/firebase_database.dart';
@@ -59,8 +61,6 @@ import 'package:firebase_database_dart/src/realtime/connection_timings.dart';
 import 'package:firebase_database_dart/src/realtime/framing.dart';
 import 'package:firebase_database_dart/src/realtime/server_actions_factories.dart';
 import 'package:firebase_database_dart/src/realtime/server_message.dart';
-import 'package:firebase_database_dart/src/realtime/transport/ws_channel.dart';
-import 'package:firebase_database_dart/src/realtime/transport/ws_channel_io.dart';
 
 const String _path = 'bench/flat_100k';
 const int _warmup = 2;

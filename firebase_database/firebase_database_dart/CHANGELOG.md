@@ -28,6 +28,9 @@
 - `RealtimeTokenSource` (in `src/`) has a new member `authUid`, and its `authChanges` must deliver an event in the
   step in which the provider emits it. The connection now reads `AuthTokenProvider.uid` for every request, so the
   getter must be cheap and must not throw.
+- No change in the API or in behaviour: the WebSocket connector (the hand-made upgrade on the VM and the browser
+  channel) moved to `_firebase_transport_dart`, so that other products share it. Requires the release of
+  `_firebase_transport_dart` that carries it.
 
 ## 0.3.0
 
