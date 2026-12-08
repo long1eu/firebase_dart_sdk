@@ -2,7 +2,13 @@
 
 - Server prompt templates: `FirebaseAI.templateGenerativeModel()` gives a `TemplateGenerativeModel` whose
   `generateContent(templateId, inputs: ...)` and `generateContentStream(templateId, inputs: ...)` run a template
-  kept on the server; `TemplateToolConfig` carries its grounding context. Template chats are not built yet.
+  kept on the server; `TemplateToolConfig` carries its grounding context.
+- Template chats and template tools: `TemplateGenerativeModel.startChat(templateId, inputs:, history:, maxTurns:)`
+  returns a `ChatSession` that sends its history to the template (`history` in the body);
+  `templateGenerativeModel(tools:, toolConfig:)` takes `TemplateTool.functionDeclarations` (sent as
+  `templateFunctions`, with the parameters as a JSON Schema `inputSchema`) and `TemplateTool.googleMaps()`. A
+  `TemplateAutoFunctionDeclaration` runs in a template chat as an `AutoFunctionDeclaration` does in a model's chat.
+- `Schema.toJsonSchema()` writes a schema as JSON Schema.
 - Automatic function calling: an `AutoFunctionDeclaration` in the model's tools is run by `ChatSession.sendMessage`
   and `sendMessageStream`, the calls of one reply at the same time, at most `startChat(maxTurns:)` times per send
   (10 by default; one more is `function-call-limit`). A function that throws fails the send with

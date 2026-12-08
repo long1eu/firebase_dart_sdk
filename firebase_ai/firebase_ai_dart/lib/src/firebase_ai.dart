@@ -224,22 +224,32 @@ final class FirebaseAI {
   /// The server prompt templates of this instance. Sends nothing.
   ///
   /// The template id and the input variables are given at each call; see
-  /// [TemplateGenerativeModel]. [requestTimeout] and [streamIdleTimeout] are those of
+  /// [TemplateGenerativeModel]. [tools] supply the client side of the tools the templates list:
+  /// the input schemas of their functions, and the code of the functions a template chat runs by
+  /// itself; they are sent with every request, as `tools`, and [toolConfig] as `toolConfig`
+  /// unless a call gives its own. [requestTimeout] and [streamIdleTimeout] are those of
   /// [generativeModel].
   ///
-  /// Throws [ArgumentError] for a negative duration.
+  /// Throws [ArgumentError] for a negative duration, or a value of [tools] or [toolConfig] that
+  /// JSON cannot encode (a NaN or an infinite number in a schema or a location).
   TemplateGenerativeModel templateGenerativeModel({
+    List<TemplateTool>? tools,
+    TemplateToolConfig? toolConfig,
     Duration requestTimeout = const Duration(seconds: 180),
     Duration? streamIdleTimeout = const Duration(seconds: 180),
   }) {
     checkTimeout(requestTimeout, 'requestTimeout');
     checkTimeout(streamIdleTimeout, 'streamIdleTimeout');
+    checkTemplateTools(tools);
+    checkTemplateRequest(const <String, Object?>{}, toolConfig);
     return newTemplateGenerativeModel(
       TemplateCore(
         context: _context,
         backend: _backend,
         origin: _origin,
         projectId: _projectId,
+        tools: _frozen(tools),
+        toolConfig: toolConfig,
         requestTimeout: requestTimeout,
         streamIdleTimeout: streamIdleTimeout,
       ),

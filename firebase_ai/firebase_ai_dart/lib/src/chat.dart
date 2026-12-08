@@ -13,9 +13,12 @@ import 'package:firebase_ai_dart/src/validation.dart';
 
 /// A conversation with a model: each send carries the history followed by the new message.
 ///
-/// Created by `GenerativeModel.startChat`. Each request carries the model's tools, tool
+/// Created by `GenerativeModel.startChat`, whose requests carry the model's tools, tool
 /// configuration and system instruction, and the chat's safety settings and generation
-/// configuration.
+/// configuration; or by `TemplateGenerativeModel.startChat`, whose requests run a server prompt
+/// template with the chat's inputs, send the contents as the template's `history`, and carry the
+/// model's template tools and tool configuration. Everything below holds for both; for a template
+/// chat, read `TemplateAutoFunctionDeclaration` for `AutoFunctionDeclaration`.
 ///
 /// **Sends are serialized.** A send starts only after the previous one finished, whether it
 /// completed, failed, was cancelled or timed out. [sendMessage] takes its place in the queue when
@@ -49,14 +52,12 @@ import 'package:firebase_ai_dart/src/validation.dart';
 /// `abortTrigger` covers the whole send, but a function already running is not stopped. A
 /// stream emits the chunks of every reply, the function calls included.
 final class ChatSession {
-  ChatSession._(this._core, this._history, this._settings, this._maxTurns)
-    : _functions = _autoFunctions(_settings.tools);
+  ChatSession._(this._core, this._history, this._functions, this._maxTurns);
 
-  final ModelCore _core;
+  final ChatTarget _core;
   final List<Content> _history;
-  final RequestSettings _settings;
   final int _maxTurns;
-  final Map<String, AutoFunctionDeclaration> _functions;
+  final Map<String, AutoFunction> _functions;
   Future<void> _tail = Future<void>.value();
 
   /// An unmodifiable copy of the history.
@@ -92,11 +93,10 @@ final class ChatSession {
       await _waitForTurn(slot, call);
       final List<Content> turn = <Content>[user];
       for (int rounds = 0; ; rounds++) {
-        final GenerateContentResponse response = await _core.generate(
-          <Content>[..._history, ...turn],
-          _settings,
-          call,
-        );
+        final GenerateContentResponse response = await _core.generate(<Content>[
+          ..._history,
+          ...turn,
+        ], call);
         final List<FunctionCall>? calls = _callableCalls(response);
         if (calls == null) {
           _appendTurn(turn, response);
@@ -249,11 +249,11 @@ final class ChatSession {
   }
 
   Future<FunctionResponse> _runFunction(FunctionCall call) async {
-    final AutoFunctionDeclaration function = _functions[call.name]!;
+    final AutoFunction function = _functions[call.name]!;
     final Map<String, Object?> result;
     try {
       result = await Future<Map<String, Object?>>.sync(
-        () => function.callable(call.args),
+        () => function(call.args),
       );
     } on Object catch (error, stackTrace) {
       throw FirebaseAIException(
@@ -279,18 +279,75 @@ final class ChatSession {
     }
     return FunctionResponse(call.name, result, id: call.id);
   }
+}
+
+/// What a chat sends its requests through: a model with the chat's settings, or a server prompt
+/// template with the chat's inputs.
+abstract interface class ChatTarget {
+  /// One call, started now, as `ModelCore.startCall`.
+  AiCall startCall(Duration? timeout, [Future<void>? abortTrigger]);
+
+  /// Throws [StateError] when the app's options hold no project id, which every URL needs.
+  void checkProjectId();
+
+  /// One unary call of [contents] within [call]; disposes [call] when the request cannot be built.
+  Future<GenerateContentResponse> generate(List<Content> contents, AiCall call);
+
+  /// The checked URL and body of a stream of [contents].
+  StreamRequest streamRequest(List<Content> contents);
+
+  /// One stream call of [request] within [call], sent when listened to; [timeout], when given,
+  /// replaces the idle bound as well.
+  Stream<GenerateContentResponse> generateStream(
+    StreamRequest request,
+    AiCall call,
+    Duration? timeout,
+  );
+}
+
+/// The [ChatTarget] of a chat with a model: the model's requests with [settings].
+final class ModelChatTarget implements ChatTarget {
+  /// Sends through [core] with [settings].
+  ModelChatTarget(this.core, this.settings);
+
+  /// The model.
+  final ModelCore core;
+
+  /// The chat's settings.
+  final RequestSettings settings;
+
+  @override
+  AiCall startCall(Duration? timeout, [Future<void>? abortTrigger]) =>
+      core.startCall(timeout, abortTrigger);
+
+  @override
+  void checkProjectId() => core.checkProjectId();
+
+  @override
+  Future<GenerateContentResponse> generate(
+    List<Content> contents,
+    AiCall call,
+  ) => core.generate(contents, settings, call);
+
+  @override
+  StreamRequest streamRequest(List<Content> contents) =>
+      core.streamRequest(contents, settings);
+
+  @override
+  Stream<GenerateContentResponse> generateStream(
+    StreamRequest request,
+    AiCall call,
+    Duration? timeout,
+  ) => core.generateStream(request, call, timeout);
 
   /// The automatic functions of [tools] by name; the first declaration of a name wins.
-  static Map<String, AutoFunctionDeclaration> _autoFunctions(
-    List<Tool>? tools,
-  ) {
-    final Map<String, AutoFunctionDeclaration> functions =
-        <String, AutoFunctionDeclaration>{};
+  static Map<String, AutoFunction> autoFunctions(List<Tool>? tools) {
+    final Map<String, AutoFunction> functions = <String, AutoFunction>{};
     for (final Tool tool in tools ?? const <Tool>[]) {
       if (tool is FunctionDeclarationsTool) {
         for (final FunctionDeclaration declaration in tool.declarations) {
           if (declaration is AutoFunctionDeclaration) {
-            functions.putIfAbsent(declaration.name, () => declaration);
+            functions.putIfAbsent(declaration.name, () => declaration.callable);
           }
         }
       }
@@ -299,15 +356,17 @@ final class ChatSession {
   }
 }
 
-/// Creates a [ChatSession] of [core]; used by `GenerativeModel.startChat`.
+/// Creates a [ChatSession] sending through [target]; used by `GenerativeModel.startChat` and
+/// `TemplateGenerativeModel.startChat`.
 ///
-/// [maxTurns] is the number of times one send may run automatic functions; checked by the caller.
+/// [functions] are the automatic functions by name. [maxTurns] is the number of times one send
+/// may run them; checked by the caller.
 ChatSession newChatSession(
-  ModelCore core, {
+  ChatTarget target, {
   required List<Content> history,
-  required RequestSettings settings,
+  required Map<String, AutoFunction> functions,
   required int maxTurns,
-}) => ChatSession._(core, history, settings, maxTurns);
+}) => ChatSession._(target, history, functions, maxTurns);
 
 /// One place in a chat's queue.
 final class _Slot {
@@ -383,10 +442,7 @@ final class _ChatStream {
     final List<Content> contents = <Content>[..._chat._history, ..._turn];
     final Stream<GenerateContentResponse> source;
     try {
-      final StreamRequest request = _chat._core.streamRequest(
-        contents,
-        _chat._settings,
-      );
+      final StreamRequest request = _chat._core.streamRequest(contents);
       source = _chat._core.generateStream(request, call, _timeout);
     } on Object catch (error) {
       call.dispose();

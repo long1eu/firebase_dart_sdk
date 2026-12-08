@@ -14,7 +14,7 @@ An early release. There is no emulator for AI Logic; the tests use a fake server
 `MockClient`. The client has not run against a production project yet: the production verification kit
 (`tool/verify_production_ai/`) runs it against one, and every check costs money.
 
-Not yet: Live (WebSocket), template chats, Imagen, on-device inference, cached content, microphone and speaker
+Not yet: Live (WebSocket), Imagen, on-device inference, cached content, microphone and speaker
 helpers, and a FlutterFire adapter. Live is planned for 0.2.0.
 
 ## Install
@@ -353,7 +353,31 @@ await for (final GenerateContentResponse chunk in templates.generateContentStrea
 - `toolConfig: TemplateToolConfig(retrievalConfig: ...)` gives the grounding context of the template's tools.
 - `timeout`, `abortTrigger`, the stream's laziness and its idle bounds are those of `generateContent` and
   `generateContentStream`.
-- Not yet: template chats (`startChat` on a template model) and template function tools.
+
+A template chat sends the history with each message; the template places it at its `{{history}}` tag. Template
+tools, given to `templateGenerativeModel`, supply the client side of the functions the template lists:
+
+```dart
+final TemplateGenerativeModel weatherTemplates = ai.templateGenerativeModel(
+  tools: <TemplateTool>[
+    TemplateTool.functionDeclarations(<TemplateFunctionDeclaration>[
+      TemplateAutoFunctionDeclaration(
+        'fetchWeather',
+        parameters: Schema.object(properties: <String, Schema>{'city': Schema.string()}),
+        callable: (Map<String, Object?> args) async => <String, Object?>{'sky': 'clear'},
+      ),
+    ]),
+  ],
+);
+final ChatSession weatherChat = weatherTemplates.startChat(
+  'weather-chat-v1',
+  inputs: <String, Object?>{'customerName': 'Ada'},
+);
+final GenerateContentResponse answer = await weatherChat.sendMessage(Content.text('Weather in Cluj?'));
+print(answer.text);
+```
+
+The guide has the details.
 
 ## Structured output
 
@@ -510,8 +534,9 @@ The names follow the `firebase_ai` plugin of FlutterFire, so most call sites are
   positionally, as `FunctionDeclaration` does; a function that throws fails the send (`function-failed`) instead of
   sending `e.toString()` to the model; the cap defaults to 10 (`maxTurns`), and the calls of one reply always run
   at the same time;
-- `templateGenerativeModel().generateContent(id, inputs: ...)` takes `inputs` optionally, and has no template chat
-  yet.
+- `templateGenerativeModel().generateContent(id, inputs: ...)` takes `inputs` optionally; the template tools are
+  given to `templateGenerativeModel(tools: ...)` as on Android and iOS, not to `startChat` as in JS, and a template
+  chat is a `ChatSession`.
 
 The guide has the details: [docs/guides/ai_logic.md](../../docs/guides/ai_logic.md).
 

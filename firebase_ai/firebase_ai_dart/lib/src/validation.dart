@@ -268,6 +268,17 @@ void checkTemplateRequest(
   }
 }
 
+/// Checks the template tools of a template model: every one JSON can encode, so that no NaN or
+/// infinite number of a schema reaches a request. Throws [ArgumentError] naming the field.
+void checkTemplateTools(List<TemplateTool>? tools) {
+  if (tools == null) {
+    return;
+  }
+  for (int i = 0; i < tools.length; i++) {
+    _checkJson(tools[i].toJson(), 'tools[$i]');
+  }
+}
+
 /// Checks the result of an automatic function: JSON must encode it. Throws [ArgumentError] naming
 /// the field under [path], never the value.
 void checkFunctionResult(Map<String, Object?> result, String path) =>
