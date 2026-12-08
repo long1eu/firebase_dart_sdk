@@ -1124,11 +1124,11 @@ void main() {
             onAuthStatus: (_, _) {},
             onAppCheckStatus: (_, _) {},
           )
-          ..authChanged(_userJwt)
+          ..authChanged(_userJwt, uid: null)
           ..appCheckChanged('ac')
           ..onConnected()
-          ..authChanged('owner')
-          ..authChanged(null)
+          ..authChanged('owner', uid: null)
+          ..authChanged(null, uid: null)
           ..appCheckChanged(null);
         sent.addAll(sender.actions);
       }

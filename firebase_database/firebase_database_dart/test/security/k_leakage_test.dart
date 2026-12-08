@@ -92,7 +92,7 @@ void main() {
       onAuthStatus: (_, _) {},
       onAppCheckStatus: (_, _) {},
     );
-    session.authChanged(_marker);
+    session.authChanged(_marker, uid: null);
     session.appCheckChanged(_marker);
     session.onConnected();
     expect('$session', isNot(contains(_marker)));

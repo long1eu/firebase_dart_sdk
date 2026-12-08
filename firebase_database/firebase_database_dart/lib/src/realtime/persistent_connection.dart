@@ -84,7 +84,15 @@ final class PersistentConnection implements ServerActions {
        _appId = appId,
        _logger = logger,
        _now = now,
-       _connectivityHints = connectivityHints {
+       _connectivityHints = connectivityHints,
+       _authRetryBackoff = ReconnectBackoff(
+         min: timings.reconnectMin,
+         max: timings.reconnectMax,
+         multiplier: timings.reconnectMultiplier,
+         resetAfter: timings.reconnectResetAfter,
+         now: now,
+         random: random,
+       ) {
     _requests = RequestTable(
       timeout: timings.requestTimeout,
       onSilence: _onLinkSilent,
@@ -138,6 +146,12 @@ final class PersistentConnection implements ServerActions {
 
   /// Bumped on every token change event, per kind (review H2).
   int _authVersion = 0;
+
+  /// The delays between the fetches of a changed auth token that failed ([_retryChangedAuthToken]):
+  /// the bounds of the reconnect delay, counted apart from it.
+  final ReconnectBackoff _authRetryBackoff;
+  Timer? _authRetryTimer;
+  bool _warnedChangedTokenFailure = false;
   int _appCheckVersion = 0;
   String? _latestAppCheck;
 
@@ -190,6 +204,8 @@ final class PersistentConnection implements ServerActions {
     _attempt++;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
+    _authRetryTimer?.cancel();
+    _authRetryTimer = null;
     final RealtimeConnection? connection = _connection;
     _detach();
     connection?.close();
@@ -598,36 +614,96 @@ final class PersistentConnection implements ServerActions {
   /// token is fetched from the source and applied if no later event came meanwhile (shim review
   /// H1: a provider may announce a change with a marker in place of the token; review H2: a
   /// sign-out during the fetch wins).
+  ///
+  /// When the event is for another user than the one of the credential held, the credential is
+  /// dropped before the fetch (`unauth` on a live connection): until the new `auth` is sent the
+  /// connection is nobody's, also when the fetch hangs or fails. This runs inside the event, so a
+  /// request issued after the event never leaves under the previous user's credential. A refresh
+  /// (the same uid) keeps the credential during the fetch.
   void _onAuthTokenChanged(String? token) {
     if (_shutdown) {
       return;
     }
     final int version = ++_authVersion;
+    _authRetryTimer?.cancel();
+    _authRetryTimer = null;
     if (token == null) {
-      _session.authChanged(null);
+      _session.authChanged(null, uid: null);
       return;
     }
+    _dropCredentialOfAnotherUser();
     unawaited(_fetchChangedAuthToken(version));
   }
 
+  /// Forgets the credential held when its uid is not the one the token source shows now; null
+  /// against a uid counts as another user. A source that names no user never differs from itself.
+  void _dropCredentialOfAnotherUser() {
+    if (_session.hasAuthCredential && _session.authUid != _tokens.authUid) {
+      _session.authChanged(null, uid: null);
+    }
+  }
+
   Future<void> _fetchChangedAuthToken(int version) async {
+    final DateTime startedAt = _now();
+    final String? uid = _tokens.authUid;
     final String? token;
     try {
       token = await _tokens.authToken(forceRefresh: false);
     } on Object catch (error) {
       if (version == _authVersion && !_shutdown) {
-        // Only the type: the provider's message may hold a credential (threat model T8). The
-        // current credential stays; the next connection fetches again.
+        // Only the type: the provider's message may hold a credential (threat model T8). A
+        // credential of the same user stays; one of another user was dropped at the event, so
+        // the connection is unauthenticated until a fetch succeeds. Logged at warning once per
+        // run of consecutive failures; later ones go to debug.
         _log(
-          DatabaseLogLevel.warning,
-          'Failed to get the changed auth token: ${error.runtimeType}',
+          _warnedChangedTokenFailure
+              ? DatabaseLogLevel.debug
+              : DatabaseLogLevel.warning,
+          'Failed to get the changed auth token: ${error.runtimeType}; '
+          'trying again',
         );
+        _warnedChangedTokenFailure = true;
+        _retryChangedAuthToken(version, startedAt);
       }
       return;
     }
-    if (version == _authVersion && !_shutdown) {
-      _session.authChanged(token);
+    if (version != _authVersion || _shutdown) {
+      return;
     }
+    if (_tokens.authUid != uid) {
+      // The user changed while the token was fetched and no event has said so: the token may be
+      // either user's. It is not used, a credential of the earlier user goes, and the token is
+      // fetched again.
+      _dropCredentialOfAnotherUser();
+      unawaited(_fetchChangedAuthToken(version));
+      return;
+    }
+    _warnedChangedTokenFailure = false;
+    _authRetryBackoff.reset();
+    _session.authChanged(token, uid: uid);
+  }
+
+  /// Fetches the changed auth token again after the next delay of [_authRetryBackoff], unless a
+  /// later event, a shutdown or a connection attempt takes over. Without a connection, open or
+  /// opening, nothing is scheduled: the next attempt fetches the token itself.
+  void _retryChangedAuthToken(int version, DateTime startedAt) {
+    bool needed() =>
+        version == _authVersion &&
+        !_shutdown &&
+        (_connection != null || _fetchingTokens);
+    if (!needed()) {
+      return;
+    }
+    _authRetryTimer?.cancel();
+    _authRetryTimer = Timer(
+      _authRetryBackoff.nextDelay(attemptStartedAt: startedAt),
+      () {
+        _authRetryTimer = null;
+        if (needed()) {
+          unawaited(_fetchChangedAuthToken(version));
+        }
+      },
+    );
   }
 
   void _onAppCheckTokenChanged(String? token) {
@@ -699,6 +775,7 @@ final class PersistentConnection implements ServerActions {
     final int attempt = ++_attempt;
     final int authVersion = _authVersion;
     final int appCheckVersion = _appCheckVersion;
+    final String? authUid = _tokens.authUid;
     _attemptStartedAt = _now();
     _fetchingTokens = true;
     final bool forceRefresh = _session.forceRefreshNext;
@@ -736,7 +813,18 @@ final class PersistentConnection implements ServerActions {
     // A token change during the fetch is newer than the fetched value: keep it (review H2; a
     // sign-out during the fetch must not be undone).
     if (authVersion == _authVersion) {
-      _session.authChanged(fetched[0]);
+      if (_tokens.authUid != authUid) {
+        // The user changed while the token was fetched and no event has said so: the token may
+        // be either user's. Neither it nor the token stored from the earlier connection is sent;
+        // the attempt starts over.
+        _session.authChanged(null, uid: null);
+        _scheduleConnect(Duration.zero);
+        return;
+      }
+      // This token is at least as new as the one a failed fetch after a change event would get.
+      _authRetryTimer?.cancel();
+      _authRetryTimer = null;
+      _session.authChanged(fetched[0], uid: authUid);
     }
     String? appCheckToken = _latestAppCheck;
     if (appCheckVersion == _appCheckVersion) {

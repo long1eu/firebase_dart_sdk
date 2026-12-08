@@ -104,8 +104,8 @@ abstract final class FirebaseDatabaseDart {
   ///   one, or none: a [StateError] is thrown when it meets an app that
   ///   another package already runs as the default user.
   ///   The provider (also the default one)
-  ///   is installed as a `TokenOnChangeProvider`, whose change events carry
-  ///   the token. A `firebase_app_dart` app that already exists with the
+  ///   is installed as a `TokenOnChangeProvider`, which passes its change
+  ///   events on as they are. A `firebase_app_dart` app that already exists with the
   ///   name of the FlutterFire app keeps its own providers, and gets these
   ///   only where it has none.
   /// * [appCheckProviderFor] returns the App Check token provider of the

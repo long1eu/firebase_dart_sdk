@@ -92,16 +92,16 @@ FirebaseAuthDart.use(
 
 A sign-in, a switch of users and a token refresh re-authenticate the open connection without dropping it. A change
 event of the provider is a signal: the client fetches the token from the provider, and an empty token means signed out.
-The change events of `FlutterFireAuthTokenProvider` do not hold the token, so the provider is installed behind a
-wrapper that answers each change with the token of `getAccessToken`; the adapter never forwards a placeholder as a
-token.
+On an event for another user the client first drops the earlier user's credential, so until the new token arrives a
+write is refused with `permission_denied`. The provider is installed behind a wrapper that passes its events on as
+they are; the marker in the events of `FlutterFireAuthTokenProvider` is never sent as a token.
 
 `tokenProviderFor` replaces the default for this package: the provider it returns is used, and it must return one
 (null throws a `StateError`). The platform packages of one app share a `firebase_app_dart` app and its token provider,
 so pass the same `tokenProviderFor` to each of them, or to none: a package that was given one throws a `StateError`
 when another package already runs the app as the default user. A `firebase_app_dart` app that the application set up
-itself with its own token provider keeps it. The wrapper is installed only on a provider this package installed; for a
-provider that another package installed on the shared app, the client fetches the token itself on each change event.
+itself with its own token provider keeps it. The wrapper is installed only on a provider this package installed; a
+provider that another package installed on the shared app is used as it is, and its change events are read the same way.
 
 ### App Check
 
