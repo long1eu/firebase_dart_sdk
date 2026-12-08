@@ -873,13 +873,15 @@ void main() {
         final FirebaseApp app = newTestApp();
         final FakeAuthProvider auth = FakeAuthProvider(fakeAuthToken, 'user-1');
         installAuth(app, auth);
+        String current = fakeAuthToken;
         auth.answer = (bool force) async {
           if (force) {
-            // A real provider announces the token it refreshed.
-            auth.changeUser('user-1', 'FAKE-DC-AUTH-REFRESHED');
-            return IdTokenResult('FAKE-DC-AUTH-REFRESHED');
+            // A real provider announces the token it refreshed, and gives it from then on. The
+            // announcement falls into the token wait, so the runner fetches once more.
+            current = 'FAKE-DC-AUTH-REFRESHED';
+            auth.changeUser('user-1', current);
           }
-          return IdTokenResult(fakeAuthToken);
+          return IdTokenResult(current);
         };
         final FakeTransport transport = FakeTransport()
           ..fail(RpcStatus.unauthenticated)
@@ -894,6 +896,8 @@ void main() {
             _Recorder<Map<String, Object?>>(_ref(dc).subscribe());
         async.flushMicrotasks();
         expect(transport.calls, hasLength(2));
+        expect(transport.calls.last.authToken, 'FAKE-DC-AUTH-REFRESHED');
+        expect(auth.calls, <bool>[false, true, false]);
         expect(first.events, <Object?>[_items(1)]);
         unawaited(dc.close());
         async.flushMicrotasks();

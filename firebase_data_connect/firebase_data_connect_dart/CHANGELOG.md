@@ -1,3 +1,30 @@
+## Unreleased
+
+- Security fix: a call made with no signed-in user could be sent with the Auth token of a user who signed in and
+  out again while the call waited for its tokens (the App Check token was still awaited), and the answer could reach
+  the `subscribe()` streams after the sign-out. In the same way a call made for one user could carry the token of
+  another who was signed in and out in between. A call is now bound to the user its Auth token names (the `user_id`
+  claim of a Firebase ID token, `RequestTokens.authUserId` of `_firebase_transport_dart`):
+  - a call made for a user is sent only with a token that names that user; a token that names another user is
+    thrown away and the tokens are fetched again (at most 3 times within `requestTimeout`), and then the call fails
+    `aborted`;
+  - a call made with no user is sent without the Auth token whenever the token names a user.
+- A token that names nobody (an OAuth 2.0 access token, the ID token of a Google service account) cannot be bound
+  that way. It is sent only when the Auth provider announced nothing on `onTokenChanged` while it was fetched and
+  was not replaced; otherwise the tokens are fetched again as above, and then a call made for a user fails `aborted`
+  and a call made with no user goes out without the Auth token. A call made with no user also never carries such a
+  token of a provider that has shown a user id to the instance before.
+- Still open: an Auth provider that has users, gives tokens that name nobody, and changes its user there and back
+  inside one token wait without an event in that wait (for a call made with no user: and has not shown a user id to
+  the instance before). Its token is sent. The providers of this repository for Firebase users give ID tokens,
+  which name their user.
+- The answer of a query that started before the Auth provider announced another user no longer reaches the
+  `subscribe()` streams, also when the same user is signed in again by the time it arrives. The caller of
+  `execute()` still gets it.
+- A mutation now listens to `authProvider.onTokenChanged` as a query does; an Auth provider whose stream cannot be
+  listened to fails the mutation with the error of the listen.
+- Requires the `_firebase_transport_dart` release that has `RequestTokens.authUserId`.
+
 ## 0.1.1
 
 - Requires grpc 5.2.1 and http2 3 (through `_firebase_transport_grpc_dart`).

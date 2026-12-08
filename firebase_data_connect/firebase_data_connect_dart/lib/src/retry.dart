@@ -38,6 +38,30 @@ import 'package:firebase_data_connect_dart/src/transport/transport.dart';
 /// Check token stays), also when the provider answered with the token of the new user. A caller
 /// without a user id whose first tokens hold an Auth token is not "no user" (a service account):
 /// its call aborts when the provider is replaced.
+///
+/// Reading the caller before and after the wait does not see a change there and back (a sign-in
+/// and a sign-out, or a switch to another user and back, inside one wait). So the attempt is
+/// also bound to the user its token names ([RequestTokens.authUserId], the `user_id` claim of a
+/// Firebase ID token):
+///
+/// - A call made for a user is sent with a token that names that user. A token that names
+///   another user is thrown away and the tokens are fetched again, within the same budget and at
+///   most [maxTokenRounds] times in all; then the call ends `aborted`.
+/// - A call made with no user is sent without an Auth token whenever the token names a user.
+///
+/// A token that names nobody (an OAuth 2.0 access token, the ID token of a Google service
+/// account) cannot be bound this way. For such a token the announcements of the provider decide:
+/// it is sent only when it was fetched in a quiet wait, one in which the provider announced
+/// nothing on `onTokenChanged` and was not replaced. After a wait that was not quiet the tokens
+/// are fetched again as above; when no round was quiet, a call made for a user ends `aborted` and
+/// a call made with no user goes out without an Auth token. A call made with no user also never
+/// carries such a token of a provider that has shown a user id to this instance before.
+///
+/// What is left open: a provider with users whose tokens name nobody, that changes its user
+/// there and back inside one wait and announces nothing in that wait (for a call made with no
+/// user: and never showed a user id to this instance). Its token is sent. A provider may show a
+/// new user on `uid` before it announces it, so a quiet wait is not proof; only the user id in
+/// the token is.
 final class OperationRunner {
   /// A runner that takes tokens from [tokenSource] and gives each attempt [requestTimeout],
   /// measured with the monotonic clock [elapsed].
@@ -45,23 +69,37 @@ final class OperationRunner {
   /// [isClosed] is asked after every wait; once it answers true the call ends with
   /// [clientClosedException] and nothing more is sent. [caller] reads who is signed in now; it is
   /// asked when a call starts and after every wait, never on a closed instance.
+  ///
+  /// [authEvents] counts what the Auth provider of the app announced on `onTokenChanged` (and its
+  /// replacements) so far; the owner listens to the current provider whenever it is asked.
+  /// [hadUser] says whether a provider ever showed a user id to the owner.
   OperationRunner({
     required TokenSource tokenSource,
     required Duration requestTimeout,
     required Duration Function() elapsed,
     required bool Function() isClosed,
     required Caller Function() caller,
+    required int Function() authEvents,
+    required bool Function(Object provider) hadUser,
   }) : _tokenSource = tokenSource,
        _requestTimeout = requestTimeout,
        _elapsed = elapsed,
        _isClosed = isClosed,
-       _caller = caller;
+       _caller = caller,
+       _authEvents = authEvents,
+       _hadUser = hadUser;
+
+  /// How many times one attempt fetches its tokens at most, while the Auth provider keeps
+  /// announcing changes during the fetch.
+  static const int maxTokenRounds = 3;
 
   final TokenSource _tokenSource;
   final Duration _requestTimeout;
   final Duration Function() _elapsed;
   final bool Function() _isClosed;
   final Caller Function() _caller;
+  final int Function() _authEvents;
+  final bool Function(Object provider) _hadUser;
 
   /// Sends the operation [operationName] of [kind] over [transport] and gives what the last
   /// attempt returned: a response, or the failure of the transport.
@@ -101,7 +139,8 @@ final class OperationRunner {
     return _send(call, second);
   }
 
-  /// Starts the budget of an attempt and fetches its tokens.
+  /// Starts the budget of an attempt and fetches its tokens, again while the Auth provider
+  /// announced a change during the fetch (see the class).
   ///
   /// The first attempt of a call made with no user goes out without an Auth token when a user
   /// signed in during the wait; in every other case a changed caller ends the call `aborted`.
@@ -110,11 +149,87 @@ final class OperationRunner {
       throw clientClosedException();
     }
     final Duration startedAt = _elapsed();
+    for (int round = 1; ; round++) {
+      final Duration timeLeft = _requestTimeout - (_elapsed() - startedAt);
+      if (timeLeft <= Duration.zero) {
+        throw _outOfTime();
+      }
+      final int eventsBefore = _authEvents();
+      final RequestTokens tokens = await _fetch(call, timeLeft);
+      // The tokens are those of whoever was signed in when the provider answered.
+      final Caller now = _caller();
+      if (first && call.caller.uid == null && _differs(now, call.caller)) {
+        // The first tokens were asked from the provider the call started with.
+        if (!tokens.hasAuthToken) {
+          // Made with no user and no token came back: it goes out as it was made.
+          return _Attempt(tokens, startedAt);
+        }
+        if (identical(now.provider, call.caller.provider)) {
+          // The provider answered for the user who signed in meanwhile.
+          return _Attempt(tokens.withoutAuth(), startedAt);
+        }
+        // A provider that gave a token without a user id (a service account) was replaced.
+      }
+      _checkCaller(call);
+      final bool quiet = _authEvents() == eventsBefore;
+      // Null when the token does not say whose it is; then only a quiet wait speaks for it.
+      final String? tokenUser = tokens.authUserId;
+      if (call.caller.uid != null) {
+        if (!tokens.hasAuthToken) {
+          // The same user is signed in again (the check above passed), but the provider answered
+          // while nobody was: a call made for a user is not sent anonymously.
+          throw DataConnectException(
+            DataConnectExceptionCode.aborted,
+            message:
+                'The user signed out while the call waited for its tokens; it was '
+                'not sent without an Auth token.',
+          );
+        }
+        if ((tokenUser != null &&
+                tokenUser.isNotEmpty &&
+                tokenUser == call.caller.uid) ||
+            (tokenUser == null && quiet)) {
+          return _Attempt(tokens, startedAt);
+        }
+        // The same user is signed in, but the token names another user who was signed in between,
+        // or it names nobody and the provider announced a change during the wait.
+        if (round == maxTokenRounds) {
+          throw DataConnectException(
+            DataConnectExceptionCode.aborted,
+            message:
+                'The Auth provider gave no token that is known to be the '
+                "signed-in user's while the call waited for its tokens; it was "
+                'not sent.',
+          );
+        }
+        continue;
+      }
+      // Made with no user, and nobody is signed in now.
+      if (!tokens.hasAuthToken) {
+        return _Attempt(tokens, startedAt);
+      }
+      if (tokenUser != null || _hadUser(call.caller.provider)) {
+        // The token of a user who signed in and out again during the wait: it names one, or its
+        // provider has users and gives a token only for one. The call goes out as it was made.
+        return _Attempt(tokens.withoutAuth(), startedAt);
+      }
+      if (quiet) {
+        // A token that names nobody, from a provider that never showed a user: a service account.
+        return _Attempt(tokens, startedAt);
+      }
+      if (round == maxTokenRounds) {
+        return _Attempt(tokens.withoutAuth(), startedAt);
+      }
+    }
+  }
+
+  /// The tokens of one round, or the failure of the token source as the exception of the call.
+  Future<RequestTokens> _fetch(_Call call, Duration timeLeft) async {
     final RequestTokens tokens;
     try {
       tokens = await _tokenSource.tokensFor(
         call.transport.tokenUrl(call.kind),
-        timeLeft: _requestTimeout,
+        timeLeft: timeLeft,
       );
     } on TokenFetchException catch (failure) {
       if (_isClosed()) {
@@ -136,32 +251,7 @@ final class OperationRunner {
     if (_isClosed()) {
       throw clientClosedException();
     }
-    // The tokens are those of whoever was signed in when the provider answered.
-    final Caller now = _caller();
-    if (first && call.caller.uid == null && _differs(now, call.caller)) {
-      // The first tokens were asked from the provider the call started with.
-      if (!tokens.hasAuthToken) {
-        // Made with no user and no token came back: it goes out as it was made.
-        return _Attempt(tokens, startedAt);
-      }
-      if (identical(now.provider, call.caller.provider)) {
-        // The provider answered for the user who signed in meanwhile.
-        return _Attempt(tokens.withoutAuth(), startedAt);
-      }
-      // A provider that gave a token without a user id (a service account) was replaced.
-    }
-    _checkCaller(call);
-    if (call.caller.uid != null && !tokens.hasAuthToken) {
-      // The same user is signed in again (the check above passed), but the provider answered
-      // while nobody was: a call made for a user is not sent anonymously.
-      throw DataConnectException(
-        DataConnectExceptionCode.aborted,
-        message:
-            'The user signed out while the call waited for its tokens; it was '
-            'not sent without an Auth token.',
-      );
-    }
-    return _Attempt(tokens, startedAt);
+    return tokens;
   }
 
   static bool _differs(Caller a, Caller b) =>

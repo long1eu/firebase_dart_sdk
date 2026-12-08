@@ -285,6 +285,13 @@ final class DataConnect {
       elapsed: elapsed,
       isClosed: _isClosedOrClose,
       caller: _caller,
+      authEvents: () {
+        // A provider that is not listened to cannot be heard: one installed since the last
+        // reading is watched, and counted, now.
+        _watchAuth();
+        return _authEvents;
+      },
+      hadUser: (Object provider) => _hadUser[provider] ?? false,
     );
     _deleteSubscription = app.onDeleteApp.listen((String _) => _closeQuietly());
   }
@@ -315,6 +322,20 @@ final class DataConnect {
   /// subscription streams keep, and that subscription.
   AuthTokenProvider? _watchedAuth;
   StreamSubscription<AuthTokenChange>? _authSubscription;
+
+  /// The user id of [_watchedAuth] when it was last announced (or first watched): an event under
+  /// which it differs is a change of user, not a new token of the same one.
+  String? _watchedUid;
+
+  /// How many events (and errors) the watched providers announced, plus one per replaced
+  /// provider: while another provider was watched, the events of the first were not heard, so a
+  /// wait across a replacement there and back is not quiet. [OperationRunner] compares it before
+  /// and after a token wait.
+  int _authEvents = 0;
+
+  /// The Auth providers that ever showed a user id to this instance: providers with users, whose
+  /// token is never that of "no user".
+  final Expando<bool> _hadUser = Expando<bool>();
 
   /// The streams of `QueryRef.subscribe()` on this instance; [close] closes them.
   @internal
@@ -445,7 +466,8 @@ final class DataConnect {
   /// `invalid-response` when the response could not be read; `deadline-exceeded` when an attempt
   /// ran out of time; `aborted`, with nothing sent for the new user, when the signed-in user or
   /// the Auth provider changed while the call waited for its tokens or before its retry (a call
-  /// made with no user is sent without an Auth token instead when a user signs in meanwhile). No
+  /// made with no user is sent without an Auth token instead when a user signs in meanwhile), or
+  /// when no token fetch gave a token known to be the signed-in user's (see [OperationRunner]). No
   /// such exception has a `cause`, and its message names only the failure.
   /// Throws a [StateError] when the app has no app id, or on the web no API key; nothing is sent
   /// then.
@@ -464,6 +486,8 @@ final class DataConnect {
       _sharedQueries.clear();
     }
     _checkOptionsPresent();
+    // The runner counts what the provider announces during its token waits.
+    _watchAuth();
     final OperationTransport transport = _transport ??= _transportFactory(
       _config,
     );
@@ -486,8 +510,8 @@ final class DataConnect {
   /// of one request gets the same response and arrival time, or the same error of [send].
   ///
   /// A response without GraphQL errors and with data also reaches the `subscribe()` streams of
-  /// its id, once per request, when the user who sent it is still signed in and no request of the
-  /// id that started later has published already. A caller that stops waiting does not stop the
+  /// its id, once per request, when the signed-in user did not change since the request started
+  /// (also not there and back) and no request of the id that started later has published already. A caller that stops waiting does not stop the
   /// request: it ends when its `requestTimeout` does, or with the Auth retry of [OperationRunner]
   /// after up to about twice that.
   ///
@@ -542,6 +566,7 @@ final class DataConnect {
     }
     _sharedQueries.clear();
     subscriptions.forget(inFlight: true);
+    _authEvents++;
     unawaited(_authSubscription?.cancel());
     _authSubscription = null;
     _watchedAuth = null;
@@ -550,12 +575,29 @@ final class DataConnect {
       onError: (Object _) => _forgetToken(),
     );
     _watchedAuth = provider;
+    _watchedUid = _uid();
   }
 
-  /// The token of the watched provider changed.
+  /// The watched provider announced a change (or an error): a new token, or another user.
+  ///
+  /// When the user id differs from the one last announced, the responses of the requests in
+  /// flight are kept from the streams too: the data of a user must not reach the listeners once
+  /// that user was signed out, also when the same user is signed in again by the time the
+  /// response arrives. A new token of the same user leaves them, as the Auth retry of a request
+  /// causes one itself.
+  ///
+  /// This relies on the announcements: a change of user there and back that the provider never
+  /// announced is not seen here. The request itself went out for its user (see
+  /// [OperationRunner]), and its response is published while that user is signed in.
   void _forgetToken() {
+    _authEvents++;
     _sharedQueries.clear();
-    subscriptions.forget(inFlight: false);
+    if (_isClosedOrClose()) {
+      return;
+    }
+    final String? uid = _uid();
+    subscriptions.forget(inFlight: uid != _watchedUid);
+    _watchedUid = uid;
   }
 
   /// [_watchAuth] for a `subscribe()` stream that gets its first listener: what the hub kept
@@ -655,10 +697,11 @@ final class DataConnect {
   /// The Auth provider of the app and its signed-in user: who a call is made for.
   Caller _caller() {
     final AuthTokenProvider provider = app.authProvider;
-    return (
-      provider: provider,
-      uid: identical(provider, app) ? null : provider.uid,
-    );
+    final String? uid = identical(provider, app) ? null : provider.uid;
+    if (uid != null) {
+      _hadUser[provider] = true;
+    }
+    return (provider: provider, uid: uid);
   }
 
   bool get _isAppDeleted {
