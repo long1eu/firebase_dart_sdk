@@ -113,7 +113,10 @@ void main() {
       transportFactory: transport.create,
     );
     addTearDown(real.close);
-    final DateTime before = DateTime.now();
+    // The fetch time is whole milliseconds (the precision a cached result keeps).
+    final DateTime before = DateTime.fromMillisecondsSinceEpoch(
+      DateTime.now().millisecondsSinceEpoch,
+    );
     final QueryResult<Map<String, Object?>, Map<String, Object?>> result =
         await real
             .query<Map<String, Object?>, Map<String, Object?>>(
@@ -125,5 +128,6 @@ void main() {
     expect(result.fetchTime.isUtc, isTrue);
     expect(result.fetchTime.isBefore(before), isFalse);
     expect(result.fetchTime.isAfter(after), isFalse);
+    expect(result.fetchTime.microsecond, 0);
   });
 }

@@ -1051,7 +1051,12 @@ final class DataConnect {
     return value;
   }
 
-  static DateTime _utcNow() => DateTime.now().toUtc();
+  // Whole milliseconds, the precision a cached result keeps, so a result and its cached copy report the
+  // same fetch time.
+  static DateTime _utcNow() => DateTime.fromMillisecondsSinceEpoch(
+    DateTime.now().millisecondsSinceEpoch,
+    isUtc: true,
+  );
 
   static Duration Function() _stopwatchClock() {
     final Stopwatch stopwatch = Stopwatch()..start();
