@@ -1803,6 +1803,58 @@ void main() {
         },
       );
 
+      test(
+        'a restore() issued while a failed write of B is marked, and a move that ends during its read: what the '
+        'read finds counts as this instance\'s own older state, as without the move, and the move deletes it '
+        '(the mark at issue in _read; another program\'s session, here C, goes too: if in doubt, delete)',
+        () async {
+          final HeldStore plain = HeldStore();
+          final FirebaseAuth one = backend.create(
+            storage: plain,
+            sessionStorage: session,
+          );
+          instances.add(one);
+          await signInB(one);
+          // Another program over the same item stores C; this process's lane still knows B there.
+          plain.values[key] = sessionOf(uidC);
+          // A token refresh of B whose write fails: the mark of a failed write, the item unknown.
+          rotateRefreshTokens();
+          plain.failSessionWrites = true;
+          await quiet(
+            one.getAccessToken(forceRefresh: true),
+          ).then<void>((_) {}, onError: (Object _) {});
+          await turns();
+          plain.failSessionWrites = false;
+          expect(plain.calls.last, 'write $uidB', reason: 'control: refused');
+          expect(plain.storedUid, uidC, reason: 'control');
+          // The move's write to the session storage is held; the restore's read of [plain] is issued behind it in
+          // the lane, while [plain] is still in use and the mark is set. The read is held too, so the move
+          // switches, and clears the mark, before the read ends.
+          final Completer<void> write = session.holdNext();
+          final Future<void> moved = one.setPersistence(
+            AuthPersistence.session,
+          );
+          await session.entered(session.lastHeld);
+          final Completer<void> read = plain.holdNext();
+          final int held = plain.lastHeld;
+          final Future<void> restored = quiet(one.restore());
+          await turns();
+          write.complete();
+          await plain.entered(held);
+          expect(plain.calls[held], 'read', reason: 'control');
+          await turns();
+          read.complete();
+          await moved;
+          await restored;
+          await turns();
+          expect(one.uid, uidB);
+          expect(session.storedUid, uidB);
+          // Breaks if only the state at the end of the read counts: the lane would learn C as another's and the
+          // move would leave it.
+          expect(plain.storedUid, isNull);
+        },
+      );
+
       for (final String how in <String>[
         'deleteCurrentUser()',
         'a sign-out the backend forces (a revoked refresh token)',
