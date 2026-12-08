@@ -430,7 +430,7 @@ void main() {
       expect(metadata.generation, isNotNull);
       expect(metadata.metageneration, '1');
       expect(metadata.metadataGeneration, '1');
-      expect(metadata.md5Hash, 'aGFzaA==');
+      expect(metadata.md5Hash, 'XUFAKrxLKna5cZ2REBfFkg=='); // MD5 of 'hello'
       // FlutterFire builds the dates from milliseconds, in local time.
       expect(
         metadata.timeCreated!.isAtSameMomentAs(DateTime.utc(2026, 11, 20, 10)),

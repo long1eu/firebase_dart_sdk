@@ -1,3 +1,9 @@
+## Unreleased
+
+- Uploads (`putData`, `putString`, `putFile` and their tasks) fail with `invalid-checksum` when the MD5 of the data
+  is not the `md5Hash` the server returns, or the `md5Hash` given in the metadata is not that of the data: the check
+  of `firebase_storage_dart` (unreleased). The object stays as written.
+
 ## 0.3.3
 
 - No change in the API: `getDownloadURL`, `getMetadata` and `getData` call the renamed methods of

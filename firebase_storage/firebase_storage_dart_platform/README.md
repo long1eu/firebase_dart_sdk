@@ -146,7 +146,10 @@ first provides `firebase_core`, and the others keep it. Under `flutter test`, th
 
 Errors are `FirebaseException`s of `firebase_core` with the plugin `firebase_storage` and the client's code, which is
 the JS SDK's without its `storage/` prefix (`object-not-found`, `unauthorized`, `unauthenticated`, `canceled`,
-`retry-limit-exceeded`, `quota-exceeded`, ...), the codes the official plugin reports.
+`retry-limit-exceeded`, `quota-exceeded`, ...), the codes the official plugin reports. Every upload checks the MD5 of its
+data against the `md5Hash` the server returns, which the official plugin does not do: a difference fails the task (or
+`putData`/`putString`) with `invalid-checksum`, the JS SDK's code for a checksum mismatch; the object
+stays as written.
 
 `FirebaseStorageDart.clientFor(app, bucket: ...)` returns the client behind an instance, for what the official API
 does not have: `openRead` (a streamed, ranged download), `listPages`, and the `httpStatus` and `serverResponse` of

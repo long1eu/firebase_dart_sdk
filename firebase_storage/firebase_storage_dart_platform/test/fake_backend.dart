@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -84,22 +85,23 @@ class FakeBackend {
   }) {
     objects['$bucket/$name'] = FakeObject(
       Uint8List.fromList(bytes),
-      _resource(bucket, name, bytes.length, metadata),
+      _resource(bucket, name, bytes, metadata),
     );
   }
 
   Map<String, Object?> _resource(
     String bucket,
     String name,
-    int size,
+    List<int> bytes,
     Map<String, Object?> fields,
   ) => <String, Object?>{
     'bucket': bucket,
     'name': name,
     'generation': '${_generation++}',
     'metageneration': '1',
-    'size': '$size',
-    'md5Hash': 'aGFzaA==',
+    'size': '${bytes.length}',
+    // Computed from the bytes, as production does; the client checks it on every upload.
+    'md5Hash': base64Encode(md5.convert(bytes).bytes),
     'timeCreated': '2026-11-20T10:00:00.000Z',
     'updated': '2026-11-21T11:30:00.500Z',
     'downloadTokens': 'token-1',
@@ -320,7 +322,10 @@ class FakeBackend {
   }) {
     final Map<String, Object?> fields = <String, Object?>{
       for (final MapEntry<String, Object?> entry in metadata.entries)
-        if (entry.key != 'name' && entry.key != 'fullPath')
+        // Production ignores the md5Hash an upload sends and stores the hash of the data.
+        if (entry.key != 'name' &&
+            entry.key != 'fullPath' &&
+            entry.key != 'md5Hash')
           entry.key: entry.value,
     };
     put(bucket, name, data, metadata: fields);

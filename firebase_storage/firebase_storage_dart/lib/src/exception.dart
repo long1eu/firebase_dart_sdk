@@ -1,5 +1,7 @@
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 
+import 'metadata.dart';
+
 /// The failure codes of [FirebaseStorageException], as a type you can `switch` on.
 ///
 /// Each value carries the string of [FirebaseException.code] in [code]; [StorageErrorCode.fromCode] maps the
@@ -55,6 +57,11 @@ enum StorageErrorCode {
   /// The object got a new generation during a download to a file.
   objectChanged('object-changed'),
 
+  /// An upload reached the server with other data than was sent: the MD5 of the data differs from the
+  /// `md5Hash` the server returned (or from the `md5Hash` of the `SettableMetadata`). The exception is a
+  /// [FirebaseStorageChecksumException].
+  invalidChecksum('invalid-checksum'),
+
   /// Anything else, or a code this version does not know.
   unknown('unknown');
 
@@ -99,6 +106,7 @@ enum StorageErrorCode {
 /// | `download-size-exceeded` | the object is larger than the `maxSize` of `Reference.getData` |
 /// | `internal-error` | a state the client believes impossible, such as an upload session that reports bytes it was never sent; it points at a bug, worth reporting |
 /// | `object-changed` | the object got a new generation during a download of `startDownloadToFile` or `writeToFile` (`package:firebase_storage_dart/io.dart`), so its parts would come from two versions |
+/// | `invalid-checksum` | the MD5 of the data of an upload is not the `md5Hash` the server returned for the new object, the server returned none, or the `md5Hash` given in `SettableMetadata` is not that of the data; a [FirebaseStorageChecksumException] with the [FirebaseStorageChecksumException.metadata] of the object, which was written |
 /// | `unknown` | anything else, for example HTTP 400 or a response that cannot be read; see [httpStatus] and [serverResponse] |
 ///
 /// Every error that comes from a response carries its [httpStatus], and [serverResponse] holds the body of
@@ -151,4 +159,41 @@ class FirebaseStorageException extends FirebaseException {
     final String base = '[$plugin/$code] $message$status';
     return body == null || body.isEmpty ? base : '$base\n$body';
   }
+}
+
+/// An upload whose data did not arrive as it was sent (`invalid-checksum`).
+///
+/// Every upload hashes its data (MD5) as it sends it and compares the hash with the `md5Hash` of the metadata
+/// the server returns for the new object. Cloud Storage computes that hash from the bytes it received; it does
+/// not check the `md5Hash` an upload sends. The upload fails with this exception when:
+///
+/// * the server's `md5Hash` differs from the hash of the data (bytes changed on the way, or the data changed
+///   while it was uploaded, such as a file written to meanwhile, or a resumed session that holds other data);
+/// * the server returned no `md5Hash` (fail closed; Cloud Storage and its emulator always return it);
+/// * the `SettableMetadata.md5Hash` given with the upload is not the hash of the data.
+///
+/// The object was written all the same, and is not deleted: [metadata] is what the server returned for it,
+/// with its `generation`, so you can delete that generation or upload again.
+///
+/// ```dart
+/// try {
+///   await storage.ref('backups/db.sqlite').putData(bytes);
+/// } on FirebaseStorageChecksumException catch (e) {
+///   print('Stored ${e.metadata.md5Hash}, sent ${e.md5Hash}; uploading again.');
+///   await storage.ref('backups/db.sqlite').putData(bytes);
+/// }
+/// ```
+class FirebaseStorageChecksumException extends FirebaseStorageException {
+  /// Creates the exception. The package creates them; you need this only in tests.
+  const FirebaseStorageChecksumException({
+    required super.message,
+    required this.metadata,
+    required this.md5Hash,
+  }) : super(code: 'invalid-checksum');
+
+  /// The metadata the server returned for the object the upload wrote.
+  final FullMetadata metadata;
+
+  /// The MD5 of the data the client sent, in base64.
+  final String md5Hash;
 }

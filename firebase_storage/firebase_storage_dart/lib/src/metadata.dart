@@ -77,8 +77,11 @@ final class SettableMetadata {
   /// The MD5 hash of the content in base64, sent with an upload.
   /// `updateMetadata` ignores it.
   ///
-  /// The backend does not verify it: in production the object is stored with the real hash of the data, whatever
-  /// you send here. To check an upload, compare the `md5Hash` of the returned `FullMetadata` with your own.
+  /// You do not need it to check an upload: every upload hashes its data as it sends it and fails with a
+  /// `FirebaseStorageChecksumException` (`invalid-checksum`) when the `md5Hash` that the server returns
+  /// differs. The server does not check this value; it stores the hash of the data it received. When you set
+  /// it, the upload also checks it against the hash of the data, and fails with `invalid-checksum` when it is
+  /// not that hash (after the upload: the object is written all the same).
   final String? md5Hash;
 
   /// The fields that `Reference.updateMetadata` removes from the object. A field named here and also given a

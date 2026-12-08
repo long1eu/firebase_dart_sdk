@@ -51,7 +51,11 @@ void main() {
 
   // fromResourceString(serverResource) of the JS test, plus what Dart adds: typed size and dates, and the
   // download tokens (the JS mapping drops them).
-  void expectServerMetadata(FullMetadata metadata) {
+  // An upload returns the MD5 of its data (the fake computes it as production does, see Md5Stamper).
+  void expectServerMetadata(
+    FullMetadata metadata, {
+    String md5Hash = 'deadbeef',
+  }) {
     expect(metadata.bucket, 'b');
     expect(metadata.generation, '1');
     expect(metadata.metageneration, '2');
@@ -60,7 +64,7 @@ void main() {
     expect(metadata.size, 10);
     expect(metadata.timeCreated, DateTime.utc(2026, 11, 20, 10));
     expect(metadata.updated, DateTime.utc(2026, 11, 21, 11, 30, 0, 500));
-    expect(metadata.md5Hash, 'deadbeef');
+    expect(metadata.md5Hash, md5Hash);
     expect(metadata.cacheControl, 'max-age=604800');
     expect(metadata.contentDisposition, 'Attachment; filename=baz.png');
     expect(metadata.contentEncoding, isNull);
@@ -312,6 +316,7 @@ void main() {
         Uint8List.fromList(<int>[97]),
         metadata: jsMetadata,
       ),
+      md5Hash: 'DMF1ucDxtqgxw5niaXcmYQ==', // MD5 of 'a'
     );
   });
 

@@ -26,6 +26,7 @@ void main() {
         'server-file-wrong-size': StorageErrorCode.serverFileWrongSize,
         'internal-error': StorageErrorCode.internalError,
         'object-changed': StorageErrorCode.objectChanged,
+        'invalid-checksum': StorageErrorCode.invalidChecksum,
         'unknown': StorageErrorCode.unknown,
       };
       expected.forEach((String code, StorageErrorCode value) {

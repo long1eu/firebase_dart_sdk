@@ -590,9 +590,16 @@ void main() {
         storage.ref('o'),
         storage.refFromUrl('gs://b/o?'),
       ]) {
+        // With the MD5 of the data ('a'), which the fake computes as production does (see Md5Stamper).
         expect(
-          await ref.putData(Uint8List.fromList(<int>[97]), metadata: metadata),
-          expectedMetadata,
+          (await ref.putData(
+            Uint8List.fromList(<int>[97]),
+            metadata: metadata,
+          )).toJson(),
+          <String, Object?>{
+            ...expectedMetadata.toJson(),
+            'md5Hash': 'DMF1ucDxtqgxw5niaXcmYQ==',
+          },
         );
       }
       expect(requests.map((Recorded r) => '${r.method} ${r.url}'), <String>[

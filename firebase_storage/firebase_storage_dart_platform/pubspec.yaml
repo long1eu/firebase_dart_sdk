@@ -57,6 +57,9 @@ dev_dependencies:
   # test/unit_test.dart passes requests through it. Resolved from the sibling
   # directory through pubspec_overrides.yaml.
   cloud_firestore_dart_flutterfire: ^0.1.3
+  # test/fake_backend.dart computes the md5Hash of the objects, which every
+  # upload checks.
+  crypto: ^3.0.3
   # test/adoption_real_auth_test.dart gives Storage the signed-in user of the
   # real client (FirebaseAuthDart.userAuthFor) across apps deleted and created
   # again. Resolved from the sibling directories through

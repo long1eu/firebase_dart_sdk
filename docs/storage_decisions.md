@@ -217,7 +217,7 @@ segments, so these need explicit code.
 ## 10. Production facts that shaped the docs
 
 **Decision.** The documentation states what one run of the verification kit against a real project found:
-`md5Hash` is not verified by the server; an invalid ID token gets 403, not 401; a missing object answers a
+`md5Hash` is not verified by the server (so the client verifies it, section 14); an invalid ID token gets 403, not 401; a missing object answers a
 JSON envelope; `Range` gets 206 and 416; CORS exposes the `x-goog-upload-*` headers. An object stored
 gzip-compressed is sent compressed to a client that accepts gzip, with `Range` applied to the compressed
 bytes; asked for the identity encoding, the server unzips it and answers a `Range` with the whole object
@@ -305,3 +305,38 @@ program writes to.
 (checks 24 and 25); `test/integration/download_file_test.dart` ("an 8 MiB download task
 paused and resumed", "an object overwritten while the task is paused fails it with object-changed");
 `../firebase_storage_dart_platform/test/task_test.dart` (group "writeToFile").
+
+## 14. The MD5 of every upload (unreleased)
+
+**Decision.** Every upload (`putData`, `putString`, `startUpload`, `startStreamUpload`, `putFile`) hashes its
+data with MD5 as it hands the bytes to the HTTP client and, at the end, compares the hash with the `md5Hash` of
+the metadata the server returns. A difference fails the upload with `invalid-checksum`, a
+`FirebaseStorageChecksumException` that carries that metadata (with its generation) and the hash of the data.
+So does a response without `md5Hash` (fail closed), and a `SettableMetadata.md5Hash` that is not the hash of
+the data. The object is not deleted. There is no option to turn it off.
+
+The hash is fed by offset: only the bytes past those already hashed count, so a range sent again (after a
+failure, a pause, or a body sent again after a 401) is hashed once, and a chunk is hashed before it is sent,
+the streamed request as its body is read. The server cannot hold bytes the client has not handed out, so the
+hash always covers what it has. A session resumed with `existingSessionUri` holds bytes an earlier process
+sent: the task reads them from the data it was given (one chunk-sized piece per step, so a pause still
+works) and hashes them without sending them again.
+
+**Why.** Production stores the hash of the bytes it received and ignores the `md5Hash` an upload sends, and no
+official SDK checks anything on the client, so a body changed on the way, a file written to during the
+upload, or a resumed session that holds other data would go unnoticed. MD5 is the hash the v0 API returns for
+every object an upload creates; CRC32C would need a second hash for no gain. Hashing as the bytes go out reads
+the data once. Hashing at send time rather than when the server confirms a chunk is what makes the streamed
+request possible, since its bytes are not kept; the offset rule makes it safe against retries. A source that
+gives other bytes for a range the second time (a changed file) keeps its first bytes in the hash, and the
+server keeps those of the attempt it accepted, so that case fails too, which is what happened.
+
+**What we gave up.** An upload that succeeded before now fails when the caller's `md5Hash` is wrong. A resumed
+upload reads the part the server already has: a file is read from its start once more, and a stream is read
+through (copied) instead of skipped. The emulator computes `md5Hash` from the stored bytes too
+(`StoredFileMetadata` of firebase-tools), so emulator uploads are checked like production ones; a server that
+returned no `md5Hash` would fail every upload. Deleting the object is left to the caller, who has its
+generation.
+
+**Pinned by.** `test/upload_md5_test.dart`; the fakes compute `md5Hash` as production does
+(`test/md5_stamp.dart`, `FakeUploadServer`, `../firebase_storage_dart_platform/test/fake_backend.dart`).

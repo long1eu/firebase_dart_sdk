@@ -120,6 +120,15 @@ Future<void> basics(FirebaseStorage storage) async {
 }
 ```
 
+Every upload (`putData`, `putString`, `startUpload`, `startStreamUpload`, `putFile`) hashes its data with
+MD5 as it sends it, and compares the hash with the `md5Hash` that the server returns for the new object.
+When they differ, the upload fails with `invalid-checksum`, a `FirebaseStorageChecksumException` whose
+`metadata` is that of the object the server wrote (it is not deleted). The server does not check the
+`md5Hash` you send in `SettableMetadata`; when you set one, the client checks it against the data too. No
+official Firebase SDK makes this check. A range sent again after a failure is hashed once, and an upload
+resumed with `existingSessionUri` first reads the bytes the session already has from the data you pass, to
+hash them.
+
 `getData` buffers the object in memory and throws `download-size-exceeded` when it is larger than
 `maxSize`. For large objects stream it with `openRead([start, end])`, which returns a `Stream<List<int>>`
 like `File.openRead` and sends a `Range` header for a slice:
@@ -319,8 +328,8 @@ inconclusive, because production does not answer 401 to an invalid token. What i
 - A missing object answers 404 with a JSON envelope; the emulator sends plain text.
 - `Range` gets 206, and a range past the end of the object gets 416.
 - List page tokens are 72 base64 characters long.
-- `md5Hash` is not verified on upload. Production stores the real hash of the data, whatever you send, so
-  compare the `md5Hash` of the returned `FullMetadata` with your own.
+- Production does not verify the `md5Hash` an upload sends: it stores the real hash of the data, whatever
+  you send. The client checks that hash on every upload instead (`invalid-checksum`).
 - The App Check header and `X-Firebase-GMPID` are accepted.
 - An invalid ID token gets 403, not 401. The one forced token refresh on a 401 is therefore not reached by
   invalid tokens.

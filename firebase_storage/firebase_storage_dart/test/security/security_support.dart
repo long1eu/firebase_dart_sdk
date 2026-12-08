@@ -7,6 +7,8 @@ import 'package:firebase_storage_dart/firebase_storage_dart.dart';
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
+import '../md5_stamp.dart';
+
 /// The ID token the fake auth provider hands out; it must never show up in an exception or a log line.
 const String secretIdToken = 'ID-TOKEN-SECRET-7f3a';
 
@@ -99,12 +101,49 @@ final class RecordingClient extends http.BaseClient {
   /// Every request, in order.
   final List<SentRequest> sent = <SentRequest>[];
 
+  /// Gives the upload responses the `md5Hash` of the data sent, as production does, so that the handlers can
+  /// answer fixed resources.
+  final Md5Stamper _stamper = Md5Stamper();
+
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final Uint8List body = await request.finalize().toBytes();
     final SentRequest recorded = SentRequest(request, body);
     sent.add(recorded);
-    return handler(recorded);
+    _stamper.request(request.url, request.headers, body);
+    final http.StreamedResponse response = await handler(recorded);
+    if (!_stamper.wantsBody(request.method, request.url, request.headers)) {
+      _stamper.response(
+        request.method,
+        request.url,
+        request.headers,
+        body,
+        response.statusCode,
+        response.headers,
+        const <int>[],
+      );
+      return response;
+    }
+    final List<int> stamped = _stamper.response(
+      request.method,
+      request.url,
+      request.headers,
+      body,
+      response.statusCode,
+      response.headers,
+      await response.stream.toBytes(),
+    );
+    return http.StreamedResponse(
+      Stream<List<int>>.value(stamped),
+      response.statusCode,
+      contentLength: stamped.length,
+      headers: <String, String>{
+        for (final MapEntry<String, String> e in response.headers.entries)
+          if (e.key.toLowerCase() != 'content-length') e.key: e.value,
+      },
+      reasonPhrase: response.reasonPhrase,
+      request: request,
+    );
   }
 }
 
