@@ -89,6 +89,38 @@ Uri modelTaskUrl(
   );
 }
 
+/// The URL of a server prompt template call on [templateId] for [backend], under [origin]:
+/// `templateGenerateContent`, or `templateStreamGenerateContent?alt=sse` when [stream] is true.
+///
+/// [projectId] and [templateId] are already checked. The template goes under `templates/`, after
+/// the project (and on Agent Platform after the location), as JS, Android and iOS send it. The
+/// path is built from segments, so nothing in them can add a segment, a query or a fragment.
+Uri templateTaskUrl(
+  Uri origin,
+  AIBackend backend, {
+  required String projectId,
+  required String templateId,
+  required bool stream,
+}) {
+  final String? location = backend.location;
+  return Uri(
+    scheme: origin.scheme,
+    host: origin.host,
+    port: origin.hasPort ? origin.port : null,
+    pathSegments: <String>[
+      apiVersion,
+      'projects',
+      projectId,
+      if (location != null) ...<String>['locations', location],
+      'templates',
+      stream
+          ? '$templateId:templateStreamGenerateContent'
+          : '$templateId:templateGenerateContent',
+    ],
+    queryParameters: stream ? const <String, String>{'alt': 'sse'} : null,
+  );
+}
+
 /// What one generate request sends, before the backend shapes it.
 final class GenerateParts {
   /// The parts of one request; [contents] is the prompt, or a chat's history plus its message.

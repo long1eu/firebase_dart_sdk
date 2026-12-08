@@ -548,6 +548,9 @@ unchanged. Its error text never goes to the model.
 **Why.** JS wraps the error and throws; FlutterFire sends `e.toString()` to the model (`FF/chat.dart:134`), which can
 leak local data.
 
+**Built** after 0.1.0 as `function-failed`, with the error as the exception's `cause`; pinned by
+`test/auto_function_test.dart` ("failures fail the send and never reach the model (P3)").
+
 ### P4. No `web` dependency in 0.1.0; one WebSocket connector
 
 **Decision.** 0.1.0 has no dependency on `package:web`. The WebSocket connector arrives with 0.2.0, moved from the

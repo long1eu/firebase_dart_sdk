@@ -166,6 +166,51 @@ Future<void> aiReadme_function_calling_1() async {
   }
 }
 
+// README.md#function-calling/2
+Future<void> aiReadme_function_calling_2() async {
+  final GenerativeModel autoTools = ai.generativeModel(
+    model: '<a model name>',
+    tools: <Tool>[
+      Tool.functionDeclarations(<FunctionDeclaration>[
+        AutoFunctionDeclaration(
+          'current_weather',
+          'The current weather in a city.',
+          parameters: Schema.object(
+            properties: <String, Schema>{
+              'city': Schema.string(description: 'The name of the city.'),
+            },
+          ),
+          callable: (Map<String, Object?> args) async {
+            // Look the weather up for args['city'] here.
+            return <String, Object?>{'sky': 'clear'};
+          },
+        ),
+      ]),
+    ],
+  );
+  final ChatSession autoChat = autoTools.startChat();
+  final GenerateContentResponse weather = await autoChat.sendMessage(
+    Content.text('What is the weather in Cluj-Napoca?'),
+  );
+  print(weather.text);
+}
+
+// README.md#server-prompt-templates/1
+Future<void> aiReadme_server_prompt_templates_1() async {
+  final TemplateGenerativeModel templates = ai.templateGenerativeModel();
+  final GenerateContentResponse greeting = await templates.generateContent(
+    'greeting-v1',
+    inputs: <String, Object?>{'customerName': 'Ada'},
+  );
+  print(greeting.text);
+  await for (final GenerateContentResponse chunk in templates.generateContentStream(
+    'greeting-v1',
+    inputs: <String, Object?>{'customerName': 'Ada'},
+  )) {
+    print(chunk.text ?? '');
+  }
+}
+
 // README.md#structured-output/1
 Future<void> aiReadme_structured_output_1() async {
   final GenerativeModel json = ai.generativeModel(
@@ -354,6 +399,51 @@ Future<void> aiGuide_function_calling_1() async {
     step = await toolChat.sendMessage(Content.functionResponses(results));
   }
   print(step.text);
+}
+
+// ../../docs/guides/ai_logic.md#automatic-function-calling/1
+Future<void> aiGuide_automatic_function_calling_1() async {
+  final GenerativeModel autoTools = ai.generativeModel(
+    model: '<a model name>',
+    tools: <Tool>[
+      Tool.functionDeclarations(<FunctionDeclaration>[
+        AutoFunctionDeclaration(
+          'current_weather',
+          'The current weather in a city.',
+          parameters: Schema.object(
+            properties: <String, Schema>{
+              'city': Schema.string(description: 'The name of the city.'),
+            },
+          ),
+          callable: (Map<String, Object?> args) async {
+            // Look the weather up for args['city'] here.
+            return <String, Object?>{'sky': 'clear'};
+          },
+        ),
+      ]),
+    ],
+  );
+  final ChatSession autoChat = autoTools.startChat();
+  final GenerateContentResponse weather = await autoChat.sendMessage(
+    Content.text('What is the weather in Cluj-Napoca?'),
+  );
+  print(weather.text);
+}
+
+// ../../docs/guides/ai_logic.md#server-prompt-templates/1
+Future<void> aiGuide_server_prompt_templates_1() async {
+  final TemplateGenerativeModel templates = ai.templateGenerativeModel();
+  final GenerateContentResponse greeting = await templates.generateContent(
+    'greeting-v1',
+    inputs: <String, Object?>{'customerName': 'Ada'},
+  );
+  print(greeting.text);
+  await for (final GenerateContentResponse chunk in templates.generateContentStream(
+    'greeting-v1',
+    inputs: <String, Object?>{'customerName': 'Ada'},
+  )) {
+    print(chunk.text ?? '');
+  }
 }
 
 // ../../docs/guides/ai_logic.md#structured-output/1

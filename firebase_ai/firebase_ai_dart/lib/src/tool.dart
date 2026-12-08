@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_ai_dart/src/json_value.dart';
 import 'package:firebase_ai_dart/src/schema.dart';
 import 'package:meta/meta.dart';
@@ -129,17 +131,61 @@ final class FunctionDeclaration {
     'parameters': ?parameters?.toJson(),
   };
 
-  /// Equal when [other] has the same [name], [description] and [parameters].
+  /// Equal when [other] is of the same class and has the same [name], [description] and
+  /// [parameters].
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is FunctionDeclaration &&
+          other.runtimeType == runtimeType &&
           other.name == name &&
           other.description == description &&
           other.parameters == parameters;
 
   @override
   int get hashCode => Object.hash(name, description, parameters);
+}
+
+/// The function an [AutoFunctionDeclaration] runs: it takes the model's arguments and returns the
+/// response sent back to the model, a JSON object.
+typedef AutoFunction =
+    FutureOr<Map<String, Object?>> Function(Map<String, Object?> args);
+
+/// A function the model may call, which a `ChatSession` runs by itself.
+///
+/// Declare it in `Tool.functionDeclarations` of the model, as a [FunctionDeclaration]. When every
+/// function call of a chat reply names an [AutoFunctionDeclaration], the chat runs them at the same
+/// time, sends their results back as `FunctionResponse`s and returns the model's next reply; see
+/// `ChatSession`. A reply that also calls a plain [FunctionDeclaration] is returned to the app, which
+/// answers it by hand. Only a chat runs functions: `GenerativeModel.generateContent` returns the
+/// calls as they are.
+///
+/// [callable] receives the arguments as the model sent them; it is not checked against
+/// [parameters]. Its result is sent as the `response` of the `FunctionResponse`. When it throws,
+/// or returns a value JSON cannot encode, the send fails with `function-failed` and nothing of the
+/// error goes to the model.
+final class AutoFunctionDeclaration extends FunctionDeclaration {
+  /// Declares [name], with [description] and [parameters] as for a [FunctionDeclaration], run by
+  /// [callable].
+  const AutoFunctionDeclaration(
+    super.name,
+    super.description, {
+    super.parameters,
+    required this.callable,
+  });
+
+  /// The function the chat runs.
+  final AutoFunction callable;
+
+  /// Equal when [other] declares the same function and runs the same [callable].
+  @override
+  bool operator ==(Object other) =>
+      super == other &&
+      other is AutoFunctionDeclaration &&
+      other.callable == callable;
+
+  @override
+  int get hashCode => Object.hash(super.hashCode, callable);
 }
 
 /// Options for the tools of a request.
@@ -215,5 +261,21 @@ final class LatLng {
   Map<String, Object?> toJson() => <String, Object?>{
     'latitude': latitude,
     'longitude': longitude,
+  };
+}
+
+/// Options for the tools of a server prompt template request: only the grounding context, because
+/// the template holds the rest.
+@immutable
+final class TemplateToolConfig {
+  /// Creates template tool options.
+  const TemplateToolConfig({this.retrievalConfig});
+
+  /// Context for the grounding tools of the template.
+  final RetrievalConfig? retrievalConfig;
+
+  /// The `toolConfig` JSON object.
+  Map<String, Object?> toJson() => <String, Object?>{
+    'retrievalConfig': ?retrievalConfig?.toJson(),
   };
 }

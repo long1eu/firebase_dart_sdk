@@ -232,6 +232,47 @@ void checkRequestOptions({
   }
 }
 
+/// Checks a server prompt template id, which goes into the URL path: a letter or digit, then
+/// letters, digits, `.`, `_` and `-`, up to 128 characters in all.
+void checkTemplateId(String templateId) {
+  if (!_modelName.hasMatch(templateId)) {
+    throw ArgumentError.value(
+      templateId,
+      'templateId',
+      'Expected a letter or digit, then letters, digits, ".", "_" and "-", up to '
+          '128 characters',
+    );
+  }
+}
+
+/// Checks the input variables and the tool options of a template request before anything is
+/// sent: every value JSON can encode, and a finite location.
+void checkTemplateRequest(
+  Map<String, Object?> inputs,
+  TemplateToolConfig? toolConfig,
+) {
+  _checkJson(inputs, 'inputs');
+  if (toolConfig != null) {
+    _checkJson(toolConfig.toJson(), 'toolConfig');
+    final LatLng? latLng = toolConfig.retrievalConfig?.latLng;
+    if (latLng != null) {
+      _checkFinite(
+        latLng.latitude,
+        'toolConfig.retrievalConfig.latLng.latitude',
+      );
+      _checkFinite(
+        latLng.longitude,
+        'toolConfig.retrievalConfig.latLng.longitude',
+      );
+    }
+  }
+}
+
+/// Checks the result of an automatic function: JSON must encode it. Throws [ArgumentError] naming
+/// the field under [path], never the value.
+void checkFunctionResult(Map<String, Object?> result, String path) =>
+    _checkJson(result, path);
+
 /// Returns [history] as a list after checking the history rules, in order: the first content has
 /// role `user`; every role is `user`, `model` or `function` and every content has a part; user-side
 /// (`user` or `function`) and `model` contents alternate.

@@ -11,4 +11,5 @@ export 'src/generative_model.dart' show GenerativeModel;
 export 'src/logger.dart' hide safeLog;
 export 'src/response.dart';
 export 'src/schema.dart';
+export 'src/template_generative_model.dart' show TemplateGenerativeModel;
 export 'src/tool.dart';

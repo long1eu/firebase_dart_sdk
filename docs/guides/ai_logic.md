@@ -325,8 +325,8 @@ print(described.text);
 
 ## Function calling
 
-Function calling is manual in 0.1.0: the model asks for a function, the program runs it and sends the result back.
-Automatic function calling arrives in 0.2.0.
+With a `FunctionDeclaration`, function calling is manual: the model asks for a function, the program runs it and
+sends the result back. With an `AutoFunctionDeclaration` the chat runs it; see the end of this section.
 
 ```dart
 final GenerativeModel withTools = ai.generativeModel(
@@ -367,6 +367,86 @@ print(step.text);
 - Send the model's reply back as it came. A reply that loses its thought signature can end with
   `MISSING_THOUGHT_SIGNATURE`; the chat session keeps replies as received.
 - `FunctionCallingMode.any` forces a call, `none` forbids one, and `allowedFunctionNames` narrows the choice.
+
+### Automatic function calling
+
+With an `AutoFunctionDeclaration` the chat runs the function itself. When every function call of a reply names
+one, `sendMessage` (and `sendMessageStream`) runs those functions at the same time, sends their results back and
+returns the model's next reply:
+
+```dart
+final GenerativeModel autoTools = ai.generativeModel(
+  model: '<a model name>',
+  tools: <Tool>[
+    Tool.functionDeclarations(<FunctionDeclaration>[
+      AutoFunctionDeclaration(
+        'current_weather',
+        'The current weather in a city.',
+        parameters: Schema.object(
+          properties: <String, Schema>{
+            'city': Schema.string(description: 'The name of the city.'),
+          },
+        ),
+        callable: (Map<String, Object?> args) async {
+          // Look the weather up for args['city'] here.
+          return <String, Object?>{'sky': 'clear'};
+        },
+      ),
+    ]),
+  ],
+);
+final ChatSession autoChat = autoTools.startChat();
+final GenerateContentResponse weather = await autoChat.sendMessage(
+  Content.text('What is the weather in Cluj-Napoca?'),
+);
+print(weather.text);
+```
+
+- **What runs.** Only a chat runs functions; `generateContent` returns the calls as they are. A reply that also
+  calls a plain `FunctionDeclaration` is returned to the program, which answers it by hand. The arguments are passed
+  as the model sent them, unchecked against `parameters`; the returned map is the `response` the model receives.
+- **The cap.** One send runs functions at most `maxTurns` times (`startChat(maxTurns: ...)`, 10 by default, as in
+  JS and Android). A reply that asks for more fails the send with `function-call-limit`; the exception's `response`
+  holds that reply.
+- **Failures.** A function that throws, or returns a value JSON cannot encode, fails the send with
+  `function-failed`, its `cause` holding the error. Nothing of the error is sent to the model, which could otherwise
+  carry local data out (FlutterFire sends `e.toString()`).
+- **History.** The message, each reply with its calls, each set of results and the last reply are added together,
+  under the history rule of "Chat" applied to the last reply. After a failure the history is unchanged, but the
+  functions that already ran are not undone.
+- **Timeouts.** Each request of the exchange has its own deadline from `timeout`. The `abortTrigger` stops the whole
+  send; a function already running is not stopped. A stream emits the chunks of every reply, the function calls
+  included.
+
+## Server prompt templates
+
+A server prompt template keeps the prompt, the model and its settings on the server (Firebase console, AI Logic);
+the program sends the template id and its input variables only:
+
+```dart
+final TemplateGenerativeModel templates = ai.templateGenerativeModel();
+final GenerateContentResponse greeting = await templates.generateContent(
+  'greeting-v1',
+  inputs: <String, Object?>{'customerName': 'Ada'},
+);
+print(greeting.text);
+await for (final GenerateContentResponse chunk in templates.generateContentStream(
+  'greeting-v1',
+  inputs: <String, Object?>{'customerName': 'Ada'},
+)) {
+  print(chunk.text ?? '');
+}
+```
+
+- The calls go to `projects/<project>/templates/<id>:templateGenerateContent` (on Agent Platform after
+  `locations/<location>/`), with the instance's API key, App Check and Auth, and fail as the calls of a model do:
+  `not-found` for a template the project does not have, `invalid-argument` for inputs the template refuses.
+- A template id is a letter or digit, then letters, digits, `.`, `_` and `-`, up to 128 characters; anything else
+  is an `ArgumentError` before sending. The input values must be JSON data.
+- `toolConfig: TemplateToolConfig(retrievalConfig: ...)` gives the grounding context of the template's tools.
+- `timeout`, `abortTrigger`, the stream's laziness and its idle bounds are those of `generateContent` and
+  `generateContentStream`.
+- Not yet: template chats (`startChat` on a template model) and template function tools.
 
 ## Structured output
 
@@ -499,6 +579,8 @@ try {
 | `response-error` | thrown by a response accessor for a blocked prompt or candidate |
 | `unsupported` | a request field the Developer API rejects (`SafetySetting.method`) |
 | `ai-closed` | after `close()`, or for a request in flight when it ran |
+| `function-failed` | a chat's automatic function threw or returned a value JSON cannot encode; `cause` holds the error |
+| `function-call-limit` | one chat send asked for automatic functions more than `maxTurns` times; `response` holds the last reply |
 
 `firebaseAIExceptionCodes` lists every code. The fields:
 
@@ -563,7 +645,8 @@ sites compile after a change of import. What an app meets:
 - a `timeout` on every call, and an `abortTrigger` on every call that returns a future (a stream is cancelled by
   its subscription);
 - no aggregate API for a stream, so an app keeps the chunks itself;
-- automatic function calling arrives in 0.2.0.
+- automatic function calling: an `AutoFunctionDeclaration` that throws fails the send (`function-failed`) instead
+  of sending `e.toString()` to the model, and the cap is 10 (`maxTurns`), where FlutterFire's is 5.
 
 Whether FlutterFire's own `firebase_ai` runs on Linux with the Dart core through the shim was being checked when this
 guide was written; the outcome is recorded in [ai_logic_decisions.md](../ai_logic_decisions.md).

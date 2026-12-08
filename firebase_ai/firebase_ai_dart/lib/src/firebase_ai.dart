@@ -8,6 +8,7 @@ import 'package:firebase_ai_dart/src/generative_model.dart';
 import 'package:firebase_ai_dart/src/headers.dart';
 import 'package:firebase_ai_dart/src/logger.dart';
 import 'package:firebase_ai_dart/src/request.dart';
+import 'package:firebase_ai_dart/src/template_generative_model.dart';
 import 'package:firebase_ai_dart/src/tool.dart';
 import 'package:firebase_ai_dart/src/validation.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
@@ -214,6 +215,31 @@ final class FirebaseAI {
         tools: _frozen(tools),
         toolConfig: toolConfig,
         systemInstruction: systemInstruction,
+        requestTimeout: requestTimeout,
+        streamIdleTimeout: streamIdleTimeout,
+      ),
+    );
+  }
+
+  /// The server prompt templates of this instance. Sends nothing.
+  ///
+  /// The template id and the input variables are given at each call; see
+  /// [TemplateGenerativeModel]. [requestTimeout] and [streamIdleTimeout] are those of
+  /// [generativeModel].
+  ///
+  /// Throws [ArgumentError] for a negative duration.
+  TemplateGenerativeModel templateGenerativeModel({
+    Duration requestTimeout = const Duration(seconds: 180),
+    Duration? streamIdleTimeout = const Duration(seconds: 180),
+  }) {
+    checkTimeout(requestTimeout, 'requestTimeout');
+    checkTimeout(streamIdleTimeout, 'streamIdleTimeout');
+    return newTemplateGenerativeModel(
+      TemplateCore(
+        context: _context,
+        backend: _backend,
+        origin: _origin,
+        projectId: _projectId,
         requestTimeout: requestTimeout,
         streamIdleTimeout: streamIdleTimeout,
       ),

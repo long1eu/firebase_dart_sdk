@@ -1,10 +1,14 @@
 import 'dart:async';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
 import 'package:firebase_ai_dart/src/aggregate.dart';
 import 'package:firebase_ai_dart/src/content.dart';
+import 'package:firebase_ai_dart/src/errors.dart';
+import 'package:firebase_ai_dart/src/exception.dart';
 import 'package:firebase_ai_dart/src/generative_model.dart';
 import 'package:firebase_ai_dart/src/request.dart';
 import 'package:firebase_ai_dart/src/response.dart';
+import 'package:firebase_ai_dart/src/tool.dart';
 import 'package:firebase_ai_dart/src/validation.dart';
 
 /// A conversation with a model: each send carries the history followed by the new message.
@@ -28,12 +32,31 @@ import 'package:firebase_ai_dart/src/validation.dart';
 /// candidate, the history is unchanged. The history lives in memory only, and the client keeps
 /// every turn: each turn resends the whole history, so long chats grow in cost; start a new chat
 /// from a trimmed or summarized [history] when it grows.
+///
+/// **Automatic function calling.** When every function call of a reply names an
+/// `AutoFunctionDeclaration` of the model's tools, the send runs those functions at the same time,
+/// sends their results back as one function-response content, and continues with the model's next
+/// reply; a send returns (or a stream ends) only with a reply that asks for no automatic function.
+/// A reply that also calls a function without a callable is returned to the app as it is. A
+/// send runs functions at most `maxTurns` times (10 by default, set on `startChat`); a reply that
+/// asks for more fails the send with `function-call-limit`, its `response` holding that reply. A
+/// function that throws, or returns a value JSON cannot encode, fails the send with
+/// `function-failed`, its `cause` holding the error; nothing of the error is sent to the model.
+/// The whole exchange (the message, each reply with its calls, each set of results and the last
+/// reply) is appended to the history together, under the history rule above, applied to the last
+/// reply; after a failure the history is unchanged. Each request of the exchange has its own
+/// deadline from [sendMessage]'s `timeout` (the first one counting from the call); the
+/// `abortTrigger` covers the whole send, but a function already running is not stopped. A
+/// stream emits the chunks of every reply, the function calls included.
 final class ChatSession {
-  ChatSession._(this._core, this._history, this._settings);
+  ChatSession._(this._core, this._history, this._settings, this._maxTurns)
+    : _functions = _autoFunctions(_settings.tools);
 
   final ModelCore _core;
   final List<Content> _history;
   final RequestSettings _settings;
+  final int _maxTurns;
+  final Map<String, AutoFunctionDeclaration> _functions;
   Future<void> _tail = Future<void>.value();
 
   /// An unmodifiable copy of the history.
@@ -44,7 +67,8 @@ final class ChatSession {
   /// [message] has role `user` (null counts as `user`), at least one part, and either only
   /// function-response parts or none. Throws [ArgumentError] otherwise, or for a negative
   /// [timeout]; `FirebaseAIException` for every failure of the call. [timeout] and [abortTrigger]
-  /// are those of `GenerativeModel.generateContent`.
+  /// are those of `GenerativeModel.generateContent`; with automatic function calling, [timeout]
+  /// bounds each request of the send.
   Future<GenerateContentResponse> sendMessage(
     Content message, {
     Duration? timeout,
@@ -52,18 +76,45 @@ final class ChatSession {
   }) async {
     abortTrigger?.ignore();
     final Content user = _checkedMessage(message);
-    final AiCall call = _core.startCall(timeout, abortTrigger);
+    AiCall call = _core.startCall(timeout, abortTrigger);
+    // Read between rounds of automatic function calling, before the next request is started.
+    bool aborted = false;
+    if (abortTrigger != null && _functions.isNotEmpty) {
+      unawaited(
+        abortTrigger.then<void>(
+          (_) => aborted = true,
+          onError: (Object _, StackTrace _) => aborted = true,
+        ),
+      );
+    }
     final _Slot slot = _takeSlot();
     try {
       await _waitForTurn(slot, call);
-      final List<Content> contents = <Content>[..._history, user];
-      final GenerateContentResponse response = await _core.generate(
-        contents,
-        _settings,
-        call,
-      );
-      _appendTurn(user, response);
-      return response;
+      final List<Content> turn = <Content>[user];
+      for (int rounds = 0; ; rounds++) {
+        final GenerateContentResponse response = await _core.generate(
+          <Content>[..._history, ...turn],
+          _settings,
+          call,
+        );
+        final List<FunctionCall>? calls = _callableCalls(response);
+        if (calls == null) {
+          _appendTurn(turn, response);
+          return response;
+        }
+        _checkRounds(rounds, response);
+        final Content results = await _runFunctions(calls);
+        turn
+          ..add(_replyContent(response))
+          ..add(results);
+        if (aborted) {
+          throw errorFromFailure(
+            const TransportException(TransportFailure.cancelled),
+            cancelledBy: CancelSource.abortTrigger,
+          );
+        }
+        call = _core.startCall(timeout, abortTrigger);
+      }
     } finally {
       slot.release();
     }
@@ -116,36 +167,147 @@ final class ChatSession {
     }
   }
 
-  /// Appends [user] and the reply of [response] when [canAppendTurn] holds and the reply keeps a
-  /// part once text parts with empty text and no thought signature are dropped. The same parts
-  /// are dropped when a stream's chunks are aggregated, so both send kinds append the same turn.
-  void _appendTurn(Content user, GenerateContentResponse response) {
+  /// Appends [turn] (the message, and the calls and results of automatic function calling) and the
+  /// reply of [response] when [canAppendTurn] holds and the reply keeps a part once text parts
+  /// with empty text and no thought signature are dropped. The same parts are dropped when a
+  /// stream's chunks are aggregated, so both send kinds append the same turn.
+  void _appendTurn(List<Content> turn, GenerateContentResponse response) {
     if (!canAppendTurn(response)) {
       return;
     }
-    final Content reply = response.candidates.first.content;
-    final List<Part> parts = <Part>[
-      for (final Part part in reply.parts)
-        if (!_isEmptyTextPart(part)) part,
-    ];
-    if (parts.isEmpty) {
+    final Content reply = _replyContent(response);
+    if (reply.parts.isEmpty) {
       return;
     }
     _history
-      ..add(user)
-      ..add(Content(reply.role ?? ContentRole.model, parts));
+      ..addAll(turn)
+      ..add(reply);
+  }
+
+  /// The first candidate's content of [response], with role `model` when it has none and without
+  /// text parts that have empty text and no thought signature.
+  static Content _replyContent(GenerateContentResponse response) {
+    final Content reply = response.candidates.first.content;
+    return Content(reply.role ?? ContentRole.model, <Part>[
+      for (final Part part in reply.parts)
+        if (!_isEmptyTextPart(part)) part,
+    ]);
   }
 
   static bool _isEmptyTextPart(Part part) =>
       part is TextPart && part.text.isEmpty && part.thoughtSignature == null;
+
+  /// The function calls of [response] when every one names an automatic function; null when there
+  /// is none, or when one names a function the app answers by hand.
+  List<FunctionCall>? _callableCalls(GenerateContentResponse response) {
+    if (_functions.isEmpty) {
+      return null;
+    }
+    final List<FunctionCall> calls = response.functionCalls;
+    if (calls.isEmpty ||
+        !calls.every(
+          (FunctionCall call) => _functions.containsKey(call.name),
+        )) {
+      return null;
+    }
+    return calls;
+  }
+
+  /// Throws `function-call-limit` with [response] when [rounds] functions runs already happened in
+  /// this send and the limit allows no more.
+  void _checkRounds(int rounds, GenerateContentResponse response) {
+    if (rounds < _maxTurns) {
+      return;
+    }
+    throw FirebaseAIException(
+      code: 'function-call-limit',
+      message:
+          'The model asked for automatic function calls more than $_maxTurns times in one '
+          'send; the history is unchanged.',
+      response: response,
+    );
+  }
+
+  /// Runs [calls] at the same time and returns their results as one function-response content,
+  /// in the order of the calls. Throws `function-failed` for the first call, in that order, whose
+  /// function threw or returned a value JSON cannot encode, after every function has finished.
+  Future<Content> _runFunctions(List<FunctionCall> calls) async {
+    final List<FunctionResponse> responses;
+    try {
+      responses = await <Future<FunctionResponse>>[
+        for (final FunctionCall call in calls) _runFunction(call),
+      ].wait;
+    } on ParallelWaitError<List<FunctionResponse?>, List<AsyncError?>> catch (
+      error
+    ) {
+      final AsyncError first = error.errors.firstWhere(
+        (AsyncError? e) => e != null,
+      )!;
+      Error.throwWithStackTrace(first.error, first.stackTrace);
+    }
+    return Content.functionResponses(responses);
+  }
+
+  Future<FunctionResponse> _runFunction(FunctionCall call) async {
+    final AutoFunctionDeclaration function = _functions[call.name]!;
+    final Map<String, Object?> result;
+    try {
+      result = await Future<Map<String, Object?>>.sync(
+        () => function.callable(call.args),
+      );
+    } on Object catch (error, stackTrace) {
+      throw FirebaseAIException(
+        code: 'function-failed',
+        message:
+            'The automatic function "${call.name}" threw; the send failed and the history is '
+            'unchanged.',
+        cause: error,
+        stackTrace: stackTrace,
+      );
+    }
+    try {
+      checkFunctionResult(result, 'result');
+    } on ArgumentError catch (error, stackTrace) {
+      throw FirebaseAIException(
+        code: 'function-failed',
+        message:
+            'The automatic function "${call.name}" returned a value JSON cannot encode; the '
+            'send failed and the history is unchanged.',
+        cause: error,
+        stackTrace: stackTrace,
+      );
+    }
+    return FunctionResponse(call.name, result, id: call.id);
+  }
+
+  /// The automatic functions of [tools] by name; the first declaration of a name wins.
+  static Map<String, AutoFunctionDeclaration> _autoFunctions(
+    List<Tool>? tools,
+  ) {
+    final Map<String, AutoFunctionDeclaration> functions =
+        <String, AutoFunctionDeclaration>{};
+    for (final Tool tool in tools ?? const <Tool>[]) {
+      if (tool is FunctionDeclarationsTool) {
+        for (final FunctionDeclaration declaration in tool.declarations) {
+          if (declaration is AutoFunctionDeclaration) {
+            functions.putIfAbsent(declaration.name, () => declaration);
+          }
+        }
+      }
+    }
+    return functions;
+  }
 }
 
 /// Creates a [ChatSession] of [core]; used by `GenerativeModel.startChat`.
+///
+/// [maxTurns] is the number of times one send may run automatic functions; checked by the caller.
 ChatSession newChatSession(
   ModelCore core, {
   required List<Content> history,
   required RequestSettings settings,
-}) => ChatSession._(core, history, settings);
+  required int maxTurns,
+}) => ChatSession._(core, history, settings, maxTurns);
 
 /// One place in a chat's queue.
 final class _Slot {
@@ -167,8 +329,11 @@ final class _Slot {
 ///
 /// It takes its place in the queue when listened to, forwards the model's chunks, pause and
 /// cancel, and appends the turn from the aggregate when the model's stream ends without error.
+/// When the aggregate asks only for automatic functions, it runs them and starts the next round
+/// with a new request, until a reply asks for none.
 final class _ChatStream {
-  _ChatStream(this._chat, this._message, this._timeout) {
+  _ChatStream(this._chat, Content message, this._timeout)
+    : _turn = <Content>[message] {
     _controller = StreamController<GenerateContentResponse>(
       onListen: _onListen,
       onPause: () => _inner?.pause(),
@@ -179,45 +344,56 @@ final class _ChatStream {
   }
 
   final ChatSession _chat;
-  final Content _message;
+
+  /// The message, then the calls and results of each round of automatic function calling.
+  final List<Content> _turn;
   final Duration? _timeout;
-  late final AiCall _call;
+  AiCall? _call;
   late final StreamController<GenerateContentResponse> _controller;
+
+  /// The chunks of the current round.
   final List<GenerateContentResponse> _chunks = <GenerateContentResponse>[];
   StreamSubscription<GenerateContentResponse>? _inner;
   _Slot? _slot;
   bool _cancelled = false;
+  int _rounds = 0;
 
   Stream<GenerateContentResponse> get stream => _controller.stream;
 
   Future<void> _onListen() async {
-    _call = _chat._core.startCall(_timeout);
+    final AiCall call = _call = _chat._core.startCall(_timeout);
     final _Slot slot = _chat._takeSlot();
     _slot = slot;
     try {
-      await _chat._waitForTurn(slot, _call);
+      await _chat._waitForTurn(slot, call);
     } on Object catch (error) {
       _fail(error);
       return;
     }
+    _startRound(call);
+  }
+
+  /// Sends the history and [_turn] within [call] and forwards the reply's chunks.
+  void _startRound(AiCall call) {
     if (_cancelled) {
-      _call.dispose();
-      slot.release();
+      call.dispose();
+      _slot?.release();
       return;
     }
-    final List<Content> contents = <Content>[..._chat._history, _message];
+    final List<Content> contents = <Content>[..._chat._history, ..._turn];
     final Stream<GenerateContentResponse> source;
     try {
       final StreamRequest request = _chat._core.streamRequest(
         contents,
         _chat._settings,
       );
-      source = _chat._core.generateStream(request, _call, _timeout);
+      source = _chat._core.generateStream(request, call, _timeout);
     } on Object catch (error) {
-      _call.dispose();
+      call.dispose();
       _fail(error);
       return;
     }
+    _chunks.clear();
     final StreamSubscription<GenerateContentResponse> inner = source.listen(
       _onChunk,
       onError: _onError,
@@ -247,14 +423,57 @@ final class _ChatStream {
     // synchronous, so the listener gets done inside close(), before the slot is released below and
     // the next send can start.
     _inner = null;
+    final GenerateContentResponse? response;
+    final List<FunctionCall>? calls;
     try {
-      if (_chunks.isNotEmpty) {
-        _chat._appendTurn(_message, aggregateResponses(_chunks));
+      response = _chunks.isEmpty ? null : aggregateResponses(_chunks);
+      calls = response == null ? null : _chat._callableCalls(response);
+    } on Object catch (error, stackTrace) {
+      _fail(error, stackTrace);
+      return;
+    }
+    if (response != null && calls != null) {
+      unawaited(_nextRound(response, calls));
+      return;
+    }
+    try {
+      if (response != null) {
+        _chat._appendTurn(_turn, response);
       }
     } finally {
       unawaited(_controller.close());
       _slot?.release();
     }
+  }
+
+  /// Runs the automatic functions [calls] of [response] and starts the next round.
+  Future<void> _nextRound(
+    GenerateContentResponse response,
+    List<FunctionCall> calls,
+  ) async {
+    final Content results;
+    try {
+      _chat._checkRounds(_rounds++, response);
+      results = await _chat._runFunctions(calls);
+    } on Object catch (error, stackTrace) {
+      _fail(error, stackTrace);
+      return;
+    }
+    _turn
+      ..add(ChatSession._replyContent(response))
+      ..add(results);
+    if (_cancelled) {
+      // _onCancel released the slot already.
+      return;
+    }
+    final AiCall call;
+    try {
+      call = _call = _chat._core.startCall(_timeout);
+    } on Object catch (error, stackTrace) {
+      _fail(error, stackTrace);
+      return;
+    }
+    _startRound(call);
   }
 
   void _fail(Object error, [StackTrace? stackTrace]) {
@@ -273,7 +492,7 @@ final class _ChatStream {
     final StreamSubscription<GenerateContentResponse>? inner = _inner;
     _inner = null;
     if (inner == null) {
-      _call.dispose();
+      _call?.dispose();
       _slot?.release();
       return null;
     }
