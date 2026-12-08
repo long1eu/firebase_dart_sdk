@@ -110,6 +110,17 @@ void main() {
       expect(partition.read(keyOf('0'))!.dataJson, '{"kept":1}');
     });
 
+    test('a file deleted between its checks and the open is not created by '
+        'SQLite, which would give it the mode of the umask: no cache', () {
+      final SqliteCacheStore store = SqliteCacheStore.forTesting(
+        harness.directory,
+        // Another process signs another user in, or clears the directory.
+        beforeSqliteOpens: (String path) => File(path).deleteSync(),
+      );
+      expect(() => open(store), _refused('SQLite result code 14'));
+      expect(harness.names(), isEmpty);
+    });
+
     test('a new file whose mode cannot be set is refused and not left '
         'behind', () {
       final SqliteCacheStore store = SqliteCacheStore.forTesting(

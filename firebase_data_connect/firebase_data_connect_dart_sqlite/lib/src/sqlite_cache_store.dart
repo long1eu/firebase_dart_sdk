@@ -27,8 +27,8 @@ const int cacheSchemaVersion = 1;
 /// - the directory is created with mode 0700 when it is missing; one that exists and can be
 ///   written by its group or by others is refused (macOS and Linux);
 /// - the directory and the file are never links;
-/// - the file is created empty with mode 0600 before SQLite opens it, and the mode is set again
-///   on a file that exists; when that fails, as it does for a file of another account, the file
+/// - the file is created empty with mode 0600 before SQLite opens it (SQLite itself never
+///   creates it), and the mode is set again on a file that exists; when that fails, as it does for a file of another account, the file
 ///   is refused (macOS and Linux);
 /// - a file that is not a cache of this version, or is damaged, is deleted and started empty.
 ///
@@ -40,6 +40,7 @@ final class SqliteCacheStore implements CacheStore {
     : _enforceModes = PosixFileMode.platformHasModes,
       _fileMode = PosixFileMode.forCurrentPlatform(),
       _sqliteVersionNumber = null,
+      _beforeSqliteOpens = null,
       _deleteFiles = CacheFiles.deleteWithSideFiles {
     if (directory.isEmpty) {
       throw ArgumentError.value(directory, 'directory', 'must not be empty');
@@ -47,7 +48,8 @@ final class SqliteCacheStore implements CacheStore {
   }
 
   /// A store whose environment the tests choose: whether modes are enforced, what sets them,
-  /// the SQLite version to assume and what deletes the file of a partition.
+  /// the SQLite version to assume, what deletes the file of a partition, and what runs between
+  /// the checks of a file and SQLite opening it.
   @visibleForTesting
   SqliteCacheStore.forTesting(
     this.directory, {
@@ -56,7 +58,9 @@ final class SqliteCacheStore implements CacheStore {
     bool noFileMode = false,
     int? sqliteVersionNumber,
     bool Function(String path)? deleteFiles,
-  }) : _enforceModes = enforceModes ?? PosixFileMode.platformHasModes,
+    void Function(String path)? beforeSqliteOpens,
+  }) : _beforeSqliteOpens = beforeSqliteOpens,
+       _enforceModes = enforceModes ?? PosixFileMode.platformHasModes,
        _fileMode = noFileMode
            ? null
            : fileMode ?? PosixFileMode.forCurrentPlatform(),
@@ -69,6 +73,7 @@ final class SqliteCacheStore implements CacheStore {
   final PosixFileMode? _fileMode;
   final int? _sqliteVersionNumber;
   final bool Function(String path) _deleteFiles;
+  final void Function(String path)? _beforeSqliteOpens;
 
   @override
   int get defaultMaxSizeBytes => 64 * 1024 * 1024;
@@ -93,7 +98,13 @@ final class SqliteCacheStore implements CacheStore {
       final String path = CacheFiles.join(directory, name);
       for (int attempt = 0; ; attempt++) {
         _prepareFile(path);
-        final sqlite.Database db = sqlite.sqlite3.open(path);
+        _beforeSqliteOpens?.call(path);
+        // Never created by SQLite, which would give it the mode of the umask: when another
+        // process deleted the file since the checks, this fails and there is no cache.
+        final sqlite.Database db = sqlite.sqlite3.open(
+          path,
+          mode: sqlite.OpenMode.readWrite,
+        );
         bool usable = false;
         try {
           usable = _setUp(db);
@@ -404,7 +415,10 @@ final class _SqlitePartition implements CachePartition {
     bool emptied = false;
     if (CacheFiles.typeOf(_path) == FileSystemEntityType.file) {
       try {
-        final sqlite.Database db = sqlite.sqlite3.open(_path);
+        final sqlite.Database db = sqlite.sqlite3.open(
+          _path,
+          mode: sqlite.OpenMode.readWrite,
+        );
         try {
           db
             ..execute('PRAGMA busy_timeout = $busyTimeoutMs')
