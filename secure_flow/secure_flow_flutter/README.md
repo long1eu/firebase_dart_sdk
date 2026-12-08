@@ -1,19 +1,19 @@
 # secure_flow_flutter
 
-Native presenters for [`secure_flow`](../secure_flow/) in Flutter apps: the provider's own SDK signs the person in
+Native presenters for [`secure_flow`](https://github.com/long1eu/firebase_dart_sdk/tree/main/secure_flow/secure_flow) in Flutter apps: the provider's own SDK signs the person in
 and hands its tokens to an `OAuthFlow`, with no browser and no loopback server. The first one is
 **Sign in with Apple** on iOS and macOS (`AppleSignInPresenter`). It is not affiliated with or endorsed by Apple,
 Google or Firebase.
 
 Apple does not accept loopback redirect URLs, so the browser flow of `secure_flow` cannot sign in with Apple
-(see [docs/auth_client_assessment.md](../../docs/auth_client_assessment.md)). On Apple platforms the system sheet
+(see [docs/auth_client_assessment.md](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/auth_client_assessment.md)). On Apple platforms the system sheet
 can, and returns an ID token that Firebase accepts with the raw nonce.
 
-> **Status: not published.** Unit-tested with `flutter test` against a fake of the plugin's method
+> **Status: 0.1.0, the first release.** Unit-tested with `flutter test` against a fake of the plugin's method
 > channel, and with XCTest on macOS and the iOS simulator against the native mappings. The example app builds for
 > macOS and the iOS simulator. The owner ran a real Sign in with Apple with the example: on macOS on 2026-11-28 (an
 > ID token, the name on the first authorization, and the Firebase sign-in with the raw nonce), and on an iPhone on
-> 2026-11-29 (the Apple sign-in works). Needs Flutter 3.38 or later.
+> 2026-11-29 (the Apple sign-in works). Needs Flutter 3.44 or later.
 
 ## What it supports
 
@@ -33,9 +33,9 @@ missing on. With the Xcode used to test this package, apps themselves need iOS 1
 ```yaml
 dependencies:
   crypto: ^3.0.3                       # the SHA-256 of the raw nonce
-  firebase_auth_providers_dart: ^0.4.1 # the Firebase sign-in
-  secure_flow: ^0.4.0                  # OAuthFlow
-  secure_flow_flutter: ^0.1.0-dev.1
+  firebase_auth_providers_dart: ^0.7.0 # the Firebase sign-in
+  secure_flow: ^0.5.0                  # OAuthFlow
+  secure_flow_flutter: ^0.1.0
 ```
 
 ```dart
@@ -70,7 +70,7 @@ Future<void> signInWithApple(FirebaseAuth auth) async {
 
   final AppleFullName? name = tokens.details.fullName;
   await auth.signInWithCredential(
-    AppleAuthProvider.credentialWithIDToken(tokens.idToken, rawNonce),
+    AppleAuthProvider.credentialWithIdToken(tokens.idToken, rawNonce),
   );
   // Only on the first sign-in, and never again: keep it now.
   if (name?.displayName != null && (auth.currentUser?.displayName ?? '').isEmpty) {
@@ -142,7 +142,7 @@ timeout or cancel is different: once `run` has thrown, a result that comes later
 
 Apple sends the name and the email **only on the first sign-in of a person to the app**. Later sign-ins have
 neither: `fullName` and `email` are null, and the name is not in the ID token. Firebase does not store the name
-from the credential either (`AppleAuthProvider.credentialWithIDToken` keeps it on the credential without sending
+from the credential either (`AppleAuthProvider.credentialWithIdToken` keeps it on the credential without sending
 it). Save it right after the first sign-in, as above with `updateProfile`. To get it again while testing, remove the
 app under Settings, Apple Account, Sign in with Apple (or appleid.apple.com, Sign in with Apple) and sign in again.
 
@@ -192,9 +192,9 @@ the web flow (and for Android). The ID token's audience is the bundle identifier
 `example/` runs an `OAuthFlow` with `AppleSignInPresenter` and signs in to Firebase with the ID token and the raw
 nonce through `firebase_auth_providers_dart`, then keeps the name of a first sign-in as the display name. It also has
 a **Continue with Facebook** button for `FacebookSignInPresenter` of
-[`secure_flow_flutter_facebook`](../secure_flow_flutter_facebook/) (iOS and Android) when run with
+[`secure_flow_flutter_facebook`](https://github.com/long1eu/firebase_dart_sdk/tree/main/secure_flow/secure_flow_flutter_facebook) (iOS and Android) when run with
 `--dart-define=FACEBOOK_LOGIN=true`; without the flag it needs no Facebook configuration. That package's README has the
-setup. The example needs Flutter 3.38 or later and iOS 15 or later. Its bundle
+setup. The example needs Flutter 3.44 or later and iOS 15 or later. Its bundle
 identifier is `dev.upcode.secureFlowFlutterExample` on both platforms; use your own when you run it under another
 team. It names no team.
 

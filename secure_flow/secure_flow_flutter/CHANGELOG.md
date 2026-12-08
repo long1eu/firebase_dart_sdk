@@ -1,4 +1,7 @@
-## Unreleased
+## 0.1.0
+
+- First release: `AppleSignInPresenter`, native Sign in with Apple on iOS 15+ and macOS for an `OAuthFlow`.
+  Requires `secure_flow` ^0.5.0 and Flutter 3.44 or later.
 
 - The nonce check of an ID token (`checkedIdToken`, the Apple presenter) uses `unverifiedJwtClaims` and
   `constantTimeEquals` of `package:secure_flow/crypto.dart` (`secure_flow` 0.4.2), not copies in this package. A
