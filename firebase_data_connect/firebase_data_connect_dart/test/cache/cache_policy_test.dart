@@ -475,6 +475,23 @@ void main() {
       expect((await run(dc, FetchPolicy.preferCache)).source, DataSource.cache);
     });
 
+    test('a result fetched before a mutation is not fresh while the mutation '
+        'is in flight', () async {
+      final DataConnect dc = client();
+      await run(dc, FetchPolicy.serverOnly);
+      transport.hold.add(1);
+      final Future<Map<String, Object?>> mutation = dc.executeMutation(
+        'Change',
+      );
+      await settle();
+      // The service may have applied the mutation already.
+      final _Result during = await run(dc, FetchPolicy.preferCache);
+      expect(during.source, DataSource.server);
+      expect(during.data['n'], 2);
+      transport.release(1);
+      await mutation;
+    });
+
     test('a mutation that fails ends it too', () async {
       final DataConnect dc = client(app: appWith(null));
       await run(dc, FetchPolicy.serverOnly);
