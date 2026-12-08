@@ -255,6 +255,18 @@ void main() {
         final FirebaseAuth second = provider as FirebaseAuth;
         addTearDown(second.dispose);
         expect(second.uid, isNull);
+        // A retry of forApp is refused: the recovery is restore() on the installed instance.
+        await expectLater(
+          FirebaseAuth.forApp(app, storage: storage, httpClient: client),
+          throwsA(
+            isA<FirebaseAuthException>().having(
+              (FirebaseAuthException e) => e.code,
+              'code',
+              'already-initialized',
+            ),
+          ),
+        );
+        expect(app.authProvider, same(second));
 
         storage.failReads = false;
         await second.restore();

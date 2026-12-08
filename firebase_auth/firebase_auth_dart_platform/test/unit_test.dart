@@ -1090,8 +1090,14 @@ void main() {
       expect(sent(), isNotEmpty);
       expect(sent(), everyElement('com.example.app'));
       backend.requests.clear();
-      await auth.useAuthEmulator('127.0.0.1', 9099);
-      await auth.signInAnonymously();
+      // The emulator is set on a fresh instance: this one was used.
+      final FirebaseApp emulated = await Firebase.initializeApp(
+        name: 'app${_apps++}',
+        options: _options.copyWith(iosBundleId: 'com.example.app'),
+      );
+      final FirebaseAuth onEmulator = FirebaseAuth.instanceFor(app: emulated);
+      await onEmulator.useAuthEmulator('127.0.0.1', 9099);
+      await onEmulator.signInAnonymously();
       await (await newAuth()).signInAnonymously(); // no bundle id
       expect(sent(), isNotEmpty);
       expect(sent(), everyElement(isNull));
@@ -1105,6 +1111,79 @@ void main() {
         backend.requests.first.url.toString(),
         startsWith('http://localhost:9099/identitytoolkit.googleapis.com/'),
       );
+    });
+
+    group('useAuthEmulator and the stored session', () {
+      String keyOf(String name) =>
+          'firebase_auth_providers_dart:${_options.apiKey}:$name';
+
+      /// The stored session of a sign-in on a new app, on the emulator at
+      /// [emulator] or on the real service.
+      Future<String> storedSession({String? emulator}) async {
+        final FirebaseAuth auth = await newAuth();
+        if (emulator != null) {
+          await auth.useAuthEmulator(emulator, 9099);
+        }
+        await auth.signInAnonymously();
+        final String? stored = storages[auth.app.name]!.read(
+          keyOf(auth.app.name),
+        );
+        expect(stored, isNotNull);
+        backend.requests.clear();
+        return stored!;
+      }
+
+      /// The FirebaseAuth of a new app whose storage holds [stored].
+      Future<FirebaseAuth> authWith(String stored) async {
+        final String name = 'app$_apps';
+        storages[name] = InMemoryAuthStorage()..write(keyOf(name), stored);
+        return newAuth();
+      }
+
+      test(
+        'right after instanceFor it restores the session of the emulator',
+        () async {
+          final String stored = await storedSession(emulator: '127.0.0.1');
+          final FirebaseAuth auth = await authWith(stored);
+          await auth.useAuthEmulator('127.0.0.1', 9099);
+          expect(auth.currentUser?.uid, 'anon-user');
+          expect(backend.requests, isEmpty);
+        },
+      );
+
+      test('a session of the real service is not restored for the emulator '
+          'and stays stored', () async {
+        final String stored = await storedSession();
+        final FirebaseAuth auth = await authWith(stored);
+        await auth.useAuthEmulator('127.0.0.1', 9099);
+        expect(auth.currentUser, isNull);
+        expect(storages[auth.app.name]!.read(keyOf(auth.app.name)), stored);
+        expect(backend.requests, isEmpty);
+      });
+
+      test('after a sign-in it throws emulator-config-failed', () async {
+        final FirebaseAuth auth = await newAuth();
+        await auth.signInAnonymously();
+        await expectLater(
+          auth.useAuthEmulator('127.0.0.1', 9099),
+          throwsAuthCode('emulator-config-failed'),
+        );
+        backend.requests.clear();
+        await auth.signInAnonymously();
+        expect(backend.requests, isNotEmpty);
+        for (final http.Request request in backend.requests) {
+          expect(request.url.host, isNot('localhost'));
+          expect(request.url.host, isNot('127.0.0.1'));
+        }
+      });
+
+      test('a bad host is argument-error', () async {
+        final FirebaseAuth auth = await newAuth();
+        await expectLater(
+          auth.useAuthEmulator('http://127.0.0.1', 9099),
+          throwsAuthCode('argument-error'),
+        );
+      });
     });
 
     test('setPersistence(NONE) moves the session out of the storage', () async {

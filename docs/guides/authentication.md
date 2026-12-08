@@ -62,6 +62,10 @@ await auth.signInWithEmailAndPassword(email: 'ada@example.com', password: 'the p
 //   app.authProvider = applicationDefaultCredentials();   // package:.../adc.dart
 ```
 
+`forApp` is called once per app: while the app has a live instance, another call throws
+`already-initialized`. Keep the instance (it is also `app.authProvider`), and `dispose()` it
+before creating another. The snippets below each start with `forApp` only to be complete.
+
 A sign-in, a sign-out or a switch of users restarts the streams with the new identity, and the
 pending writes of a user stay in the queue of that user, as in the official SDKs. This works the
 same over gRPC, over the web transport and in Firestore Lite (`test/integration_auth`, against
@@ -378,8 +382,9 @@ world-readable file:
   cross-site scripting flaw gives the session away). Prefer the default in-memory storage or
   `WebAuthStorage.session()`, with a strict Content Security Policy.
 
-The ID token is not stored. `signOut()` removes the stored value. The value is versioned (0.3 writes version 2
-with the whole user record) and the sessions 0.2 stored are still restored.
+The ID token is not stored. `signOut()` removes the stored value. The value is versioned (version 3 holds the
+whole user record and the backend that issued the session) and the sessions earlier versions stored are still
+restored, as sessions of the real service.
 
 ## The Auth emulator
 
@@ -394,6 +399,22 @@ tokens and refresh tokens travel unencrypted. The variable is not read implicitl
 argument the real service is used, so a `FIREBASE_AUTH_EMULATOR_HOST` left set on a production
 machine changes nothing unless the code passes it on. On the web there is no environment, so
 `emulatorHostFromEnvironment` is null there.
+
+A stored session belongs to the backend that issued it: the real service, or one emulator origin
+(`127.0.0.1:9099` and `localhost:9099` are two). An instance with an emulator host does not restore
+a session of the real service that is in its storage, sends its refresh token nowhere and leaves
+it stored; an instance of the real service does the same with a session of an emulator. Both use
+the one stored value of a storage key, so a sign-in on one writes over the session of the other.
+Two more things delete such a session, both on purpose: `AuthPersistence.none` (in the constructor,
+`forApp` and `setPersistence`) empties the local storage whatever it holds, and after a restore
+that could not read the storage, `signOut`, `setStorage` and `setPersistence` empty it. A
+`setStorage` or `setPersistence` with nobody signed in otherwise leaves the storage it moves away
+from as it is.
+
+An instance made with the constructor can be pointed at the emulator later with
+`useAuthEmulator(host)`, as long as it was not used: before its first request, `signOut`,
+`updateCurrentUser`, `setStorage` and `setPersistence`. After that, and on an instance of `forApp`,
+it throws `emulator-config-failed`.
 
 The host follows the one emulator host rule of these packages: `host:port` or `[ipv6]:port`, with
 a name of letters, digits, `.` and `-` or an IP address, and a port from 1 to 65535. A URL with

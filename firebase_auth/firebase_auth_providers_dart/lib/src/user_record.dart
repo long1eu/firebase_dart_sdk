@@ -177,15 +177,23 @@ AdditionalUserInfo? additionalUserInfoOf(Map<String, Object?> response) {
 }
 
 /// The version of the stored session that this package writes. Version 1 (0.1 and 0.2) had no `version` field and
-/// only the user's uid, email, isAnonymous, emailVerified, displayName and photoUrl.
-const int storageVersion = 2;
+/// only the user's uid, email, isAnonymous, emailVerified, displayName and photoUrl. Version 2 had no `backend`.
+const int storageVersion = 3;
 
-/// The stored form of a session: the user and the refresh token.
+/// The `backend` of a stored session that the real service issued. A session of an Auth emulator has the origin
+/// of that emulator instead (`http://127.0.0.1:9099`), which always has a scheme and so is never this text.
+const String productionBackend = 'production';
+
+/// The stored form of a session: the user, the refresh token and the [backend] that issued them
+/// ([productionBackend] or the origin of an Auth emulator). [backend] is that of the session, never the one an
+/// instance happens to talk to when it writes.
 String encodeSession(
   User user,
-  String refreshToken,
-) => jsonEncode(<String, Object?>{
+  String refreshToken, {
+  required String backend,
+}) => jsonEncode(<String, Object?>{
   'version': storageVersion,
+  'backend': backend,
   'uid': user.uid,
   'email': user.email,
   'isAnonymous': user.isAnonymous,
@@ -223,9 +231,21 @@ String encodeSession(
   'refreshToken': refreshToken,
 });
 
-/// Reads a stored session of any version: the fields a version does not have are left empty. Returns null for a
-/// value this package did not write (not JSON, no uid or refresh token).
-({User user, String refreshToken})? decodeSession(String stored) {
+/// Reads a stored session: the user, the refresh token and the backend that issued them. The fields a version
+/// does not have are left empty. Returns null for a value this package did not write: not JSON, no uid or refresh
+/// token, or a `version` it does not know.
+///
+/// The backend, by version:
+/// * no `version` key, 1 or 2: [productionBackend]. Those versions had no `backend`; a `backend` key in such a
+///   value is not read.
+/// * 3: the `backend` of the value, which must be a text that is not empty. Without one the value is not one this
+///   package wrote (null), so that a value that lost the key never counts as a session of the real service.
+/// * anything else (a newer version, a `version` that is not one of these numbers, also `null`): null.
+///
+/// The caller compares the backend with its own, after the storage has answered.
+({User user, String refreshToken, String backend})? decodeSession(
+  String stored,
+) {
   final Object? json;
   try {
     json = jsonDecode(stored);
@@ -235,6 +255,19 @@ String encodeSession(
   if (json is! Map<String, Object?> ||
       json['refreshToken'] is! String ||
       json['uid'] is! String) {
+    return null;
+  }
+  final String backend;
+  final Object? version = json['version'];
+  if (!json.containsKey('version') || version == 1 || version == 2) {
+    backend = productionBackend;
+  } else if (version == 3) {
+    final Object? tag = json['backend'];
+    if (tag is! String || tag.isEmpty) {
+      return null;
+    }
+    backend = tag;
+  } else {
     return null;
   }
   return (
@@ -255,6 +288,7 @@ String encodeSession(
       enrolledFactors: enrolledFactorsOf(json['mfaInfo']),
     ),
     refreshToken: json['refreshToken']! as String,
+    backend: backend,
   );
 }
 
