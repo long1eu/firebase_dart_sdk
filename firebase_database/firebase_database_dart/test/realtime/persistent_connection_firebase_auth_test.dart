@@ -6,7 +6,8 @@
 // What these tests cover is the two sides together: FirebaseAuth announces a user in the step
 // that shows it, before its storage is entered (a session without an ID token with
 // `FirebaseAuth.tokenChangedPlaceholder`), and from that event on nothing leaves under the earlier
-// user's credential.
+// user's credential. A sign-in whose storage write fails is announced before its error (the probe's R2): the
+// connection authenticates as the user the app was told about, never as one it was not.
 import 'dart:async';
 
 import 'package:firebase_app_dart/firebase_app_dart.dart';
@@ -32,10 +33,11 @@ const RepoInfo _secure = RepoInfo(
 /// What FirebaseAuth announces a signed-in session with that has no ID token yet.
 const String _placeholder = FirebaseAuth.tokenChangedPlaceholder;
 
-/// The token write of [GatedStorage] waits for [gate] while it is set.
+/// The token write of [GatedStorage] waits for [gate] while it is set, and throws while [failWrites] is set.
 class GatedStorage extends AuthStorage {
   final Map<String, String> values = <String, String>{};
   Completer<void>? gate;
+  bool failWrites = false;
 
   @override
   FutureOr<String?> read(String key) => values[key];
@@ -43,6 +45,9 @@ class GatedStorage extends AuthStorage {
   @override
   Future<void> write(String key, String? value) async {
     await gate?.future;
+    if (failWrites) {
+      throw StateError('keyring locked');
+    }
     if (value == null) {
       values.remove(key);
     } else {
@@ -210,6 +215,9 @@ void main() {
     final GatedStorage storage = GatedStorage();
     final FirebaseAuth auth = backend.create(storage: storage);
     addTearDown(auth.dispose);
+    // Before the dispose: the lane of the storage key is shared by the process, and a write held there
+    // would hold the tests that follow.
+    addTearDown(() => storage.gate?.complete());
     await auth.signInAnonymously();
     final User userA = auth.currentUser!;
     final CustomRig rig = _rig(auth);
@@ -273,5 +281,76 @@ void main() {
     expect(auth.uid, userA.uid);
     expect(announced, <String?>[uidB, userA.uid]);
     expect(wireOf(rig.server), wire);
+  });
+
+  group('a sign-in of B whose storage write fails (nobody signed in before)', () {
+    late FakeBackend backend;
+    late GatedStorage storage;
+    late FirebaseAuth auth;
+    late List<String?> announced;
+
+    setUp(() {
+      backend = FakeBackend();
+      storage = GatedStorage();
+      auth = backend.create(storage: storage);
+      addTearDown(auth.dispose);
+      announced = <String?>[];
+      final StreamSubscription<AuthTokenChange> subscription = auth
+          .onTokenChanged
+          .listen((AuthTokenChange change) => announced.add(auth.uid));
+      addTearDown(subscription.cancel);
+    });
+
+    Future<String> failedSignIn() async {
+      storage.failWrites = true;
+      await expectLater(
+        auth.signInWithEmailAndPassword(email: 'b@example.com', password: 'x'),
+        throwsNotSaved(isA<StateError>()),
+      );
+      storage.failWrites = false;
+      return auth.uid!;
+    }
+
+    test('R2: the database connects after it: B was announced before the '
+        'error, and the connection authenticates as B', () async {
+      final String uidB = await failedSignIn();
+      // Breaks if the event of B comes after the write: it would never come, and the connection would
+      // authenticate as a user the app was not told about.
+      expect(announced, <String?>[uidB]);
+
+      final CustomRig rig = _rig(auth);
+      addTearDown(rig.connection.shutdown);
+      await rig.start();
+      await until(() => rig.sentAuthCredentials.length == 1);
+      rig.connection.put('/public/x', 1);
+      await rig.settle();
+      expect(wireOf(rig.server), <String>[
+        'c1: auth $uidB',
+        'c1: put /public/x',
+      ]);
+      expect(announced, <String?>[uidB]);
+    });
+
+    test('connected as nobody: the event of B, before the error, sends B\'s '
+        'credential; a write after the error goes out as B', () async {
+      final CustomRig rig = _rig(auth);
+      addTearDown(rig.connection.shutdown);
+      await rig.start();
+      rig.connection.put('/public/x', 1);
+      await until(() => wireOf(rig.server).contains('c1: put /public/x'));
+
+      final String uidB = await failedSignIn();
+      expect(announced, <String?>[uidB]);
+      // Breaks if the event of B comes after the write: the connection would stay unauthenticated while the
+      // provider shows B.
+      await until(() => rig.sentAuthCredentials.length == 1);
+      rig.connection.put('/private/of-b', 1);
+      await rig.settle();
+      expect(wireOf(rig.server), <String>[
+        'c1: put /public/x',
+        'c1: auth $uidB',
+        'c1: put /private/of-b',
+      ]);
+    });
   });
 }
