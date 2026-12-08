@@ -548,7 +548,9 @@ void main() {
       final sqlite.Database check = sqlite.sqlite3.open(
         harness.pathOf(nameOfA),
       );
-      addTearDown(check.close);
+      // close() only in sqlite3 3.x; pub picks 2.x on Dart 3.8 and 3.9.
+      // ignore: deprecated_member_use
+      addTearDown(check.dispose);
       expect(check.select('PRAGMA integrity_check').single.columnAt(0), 'ok');
       expect(
         check.select('SELECT count(*) FROM results').single.columnAt(0),
