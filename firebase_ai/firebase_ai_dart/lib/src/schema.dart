@@ -131,6 +131,81 @@ sealed class Schema {
     'nullable': ?nullable,
   };
 
+  /// The schema written as JSON Schema, as server prompt templates take a function's
+  /// `inputSchema`: the type in lower case, joined with `null` in a list when [nullable] is true;
+  /// an enum as `enum` (with `null` among the values when nullable) instead of format `enum`; an
+  /// object with `required` and `additionalProperties: false`. The conversion of the iOS SDK.
+  Map<String, Object?> toJsonSchema() {
+    final String? type = this.type._wire?.toLowerCase();
+    final Schema schema = this;
+    return <String, Object?>{
+      if (type != null)
+        'type': nullable == true ? <String>[type, 'null'] : type,
+      'title': ?title,
+      'description': ?description,
+      ...switch (schema) {
+        StringSchema(:final String? format) => <String, Object?>{
+          'format': ?format,
+        },
+        EnumSchema(:final List<String> enumValues) => <String, Object?>{
+          'enum': <Object?>[...enumValues, if (nullable == true) null],
+        },
+        IntegerSchema(
+          :final String? format,
+          :final int? minimum,
+          :final int? maximum,
+        ) =>
+          <String, Object?>{
+            'format': ?format,
+            'minimum': ?minimum,
+            'maximum': ?maximum,
+          },
+        NumberSchema(
+          :final String? format,
+          :final double? minimum,
+          :final double? maximum,
+        ) =>
+          <String, Object?>{
+            'format': ?format,
+            'minimum': ?minimum,
+            'maximum': ?maximum,
+          },
+        BooleanSchema() => const <String, Object?>{},
+        ArraySchema(
+          :final Schema items,
+          :final int? minItems,
+          :final int? maxItems,
+        ) =>
+          <String, Object?>{
+            'items': items.toJsonSchema(),
+            'minItems': ?minItems,
+            'maxItems': ?maxItems,
+          },
+        ObjectSchema(
+          :final Map<String, Schema> properties,
+          :final List<String>? optionalProperties,
+          :final List<String>? propertyOrdering,
+        ) =>
+          <String, Object?>{
+            'properties': <String, Object?>{
+              for (final MapEntry<String, Schema> entry in properties.entries)
+                entry.key: entry.value.toJsonSchema(),
+            },
+            'required': <String>[
+              for (final String key in properties.keys)
+                if (!(optionalProperties ?? const <String>[]).contains(key))
+                  key,
+            ],
+            'additionalProperties': false,
+            'propertyOrdering': ?propertyOrdering,
+          },
+        AnyOfSchema(:final List<Schema> anyOf) => <String, Object?>{
+          'anyOf': <Object?>[for (final Schema s in anyOf) s.toJsonSchema()],
+        },
+      },
+    };
+  }
+
   /// Equal when [other] is of the same class and sends the same JSON.
   @override
   bool operator ==(Object other) =>

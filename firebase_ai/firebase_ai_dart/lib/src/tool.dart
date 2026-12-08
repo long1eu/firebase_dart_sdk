@@ -279,3 +279,136 @@ final class TemplateToolConfig {
     'retrievalConfig': ?retrievalConfig?.toJson(),
   };
 }
+
+/// Something the model of a server prompt template can use: functions the app runs, or Google Maps
+/// grounding.
+///
+/// A template lists its tools in its frontmatter; the [TemplateTool]s given to
+/// `FirebaseAI.templateGenerativeModel` supply their client side: the input schema of a function
+/// the template names, and the code of an automatic one. Switch over the final subclasses to tell
+/// them apart.
+///
+/// Adding a subtype is a breaking change and ships only in a major release.
+@immutable
+sealed class TemplateTool {
+  const TemplateTool._();
+
+  /// Functions of the template the model may ask the app to call; sent as `templateFunctions`.
+  ///
+  /// The declarations are copied.
+  factory TemplateTool.functionDeclarations(
+    Iterable<TemplateFunctionDeclaration> declarations,
+  ) = TemplateFunctionsTool._;
+
+  /// Grounding with Google Maps, which the template must list as well.
+  const factory TemplateTool.googleMaps() = TemplateGoogleMapsTool._;
+
+  /// The JSON object: one key naming the tool.
+  Map<String, Object?> toJson();
+
+  /// Equal when [other] is of the same class and sends the same JSON.
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TemplateTool &&
+          other.runtimeType == runtimeType &&
+          jsonEquals(other.toJson(), toJson());
+
+  @override
+  int get hashCode => jsonHash(toJson());
+}
+
+/// A [TemplateTool] that declares functions of the template.
+final class TemplateFunctionsTool extends TemplateTool {
+  TemplateFunctionsTool._(Iterable<TemplateFunctionDeclaration> declarations)
+    : declarations = List<TemplateFunctionDeclaration>.unmodifiable(
+        declarations,
+      ),
+      super._();
+
+  /// The declared functions; unmodifiable.
+  final List<TemplateFunctionDeclaration> declarations;
+
+  @override
+  Map<String, Object?> toJson() => <String, Object?>{
+    'templateFunctions': <Object?>[
+      for (final TemplateFunctionDeclaration declaration in declarations)
+        declaration.toJson(),
+    ],
+  };
+}
+
+/// The Google Maps grounding [TemplateTool].
+final class TemplateGoogleMapsTool extends TemplateTool {
+  const TemplateGoogleMapsTool._() : super._();
+
+  @override
+  Map<String, Object?> toJson() => const <String, Object?>{
+    'googleMaps': <String, Object?>{},
+  };
+}
+
+/// A function of a server prompt template that the model may call.
+///
+/// [name] must match a function listed in the template's frontmatter. There is no description:
+/// the template describes its functions to the model. [parameters], when given, is sent as the
+/// function's `inputSchema`, written as JSON Schema (see [Schema.toJsonSchema]), and replaces the
+/// schema of the template.
+@immutable
+final class TemplateFunctionDeclaration {
+  /// Declares [name], with its [parameters] as a [Schema.object].
+  const TemplateFunctionDeclaration(this.name, {this.parameters});
+
+  /// The name the model calls.
+  final String name;
+
+  /// The parameters, as a [Schema.object].
+  final Schema? parameters;
+
+  /// The JSON object: `name`, and `inputSchema` when [parameters] is set.
+  Map<String, Object?> toJson() => <String, Object?>{
+    'name': name,
+    'inputSchema': ?parameters?.toJsonSchema(),
+  };
+
+  /// Equal when [other] is of the same class and has the same [name] and [parameters].
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TemplateFunctionDeclaration &&
+          other.runtimeType == runtimeType &&
+          other.name == name &&
+          other.parameters == parameters;
+
+  @override
+  int get hashCode => Object.hash(name, parameters);
+}
+
+/// A function of a server prompt template that a template chat runs by itself.
+///
+/// It behaves as an [AutoFunctionDeclaration] does for a model: when every function call of a
+/// reply in a chat of `TemplateGenerativeModel.startChat` names one, the chat runs them and sends
+/// their results back; see `ChatSession`. `TemplateGenerativeModel.generateContent` returns the
+/// calls as they are.
+final class TemplateAutoFunctionDeclaration
+    extends TemplateFunctionDeclaration {
+  /// Declares [name] and [parameters] as for a [TemplateFunctionDeclaration], run by [callable].
+  const TemplateAutoFunctionDeclaration(
+    super.name, {
+    super.parameters,
+    required this.callable,
+  });
+
+  /// The function the chat runs.
+  final AutoFunction callable;
+
+  /// Equal when [other] declares the same function and runs the same [callable].
+  @override
+  bool operator ==(Object other) =>
+      super == other &&
+      other is TemplateAutoFunctionDeclaration &&
+      other.callable == callable;
+
+  @override
+  int get hashCode => Object.hash(super.hashCode, callable);
+}

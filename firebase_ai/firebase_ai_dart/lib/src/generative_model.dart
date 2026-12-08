@@ -144,13 +144,14 @@ final class GenerativeModel {
     if (maxTurns < 1) {
       throw ArgumentError.value(maxTurns, 'maxTurns', 'Must be at least 1');
     }
+    final RequestSettings settings = _core.settingsFor(
+      safetySettings: safetySettings,
+      generationConfig: generationConfig,
+    );
     return newChatSession(
-      _core,
+      ModelChatTarget(_core, settings),
       history: initial,
-      settings: _core.settingsFor(
-        safetySettings: safetySettings,
-        generationConfig: generationConfig,
-      ),
+      functions: ModelChatTarget.autoFunctions(settings.tools),
       maxTurns: maxTurns,
     );
   }

@@ -446,7 +446,49 @@ await for (final GenerateContentResponse chunk in templates.generateContentStrea
 - `toolConfig: TemplateToolConfig(retrievalConfig: ...)` gives the grounding context of the template's tools.
 - `timeout`, `abortTrigger`, the stream's laziness and its idle bounds are those of `generateContent` and
   `generateContentStream`.
-- Not yet: template chats (`startChat` on a template model) and template function tools.
+
+### Template chats and template tools
+
+A template chat sends the conversation with each message; the template places it at its `{{history}}` tag, so the
+template must have one. Template tools, given to `templateGenerativeModel`, supply the client side of the tools the
+template lists in its frontmatter:
+
+```dart
+final TemplateGenerativeModel weatherTemplates = ai.templateGenerativeModel(
+  tools: <TemplateTool>[
+    TemplateTool.functionDeclarations(<TemplateFunctionDeclaration>[
+      TemplateAutoFunctionDeclaration(
+        'fetchWeather',
+        parameters: Schema.object(properties: <String, Schema>{'city': Schema.string()}),
+        callable: (Map<String, Object?> args) async => <String, Object?>{'sky': 'clear'},
+      ),
+      const TemplateFunctionDeclaration('bookTable'),
+    ]),
+  ],
+);
+final ChatSession weatherChat = weatherTemplates.startChat(
+  'weather-chat-v1',
+  inputs: <String, Object?>{'customerName': 'Ada'},
+);
+final GenerateContentResponse answer = await weatherChat.sendMessage(Content.text('Weather in Cluj?'));
+print(answer.text);
+```
+
+- `startChat(templateId, inputs: ..., history: ..., maxTurns: ...)` returns a `ChatSession`: the queue, the history
+  rule, the streams and automatic function calling are those of "Chat" and "Automatic function calling" above.
+  Each request goes to the same `templateGenerateContent` (or `templateStreamGenerateContent`) as a single call, with
+  the body `{inputs, history, tools?, toolConfig?}`; `history` is the chat's history followed by the new message.
+- The template id, the inputs and the history are checked when the chat starts (`ArgumentError`); the inputs are
+  copied then.
+- `TemplateTool.functionDeclarations` is sent as `templateFunctions`: each function's `name`, and its `parameters`
+  as `inputSchema`, written as JSON Schema (`Schema.toJsonSchema`: lower-case types, `nullable` as a `null` type,
+  `additionalProperties: false`). There is no description: the template describes its functions. A function's
+  name must match one the template lists; a schema given here replaces the template's.
+- A `TemplateAutoFunctionDeclaration` runs in a chat as an `AutoFunctionDeclaration` does; a plain
+  `TemplateFunctionDeclaration` call is returned to the program, which answers it with a function-response message.
+  `generateContent` and `generateContentStream` send the tools too and return any function call as it is.
+- `TemplateTool.googleMaps()` asks for Google Maps grounding, which the template must list as well.
+- `templateGenerativeModel(toolConfig: ...)` is sent with every request; a single call's `toolConfig` replaces it.
 
 ## Structured output
 

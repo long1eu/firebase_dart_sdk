@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:firebase_ai_dart/src/backend.dart';
+import 'package:firebase_ai_dart/src/chat.dart';
+import 'package:firebase_ai_dart/src/content.dart';
 import 'package:firebase_ai_dart/src/errors.dart';
 import 'package:firebase_ai_dart/src/generative_model.dart';
 import 'package:firebase_ai_dart/src/request.dart';
@@ -17,8 +20,9 @@ import 'package:firebase_ai_dart/src/validation.dart';
 /// project does not have, `invalid-argument` for inputs the template refuses, `ai-closed` once the
 /// instance is closed.
 ///
-/// Each call takes a `timeout`, which replaces the model's `requestTimeout` (and for a stream also
-/// its `streamIdleTimeout`), and a call that returns a future also takes an `abortTrigger`, as on
+/// Every request carries the model's template tools and tool configuration. Each call takes a
+/// `timeout`, which replaces the model's `requestTimeout` (and for a stream also its
+/// `streamIdleTimeout`), and a call that returns a future also takes an `abortTrigger`, as on
 /// `GenerativeModel`.
 final class TemplateGenerativeModel {
   TemplateGenerativeModel._(this._core);
@@ -28,7 +32,9 @@ final class TemplateGenerativeModel {
   /// Runs the template [templateId] with [inputs] and returns the decoded response.
   ///
   /// [inputs] maps the template's variable names to their values, which must be JSON data.
-  /// [toolConfig] gives the grounding context of the template's tools.
+  /// [toolConfig] gives the grounding context of the template's tools; it replaces the model's.
+  /// The model's template tools are sent; a function call in the reply is returned as it is, also
+  /// one of a `TemplateAutoFunctionDeclaration` (only a chat runs those).
   ///
   /// Throws [ArgumentError] for a [templateId] that is not a letter or digit followed by letters,
   /// digits, `.`, `_` and `-` (up to 128 characters), a value of [inputs] or [toolConfig] that
@@ -45,15 +51,7 @@ final class TemplateGenerativeModel {
     final Uri url = _core.url(templateId, stream: false);
     final Map<String, Object?> body = _core.body(inputs, toolConfig);
     final AiCall call = _core.startCall(timeout, abortTrigger);
-    final Map<String, Object?> json = await sendUnary(
-      _core.context,
-      call,
-      url: url,
-      body: body,
-      successCap: maxGenerateBodyBytes,
-      errorContext: _core.errorContext,
-    );
-    return decodeGenerateContentResponse(_core.backend, json);
+    return _core.generate(url, body, call);
   }
 
   /// A stream of the chunks of one run of the template [templateId] with [inputs].
@@ -73,24 +71,42 @@ final class TemplateGenerativeModel {
     final Map<String, Object?> body = _core.body(inputs, toolConfig);
     checkTimeout(timeout, 'timeout');
     final StreamRequest request = StreamRequest(url, encodeBody(body));
-    return lazyMultiStream(() {
-      final AiCall call = _core.startCall(timeout);
-      try {
-        return sendStream(
-          _core.context,
-          call,
-          url: request.url,
-          body: request.body,
-          idleTimeout: timeout ?? _core.streamIdleTimeout,
-          errorContext: _core.errorContext,
-          decode: (Map<String, Object?> json) =>
-              decodeGenerateContentResponse(_core.backend, json),
-        );
-      } on Object {
-        call.dispose();
-        rethrow;
-      }
-    });
+    return lazyMultiStream(
+      () => _core.generateStream(request, _core.startCall(timeout), timeout),
+    );
+  }
+
+  /// A chat with the template [templateId], filled with [inputs], starting from [history].
+  ///
+  /// Each send runs the template with the inputs and the whole history, the new message last; the
+  /// template places the history where its `{{history}}` tag is, so it must have one. The model's
+  /// template tools and tool configuration are sent with every request, and its
+  /// `TemplateAutoFunctionDeclaration`s run as `AutoFunctionDeclaration`s do in a model's chat:
+  /// see [ChatSession], which also gives the rules of the queue, the history and [maxTurns].
+  ///
+  /// Throws [ArgumentError] for a [templateId] or [inputs] that [generateContent] refuses, a
+  /// [history] that `GenerativeModel.startChat` refuses, or a [maxTurns] below 1. The inputs are
+  /// copied.
+  ChatSession startChat(
+    String templateId, {
+    Map<String, Object?> inputs = const <String, Object?>{},
+    List<Content>? history,
+    int maxTurns = 10,
+  }) {
+    checkTemplateId(templateId);
+    checkTemplateRequest(inputs, null);
+    final List<Content> initial = checkHistory(history ?? const <Content>[]);
+    if (maxTurns < 1) {
+      throw ArgumentError.value(maxTurns, 'maxTurns', 'Must be at least 1');
+    }
+    final Map<String, Object?> copy =
+        jsonDecode(jsonEncode(inputs)) as Map<String, Object?>;
+    return newChatSession(
+      _TemplateChatTarget(_core, templateId, copy),
+      history: initial,
+      functions: _core.autoFunctions(),
+      maxTurns: maxTurns,
+    );
   }
 }
 
@@ -99,7 +115,7 @@ TemplateGenerativeModel newTemplateGenerativeModel(TemplateCore core) =>
     TemplateGenerativeModel._(core);
 
 /// What a template model needs to send requests: the instance's connection, the backend, the
-/// project and the durations.
+/// project, the template tools and the durations.
 final class TemplateCore {
   /// The core of a template model on [backend].
   TemplateCore({
@@ -107,6 +123,8 @@ final class TemplateCore {
     required this.backend,
     required this.origin,
     required this.projectId,
+    required this.tools,
+    required this.toolConfig,
     required this.requestTimeout,
     required this.streamIdleTimeout,
   });
@@ -122,6 +140,12 @@ final class TemplateCore {
 
   /// The project id of the app's options, as read at construction.
   final String? projectId;
+
+  /// The model's template tools, checked; null or empty for none.
+  final List<TemplateTool>? tools;
+
+  /// The model's tool configuration, checked.
+  final TemplateToolConfig? toolConfig;
 
   /// The deadline of a call that gives no timeout.
   final Duration requestTimeout;
@@ -141,15 +165,26 @@ final class TemplateCore {
     );
   }
 
-  /// The checked body of a call: `inputs`, always, and `toolConfig` when given.
+  /// The checked body of a call: `inputs`, always; `history` for a chat; `tools` when the model
+  /// has some; `toolConfig` ([toolConfig] of the call, else the model's) when set.
   Map<String, Object?> body(
     Map<String, Object?> inputs,
-    TemplateToolConfig? toolConfig,
-  ) {
+    TemplateToolConfig? toolConfig, {
+    List<Content>? history,
+  }) {
     checkTemplateRequest(inputs, toolConfig);
+    final List<TemplateTool>? tools = this.tools;
     return <String, Object?>{
       'inputs': inputs,
-      'toolConfig': ?toolConfig?.toJson(),
+      if (history != null)
+        'history': <Object?>[
+          for (final Content content in history) content.toJson(),
+        ],
+      if (tools != null && tools.isNotEmpty)
+        'tools': <Object?>[
+          for (final TemplateTool tool in tools) tool.toJson(),
+        ],
+      'toolConfig': ?(toolConfig ?? this.toolConfig)?.toJson(),
     };
   }
 
@@ -162,9 +197,115 @@ final class TemplateCore {
     );
   }
 
+  /// One `templateGenerateContent` call of [body] to [url], within [call].
+  Future<GenerateContentResponse> generate(
+    Uri url,
+    Map<String, Object?> body,
+    AiCall call,
+  ) async {
+    final Map<String, Object?> json = await sendUnary(
+      context,
+      call,
+      url: url,
+      body: body,
+      successCap: maxGenerateBodyBytes,
+      errorContext: errorContext,
+    );
+    return decodeGenerateContentResponse(backend, json);
+  }
+
+  /// One `templateStreamGenerateContent` call of [request], within [call]; sent when listened
+  /// to. [call] must be started when the stream is listened to; it is disposed when the stream
+  /// cannot be opened. [timeout], when given, replaces [streamIdleTimeout].
+  Stream<GenerateContentResponse> generateStream(
+    StreamRequest request,
+    AiCall call,
+    Duration? timeout,
+  ) {
+    try {
+      return sendStream(
+        context,
+        call,
+        url: request.url,
+        body: request.body,
+        idleTimeout: timeout ?? streamIdleTimeout,
+        errorContext: errorContext,
+        decode: (Map<String, Object?> json) =>
+            decodeGenerateContentResponse(backend, json),
+      );
+    } on Object {
+      call.dispose();
+      rethrow;
+    }
+  }
+
+  /// The automatic functions of [tools] by name; the first declaration of a name wins.
+  Map<String, AutoFunction> autoFunctions() {
+    final Map<String, AutoFunction> functions = <String, AutoFunction>{};
+    for (final TemplateTool tool in tools ?? const <TemplateTool>[]) {
+      if (tool is TemplateFunctionsTool) {
+        for (final TemplateFunctionDeclaration declaration
+            in tool.declarations) {
+          if (declaration is TemplateAutoFunctionDeclaration) {
+            functions.putIfAbsent(declaration.name, () => declaration.callable);
+          }
+        }
+      }
+    }
+    return functions;
+  }
+
   /// What the error mapping needs to know about calls of this model.
   ErrorContext get errorContext => ErrorContext(
     projectId: projectId,
     isAgentPlatform: backend.isAgentPlatform,
   );
+}
+
+/// The [ChatTarget] of a template chat: the template [_templateId] with the chat's [_inputs], the
+/// contents sent as `history`.
+final class _TemplateChatTarget implements ChatTarget {
+  _TemplateChatTarget(this._core, this._templateId, this._inputs);
+
+  final TemplateCore _core;
+  final String _templateId;
+  final Map<String, Object?> _inputs;
+
+  @override
+  AiCall startCall(Duration? timeout, [Future<void>? abortTrigger]) =>
+      _core.startCall(timeout, abortTrigger);
+
+  @override
+  void checkProjectId() => requireProjectId(_core.projectId);
+
+  @override
+  Future<GenerateContentResponse> generate(
+    List<Content> contents,
+    AiCall call,
+  ) {
+    final Uri url;
+    final Map<String, Object?> body;
+    try {
+      call.throwIfEnded();
+      url = _core.url(_templateId, stream: false);
+      body = _core.body(_inputs, null, history: contents);
+    } on Object {
+      call.dispose();
+      rethrow;
+    }
+    return _core.generate(url, body, call);
+  }
+
+  @override
+  StreamRequest streamRequest(List<Content> contents) => StreamRequest(
+    _core.url(_templateId, stream: true),
+    encodeBody(_core.body(_inputs, null, history: contents)),
+  );
+
+  @override
+  Stream<GenerateContentResponse> generateStream(
+    StreamRequest request,
+    AiCall call,
+    Duration? timeout,
+  ) => _core.generateStream(request, call, timeout);
 }

@@ -211,6 +211,27 @@ Future<void> aiReadme_server_prompt_templates_1() async {
   }
 }
 
+// README.md#server-prompt-templates/2
+Future<void> aiReadme_server_prompt_templates_2() async {
+  final TemplateGenerativeModel weatherTemplates = ai.templateGenerativeModel(
+    tools: <TemplateTool>[
+      TemplateTool.functionDeclarations(<TemplateFunctionDeclaration>[
+        TemplateAutoFunctionDeclaration(
+          'fetchWeather',
+          parameters: Schema.object(properties: <String, Schema>{'city': Schema.string()}),
+          callable: (Map<String, Object?> args) async => <String, Object?>{'sky': 'clear'},
+        ),
+      ]),
+    ],
+  );
+  final ChatSession weatherChat = weatherTemplates.startChat(
+    'weather-chat-v1',
+    inputs: <String, Object?>{'customerName': 'Ada'},
+  );
+  final GenerateContentResponse answer = await weatherChat.sendMessage(Content.text('Weather in Cluj?'));
+  print(answer.text);
+}
+
 // README.md#structured-output/1
 Future<void> aiReadme_structured_output_1() async {
   final GenerativeModel json = ai.generativeModel(
@@ -444,6 +465,28 @@ Future<void> aiGuide_server_prompt_templates_1() async {
   )) {
     print(chunk.text ?? '');
   }
+}
+
+// ../../docs/guides/ai_logic.md#template-chats-and-template-tools/1
+Future<void> aiGuide_template_chats_and_template_tools_1() async {
+  final TemplateGenerativeModel weatherTemplates = ai.templateGenerativeModel(
+    tools: <TemplateTool>[
+      TemplateTool.functionDeclarations(<TemplateFunctionDeclaration>[
+        TemplateAutoFunctionDeclaration(
+          'fetchWeather',
+          parameters: Schema.object(properties: <String, Schema>{'city': Schema.string()}),
+          callable: (Map<String, Object?> args) async => <String, Object?>{'sky': 'clear'},
+        ),
+        const TemplateFunctionDeclaration('bookTable'),
+      ]),
+    ],
+  );
+  final ChatSession weatherChat = weatherTemplates.startChat(
+    'weather-chat-v1',
+    inputs: <String, Object?>{'customerName': 'Ada'},
+  );
+  final GenerateContentResponse answer = await weatherChat.sendMessage(Content.text('Weather in Cluj?'));
+  print(answer.text);
 }
 
 // ../../docs/guides/ai_logic.md#structured-output/1
