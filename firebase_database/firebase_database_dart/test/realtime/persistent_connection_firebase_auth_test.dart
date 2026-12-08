@@ -3,12 +3,10 @@
 // when the provider's user changes (design note "FirebaseAuth shows only what it has announced",
 // decision D9). From the note's probe and its review's D4 probe.
 //
-// What these tests cover is the connection's side: from the event of a change of user on, and
-// from the moment the provider shows another uid than the one of the credential held, nothing
-// leaves under the earlier user's credential. A user that the provider shows and that it should
-// not show (a sign-in during its storage write, a sign-in whose write failed, a sign-out during
-// its delete: R2, R3 and the first half of R1 of the probe) is the provider's defect; the
-// connection cannot tell, and those assertions come with the change of FirebaseAuth.
+// What these tests cover is the two sides together: FirebaseAuth announces a user in the step
+// that shows it, before its storage is entered (a session without an ID token with
+// `FirebaseAuth.tokenChangedPlaceholder`), and from that event on nothing leaves under the earlier
+// user's credential.
 import 'dart:async';
 
 import 'package:firebase_app_dart/firebase_app_dart.dart';
@@ -31,30 +29,8 @@ const RepoInfo _secure = RepoInfo(
   secure: true,
 );
 
-/// A value no provider sends as a token: not empty and not shaped like a JWT.
-const String _placeholder = 'firebase-auth:token-changed';
-
-/// [auth] as it will announce a signed-in session that has no ID token yet: with a placeholder,
-/// where it emits an empty token today (decision D4 of the note). Everything else is [auth]'s.
-final class _PlaceholderEvents extends AuthTokenProvider {
-  _PlaceholderEvents(this.auth);
-
-  final FirebaseAuth auth;
-
-  @override
-  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) =>
-      auth.getAccessToken(forceRefresh: forceRefresh);
-
-  @override
-  String? get uid => auth.uid;
-
-  @override
-  Stream<AuthTokenChange> get onTokenChanged => auth.onTokenChanged.map(
-    (AuthTokenChange change) => change.token.isEmpty && auth.uid != null
-        ? const AuthTokenChange(_placeholder)
-        : change,
-  );
-}
+/// What FirebaseAuth announces a signed-in session with that has no ID token yet.
+const String _placeholder = FirebaseAuth.tokenChangedPlaceholder;
 
 /// The token write of [GatedStorage] waits for [gate] while it is set.
 class GatedStorage extends AuthStorage {
@@ -135,27 +111,39 @@ void main() {
       return rig;
     }
 
-    test('announced with an empty token, as today: unauth, and B writes as '
-        'nobody', () async {
+    test(
+      'announced with the placeholder, never with an empty token: unauth, '
+      'B\'s write in the event as nobody, a later write under B\'s token',
+      () async {
+        final CustomRig rig = await connected(auth);
+        final List<String> tokens = <String>[];
+        final StreamSubscription<AuthTokenChange> subscription = auth
+            .onTokenChanged
+            .listen((AuthTokenChange change) => tokens.add(change.token));
+        addTearDown(subscription.cancel);
+
+        await auth.updateCurrentUser(userB);
+        await until(() => rig.sentAuthCredentials.length == 2);
+        rig.connection.put('/private/of-b-2', <String, Object?>{'v': 1});
+        await rig.settle();
+
+        expect(auth.uid, userB.uid);
+        expect(tokens.first, _placeholder);
+        expect(tokens, isNot(contains('')));
+        // Breaks if a write of B leaves while A's credential is still the one of the connection.
+        expect(wireOf(rig.server), <String>[
+          'c1: auth $uidA',
+          'c1: unauth',
+          'c1: put /private/of-b',
+          'c1: auth ${userB.uid}',
+          'c1: put /private/of-b-2',
+        ]);
+        expect(rig.logs.join('\n'), isNot(contains(_placeholder)));
+      },
+    );
+
+    test('the token service answering: unauth, then B\'s token', () async {
       final CustomRig rig = await connected(auth);
-
-      await auth.updateCurrentUser(userB);
-      await pump();
-      rig.connection.put('/private/of-b-2', <String, Object?>{'v': 1});
-      await rig.settle();
-
-      expect(auth.uid, userB.uid);
-      expect(wireOf(rig.server), <String>[
-        'c1: auth $uidA',
-        'c1: unauth',
-        'c1: put /private/of-b',
-        'c1: put /private/of-b-2',
-      ]);
-    });
-
-    test('announced with a placeholder, the token service answering: unauth, '
-        'then B\'s token', () async {
-      final CustomRig rig = await connected(_PlaceholderEvents(auth));
 
       await auth.updateCurrentUser(userB);
       await until(() => rig.sentAuthCredentials.length == 2);
@@ -171,9 +159,9 @@ void main() {
       expect(rig.logs.join('\n'), isNot(contains(_placeholder)));
     });
 
-    test('announced with a placeholder, the token service hanging and then '
-        'failing: nobody until a fetch succeeds, never A', () async {
-      final CustomRig rig = await connected(_PlaceholderEvents(auth));
+    test('the token service hanging and then failing: nobody until a fetch '
+        'succeeds, never A', () async {
+      final CustomRig rig = await connected(auth);
       final Completer<http.Response> hung = Completer<http.Response>();
       backend.on('token', (_) => hung.future);
 
@@ -215,8 +203,9 @@ void main() {
   });
 
   test('a sign-in of B overtaken during its storage write, the connection '
-      'dropped meanwhile: once the provider shows A again nothing leaves '
-      'under B\'s credential, before the event and in it', () async {
+      'dropped meanwhile: B is announced when it is shown and A when it is '
+      'shown again; from that event on nothing leaves under B\'s credential, '
+      'and B never wrote under A\'s', () async {
     final FakeBackend backend = FakeBackend();
     final GatedStorage storage = GatedStorage();
     final FirebaseAuth auth = backend.create(storage: storage);
@@ -227,16 +216,19 @@ void main() {
     addTearDown(rig.connection.shutdown);
     await rig.start();
     await until(() => rig.sentAuthCredentials.length == 1);
-    // After the connection's listener: a write in the event that announces A again.
+    // After the connection's listener: a write of the user each event announces, in that event.
     final List<String?> announced = <String?>[];
     final StreamSubscription<AuthTokenChange> subscription = auth.onTokenChanged
         .listen((AuthTokenChange change) {
           announced.add(auth.uid);
-          rig.connection.put('/private/of-a-3', <String, Object?>{'v': 1});
+          rig.connection.put(
+            auth.uid == userA.uid ? '/private/of-a-3' : '/private/of-b',
+            <String, Object?>{'v': 1},
+          );
         });
     addTearDown(subscription.cancel);
 
-    // B is installed and not announced: its write is held.
+    // B is shown and announced before its write, which is held.
     storage.gate = Completer<void>();
     final Future<Object?> signInB = auth
         .signInWithEmailAndPassword(email: 'b@example.com', password: 'x')
@@ -245,37 +237,41 @@ void main() {
     await pump();
     final String uidB = auth.uid!;
     expect(uidB, isNot(userA.uid));
+    expect(announced, <String?>[uidB]);
+    await rig.settle();
     rig.server.connector.last.serverClose(1006);
-    await until(() => rig.sentAuthCredentials.length == 2);
-    // A is put back, not announced either.
+    await until(() => wireOf(rig.server).contains('c2: auth $uidB'));
+    // A is put back, and announced in the same step.
     final Future<void> back = auth.updateCurrentUser(userA);
     await pump();
     await pump();
+    expect(announced, <String?>[uidB, userA.uid]);
+    expect(auth.uid, userA.uid);
     rig.connection.put('/private/of-a-2', <String, Object?>{'v': 1});
     await rig.settle();
-    expect(announced, isEmpty);
-    expect(auth.uid, userA.uid);
-    // The reconnect went out with B, the user the provider showed then without an event: that is
-    // the provider's defect, closed by the change of FirebaseAuth. From the moment it shows A the
-    // credential of B goes before the next request, without an event.
-    // Breaks if the uid is compared at the event only: the put then follows `auth B`.
-    expect(wireOf(rig.server).take(4), <String>[
+    // Breaks if B's write leaves under A's credential, or a write of A under B's: each change
+    // of user sends `unauth` first, and the write made in its event goes out as nobody.
+    final List<String> wire = <String>[
       'c1: auth ${userA.uid}',
+      'c1: unauth',
+      'c1: put /private/of-b',
+      'c1: auth $uidB',
       'c2: auth $uidB',
       'c2: unauth',
+      'c2: put /private/of-a-3',
+      'c2: auth ${userA.uid}',
       'c2: put /private/of-a-2',
-    ]);
+    ];
+    expect(wireOf(rig.server), wire);
 
+    // The storage lets the writes through: nothing more is announced or sent.
     storage.gate!.complete();
     storage.gate = null;
     await back;
     await signInB;
-    await until(() => wireOf(rig.server).contains('c2: put /private/of-a-3'));
     await rig.settle();
-
-    expect(announced, <String?>[userA.uid]);
-    final List<String> after = wireOf(rig.server).sublist(3);
-    expect(after, contains('c2: auth ${userA.uid}'));
-    expect(after, isNot(contains('c2: auth $uidB')));
+    expect(auth.uid, userA.uid);
+    expect(announced, <String?>[uidB, userA.uid]);
+    expect(wireOf(rig.server), wire);
   });
 }
