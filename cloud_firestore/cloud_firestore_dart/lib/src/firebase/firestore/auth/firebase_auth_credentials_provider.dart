@@ -223,8 +223,18 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
     _pendingPublishTimer = Timer(_uidChangeDelay(_uidChangesInARow), () {
       _pendingPublishTimer = null;
       _pendingPublish = null;
-      _publishCurrentUser();
-      delayed.complete();
+      try {
+        _publishCurrentUser();
+      } on Object catch (error) {
+        // Only the type: the provider's message may hold a credential.
+        Log.w(
+          'FirebaseAuthCredentialsProvider',
+          'Failed to publish the user of the auth provider: ${error.runtimeType}',
+        );
+      } finally {
+        // The requests that wait for the publication fail in every case; none waits forever.
+        delayed.complete();
+      }
     });
     return delayed.future;
   }

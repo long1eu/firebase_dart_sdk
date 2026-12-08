@@ -101,6 +101,23 @@ class AtStartAuth extends AuthTokenProvider {
       const Stream<AuthTokenChange>.empty();
 }
 
+/// A provider whose `uid` getter throws while [throwOnUid] is set; fetches never answer.
+class ThrowingUidAuth extends AuthTokenProvider {
+  String? shown = 'a';
+  bool throwOnUid = false;
+
+  @override
+  String? get uid => throwOnUid ? throw StateError('uid failed') : shown;
+
+  @override
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) =>
+      Completer<IdTokenResult>().future;
+
+  @override
+  Stream<AuthTokenChange> get onTokenChanged =>
+      const Stream<AuthTokenChange>.empty();
+}
+
 class OpaqueAuth extends AuthTokenProvider {
   int fetches = 0;
 
@@ -441,6 +458,84 @@ void main() {
         expect(async.pendingTimers, isEmpty);
         expect(outcome, isA<CredentialsUserChangedException>());
         expect(users, <User>[const User('a'), const User('b')]);
+      });
+    });
+  });
+
+  group('the delayed publication', () {
+    test('a uid that throws when the delayed publication runs: the waiting '
+        'request still fails, it does not hang', () {
+      final List<String> printed = <String>[];
+      runZoned(
+        () => fakeAsync((FakeAsync async) {
+          final ThrowingUidAuth auth = ThrowingUidAuth();
+          final FirebaseAuthCredentialsProvider provider =
+              FirebaseAuthCredentialsProvider(auth);
+          provider.onChange.listen((_) {});
+          async.flushMicrotasks();
+
+          // The first unannounced user is published at once, the second waits.
+          auth.shown = 'b';
+          unawaited(provider.token.then((_) {}, onError: (Object _) {}));
+          async.flushMicrotasks();
+          auth.shown = 'c';
+          Object? outcome;
+          unawaited(
+            provider.token.then((_) {}, onError: (Object e) => outcome = e),
+          );
+          async.flushMicrotasks();
+          expect(outcome, isNull);
+
+          auth.throwOnUid = true;
+          async.elapse(const Duration(seconds: 2));
+          auth.throwOnUid = false;
+          expect(outcome, isA<CredentialsUserChangedException>());
+          expect(async.pendingTimers, isEmpty);
+        }),
+        zoneSpecification: ZoneSpecification(
+          print: (_, _, _, String line) => printed.add(line),
+        ),
+      );
+      expect(
+        printed.where((String l) => l.contains('StateError')),
+        hasLength(1),
+      );
+    });
+
+    test('the listener leaves and nobody comes back: the dropped publication '
+        'does not block later requests (re-check probe R1)', () {
+      fakeAsync((FakeAsync async) {
+        final SwitchingAuth auth = SwitchingAuth('a');
+        final FirebaseAuthCredentialsProvider provider =
+            FirebaseAuthCredentialsProvider(auth);
+        final List<String> outcomes = <String>[];
+        void ask(String label) => unawaited(
+          provider.token.then(
+            (String? t) => outcomes.add('$label: token of ${subOf(t)}'),
+            onError: (Object e) => outcomes.add('$label: ${e.runtimeType}'),
+          ),
+        );
+        final StreamSubscription<User> sub = provider.onChange.listen((_) {});
+        async.flushMicrotasks();
+        auth.uid = 'u1';
+        ask('first');
+        async.elapse(const Duration(milliseconds: 10));
+        auth.uid = 'u2';
+        ask('waiting');
+        async.elapse(const Duration(milliseconds: 10));
+        expect(outcomes, <String>['first: CredentialsUserChangedException']);
+
+        unawaited(sub.cancel());
+        async.flushMicrotasks();
+        expect(outcomes.last, 'waiting: CredentialsUserChangedException');
+        ask('later 1');
+        async.elapse(const Duration(seconds: 5));
+        ask('later 2');
+        async.elapse(const Duration(minutes: 5));
+        // The second request starts a new delayed publication of u2; the third gets the token of u2.
+        expect(outcomes.where((String o) => o.contains('token of')), <String>[
+          'later 2: token of u2',
+        ]);
       });
     });
   });
