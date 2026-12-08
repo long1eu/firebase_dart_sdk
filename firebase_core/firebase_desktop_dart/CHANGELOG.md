@@ -1,3 +1,7 @@
+## 0.1.1
+
+- No change in the API. Requires firebase_auth_dart_platform ^0.5.0.
+
 ## 0.1.0
 
 First release: `useFirebaseDart()` selects the `*_dart_platform` adapters of this repository as the implementations of

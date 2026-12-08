@@ -38,7 +38,7 @@ dependencies:
   firebase_core_platform_interface: ^8.1.1
   # The FlutterFire-shaped library (flutterfire.dart) and the protected
   # FirebaseDataConnect.forApp constructor, both since 0.1.0.
-  firebase_data_connect_dart: ^0.1.1
+  firebase_data_connect_dart: ^0.2.0
   flutter:
     sdk: flutter
 
@@ -48,7 +48,7 @@ dev_dependencies:
   # through pubspec_overrides.yaml.
   cloud_firestore_dart_flutterfire: ^0.1.9
   firebase_app_check: ^0.5.2
-  firebase_auth_dart_platform: ^0.4.0
+  firebase_auth_dart_platform: ^0.5.0
   flutter_test:
     sdk: flutter
   # The fake Data Connect server of test/generated_code_test.dart. The

@@ -1,4 +1,4 @@
-## Unreleased
+## 0.4.3
 
 - Security: a queued write no longer goes out with the token of another user when the auth provider shows a new
   user before it announces it, or never announces it (a sign-in whose storage write failed). The request's user is

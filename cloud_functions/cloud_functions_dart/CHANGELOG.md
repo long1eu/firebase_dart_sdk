@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.3
 
 - `FirebaseFunctions`, `FirebaseFunctions.emulator` and `FirebaseFunctions.emulatorFromEnvironment` take
   `messagingToken`, a `Future<String?> Function()` that gives the FCM registration token. A call sends it in the

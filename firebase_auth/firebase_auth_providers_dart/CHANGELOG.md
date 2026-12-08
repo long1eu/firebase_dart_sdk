@@ -1,4 +1,4 @@
-## Unreleased
+## 0.7.0
 
 - Security: a change of the signed-in user is announced in the step in which it happens. Before, `currentUser`,
   `uid` and `getAccessToken()` answered for a new user (or for nobody) while the events of the change were still

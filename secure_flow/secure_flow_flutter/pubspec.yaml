@@ -28,7 +28,7 @@ dependencies:
   # AppleOAuthTokens extends OAuthTokens, a base class from secure_flow 0.4.1,
   # and the nonce check uses package:secure_flow/crypto.dart of 0.4.2, which is
   # not published yet: the path override provides it.
-  secure_flow: ^0.4.2
+  secure_flow: ^0.5.0
 
 dev_dependencies:
   flutter_test:

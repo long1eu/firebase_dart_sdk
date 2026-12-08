@@ -1,5 +1,6 @@
-## Unreleased
+## 0.3.1
 
+- Requires _firebase_transport_dart ^0.1.5.
 - Security: a token change event for another user no longer leaves the earlier user's credential on the open
   connection while the new token is fetched. The connection now keeps the uid of the user beside the credential it
   holds. On a non-empty change event it compares that uid with the provider's (`AuthTokenProvider.uid`; a uid and no

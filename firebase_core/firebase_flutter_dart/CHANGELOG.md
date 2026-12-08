@@ -1,3 +1,7 @@
+## 0.2.1
+
+- No change in the API. Requires firebase_auth_providers_dart ^0.7.0.
+
 ## 0.2.0
 
 - Linux: `initialize` no longer freezes the app on a keyring prompt nobody answers. Its probe of the secure store

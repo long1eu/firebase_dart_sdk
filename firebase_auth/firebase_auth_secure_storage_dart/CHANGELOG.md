@@ -1,3 +1,7 @@
+## 0.1.7
+
+- No change in the API. Requires firebase_auth_providers_dart ^0.7.0.
+
 ## 0.1.6
 
 - No change in the API. The documentation, README and example name `FirebaseAuth`, the new name of

@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.3
 
 - Server prompt templates: `FirebaseAI.templateGenerativeModel()` gives a `TemplateGenerativeModel` whose
   `generateContent(templateId, inputs: ...)` and `generateContentStream(templateId, inputs: ...)` run a template

@@ -3,7 +3,7 @@ description: >-
   Unofficial pure-Dart implementation of the FlutterFire Realtime Database
   platform interface: the official firebase_database API on Linux, or on any
   platform you choose.
-version: 0.2.3
+version: 0.2.4
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_database/firebase_database_dart_platform
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -44,7 +44,7 @@ dependencies:
   firebase_app_dart: ^0.3.0
   firebase_core: ^5.1.0
   firebase_core_platform_interface: ^8.1.1
-  firebase_database_dart: ^0.3.0
+  firebase_database_dart: ^0.3.1
   # The default persistence (not on the web). Resolved from
   # ../firebase_database_dart_sqlite through pubspec_overrides.yaml.
   firebase_database_dart_sqlite: ^0.2.0
@@ -64,9 +64,9 @@ dev_dependencies:
   cloud_firestore_dart_flutterfire: ^0.1.2
   firebase_app_check: ^0.5.2
   firebase_auth: ^7.0.1
-  firebase_auth_dart_platform: ^0.4.0
+  firebase_auth_dart_platform: ^0.5.0
   # The session storage of test/default_user_test.dart.
-  firebase_auth_providers_dart: ^0.6.0
+  firebase_auth_providers_dart: ^0.7.0
   # The app-facing package the tests drive, as an app would.
   firebase_database: ^13.1.0
   flutter_test:

@@ -1,4 +1,4 @@
-## Unreleased
+## 0.4.1
 
 - Every upload checks the MD5 of its data: `putData`, `putString`, `startUpload`, `startStreamUpload` and
   `putFile` hash the data as they send it and compare the hash with the `md5Hash` that the server returns

@@ -1,3 +1,7 @@
+## 0.3.3
+
+- No change in the API. Requires secure_flow ^0.5.0.
+
 ## 0.3.2
 
 * Fix: `signOut` removed every value of the app's shared preferences. It now removes only the

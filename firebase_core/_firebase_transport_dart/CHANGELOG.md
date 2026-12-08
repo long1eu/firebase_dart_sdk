@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.5
 
 - New: the WebSocket connector, moved from `firebase_database_dart` without a change of behaviour, for every
   product that holds a socket open. The main library exports `WsChannel`, `WsEvent` and its subtypes,

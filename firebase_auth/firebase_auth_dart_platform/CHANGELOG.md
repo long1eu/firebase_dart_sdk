@@ -1,4 +1,4 @@
-## Unreleased
+## 0.5.0
 
 - The web reCAPTCHA verifier builds its request with `RecaptchaRequest.v2` of the next `secure_flow` release (the
   unnamed constructor is gone there), so this release needs that `secure_flow`. A site key from the server that is

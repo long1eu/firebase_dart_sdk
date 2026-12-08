@@ -1,4 +1,4 @@
-## Unreleased
+## 0.3.0
 
 - **`RecaptchaEnterpriseAppCheckProvider(siteKey:)`, for web pages.** It gets a reCAPTCHA Enterprise token from
   Google's script in the page (through `secure_flow`'s in-page presenter, action `fire_app_check`) and exchanges it

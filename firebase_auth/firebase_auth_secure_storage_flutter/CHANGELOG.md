@@ -1,3 +1,7 @@
+## 0.1.7
+
+- No change in the API. Requires firebase_auth_providers_dart 0.7.x.
+
 ## 0.1.6
 
 - **Linux: a keyring prompt nobody answers no longer freezes the app.** The plugin calls libsecret on the platform

@@ -1,5 +1,6 @@
-## Unreleased
+## 0.2.4
 
+- Requires firebase_database_dart ^0.3.1.
 - Security: `TokenOnChangeProvider`, the wrapper this package installs around the app's token provider, passes the
   provider's change events on as they are, in the step in which the provider emits them. Before, it answered each
   non-empty event with a token it fetched itself, so the connection saw a switch of users only after that fetch, and
