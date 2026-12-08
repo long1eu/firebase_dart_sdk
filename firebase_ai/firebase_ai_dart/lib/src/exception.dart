@@ -22,6 +22,8 @@ import 'package:meta/meta.dart';
 /// | `response-error` | a response accessor found a blocked prompt or candidate; see [response] |
 /// | `unsupported` | a request field the Gemini Developer API does not accept |
 /// | `ai-closed` | the `FirebaseAI` instance was closed |
+/// | `function-failed` | a chat's automatic function threw or returned a value JSON cannot encode; see [cause] |
+/// | `function-call-limit` | a chat's model kept calling automatic functions past `maxTurns`; see [response] |
 ///
 /// When [httpStatus] is null, the failure happened in the client, which tells a local
 /// `deadline-exceeded` from the same code answered by the server.
@@ -61,11 +63,13 @@ final class FirebaseAIException extends FirebaseException {
   final Duration? retryAfter;
 
   /// For `response-error`, the blocked response. For a stream that failed after at least one chunk,
-  /// the chunks received so far, aggregated. It is never part of [message] or [toString].
+  /// the chunks received so far, aggregated. For `function-call-limit`, the reply whose function calls
+  /// were not run. It is never part of [message] or [toString].
   final GenerateContentResponse? response;
 
   /// The error that caused this one, when it is safe to keep. It is null for token and transport
-  /// failures, and never part of [message] or [toString].
+  /// failures. For `function-failed`, what the function threw, or the [ArgumentError] naming the
+  /// field of its result JSON cannot encode. It is never part of [message] or [toString].
   final Object? cause;
 
   /// A copy with [response] set. Used by the package only.
@@ -116,6 +120,8 @@ const List<String> firebaseAIExceptionCodes = <String>[
   'response-error',
   'unsupported',
   'ai-closed',
+  'function-failed',
+  'function-call-limit',
 ];
 
 /// The exception of a call made after `close()`, or aborted by it.

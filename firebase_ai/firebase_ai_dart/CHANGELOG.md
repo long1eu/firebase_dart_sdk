@@ -1,3 +1,14 @@
+## Unreleased
+
+- Server prompt templates: `FirebaseAI.templateGenerativeModel()` gives a `TemplateGenerativeModel` whose
+  `generateContent(templateId, inputs: ...)` and `generateContentStream(templateId, inputs: ...)` run a template
+  kept on the server; `TemplateToolConfig` carries its grounding context. Template chats are not built yet.
+- Automatic function calling: an `AutoFunctionDeclaration` in the model's tools is run by `ChatSession.sendMessage`
+  and `sendMessageStream`, the calls of one reply at the same time, at most `startChat(maxTurns:)` times per send
+  (10 by default; one more is `function-call-limit`). A function that throws fails the send with
+  `function-failed` and its error never reaches the model.
+- Two new exception codes: `function-failed` and `function-call-limit`.
+
 ## 0.1.2
 
 - Requires firebase_app_dart ^0.3.0.

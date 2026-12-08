@@ -51,20 +51,21 @@ Path shorthand:
 
 ## Summary
 
-150 feature rows in 13 groups.
+151 feature rows in 13 groups.
 
 | Status | Rows |
 |---|---|
 | same | 79 |
-| different | 53 |
-| missing | 4 |
+| different | 55 |
+| missing | 3 |
 | won't do | 14 |
 
-129 rows are pinned by a named test; 2 more are pinned in part and name what no test covers; 19
+131 rows are pinned by a named test; 2 more are pinned in part and name what no test covers; 18
 have no test (features that are not built, and the model factory, input shortcuts, history size
-bound and retries). The six rows closed after 0.1.0 (tuned and custom model names, the prefix
-warning, `modelVersion`, video metadata, speech metadata, multi-speaker speech) cite the code and
-tests of the change that closed them rather than `9f09e488`. No row keeps an open fix; 7 are resolved.
+bound and retries). The eight rows closed after 0.1.0 (tuned and custom model names, the prefix
+warning, `modelVersion`, video metadata, speech metadata, multi-speaker speech, server prompt
+templates, automatic function calling) cite the code and tests of the change that closed them
+rather than `9f09e488`. No row keeps an open fix; 7 are resolved.
 
 ## What the Dart package is for
 
@@ -163,7 +164,7 @@ gRPC for AI Logic.
 
 | Feature | JS | Android | iOS | Dart | Status | Departure | Pinned by | Pending fix | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| Function declarations | `{name, description, parameters}` J:types/requests.ts:531,659 | `Tool.functionDeclarations` AT:Tool.kt:72, AT:FunctionDeclaration.kt:55 | `Tool.functionDeclarations` I:Tool.swift:220, `FunctionDeclaration` I:Tool.swift:41 | `Tool.functionDeclarations([FunctionDeclaration(name, description, {parameters})])` D:tool.dart:37-40,73-88,112-143 | same | - | T:request_shape_test.dart:156-211, :447-496 | - | Manual function calling only in 0.1.0. |
+| Function declarations | `{name, description, parameters}` J:types/requests.ts:531,659 | `Tool.functionDeclarations` AT:Tool.kt:72, AT:FunctionDeclaration.kt:55 | `Tool.functionDeclarations` I:Tool.swift:220, `FunctionDeclaration` I:Tool.swift:41 | `Tool.functionDeclarations([FunctionDeclaration(name, description, {parameters})])` D:tool.dart:37-40,73-88,112-143 | same | - | T:request_shape_test.dart:156-211, :447-496 | - | Manual function calling; automatic function calling is the row "Automatic function calling". |
 | Search, code execution, URL context and Maps tools | J:types/requests.ts:515-520 | AT:Tool.kt:97-154 | I:Tool.swift:242-271 | `Tool.googleSearch()`, `.codeExecution()`, `.urlContext()`, `.googleMaps()`, passed through; `const` constructors of a sealed `Tool` (`GoogleSearchTool` and the others) D:tool.dart | same (constructor names) | - | T:request_shape_test.dart:156-211 (`googleSearch`), :1181-1251 (the four built-in tools, each an empty object), :597-664 (`codeExecution` per call) | - |  |
 | Tool configuration | mode `AUTO`, `ANY`, `NONE`, `allowedFunctionNames` J:types/requests.ts:768-788 | AT:ToolConfig.kt:27, AT:FunctionCallingConfig.kt:27 | I:Tool.swift:121-148 | `ToolConfig({functionCallingConfig, retrievalConfig})`; `FunctionCallingConfig({mode, allowedFunctionNames})` with `FunctionCallingMode { auto, any, none }` D:tool.dart:6-22,147-181 | same | - | T:request_shape_test.dart:156-211, :597-664, :1318-1354 | - |  |
 | Retrieval configuration | `{latLng, languageCode}` J:types/requests.ts:794 | AT:RetrievalConfig.kt:27 | a `CLLocationCoordinate2D` I:Tool.swift:170 | `RetrievalConfig({latLng: LatLng(latitude:, longitude:), languageCode})` D:tool.dart:185-219 | same | - | T:request_shape_test.dart:1252-1332 | - |  |
@@ -280,8 +281,9 @@ gRPC for AI Logic.
 |---|---|---|---|---|---|---|---|---|---|
 | Live API | `getLiveGenerativeModel` J:api.ts:210 | `liveModel` A:FirebaseAI.kt:195 | `liveModel` I:FirebaseAI.swift:168 | none in 0.1.0 | missing | - | no test (not built) | - | Phase 2: 0.2.0 plans it. |
 | Live credentials | key in the URL only J:requests/request.ts:115-123 | key in the URL plus token headers A:common/APIController.kt:221-223 | key and tokens in headers I:Types/Internal/Live/LiveSessionService.swift:388-408 | none in 0.1.0 | missing | P1, P2 | no test (not built) | - | Phase 2: 0.2.0 plans it. Planned: on the VM the key goes in `x-goog-api-key` with the full header set; on the web it goes in the URL with no tokens, because a browser cannot set upgrade headers (decisions P1 and P2). |
-| Server prompt templates | `getTemplateGenerativeModel` J:api.ts:232 | `templateGenerativeModel` A:FirebaseAI.kt:162 | `templateGenerativeModel` I:FirebaseAI.swift:135 | none in 0.1.0 | missing | - | no test (not built) | - | Phase 2: 0.2.0 plans it. |
-| Automatic function calling | `functionReference`, cap 10, calls in parallel J:methods/chat-session-base.ts:152-213,429 | `AutoFunctionDeclaration`, cap 10, throws past it A:Chat.kt:84-86 | - | none in 0.1.0 | missing | P3 | no test (not built) | - | Phase 2: 0.2.0 plans it. Planned: a function that throws fails the send, and its error text never reaches the model (decisions P3). |
+| Server prompt templates | `getTemplateGenerativeModel` J:api.ts:232; `{inputs, toolConfig?}` to `templates/{id}:templateGenerateContent` and `:templateStreamGenerateContent?alt=sse` J:backend.ts:80-82,126-128, J:requests/request.ts:41-44,86-90 | `templateGenerativeModel` A:FirebaseAI.kt:162, A:FirebaseAI.kt:286-291, A:common/APIController.kt:185-210 | `templateGenerativeModel` I:FirebaseAI.swift:135; the id percent-escaped, `/` and `:` included I:TemplateGenerateContentRequest.swift:49-87 | `FirebaseAI.templateGenerativeModel({requestTimeout, streamIdleTimeout})`; `generateContent(templateId, {inputs, toolConfig, timeout, abortTrigger})` and the lazy `generateContentStream(templateId, {inputs, toolConfig, timeout})`; body `{inputs, toolConfig?}` with `TemplateToolConfig(retrievalConfig:)`; the id must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`, the inputs must encode as JSON, else `ArgumentError` before sending D:firebase_ai.dart:231; D:template_generative_model.dart:23-158; D:backend.dart:98-124; D:validation.dart:237-270 | different | row 6 | T:template_test.dart:26-167 (URL, headers and body on both backends, stream), :169-286 (id, inputs, location and duration checks), :288-371 (laziness, `not-found`, abort, `ai-closed`) | - | The template id goes into the URL path, so decisions row 6's rule for a model name applies to it; iOS escapes it instead. The endpoint and the body were read from the three SDKs, not run against the service. Template chats are the next row. |
+| Template chat and template tools | `TemplateGenerativeModel.startChat` with `TemplateFunctionDeclaration` tools J:methods/template-chat-session.ts, J:types/requests.ts:690-780 | `TemplateChat`, `TemplateAutoFunctionDeclaration` A:TemplateChat.kt | `TemplateChat` I:TemplateChat.swift | none | missing | - | no test (not built) | - | The body takes `history` and `tools` (`templateFunctions`) as well; not built yet. |
+| Automatic function calling | `functionReference`, cap 10, calls in parallel J:methods/chat-session-base.ts:152-213,429 | `AutoFunctionDeclaration`, cap 10, throws past it A:Chat.kt:84-86 | - | `AutoFunctionDeclaration(name, description, {parameters, callable})` in `Tool.functionDeclarations`; a chat send runs the calls of a reply when every one names an automatic function, all at the same time, and continues; `startChat(maxTurns: 10)` caps the runs per send, and one more is `function-call-limit` with the reply as `response`; a function that throws or returns a value JSON cannot encode fails the send with `function-failed` (`cause` holds the error), sends nothing more and leaves the history unchanged; the whole exchange is appended when the last reply passes the history rule; `sendMessageStream` the same, emitting every reply's chunks D:tool.dart:149-196; D:chat.dart:72-121,197-299; D:chat.dart (`_ChatStream._onDone`, `_nextRound`); D:generative_model.dart (`startChat`) | different | P3 | T:auto_function_test.dart:71-304 (rounds, request contents, parallel calls, a manual call returned, `generateContent` runs nothing, a blocked last reply), :306-402 (throws, async failure, unencodable result: nothing more sent, history unchanged), :404-473 (default cap 10, `maxTurns`), :475-500 (abort between rounds), :502-633 (stream rounds, failure, cap, cancel while a function runs) | - | Decisions P3: the error text never reaches the model. Past the cap Dart throws as Android does; JS returns the last reply with a warning. The calls run in parallel as in JS; Android runs them one by one. |
 | Audio conversation helper | `startAudioConversation` J:methods/live-session-helpers.ts:407 | `startAudioConversation` AT:LiveSession.kt:122 | - | none | won't do | - | no test (not built) | - | Needs platform audio; belongs in a Flutter layer. |
 | On-device and hybrid inference | Chrome Prompt API J:methods/chrome-adapter.ts:61, `InferenceMode` J:types/enums.ts:456 | `OnDeviceConfig` A:OnDeviceConfig.kt:40 | - | none | won't do | - | no test (not built) | - | Neither engine exists for a pure-Dart program. |
 | Foundation Models bridge | - | - | `geminiLanguageModel(name:)` I:Extensions/Public/FirebaseAI+GeminiLanguageModel.swift:35 | none | won't do | - | no test (not built) | - | Apple's framework. |

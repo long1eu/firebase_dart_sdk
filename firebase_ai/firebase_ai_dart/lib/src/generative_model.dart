@@ -99,27 +99,9 @@ final class GenerativeModel {
     );
     checkTimeout(timeout, 'timeout');
     final StreamRequest request = _core.streamRequest(contents, settings);
-    return Stream<GenerateContentResponse>.multi((
-      MultiStreamController<GenerateContentResponse> controller,
-    ) {
+    return lazyMultiStream(() {
       final AiCall call = _core.startCall(timeout);
-      bool ended = false;
-      final StreamSubscription<GenerateContentResponse> subscription = _core
-          .generateStream(request, call, timeout)
-          .listen(
-            controller.addSync,
-            onError: controller.addErrorSync,
-            onDone: () {
-              ended = true;
-              controller.closeSync();
-            },
-          );
-      controller
-        ..onPause = subscription.pause
-        ..onResume = subscription.resume
-        // Nothing is left to cancel once the source ended; cancelling then would hold back the
-        // done event of this listener until the cancel future completes.
-        ..onCancel = (() => ended ? null : subscription.cancel());
+      return _core.generateStream(request, call, timeout);
     });
   }
 
@@ -148,12 +130,20 @@ final class GenerativeModel {
   /// role `user`; every role is `user`, `model` or `function` and every content has a part; a
   /// `user` or `function` content follows a `model` one and a `model` content follows a `user` or
   /// `function` one.
+  ///
+  /// [maxTurns] is how many times one send may run the model's `AutoFunctionDeclaration`s; a reply
+  /// that asks for more fails the send with `function-call-limit` (10 by default, as in JS and
+  /// Android). See [ChatSession]. Throws [ArgumentError] when it is below 1.
   ChatSession startChat({
     List<Content>? history,
     List<SafetySetting>? safetySettings,
     GenerationConfig? generationConfig,
+    int maxTurns = 10,
   }) {
     final List<Content> initial = checkHistory(history ?? const <Content>[]);
+    if (maxTurns < 1) {
+      throw ArgumentError.value(maxTurns, 'maxTurns', 'Must be at least 1');
+    }
     return newChatSession(
       _core,
       history: initial,
@@ -161,12 +151,51 @@ final class GenerativeModel {
         safetySettings: safetySettings,
         generationConfig: generationConfig,
       ),
+      maxTurns: maxTurns,
     );
   }
 }
 
 /// Creates the [GenerativeModel] of [core]; used by `FirebaseAI.generativeModel`.
 GenerativeModel newGenerativeModel(ModelCore core) => GenerativeModel._(core);
+
+/// [projectId], or a [StateError] when the app's options hold none: every URL needs it.
+String requireProjectId(String? projectId) {
+  if (projectId == null || projectId.isEmpty) {
+    throw StateError(
+      'FirebaseOptions.projectId is missing or empty: Firebase AI Logic puts it in the URL '
+      'of every request.',
+    );
+  }
+  return projectId;
+}
+
+/// A `Stream.multi` whose every listener gets the stream [open] returns at its listen, with its
+/// pause, resume and cancel forwarded.
+Stream<GenerateContentResponse> lazyMultiStream(
+  Stream<GenerateContentResponse> Function() open,
+) {
+  return Stream<GenerateContentResponse>.multi((
+    MultiStreamController<GenerateContentResponse> controller,
+  ) {
+    bool ended = false;
+    final StreamSubscription<GenerateContentResponse> subscription = open()
+        .listen(
+          controller.addSync,
+          onError: controller.addErrorSync,
+          onDone: () {
+            ended = true;
+            controller.closeSync();
+          },
+        );
+    controller
+      ..onPause = subscription.pause
+      ..onResume = subscription.resume
+      // Nothing is left to cancel once the source ended; cancelling then would hold back the
+      // done event of this listener until the cancel future completes.
+      ..onCancel = (() => ended ? null : subscription.cancel());
+  });
+}
 
 /// The settings of one request that a call or a chat may replace.
 final class RequestSettings {
@@ -402,17 +431,10 @@ final class ModelCore {
   );
 
   Uri _url(ModelTask task) {
-    final String? project = projectId;
-    if (project == null || project.isEmpty) {
-      throw StateError(
-        'FirebaseOptions.projectId is missing or empty: Firebase AI Logic puts it in the URL '
-        'of every request.',
-      );
-    }
     return modelTaskUrl(
       origin,
       backend,
-      projectId: project,
+      projectId: requireProjectId(projectId),
       model: model,
       task: task,
     );

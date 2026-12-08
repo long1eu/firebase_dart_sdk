@@ -14,9 +14,8 @@ An early release. There is no emulator for AI Logic; the tests use a fake server
 `MockClient`. The client has not run against a production project yet: the production verification kit
 (`tool/verify_production_ai/`) runs it against one, and every check costs money.
 
-Not in 0.1.0: Live (WebSocket), server prompt templates, automatic function calling, Imagen, on-device
-inference, cached content, microphone and speaker helpers, and a FlutterFire adapter. Live, templates and
-automatic function calling are planned for 0.2.0.
+Not yet: Live (WebSocket), template chats, Imagen, on-device inference, cached content, microphone and speaker
+helpers, and a FlutterFire adapter. Live is planned for 0.2.0.
 
 ## Install
 
@@ -273,10 +272,88 @@ if (asked.functionCalls.isNotEmpty) {
 }
 ```
 
-Function calling is manual: the program runs the functions and sends their responses. The model may ask for several
-functions in one reply; answer all of them in one `Content.functionResponses`. Automatic function
-calling arrives in 0.2.0. Send the model's reply back with its thought signatures: a model reply that loses its
-signature can end with `MISSING_THOUGHT_SIGNATURE`; the chat session keeps replies as received.
+With a `FunctionDeclaration` the program runs the functions and sends their responses. The model may ask for several
+functions in one reply; answer all of them in one `Content.functionResponses`. Send the model's reply back with its
+thought signatures: a model reply that loses its signature can end with `MISSING_THOUGHT_SIGNATURE`; the chat
+session keeps replies as received.
+
+With an `AutoFunctionDeclaration` the chat runs the function itself. When every function call of a reply names
+one, `sendMessage` (and `sendMessageStream`) runs those functions at the same time, sends their results back and
+returns the model's next reply:
+
+```dart
+final GenerativeModel autoTools = ai.generativeModel(
+  model: '<a model name>',
+  tools: <Tool>[
+    Tool.functionDeclarations(<FunctionDeclaration>[
+      AutoFunctionDeclaration(
+        'current_weather',
+        'The current weather in a city.',
+        parameters: Schema.object(
+          properties: <String, Schema>{
+            'city': Schema.string(description: 'The name of the city.'),
+          },
+        ),
+        callable: (Map<String, Object?> args) async {
+          // Look the weather up for args['city'] here.
+          return <String, Object?>{'sky': 'clear'};
+        },
+      ),
+    ]),
+  ],
+);
+final ChatSession autoChat = autoTools.startChat();
+final GenerateContentResponse weather = await autoChat.sendMessage(
+  Content.text('What is the weather in Cluj-Napoca?'),
+);
+print(weather.text);
+```
+
+- **What runs.** Only a chat runs functions; `generateContent` returns the calls as they are. A reply that also
+  calls a plain `FunctionDeclaration` is returned to the program, which answers it by hand. The arguments are passed
+  as the model sent them, unchecked against `parameters`; the returned map is the `response` the model receives.
+- **The cap.** One send runs functions at most `maxTurns` times (`startChat(maxTurns: ...)`, 10 by default, as in
+  JS and Android). A reply that asks for more fails the send with `function-call-limit`; the exception's `response`
+  holds that reply.
+- **Failures.** A function that throws, or returns a value JSON cannot encode, fails the send with
+  `function-failed`, its `cause` holding the error. Nothing of the error is sent to the model, which could otherwise
+  carry local data out (FlutterFire sends `e.toString()`).
+- **History.** The message, each reply with its calls, each set of results and the last reply are added together,
+  under the history rule of "Chat" applied to the last reply. After a failure the history is unchanged, but the
+  functions that already ran are not undone.
+- **Timeouts.** Each request of the exchange has its own deadline from `timeout`. The `abortTrigger` stops the whole
+  send; a function already running is not stopped. A stream emits the chunks of every reply, the function calls
+  included.
+
+## Server prompt templates
+
+A server prompt template keeps the prompt, the model and its settings on the server (Firebase console, AI Logic);
+the program sends the template id and its input variables only:
+
+```dart
+final TemplateGenerativeModel templates = ai.templateGenerativeModel();
+final GenerateContentResponse greeting = await templates.generateContent(
+  'greeting-v1',
+  inputs: <String, Object?>{'customerName': 'Ada'},
+);
+print(greeting.text);
+await for (final GenerateContentResponse chunk in templates.generateContentStream(
+  'greeting-v1',
+  inputs: <String, Object?>{'customerName': 'Ada'},
+)) {
+  print(chunk.text ?? '');
+}
+```
+
+- The calls go to `projects/<project>/templates/<id>:templateGenerateContent` (on Agent Platform after
+  `locations/<location>/`), with the instance's API key, App Check and Auth, and fail as the calls of a model do:
+  `not-found` for a template the project does not have, `invalid-argument` for inputs the template refuses.
+- A template id is a letter or digit, then letters, digits, `.`, `_` and `-`, up to 128 characters; anything else
+  is an `ArgumentError` before sending. The input values must be JSON data.
+- `toolConfig: TemplateToolConfig(retrievalConfig: ...)` gives the grounding context of the template's tools.
+- `timeout`, `abortTrigger`, the stream's laziness and its idle bounds are those of `generateContent` and
+  `generateContentStream`.
+- Not yet: template chats (`startChat` on a template model) and template function tools.
 
 ## Structured output
 
@@ -374,8 +451,8 @@ FlutterFire). It has:
   page), a canonical code from the server's status (`invalid-argument`, `permission-denied`, `not-found`,
   `resource-exhausted`, `unavailable` and so on), or one of the client's codes: `unauthenticated`,
   `failed-precondition` (also a token over the length limit), `unavailable` (also a transport failure), `unknown`,
-  `deadline-exceeded`, `cancelled`, `parse-failed`, `response-too-large`, `response-error`, `unsupported` and
-  `ai-closed`. `firebaseAIExceptionCodes` lists them all;
+  `deadline-exceeded`, `cancelled`, `parse-failed`, `response-too-large`, `response-error`, `unsupported`,
+  `ai-closed`, `function-failed` and `function-call-limit`. `firebaseAIExceptionCodes` lists them all;
 - `httpStatus`: the HTTP status, or null when the failure happened in the client. That is how you tell a local
   `deadline-exceeded` or `cancelled` from the same code answered by the server;
 - `serverStatus` and `serverMessage`: the status name and the text of the server's error (sanitized, at most
@@ -384,7 +461,9 @@ FlutterFire). It has:
   derived from message text, so key your handling on `code` and `reason`, not on `message`;
 - `retryAfter`: the delay the server asked for, from `RetryInfo` or a `Retry-After` header, clamped to 24 hours.
   The client never waits on it and never retries;
-- `response`: for `response-error`, and for a stream that failed after some chunks, the response so far.
+- `response`: for `response-error`, and for a stream that failed after some chunks, the response so far; for
+  `function-call-limit`, the reply whose calls were not run;
+- `cause`: for `function-failed`, what the function threw.
 
 A message never contains a token, the API key, a request body, a prompt or a URL with a query.
 
@@ -427,7 +506,12 @@ The names follow the `firebase_ai` plugin of FlutterFire, so most call sites are
 - a `timeout` on every call, and an `abortTrigger` on every call that returns a future (a stream is cancelled by
   its subscription);
 - no public aggregate of a stream: keep the chunks yourself;
-- automatic function calling arrives in 0.2.0.
+- `AutoFunctionDeclaration(name, description, parameters: ..., callable: ...)` takes the name and description
+  positionally, as `FunctionDeclaration` does; a function that throws fails the send (`function-failed`) instead of
+  sending `e.toString()` to the model; the cap defaults to 10 (`maxTurns`), and the calls of one reply always run
+  at the same time;
+- `templateGenerativeModel().generateContent(id, inputs: ...)` takes `inputs` optionally, and has no template chat
+  yet.
 
 The guide has the details: [docs/guides/ai_logic.md](../../docs/guides/ai_logic.md).
 
