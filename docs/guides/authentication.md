@@ -405,6 +405,11 @@ A stored session belongs to the backend that issued it: the real service, or one
 a session of the real service that is in its storage, sends its refresh token nowhere and leaves
 it stored; an instance of the real service does the same with a session of an emulator. Both use
 the one stored value of a storage key, so a sign-in on one writes over the session of the other.
+Two more things delete such a session, both on purpose: `AuthPersistence.none` (in the constructor,
+`forApp` and `setPersistence`) empties the local storage whatever it holds, and after a restore
+that could not read the storage, `signOut`, `setStorage` and `setPersistence` empty it. A
+`setStorage` or `setPersistence` with nobody signed in otherwise leaves the storage it moves away
+from as it is.
 
 An instance made with the constructor can be pointed at the emulator later with
 `useAuthEmulator(host)`, as long as it was not used: before its first request, `signOut`,

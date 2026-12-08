@@ -12,6 +12,16 @@
     (`ObservableAuthStorage`). A version 3 value without a valid `backend`, and a value of a version this
     package does not know, is treated like a value it did not write (before, a newer version was read for the
     fields this one knows). Older releases that read a version 3 value ignore `backend`.
+  - "Not deleted" has two exceptions, both on purpose (if in doubt, delete): `AuthPersistence.none`, in the
+    constructor and in `setPersistence`, empties the local storage whatever it holds; and after a restore whose
+    read failed, `signOut`, `setStorage` and `setPersistence` empty the storage that could not be read (a move
+    that overtakes the read of a change another tab made there does the same).
+  - `setStorage` and `setPersistence` with nobody signed in no longer delete from the storage they leave (unless
+    it is one of the two cases above, or the instance owes a delete there or may have left a session there):
+    there is nothing to move, and what that storage holds, the session of another backend or a value this
+    package did not write, stays. Before, the last step of the move deleted it.
+  - A listener of `authStateChanges()` or `idTokenChanges()` that comes while a restore reads, before a
+    `useAuthEmulator`, gets the user of the emulator as its first event, not `null` first.
   - Breaking: `useAuthEmulator` throws a `FirebaseAuthException` with the code `emulator-config-failed` once the
     instance was used: after a request was started, after `signOut`, `updateCurrentUser`, `setStorage` or
     `setPersistence`, and on every instance of `forApp` (pass `emulatorHost` to `forApp`). The configuration the

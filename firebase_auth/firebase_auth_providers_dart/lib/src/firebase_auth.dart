@@ -179,7 +179,8 @@ class FirebaseAuth implements AuthTokenProvider {
   ///   session of the real service that is in [storage], and leaves it there; an instance of the real service
   ///   does the same with a session of an emulator, and an emulator with that of another emulator origin
   ///   (`127.0.0.1:9099` and `localhost:9099` are two). They share the one stored value of [storageKey]: a
-  ///   sign-in on one writes over the session of the other. See [restore] and [useAuthEmulator].
+  ///   sign-in on one writes over the session of the other. See [restore] (which names the two cases in which
+  ///   the session of another backend is deleted all the same) and [useAuthEmulator].
   /// * [appId] (the `appId` of the app's options) is sent as `X-Firebase-gmpid`, and the token of [appCheck]
   ///   as `X-Firebase-AppCheck`, with every request, like the JS SDK does. [forApp] takes both from the app.
   /// * [apiKeyHeaders] (the `apiKeyHeaders` of the app's options) name the app to an API key that is limited to an
@@ -269,6 +270,10 @@ class FirebaseAuth implements AuthTokenProvider {
   ///
   /// The Auth emulator is chosen here, with [emulatorHost]: on the instance this returns (or installs),
   /// [useAuthEmulator] with another configuration throws `emulator-config-failed`.
+  ///
+  /// While the `read` of [storage] has not answered, this call does not complete, and the app is taken all the
+  /// same: another [forApp] for it throws `already-initialized`. With a storage whose read never completes nobody
+  /// gets the instance, so it cannot be disposed either; give the read of such a storage a timeout.
   ///
   /// ```dart
   /// final FirebaseAuth auth = await FirebaseAuth.forApp(
@@ -887,6 +892,13 @@ class FirebaseAuth implements AuthTokenProvider {
   /// token of the real service never goes to an emulator host, nor the reverse. A version 3 value without a
   /// `backend`, or a value of a newer version, is ignored the same way.
   ///
+  /// Such a value is deleted by this instance in two cases only, both on purpose (if in doubt, delete):
+  /// [AuthPersistence.none], given to the constructor or to [setPersistence], empties the local storage whatever
+  /// it holds; and a [signOut], [setStorage] or [setPersistence] after a restore whose read failed empties the
+  /// storage that could not be read (so does a move that overtakes the read of a change another tab made there).
+  /// A move ([setStorage], [setPersistence]) with nobody signed in otherwise leaves the storage it moves away
+  /// from as it is.
+  ///
   /// A sign-in that completes while the storage is read wins: the session read is not loaded. A sign-in that fails
   /// meanwhile does not stop the restore. A [signOut] waits for the restore, then signs its user out; after a
   /// restore whose read failed, it deletes the stored session (it cannot tell whether one is there). A delete that a
@@ -986,6 +998,12 @@ class FirebaseAuth implements AuthTokenProvider {
   /// Keeps the session in [storage] from now on, and moves the current one there (`setPersistence` of the JS
   /// SDK): it is written to [storage] first, then deleted from the storage used until now.
   ///
+  /// With nobody signed in there is nothing to move, and the storage used until now is left as it is: a value
+  /// this class did not write, or the session of another backend (see [restore]), stays there. It is emptied all
+  /// the same when this instance does not know what it holds (after a [restore] that could not read it, or while
+  /// a change another tab made there, reported by an [ObservableAuthStorage], has not been read yet), and when
+  /// this instance owes a delete there or may have left a session there (a write that failed).
+  ///
   /// Waits for a [restore] in progress, so that the restored session moves too. A session that changes during the
   /// move (a token refresh, a sign-in) is written to [storage] again before the switch.
   ///
@@ -1083,7 +1101,13 @@ class FirebaseAuth implements AuthTokenProvider {
     hashCode: _itemHash,
   );
 
-  Future<void> _setStorage(AuthStorage storage) async {
+  ///
+  /// [emptyPrevious]: the storage that is left is emptied whatever it holds (the move to
+  /// [AuthPersistence.none] from the local storage, which fails closed).
+  Future<void> _setStorage(
+    AuthStorage storage, {
+    bool emptyPrevious = false,
+  }) async {
     _checkNotDisposed();
     // Its error reaches the caller of restore(); the move goes on with whatever session there is.
     await _waitForRestore();
@@ -1136,14 +1160,32 @@ class FirebaseAuth implements AuthTokenProvider {
         _checkNotDisposed();
       }
     } while (!identical(moved, _session));
+    // A change another tab made to the storage that is left, reported and not read yet: its read is dropped by
+    // the switch, so what that storage holds now is not known to this instance.
+    final bool unseen = _following != null;
     _storage = storage;
     // The session is stored now, also when an earlier write to the old storage had failed. A failed restore read
     // was of the old storage, not of this one.
     _unsaved = false;
     _failedWrites.remove(_itemOf(_storage));
+    // Of the storage that is left: what it holds is not known to this instance.
+    final bool unread = _restoreFailed;
     _restoreFailed = false;
     _followStorage();
-    await _write(previous, null, owner: true, ownerUid: moved?.user.uid);
+    final Object left = _itemOf(previous);
+    // With nobody moved, this instance has nothing of its own in the storage it leaves, and deletes nothing
+    // there: what the storage holds is a value this class did not write, or the session of another backend (of
+    // the real service, seen by an instance of an emulator), which stays for the instance it belongs to. Unless
+    // this instance may have left something there all the same: a session it wrote or took from there
+    // ([_ownOn]), a restore that could not read it, or a change of another tab it has not read (if in doubt,
+    // delete). A delete it owes there is tried again just below.
+    if (moved != null ||
+        emptyPrevious ||
+        unread ||
+        unseen ||
+        (_ownOn[left]?.isNotEmpty ?? false)) {
+      await _write(previous, null, owner: true, ownerUid: moved?.user.uid);
+    }
     await _retryOwedDeletes();
   }
 
@@ -1154,7 +1196,9 @@ class FirebaseAuth implements AuthTokenProvider {
   /// * [AuthPersistence.session]: their `sessionStorage`, or memory when none was given.
   /// * [AuthPersistence.none]: memory of this instance; nothing is written to disk. The session is deleted from the
   ///   storage used until now, and from the local storage too (fail closed: a session an earlier run left there
-  ///   does not stay).
+  ///   does not stay). The local storage is emptied whatever it holds, also with nobody signed in and also the
+  ///   session of another backend (of the real service, on an instance of an Auth emulator); so does the
+  ///   constructor with this persistence.
   ///
   /// Throws what [setStorage] throws, and what the `write` of the local storage throws for that delete; a failed
   /// delete is owed and tried again by the next [signOut], [restore] or [setStorage]. Throws no
@@ -1171,10 +1215,13 @@ class FirebaseAuth implements AuthTokenProvider {
 
   Future<void> _setPersistence(AuthPersistence persistence) async {
     final AuthStorage target = _storageFor(persistence);
-    if (persistence != AuthPersistence.none ||
-        identical(_storage, _localStorage)) {
-      // From the local storage, setStorage's move deletes the session there.
+    if (persistence != AuthPersistence.none) {
       return _setStorage(target);
+    }
+    if (identical(_storage, _localStorage)) {
+      // From the local storage, setStorage's move deletes the session there; also with nobody signed in (fail
+      // closed, whatever the value and the backend it is of).
+      return _setStorage(target, emptyPrevious: true);
     }
     // Issued first and whatever setStorage does (a failed delete from the old storage, a dispose during the move):
     // the lane of the key orders it, and a failure is owed. Not dropped when disposed (if in doubt, delete).
@@ -4735,10 +4782,9 @@ class FirebaseAuth implements AuthTokenProvider {
     );
     controller.onCancel = subscription.cancel;
 
-    authStateReady().then<void>(
-      (_) => emitCurrent(),
-      onError: (Object _) => emitCurrent(),
-    );
+    // The restore in progress, and one that a [useAuthEmulator] starts meanwhile: the first event is the user of
+    // the backend the instance ends on, not the "nobody" between the two restores.
+    _waitForRestore().then<void>((_) => emitCurrent());
   });
 
   /// Like `_updateCurrentUser` of the JS SDK: the user of a sign-in must belong to [tenantId].

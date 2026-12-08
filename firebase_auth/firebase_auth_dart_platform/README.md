@@ -408,7 +408,8 @@ These throw a `FirebaseAuthException` with the code `unimplemented` and a messag
   says. Once the instance was used (a request, `signOut`, `setPersistence`) it throws `emulator-config-failed`; a
   restored session of the real service with a token listener can refresh at once, so call it before any `await`. A
   session is bound to the backend that issued it: a session of the real service in the storage is not restored for
-  the emulator, not sent to it and not deleted, and the reverse. The call completes once the storage was read again
+  the emulator, not sent to it and not deleted, and the reverse (`Persistence.NONE` empties the stored session
+  whatever backend it is of). The call completes once the storage was read again
   for the emulator, signed in as its stored user or signed out. A bad host is `argument-error`.
 - **`User.refreshToken`** is null: the client keeps the refresh token to itself.
 - **`userChanges()`** emits as on the native platforms: once per sign-in or sign-out, once per token refresh and once
