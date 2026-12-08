@@ -30,7 +30,8 @@ const int cacheSchemaVersion = 1;
 /// - the file is created empty with mode 0600 before SQLite opens it (SQLite itself never
 ///   creates it), and the mode is set again on a file that exists; when that fails, as it does for a file of another account, the file
 ///   is refused (macOS and Linux);
-/// - a file that is not a cache of this version, or is damaged, is deleted and started empty.
+/// - a file that is not a cache of this version, or is damaged, is deleted and started empty:
+///   at [open], and at a later read or write that finds the damage.
 ///
 /// A refusal is a [CacheStoreException]; the client then runs without a cache. Nothing is
 /// logged here, and no exception text holds a path.
@@ -93,9 +94,21 @@ final class SqliteCacheStore implements CacheStore {
     if (_enforceModes && _fileMode == null) {
       throw const CacheStoreException('file modes cannot be set');
     }
+    final String path = CacheFiles.join(directory, name);
+    return _SqlitePartition(
+      _openChecked(path),
+      path,
+      maxSizeBytes,
+      _deleteFiles,
+      () => _openChecked(path),
+    );
+  }
+
+  /// A connection to the cache file at [path], after every rule of the directory and the file
+  /// was checked; any failure is a [CacheStoreException].
+  sqlite.Database _openChecked(String path) {
     try {
       _prepareDirectory();
-      final String path = CacheFiles.join(directory, name);
       for (int attempt = 0; ; attempt++) {
         _prepareFile(path);
         _beforeSqliteOpens?.call(path);
@@ -118,7 +131,7 @@ final class SqliteCacheStore implements CacheStore {
           }
         }
         if (usable) {
-          return _SqlitePartition(db, path, maxSizeBytes, _deleteFiles);
+          return db;
         }
         // Not a cache of this version, or damaged: deleted, never kept aside. A copy would hold
         // a user's data outside every rule of the cache.
@@ -309,12 +322,22 @@ final class SqliteCacheStore implements CacheStore {
 
 /// The partition in one file.
 final class _SqlitePartition implements CachePartition {
-  _SqlitePartition(this._db, this._path, this._maxSizeBytes, this._deleteFiles);
+  _SqlitePartition(
+    this._db,
+    this._path,
+    this._maxSizeBytes,
+    this._deleteFiles,
+    this._openAgain,
+  );
 
-  final sqlite.Database _db;
+  /// Replaced when a damaged file is started again ([_startEmpty]).
+  sqlite.Database _db;
   final String _path;
   final int _maxSizeBytes;
   final bool Function(String path) _deleteFiles;
+
+  /// Opens the file of this partition as the store does, with every check of an open.
+  final sqlite.Database Function() _openAgain;
   bool _closed = false;
 
   @override
@@ -448,8 +471,33 @@ final class _SqlitePartition implements CachePartition {
     try {
       return body();
     } on sqlite.SqliteException catch (e) {
+      if (!_isDamage(e)) {
+        throw _wrapped(e);
+      }
+    }
+    // The file is damaged beyond what an open reads (its header and its list of tables), or
+    // its log and index were deleted under it. It is the file of this identity alone, and a
+    // cache has nothing worth repairing: it is started empty, and the operation runs once more.
+    _startEmpty();
+    try {
+      return body();
+    } on sqlite.SqliteException catch (e) {
       throw _wrapped(e);
     }
+  }
+
+  /// Deletes the file of this partition and opens it empty. When that fails the partition is
+  /// closed, and the [CacheStoreException] says why.
+  void _startEmpty() {
+    _closed = true;
+    _dispose(_db);
+    if (!_deleteFiles(_path)) {
+      throw const CacheStoreException(
+        'a damaged cache file could not be replaced',
+      );
+    }
+    _db = _openAgain();
+    _closed = false;
   }
 }
 

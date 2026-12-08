@@ -22,6 +22,9 @@ const int _mib = 1024 * 1024;
 CacheEntry _entry(String text, {int at = 0, String writeId = 'w'}) =>
     CacheEntry(dataJson: text, fetchedAtMs: at, writeId: writeId);
 
+/// A key of 64 hexadecimal digits for [number].
+String _hex(int number) => number.toRadixString(16).padLeft(64, '0');
+
 Matcher _refused(String reason) => throwsA(
   isA<CacheStoreException>().having(
     (CacheStoreException e) => e.reason,
@@ -502,6 +505,108 @@ void main() {
     });
   });
 
+  group('a file damaged past what an open reads', () {
+    const String big = '{"filler":"0123456789abcdef"}';
+
+    /// Stores enough for many pages, closes, and overwrites the file from its third page on.
+    void storeAndDamage(CacheStore store) {
+      final CachePartition partition = store.open(
+        scopeKey: scope,
+        userKey: userA,
+        maxSizeBytes: 64 * _mib,
+      );
+      for (int i = 0; i < 400; i++) {
+        partition.write(
+          _hex(i),
+          _entry('{"i":$i,"rows":[${List<String>.filled(40, big).join(',')}]}'),
+        );
+      }
+      partition.close();
+      final File file = File(harness.pathOf(nameOfA));
+      final int length = file.lengthSync();
+      expect(length, greaterThan(64 * 4096));
+      final RandomAccessFile raw = file.openSync(mode: FileMode.append)
+        ..setPositionSync(2 * 4096)
+        ..writeFromSync(List<int>.filled(length - 2 * 4096, 0xA5));
+      raw.closeSync();
+    }
+
+    test('is deleted and started empty by the read or write that finds the '
+        'damage, and the partition goes on', () {
+      final CacheStore store = harness.store();
+      storeAndDamage(store);
+      final CachePartition partition = store.open(
+        scopeKey: scope,
+        userKey: userA,
+        maxSizeBytes: 64 * _mib,
+      );
+      addTearDown(partition.close);
+      expect(partition.read(_hex(7)), isNull);
+      expect(partition.write(_hex(7), _entry('{"new":true}')), isEmpty);
+      expect(partition.read(_hex(7))!.dataJson, '{"new":true}');
+      expect(harness.dump().values.single, <String>['{"new":true}']);
+      final sqlite.Database check = sqlite.sqlite3.open(
+        harness.pathOf(nameOfA),
+      );
+      addTearDown(check.close);
+      expect(check.select('PRAGMA integrity_check').single.columnAt(0), 'ok');
+      expect(
+        check.select('SELECT count(*) FROM results').single.columnAt(0),
+        1,
+      );
+    });
+
+    test('a write that finds the damage stores its entry in the new '
+        'file', () {
+      final CacheStore store = harness.store();
+      storeAndDamage(store);
+      final CachePartition partition = store.open(
+        scopeKey: scope,
+        userKey: userA,
+        maxSizeBytes: 64 * _mib,
+      );
+      addTearDown(partition.close);
+      partition.write(_hex(1000), _entry('{"new":true}'));
+      expect(harness.dump().values.single, <String>['{"new":true}']);
+    });
+
+    test('through the client: the cache stays on, with one miss', () async {
+      final CacheStore store = harness.store();
+      storeAndDamage(store);
+      final List<String> logs = <String>[];
+      final DataConnect dc = cachedClient(
+        appWith(IdentityAuth('A')),
+        OwnerTransport(),
+        // The user id of the harness' file: the key of 'A' is not `userA`.
+        _OneFileStore(store, scope, userA),
+        logs: logs,
+      );
+      addTearDown(dc.close);
+      expect(await cachedOrNull(dc), isNull);
+      await ownerQuery(dc).execute(fetchPolicy: FetchPolicy.serverOnly);
+      expect((await cachedOrNull(dc))!.data['owner'], 'A');
+      expect(logs.where((String line) => line.contains('cache')), isEmpty);
+    });
+
+    test('when the damaged file cannot be deleted the read fails, and the '
+        'partition is closed', () {
+      storeAndDamage(harness.store());
+      final CachePartition partition = SqliteCacheStore.forTesting(
+        harness.directory,
+        deleteFiles: (String path) => false,
+      ).open(scopeKey: scope, userKey: userA, maxSizeBytes: 64 * _mib);
+      expect(
+        () => partition.read(_hex(7)),
+        _refused('a damaged cache file could not be replaced'),
+      );
+      expect(
+        () => partition.read(_hex(7)),
+        _refused('the partition is closed'),
+      );
+      partition.close();
+    });
+  });
+
   group('deleteOthers and deleteAll', () {
     test('deleteOthers deletes the files of the other users of the scope and '
         'keeps the user, nobody and other scopes', () {
@@ -558,4 +663,34 @@ void main() {
   test('sqliteCacheStore refuses an empty directory name', () {
     expect(() => sqliteCacheStore(''), throwsArgumentError);
   });
+}
+
+/// A store that opens the one file of ([_scopeKey], [_userKey]) for every user partition, so a
+/// test can hand the client a file it prepared under keys of its own.
+final class _OneFileStore implements CacheStore {
+  _OneFileStore(this._inner, this._scopeKey, this._userKey);
+
+  final CacheStore _inner;
+  final String _scopeKey;
+  final String _userKey;
+
+  @override
+  int get defaultMaxSizeBytes => _inner.defaultMaxSizeBytes;
+
+  @override
+  CachePartition open({
+    required String scopeKey,
+    required String? userKey,
+    required int maxSizeBytes,
+  }) => _inner.open(
+    scopeKey: _scopeKey,
+    userKey: userKey == null ? null : _userKey,
+    maxSizeBytes: maxSizeBytes,
+  );
+
+  @override
+  void deleteOthers({required String scopeKey, required String? keepUserKey}) {}
+
+  @override
+  void deleteAll(String scopeKey) => _inner.deleteAll(_scopeKey);
 }
