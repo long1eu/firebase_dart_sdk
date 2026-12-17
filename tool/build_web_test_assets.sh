@@ -64,7 +64,7 @@ up_to_date() {
 sqlite3_wasm_sha256() {
   case "$1" in
     2.9.4) echo 922a76b182b6af69b030c8e2fdd3283ecc8e827248b20e4b1f3f3db170b52117;;
-    3.9.1) echo e7451780e78c56ff864fe9317a0fbcd6aeb2e8de3beba7f5efd963202f7ec3d9;;
+    3.9.1|3.9.3) echo e7451780e78c56ff864fe9317a0fbcd6aeb2e8de3beba7f5efd963202f7ec3d9;;
   esac
 }
 SQLITE_PKG="$ROOT/cloud_firestore/cloud_firestore_dart_sqlite"
