@@ -371,6 +371,27 @@ void main() {
         ),
         unsupported('no SDK evaluates it offline'),
       );
+      // The emulator runs window functions since 1.23.0: the error must not
+      // blame it, nor claim that there is no reference for the semantics.
+      expect(
+        () => pipelines.run(
+          source().collection('c').addWindowFields(const WindowSpec(), <Object>[
+            field('n').sum().as('t'),
+          ]),
+          docs,
+        ),
+        throwsA(
+          isA<Object>().having(
+            (Object e) => e.toString(),
+            'message',
+            allOf(
+              isNot(contains('emulator')),
+              isNot(contains('no reference')),
+              contains('backend'),
+            ),
+          ),
+        ),
+      );
     });
   });
 }

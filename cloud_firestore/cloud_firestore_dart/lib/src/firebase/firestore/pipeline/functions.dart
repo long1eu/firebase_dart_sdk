@@ -160,6 +160,4 @@ FunctionExpression score() => FunctionExpression('score');
 
 /// The rank of the current input in its window partition, by the sort order
 /// of the window; tied inputs share a rank. For `Pipeline.addWindowFields`.
-///
-/// **Beta**: window functions are a preview feature of the server.
 WindowFunction rank() => WindowFunction('rank');
