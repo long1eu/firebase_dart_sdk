@@ -111,6 +111,26 @@ void main() {
     expect(identityOf(name, k1).isCurrent, isTrue);
   });
 
+  // Not asked between the delete and the next app: only the comparison of the
+  // JavaScript apps (`===`) can tell that the app of the name is another one.
+  test('firebase_core_web: an identity that is first asked after its app was '
+      'deleted and made again with the same options is not current', () async {
+    final String name = fresh('web-again');
+    final FirebaseAppPlatform a1 = await _webCore.initializeApp(
+      name: name,
+      options: k1,
+    );
+    final AppIdentity identity = identityOf(name, k1);
+    await a1.delete();
+    final FirebaseAppPlatform a2 = await _webCore.initializeApp(
+      name: name,
+      options: k1,
+    );
+    addTearDown(() => a2.delete().catchError((Object _) {}));
+    expect(identity.isCurrent, isFalse);
+    expect(identityOf(name, k1).isCurrent, isTrue);
+  });
+
   group('a core that gives no identity of its apps', () {
     test('no JavaScript app of the name: refused', () {
       final String name = fresh('w1');
@@ -205,6 +225,25 @@ void main() {
       await js.delete();
       expect(identity.isCurrent, isFalse);
       expect(() => identityOf(name, k1), throwsUnsupportedCore);
+    });
+
+    test('the JavaScript app deleted and made again with the same options, '
+        'and the identity first asked then: not current', () async {
+      final String name = fresh('w3c');
+      final FirebaseAppPlatform js1 = await _webCore.initializeApp(
+        name: name,
+        options: k1,
+      );
+      useUnstableCore(name);
+      final AppIdentity identity = identityOf(name, k1);
+      await js1.delete();
+      final FirebaseAppPlatform js2 = await _webCore.initializeApp(
+        name: name,
+        options: k1,
+      );
+      addTearDown(() => js2.delete().catchError((Object _) {}));
+      expect(identity.isCurrent, isFalse);
+      expect(identityOf(name, k1).isCurrent, isTrue);
     });
   });
 

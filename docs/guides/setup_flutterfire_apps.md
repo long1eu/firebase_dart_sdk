@@ -99,7 +99,7 @@ No code is needed for the signed-in user, the disk cache or the app identity:
   default.
   To keep an app's user away from them, pass `shareUserWithAdapters` to `FirebaseAuthDart.use()`.
 - **Native `firebase_auth` instead of the adapter** (for example on Android and iOS): add
-  `cloud_firestore_dart_flutterfire: ^0.1.5` and call `FlutterFireBridge.useAuthForAdapters();` first in `main()`.
+  `cloud_firestore_dart_flutterfire: ^0.2.0` and call `FlutterFireBridge.useAuthForAdapters();` first in `main()`.
 - **The cache.** Firestore and the Database keep a SQLite cache in the application support directory (in memory on
   the web).
 - **The session.** The Auth adapter keeps it in the secure store of the platform. When that store cannot be used,

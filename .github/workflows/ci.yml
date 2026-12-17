@@ -2300,18 +2300,22 @@ jobs:
       - name: Test the identity of an app and the rule of the token provider on the cores of the web (Chrome)
         # #485: the identity both the Auth package and the FlutterFire bridge take from
         # _flutterfire_app_binding, and the bridge's rule that a provider has the identity of the
-        # app of its FirebaseAuth or is not made, where the app is a JavaScript object.
+        # app of its FirebaseAuth or is not made, where the app is a JavaScript object. The
+        # bridge's delete_window_web_test.dart is the window of an app's delete in a browser, with
+        # the Auth of this repository (the default) and with the official firebase_auth.
         run: |
           set -o pipefail
           for entry in \
-            "firebase_core/_flutterfire_app_binding|test/web/app_identity_web_test.dart" \
-            "cloud_firestore/cloud_firestore_dart_flutterfire|test/web/app_identity_rule_web_test.dart"; do
-            dir="${entry%%|*}"
-            file="${entry##*|}"
-            log="$RUNNER_TEMP/$(basename "$dir")_web.log"
-            (cd "$dir" && flutter test --platform chrome --reporter expanded "$file") 2>&1 | tee "$log"
+            "firebase_core/_flutterfire_app_binding|test/web/app_identity_web_test.dart|" \
+            "cloud_firestore/cloud_firestore_dart_flutterfire|test/web/app_identity_rule_web_test.dart|" \
+            "cloud_firestore/cloud_firestore_dart_flutterfire|test/web/delete_window_web_test.dart|" \
+            "cloud_firestore/cloud_firestore_dart_flutterfire|test/web/delete_window_web_test.dart|--dart-define=AUTH=official"; do
+            IFS='|' read -r dir file define <<< "$entry"
+            log="$RUNNER_TEMP/$(basename "$dir")_$(basename "$file" .dart)_${define##*=}_web.log"
+            # $define is empty or one argument without spaces.
+            (cd "$dir" && flutter test --platform chrome --reporter expanded $define "$file") 2>&1 | tee "$log"
             if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!$' "$log"; then
-              echo "::error::The Chrome tests of $dir did not pass, or were skipped."
+              echo "::error::The Chrome tests of $dir ($file $define) did not pass, or were skipped."
               exit 1
             fi
           done
