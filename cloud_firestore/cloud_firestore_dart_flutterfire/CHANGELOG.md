@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.0
 
 - **Breaking, security:** a `FlutterFireAuthTokenProvider` made for a `FirebaseAuth` has the identity of its app,
   or it is not made (#485). Until now a provider whose app gave no identity was made anyway and "did not use the
