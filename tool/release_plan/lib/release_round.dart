@@ -656,7 +656,8 @@ class ReleaseRound {
       problems.add(e.message);
       order = members;
     }
-    for (final RoundPackage m in members) {
+    // A package --skip leaves out is not published, so what it needs does not matter here.
+    for (final RoundPackage m in members.where((m) => !skip.contains(m.name))) {
       for (final String first in unpublishedFirst) {
         if (pubspecSection(pubspecs[m.name]!, 'dependencies').contains(first) ||
             pubspecSection(
