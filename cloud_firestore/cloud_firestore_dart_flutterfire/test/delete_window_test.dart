@@ -16,7 +16,6 @@ library;
 import 'dart:async';
 
 import 'package:cloud_firestore_dart_flutterfire/cloud_firestore_dart_flutterfire.dart';
-import 'package:cloud_firestore_dart_flutterfire/src/app_binding.dart';
 import 'package:cloud_firestore_dart_flutterfire/src/auth_token_provider.dart'
     show authIsOfItsApp;
 import 'package:firebase_auth/firebase_auth.dart';
@@ -26,34 +25,10 @@ import 'package:firebase_core_platform_interface/firebase_core_platform_interfac
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/cores.dart';
 import 'support/harness.dart';
 import 'support/identity_toolkit.dart';
 import 'support/window_core.dart';
-
-/// A WindowCore whose `app(name)` returns a new object at each call, as a fake of firebase_core can: the provider
-/// has no identity of the app there and follows the rules of 0.1.4 (with a lookup that creates nothing). The Auth
-/// of this repository makes no client on such a core (`unsupported-core`), so nobody signs in there.
-class NoIdentityCore extends WindowCore {
-  @override
-  FirebaseAppPlatform app([String name = defaultFirebaseAppName]) =>
-      _Wrapper(super.app(name));
-}
-
-class _Wrapper extends FirebaseAppPlatform {
-  _Wrapper(this._inner) : super(_inner.name, _inner.options);
-
-  final FirebaseAppPlatform _inner;
-
-  @override
-  Future<void> delete() => _inner.delete();
-}
-
-/// Installs [c] as firebase_core. `Firebase` keeps the core it used first, so both are set: the apps are then made
-/// on the core that `FirebasePlatform.instance` is asked about.
-void useCore(FirebasePlatform c) {
-  FirebasePlatform.instance = c;
-  Firebase.delegatePackingProperty = c;
-}
 
 enum Phase { dispose, platform }
 
@@ -186,6 +161,30 @@ Future<void> nextApps(
   await pump();
 }
 
+/// A provider of [auth] built in the window of its app, or null where there is none to build: once the app is
+/// gone from firebase_core ([appGone]: the platform phase of a remove-first core) the constructor throws `no-app`
+/// and makes nothing (#485).
+FlutterFireAuthTokenProvider? windowProvider(
+  FirebaseAuth auth,
+  Rules rules, {
+  required bool appGone,
+}) {
+  if (!appGone) {
+    return providerFor(auth, rules);
+  }
+  expect(
+    () => providerFor(auth, rules),
+    throwsA(
+      isA<FirebaseException>().having(
+        (FirebaseException e) => e.code,
+        'code',
+        'no-app',
+      ),
+    ),
+  );
+  return null;
+}
+
 /// n#1 of a new name with u1 signed in, and its FirebaseAuth.
 Future<(String, FirebaseApp, FirebaseAuth)> firstApp(String tag) async {
   final String name = fresh(tag);
@@ -230,11 +229,6 @@ void main() {
           );
           final FlutterFireAuthTokenProvider p = providerFor(fa1, rules);
           await pump();
-          expect(
-            AppBinding.of(fa1).isBound,
-            isTrue,
-            reason: 'the identity is used where the core gives one',
-          );
           await expectServes(p, 'u1');
           await fa1.signOut();
           await pump();
@@ -249,14 +243,13 @@ void main() {
     }
 
     for (final Rules rules in Rules.values) {
-      test('core without identity, ${rules.name} rules: the provider has no '
-          'identity to check, and the Auth of this repository makes no '
-          'client, so there is no provider and no user to serve', () async {
+      test('core without identity, ${rules.name} rules: the Auth of this '
+          'repository makes no client, and the provider is refused by this '
+          'package before the FirebaseAuth is asked (#485)', () async {
         useCore(noIdentityCore..removeFirst = false);
         final String name = fresh('positive');
         final FirebaseApp a1 = await make(name);
         final FirebaseAuth fa1 = FirebaseAuth.instanceFor(app: a1);
-        expect(AppBinding.of(fa1).isBound, isFalse);
         final Matcher refused = throwsA(
           isA<FirebaseException>().having(
             (FirebaseException e) => e.code,
@@ -267,8 +260,23 @@ void main() {
         await expectLater(() => signIn(fa1, 'u1'), refused);
         expect(() => fa1.currentUser, refused);
         expectClientsMade(name, 0, reason: 'refused before anything is made');
-        // A provider of that FirebaseAuth is not made either.
-        expect(() => providerFor(fa1, rules), refused);
+        // A provider of that FirebaseAuth is not made either: refused here, not by the Auth at currentUser.
+        expect(
+          () => providerFor(fa1, rules),
+          throwsA(
+            isA<FirebaseException>()
+                .having(
+                  (FirebaseException e) => e.code,
+                  'code',
+                  'unsupported-core',
+                )
+                .having(
+                  (FirebaseException e) => e.plugin,
+                  'plugin',
+                  'cloud_firestore_dart_flutterfire',
+                ),
+          ),
+        );
         await pump();
         expectClientsMade(name, 0, reason: 'the provider made none either');
         await a1.delete();
@@ -330,20 +338,31 @@ void main() {
               );
             });
 
-            test('T3 a provider built in the window creates nothing', () async {
-              final (String name, FirebaseApp a1, FirebaseAuth fa1) =
-                  await firstApp('t3');
-              final Future<void> Function() close = await openWindow(a1, phase);
-              final FlutterFireAuthTokenProvider pw = providerFor(fa1, rules);
-              await pump();
-              await close();
-              await nextApps(
-                name,
-                rules: rules,
-                u3: u3,
-                held: <FlutterFireAuthTokenProvider>[pw],
-              );
-            });
+            test(
+              'T3 a provider built in the window creates nothing (no provider '
+              'once the app is gone)',
+              () async {
+                final (String name, FirebaseApp a1, FirebaseAuth fa1) =
+                    await firstApp('t3');
+                final Future<void> Function() close = await openWindow(
+                  a1,
+                  phase,
+                );
+                final FlutterFireAuthTokenProvider? pw = windowProvider(
+                  fa1,
+                  rules,
+                  appGone: removeFirst && phase == Phase.platform,
+                );
+                await pump();
+                await close();
+                await nextApps(
+                  name,
+                  rules: rules,
+                  u3: u3,
+                  held: <FlutterFireAuthTokenProvider>[?pw],
+                );
+              },
+            );
 
             test('T4 an idle provider through the delete creates '
                 'nothing', () async {
@@ -372,11 +391,15 @@ void main() {
             });
 
             test('T8 a provider made in the window gives no token in n#2 and '
-                'n#3', () async {
+                'n#3 (no provider once the app is gone)', () async {
               final (String name, FirebaseApp a1, FirebaseAuth fa1) =
                   await firstApp('t8');
               final Future<void> Function() close = await openWindow(a1, phase);
-              final FlutterFireAuthTokenProvider pw = providerFor(fa1, rules);
+              final FlutterFireAuthTokenProvider? pw = windowProvider(
+                fa1,
+                rules,
+                appGone: removeFirst && phase == Phase.platform,
+              );
               await pump();
               await close();
               expectClientsMade(
@@ -387,14 +410,18 @@ void main() {
               final FirebaseApp a2 = await make(name);
               final FirebaseAuth fa2 = FirebaseAuth.instanceFor(app: a2);
               await signIn(fa2, 'u2');
-              await expectClosed(pw, reason: 'n#2');
+              if (pw != null) {
+                await expectClosed(pw, reason: 'n#2');
+              }
               await a2.delete();
               await pump();
               final FirebaseApp a3 = await make(name);
               if (u3) {
                 await signIn(FirebaseAuth.instanceFor(app: a3), 'u3');
               }
-              await expectClosed(pw, reason: 'n#3');
+              if (pw != null) {
+                await expectClosed(pw, reason: 'n#3');
+              }
               await a3.delete();
             });
 

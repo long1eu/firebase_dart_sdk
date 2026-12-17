@@ -129,6 +129,40 @@ void main() {
     expect(dartAppNamed(app.name), isFalse);
   });
 
+  // #485: " twin" would get the token providers, and so the user, of "twin".
+  test('two FlutterFire apps whose names differ only in surrounding white '
+      'space would share one firebase_app_dart app: while both exist, '
+      'neither is served, and the app keeps what it has', () async {
+    final FirebaseApp x = await Firebase.initializeApp(
+      name: 'twin',
+      options: _options,
+    );
+    final dart_app.FirebaseApp first = dartAppFor(
+      x,
+      tokenProviderFor: providerFor,
+    );
+    expect(first.authProvider, same(made.single));
+    final FirebaseApp spaced = await Firebase.initializeApp(
+      name: ' twin',
+      options: _options,
+    );
+    final Matcher refused = throwsA(
+      isA<StateError>().having(
+        (StateError e) => e.message,
+        'message',
+        allOf(contains('"twin"'), contains('" twin"')),
+      ),
+    );
+    expect(() => dartAppFor(spaced, tokenProviderFor: providerFor), refused);
+    expect(() => dartAppFor(x, tokenProviderFor: providerFor), refused);
+    expect(made, hasLength(1), reason: 'no provider was made for " twin"');
+    expect(first.authProvider, same(made.single));
+
+    await spaced.delete();
+    expect(dartAppFor(x, tokenProviderFor: providerFor), same(first));
+    await x.delete();
+  });
+
   test('the instance of the earlier app is shut down, and the next use '
       'starts one on the new app', () async {
     final FirebaseApp app = await Firebase.initializeApp(

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:_flutterfire_app_binding/_flutterfire_app_binding.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart' as dart_app;
 import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
@@ -14,7 +15,6 @@ import 'package:http/http.dart' as http;
 import 'package:firebase_auth_dart_platform/src/multi_factor.dart';
 import 'package:firebase_auth_dart_platform/src/phone.dart';
 
-import 'app_binding.dart';
 import 'convert.dart';
 import 'oauth_provider.dart';
 import 'storage.dart';
@@ -198,7 +198,13 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
     // Before anything is read from the configuration or created, and before
     // the client, which asks it from its first read on. Throws when there is
     // no identity to take, or when it is not the identity of [current].
-    final AppIdentity identity = AppIdentity.of(name, current.options);
+    final AppIdentity identity = AppIdentity.of(
+      name,
+      current.options,
+      plugin: 'firebase_auth',
+      package: 'firebase_auth_dart_platform',
+      made: 'an auth instance',
+    );
     // Read first: a duplicate id throws before anything is created.
     final Map<String, dart_auth.OAuthLoopbackProvider> providers =
         <String, dart_auth.OAuthLoopbackProvider>{

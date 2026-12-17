@@ -1,3 +1,10 @@
+## Unreleased
+
+- Security: two FlutterFire apps whose names differ only in leading or trailing white space ("x" and " x") are
+  refused with a `StateError` while both exist (#485). `firebase_app_dart` keeps a name without that white space, so
+  the two shared one `firebase_app_dart` app, and the second to be used ran on the token providers of the first:
+  its events went with the App Check provider of the first app (this package installs no user).
+
 ## 0.1.1
 
 - No change in the API: `setUserId` passes the id to the named `setUserId(id:)` of `firebase_analytics_dart` 0.2.0.

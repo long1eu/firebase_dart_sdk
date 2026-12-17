@@ -20,8 +20,8 @@ affiliated with or supported by Google or Firebase.
 flutter pub add cloud_firestore_dart cloud_firestore_dart_flutterfire firebase_core firebase_auth
 ```
 
-Dart 3.8 and Flutter 3.32 or later. Tested with `firebase_core` 3.4 to 5.1 and `firebase_auth`
-5.0 to 7.0.
+Dart 3.8 and Flutter 3.32 or later, `firebase_core` 5.1 or later (`^5.1.0`) and `firebase_auth`
+7.0.1 or later (`^7.0.1`).
 
 ## The common case
 
@@ -36,6 +36,11 @@ of `Firebase.app()`, makes a `FlutterFireAuthTokenProvider` for `FirebaseAuth.in
 provider, and returns `FirebaseFirestore.instanceFor` that app. Pass `app:`, `auth:`, `databaseId:`,
 `settings:`, `openDatabase:` (a SQLite cache, see the Flutter guide) and `appCheckProvider:` for
 anything other than the defaults. Later calls return the same instance.
+
+One `auth` per app: a later call for the same app must name the same `auth:` as the first (or
+none, when the first named none). A call that finds the provider of another FlutterFire app in
+the `firebase_app_dart` app throws a `StateError`. Two apps whose names differ only in surrounding
+spaces map to one `firebase_app_dart` app: every call of the bridge for the second of them throws.
 
 Firestore follows the plugin's user: a sign-in, a sign-out or a switch of users restarts its
 streams with the new identity, and the pending writes of each user stay with that user, as with
@@ -72,6 +77,15 @@ final FirebaseFirestore firestore = FirebaseFirestore.instanceFor(app: app);
   not have.
 - `dartAppFor(name, options, ...)` creates the app on the first call and returns it afterwards;
   it throws a `StateError` when an app with that name exists with other options.
+- `FlutterFireAuthTokenProvider(auth)` has the identity of the app of `auth`, or it is not made.
+  It throws a `FirebaseException` with the code `no-app` when that app no longer exists, and
+  one with the code `unsupported-core` (plugin `cloud_firestore_dart_flutterfire`) when
+  `firebase_core` gives no identity of the app: a fake of `FirebasePlatform` whose `app()` returns
+  a new object at each call (return the same object for as long as the app lives), or an
+  identifying app with another name or other options than `Firebase.app` returns. A fake
+  `FirebaseAuth` whose `app` throws is refused with that error. `FlutterFireBridge.firestore` and
+  the default user of `useAuthForAdapters` throw the same. Once its app is deleted, the provider
+  is closed and serves nobody, also when an app of the same name is made again.
 - `FlutterFireAuthTokenProvider.fromSource(currentUser: ..., idTokenChanges: ...)` takes any
   user source; the tests drive it with fakes.
 

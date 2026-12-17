@@ -1,8 +1,7 @@
 // On the web with firebase_core_web the Dart object of an app is new at each
 // lookup, but the JavaScript app behind it is one object for as long as the
 // app lives: deleteApp() removes it at once, and initializeApp() with the same
-// name makes another. The same code as in cloud_firestore_dart_flutterfire,
-// which this package cannot depend on.
+// name makes another.
 
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';

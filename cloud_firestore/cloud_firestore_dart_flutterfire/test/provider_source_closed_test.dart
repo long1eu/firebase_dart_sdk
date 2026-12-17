@@ -4,10 +4,15 @@
 // of whoever is signed in natively (the plugin addresses the native user by app name), currentUser is a field
 // that a re-attached FirebaseAuth can overwrite with an old user, and idTokenChanges() ends when the FirebaseAuth
 // is disposed.
+//
+// A fake FirebaseAuth has no app, and the constructor makes no provider without the identity of one (#485), so
+// the providers here are made by [pluginProvider]: the provider of the constructor, with an identity that never
+// changes in the place of the one of the app.
 
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:_flutterfire_app_binding/_flutterfire_app_binding.dart';
 import 'package:cloud_firestore_dart_flutterfire/cloud_firestore_dart_flutterfire.dart';
 import 'package:cloud_firestore_dart_flutterfire/src/auth_token_provider.dart'
     show providerOfPlugin;
@@ -149,12 +154,48 @@ class FakeFlutterFireApp extends Fake implements flutterfire.FirebaseApp {
   final String name;
 
   @override
-  flutterfire.FirebaseOptions get options => const flutterfire.FirebaseOptions(
-    apiKey: 'key',
-    appId: 'app',
-    messagingSenderId: 'sender',
-    projectId: 'project',
+  flutterfire.FirebaseOptions get options => _fakeOptions;
+}
+
+const flutterfire.FirebaseOptions _fakeOptions = flutterfire.FirebaseOptions(
+  apiKey: 'key',
+  appId: 'app',
+  messagingSenderId: 'sender',
+  projectId: 'project',
+);
+
+/// The provider the constructor makes for [auth] once it has the identity of its app, with an identity that
+/// stays current: what closes it is [isLive] (unknown by default) and the end of the stream.
+FlutterFireAuthTokenProvider pluginProvider(
+  flutterfire.FirebaseAuth auth, {
+  Duration userChangeTimeout = const Duration(seconds: 10),
+  bool web = false,
+  bool? Function()? isLive,
+  String appName = 'fake',
+}) {
+  final Object app = Object();
+  return providerOfPlugin(
+    auth,
+    userChangeTimeout: userChangeTimeout,
+    web: web,
+    isLive: isLive ?? () => null,
+    identity: AppIdentity.from(appName, (String name) => app, identical)!,
+    appName: appName,
+    options: _fakeOptions,
   );
+}
+
+/// A fake FirebaseAuth whose `app` can be read.
+class AppFakeAuth extends FakeFirebaseAuth {
+  AppFakeAuth(String name) : _app = FakeFlutterFireApp(name);
+
+  flutterfire.FirebaseApp _app;
+
+  @override
+  flutterfire.FirebaseApp get app => _app;
+
+  @override
+  set app(flutterfire.FirebaseApp value) => _app = value;
 }
 
 final Matcher throwsClosed = throwsA(isA<FlutterFireAuthProviderClosedError>());
@@ -171,8 +212,7 @@ void main() {
   group('after the source closes', () {
     test('getAccessToken throws at once, also for the same uid', () async {
       auth.signIn('alice');
-      final FlutterFireAuthTokenProvider provider =
-          FlutterFireAuthTokenProvider(auth);
+      final FlutterFireAuthTokenProvider provider = pluginProvider(auth);
       expect(
         (await provider.getAccessToken(forceRefresh: false)).claims['sub'],
         'alice',
@@ -197,8 +237,7 @@ void main() {
     test('throws at once, without the 10 s wait, when the next app has '
         'another user', () async {
       auth.signIn('alice');
-      final FlutterFireAuthTokenProvider provider =
-          FlutterFireAuthTokenProvider(auth);
+      final FlutterFireAuthTokenProvider provider = pluginProvider(auth);
       await auth.disposeLikeAppDelete();
       auth.signIn('bob', emit: false);
 
@@ -212,8 +251,7 @@ void main() {
     test('the stale currentUser overwrite: no token of bob under the uid of '
         'alice', () async {
       auth.signIn('alice');
-      final FlutterFireAuthTokenProvider provider =
-          FlutterFireAuthTokenProvider(auth);
+      final FlutterFireAuthTokenProvider provider = pluginProvider(auth);
       await auth.disposeLikeAppDelete();
       // The next app of that name: bob is signed in natively, and the re-attached FirebaseAuth wrote its old
       // user over currentUser (setInitialValues with the plugin constants of the deleted app).
@@ -230,8 +268,7 @@ void main() {
 
     test('Firestore hears a sign-out, then the end of the stream', () async {
       auth.signIn('alice');
-      final FlutterFireAuthTokenProvider provider =
-          FlutterFireAuthTokenProvider(auth);
+      final FlutterFireAuthTokenProvider provider = pluginProvider(auth);
       final List<(String, String?)> events = <(String, String?)>[];
       final Completer<void> done = Completer<void>();
       provider.onTokenChanged.listen(
@@ -247,8 +284,7 @@ void main() {
 
     test('a token fetched while the source closes is dropped', () async {
       auth.signIn('alice');
-      final FlutterFireAuthTokenProvider provider =
-          FlutterFireAuthTokenProvider(auth);
+      final FlutterFireAuthTokenProvider provider = pluginProvider(auth);
       auth.native.gate = Completer<void>();
       final Future<IdTokenResult> token = provider.getAccessToken(
         forceRefresh: false,
@@ -267,8 +303,7 @@ void main() {
 
     test('closed while signed out: no token and no error of its own, so '
         'requests without a user go on', () async {
-      final FlutterFireAuthTokenProvider provider =
-          FlutterFireAuthTokenProvider(auth);
+      final FlutterFireAuthTokenProvider provider = pluginProvider(auth);
       await auth.disposeLikeAppDelete();
       expect(provider.isClosed, isTrue);
       expect(provider.uid, isNull);
@@ -289,8 +324,7 @@ void main() {
 
     test('a call that waits for the event of a user fails at once', () async {
       auth.signIn('alice');
-      final FlutterFireAuthTokenProvider provider =
-          FlutterFireAuthTokenProvider(auth);
+      final FlutterFireAuthTokenProvider provider = pluginProvider(auth);
       auth.signIn('bob', emit: false);
       final Future<void> token = expectLater(
         atOnce(provider.getAccessToken(forceRefresh: false)),
@@ -309,8 +343,7 @@ void main() {
 
     test('dispose closes the provider the same way', () async {
       auth.signIn('alice');
-      final FlutterFireAuthTokenProvider provider =
-          FlutterFireAuthTokenProvider(auth);
+      final FlutterFireAuthTokenProvider provider = pluginProvider(auth);
       await provider.dispose();
 
       expect(provider.isClosed, isTrue);
@@ -326,10 +359,13 @@ void main() {
 
     test('FlutterFireBridge.firestore refuses the app of a closed '
         'provider', () async {
-      auth.signIn('alice');
-      final FlutterFireAuthTokenProvider provider =
-          FlutterFireAuthTokenProvider(auth);
-      final FakeFlutterFireApp app = FakeFlutterFireApp('closed-provider-app');
+      final AppFakeAuth auth = AppFakeAuth('closed-provider-app')
+        ..signIn('alice');
+      final FlutterFireAuthTokenProvider provider = pluginProvider(
+        auth,
+        appName: 'closed-provider-app',
+      );
+      final flutterfire.FirebaseApp app = auth.app;
       final FirebaseApp dartApp = dartAppFor(
         app.name,
         app.options,
@@ -355,11 +391,10 @@ void main() {
     test('a token of another user is never returned under the uid of the '
         'provider', () async {
       auth.signIn('alice');
-      final FlutterFireAuthTokenProvider provider =
-          FlutterFireAuthTokenProvider(
-            auth,
-            userChangeTimeout: const Duration(milliseconds: 200),
-          );
+      final FlutterFireAuthTokenProvider provider = pluginProvider(
+        auth,
+        userChangeTimeout: const Duration(milliseconds: 200),
+      );
       // The source is alive, currentUser says alice (overwritten), and the native user is bob.
       auth.native.uid = 'bob';
 
@@ -375,8 +410,7 @@ void main() {
     test('once the event of that user comes, the token is returned under '
         'its uid', () async {
       auth.signIn('alice');
-      final FlutterFireAuthTokenProvider provider =
-          FlutterFireAuthTokenProvider(auth);
+      final FlutterFireAuthTokenProvider provider = pluginProvider(auth);
       auth.native.uid = 'bob';
 
       final Future<IdTokenResult> token = provider.getAccessToken(
@@ -392,8 +426,7 @@ void main() {
 
     test('a token of firebase_auth that names no user is refused', () async {
       auth.signIn('alice');
-      final FlutterFireAuthTokenProvider provider =
-          FlutterFireAuthTokenProvider(auth);
+      final FlutterFireAuthTokenProvider provider = pluginProvider(auth);
       auth.native.opaqueToken = 'not-a-jwt';
 
       await expectLater(
@@ -451,12 +484,8 @@ void main() {
   group('on the web the end of the stream is not the end of the app', () {
     late bool isLive;
 
-    FlutterFireAuthTokenProvider webProvider() => providerOfPlugin(
-      auth,
-      userChangeTimeout: const Duration(seconds: 10),
-      web: true,
-      isLive: () => isLive,
-    );
+    FlutterFireAuthTokenProvider webProvider() =>
+        pluginProvider(auth, web: true, isLive: () => isLive);
 
     setUp(() => isLive = true);
 
@@ -728,10 +757,8 @@ void main() {
 
     test('off the web dispose cancels the subscription', () async {
       auth.signIn('alice');
-      final FlutterFireAuthTokenProvider provider = providerOfPlugin(
+      final FlutterFireAuthTokenProvider provider = pluginProvider(
         auth,
-        userChangeTimeout: const Duration(seconds: 10),
-        web: false,
         isLive: () => true,
       );
       await provider.dispose();
@@ -762,10 +789,8 @@ void main() {
 
     test('off the web the same end closes the provider', () async {
       auth.signIn('alice');
-      final FlutterFireAuthTokenProvider provider = providerOfPlugin(
+      final FlutterFireAuthTokenProvider provider = pluginProvider(
         auth,
-        userChangeTimeout: const Duration(seconds: 10),
-        web: false,
         isLive: () => true,
       );
       await auth.closeStreamLikeTheWeb();
@@ -776,8 +801,7 @@ void main() {
 
   group('with a live FirebaseAuth nothing changes', () {
     test('sign-in, token refresh, switch and sign-out', () async {
-      final FlutterFireAuthTokenProvider provider =
-          FlutterFireAuthTokenProvider(auth);
+      final FlutterFireAuthTokenProvider provider = pluginProvider(auth);
       final List<(String, String?)> events = <(String, String?)>[];
       provider.onTokenChanged.listen(
         (AuthTokenChange change) => events.add((change.token, provider.uid)),
@@ -829,8 +853,7 @@ void main() {
 
     test('the gap after a sign-in: the token waits for the event', () async {
       auth.signIn('alice');
-      final FlutterFireAuthTokenProvider provider =
-          FlutterFireAuthTokenProvider(auth);
+      final FlutterFireAuthTokenProvider provider = pluginProvider(auth);
       auth.signIn('bob', emit: false);
 
       final Future<IdTokenResult> token = provider.getAccessToken(

@@ -1,0 +1,29 @@
+name: _flutterfire_app_binding
+description: >-
+  Internal. Tells the FlutterFire app an object was made for from the next
+  app of the same name, for the FlutterFire packages of the Firebase Dart
+  SDK. Not for application code.
+version: 0.1.0
+homepage: https://github.com/long1eu/firebase_dart_sdk
+repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_core/_flutterfire_app_binding
+issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
+topics:
+  - firebase
+  - flutterfire
+
+environment:
+  sdk: ^3.8.0
+  flutter: '>=3.32.0'
+
+dependencies:
+  # FirebasePlatform.instance.app(name): the platform app of a name (the
+  # interface of firebase_core ^5.1.0). The only dependency: no firebase_core,
+  # no firebase_auth.
+  firebase_core_platform_interface: ^8.1.1
+
+dev_dependencies:
+  # The JavaScript apps of the tests that run in Chrome.
+  firebase_core_web: ^4.1.0
+  flutter_test:
+    sdk: flutter
+  lints: ^6.1.0

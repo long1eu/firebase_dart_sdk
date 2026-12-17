@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Security: two FlutterFire apps whose names differ only in leading or trailing white space ("x" and " x") are
+  refused with a `StateError` while both exist (#485). `firebase_app_dart` keeps a name without that white space, so
+  the two shared one `firebase_app_dart` app, and the second to be used ran on the token providers of the first:
+  its operations went as the user of the first app.
 - `cacheSettings` is no longer ignored: it turns on the cache of whole query results of
   `firebase_data_connect_dart`. No store is set for `CacheStorage.persistent`: the cache is in memory, with one
   warning, unless the app sets `FirebaseDataConnect.persistentCacheStore`.

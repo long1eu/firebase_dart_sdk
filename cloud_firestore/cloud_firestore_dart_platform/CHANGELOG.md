@@ -1,3 +1,10 @@
+## Unreleased
+
+- Security: two FlutterFire apps whose names differ only in leading or trailing white space ("x" and " x") are
+  refused with a `StateError` while both exist (#485). `firebase_app_dart` keeps a name without that white space, so
+  the two shared one `firebase_app_dart` app, and the second to be used ran on the token providers of the first:
+  its Firestore read and wrote as the user of the first app.
+
 ## 0.3.1
 
 - 0.3.0 left out of its CHANGELOG: the `settings` setter refuses every setting `cloud_firestore_dart` refuses (a
