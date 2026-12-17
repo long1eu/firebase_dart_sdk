@@ -13,11 +13,16 @@ import 'package:test/test.dart';
 import 'support/fake_time.dart';
 import 'support/harness.dart';
 
-/// A bool priority is invalid: nodeFromJson throws an ArgumentError whose text quotes it.
-const Map<String, Object?> _unreadable = <String, Object?>{
-  '.value': 'secret-value',
-  '.priority': true,
-};
+/// Not a JSON value: the parser throws an ArgumentError whose text quotes it.
+const Map<String, Object?> _unreadable = <String, Object?>{'a': _Secret()};
+
+/// A value no JSON decoder produces, whose text stands for the server's data.
+final class _Secret {
+  const _Secret();
+
+  @override
+  String toString() => 'secret-value';
+}
 
 /// A connected database over a [FakeServerActions] whose logger records every message, with a
 /// value listener on `/a` that the server answered with `{x: 1}`.
@@ -66,7 +71,7 @@ final class _Wire {
 
   void expectNoDataInLogs() {
     for (final String message in messages) {
-      expect(message, isNot(contains('Invalid priority')), reason: message);
+      expect(message, isNot(contains('Unsupported leaf')), reason: message);
       expect(message, isNot(contains('secret-value')), reason: message);
     }
   }

@@ -5,6 +5,7 @@ import 'package:firebase_database_dart/src/core/path.dart';
 import 'package:firebase_database_dart/src/core/snap/leaf_node.dart';
 import 'package:firebase_database_dart/src/core/snap/node.dart';
 import 'package:firebase_database_dart/src/core/view/event.dart';
+import 'package:firebase_database_dart/src/core/view/query_params.dart';
 import 'package:firebase_database_dart/src/core/user_write_record.dart';
 import 'package:firebase_database_dart/src/testing/in_memory_persistence_storage_engine.dart';
 import 'package:test/test.dart';
@@ -108,6 +109,87 @@ void main() {
     }, isMerge: true);
     await settle();
     expect(h.log.last, 'S:V({"a":2,"c":{"d":1}})');
+    expect(errors(h), isEmpty);
+  });
+
+  test(
+    'a full resend with an object .priority inside the data applies',
+    () async {
+      final RepoHarness h = await listening();
+      h.repo.onDataUpdate('/a/.priority', object, isMerge: false);
+      // What a server holding the object priority sends when the listen hash differs.
+      h.repo.onDataUpdate('/a', <String, Object?>{
+        'b': 9,
+        '.priority': object,
+      }, isMerge: false);
+      await settle();
+      expect(h.log.last, 'S:V({"b":9})');
+      expect(priorities.last, isNull);
+      expect(errors(h), isEmpty);
+    },
+  );
+
+  test(
+    'a merge child with an object .priority inside applies with its siblings',
+    () async {
+      final RepoHarness h = await listening();
+      h.repo.onDataUpdate('/a', <String, Object?>{
+        'b': 5,
+        'c': <String, Object?>{
+          '.value': 1,
+          '.priority': <Object>[1],
+        },
+        'd': <String, Object?>{'e': 1, '.priority': true},
+      }, isMerge: true);
+      await settle();
+      expect(h.log.last, 'S:V({"b":5,"c":1,"d":{"e":1}})');
+      expect(errors(h), isEmpty);
+    },
+  );
+
+  test(
+    'a get answer with an object .priority inside reads it as none',
+    () async {
+      final RepoHarness h = RepoHarness();
+      h.get('a');
+      await settle();
+      h.server.respond(
+        h.openGets('/a').single,
+        data: <String, Object?>{'b': 1, '.priority': object},
+      );
+      await settle();
+      expect(h.log, <String>['G:={"b":1}']);
+      expect(errors(h), isEmpty);
+    },
+  );
+
+  test('tagged updates with an object .priority apply the rest', () async {
+    final RepoHarness h = RepoHarness();
+    final QueryParams params = QueryParams.defaultParams.limitToFirst(5);
+    h.listen('S', 'a', params: params);
+    h.answer('a', <String, Object?>{'b': 1}, params: params);
+    await settle();
+    final int tag = h.server.activeListens.values.single.tag!;
+    h.repo.onDataUpdate(
+      '/a',
+      <String, Object?>{
+        'b': 2,
+        'c/.priority': <Object>[1],
+      },
+      isMerge: true,
+      tag: tag,
+    );
+    await settle();
+    expect(h.log.last, 'S:V({"b":2})');
+    h.repo.onDataUpdate('/a/b/.priority', object, isMerge: false, tag: tag);
+    h.repo.onDataUpdate(
+      '/a',
+      <String, Object?>{'b': 3, '.priority': object},
+      isMerge: false,
+      tag: tag,
+    );
+    await settle();
+    expect(h.log.last, 'S:V({"b":3})');
     expect(errors(h), isEmpty);
   });
 

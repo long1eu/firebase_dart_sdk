@@ -32,6 +32,7 @@ Node nodeFromJson(Object? json, [Object? priority]) =>
 /// The node of server data [json]: as [nodeFromJson], except that an object holding only
 /// `.priority` (or only such objects) is kept as hidden state, as the server sends a node emptied
 /// by a write below it (`{".priority": p}`, also inside its parent's data). See [ChildrenNode].
+/// A `.priority` that is not a valid priority (an object, an array, a boolean) is read as none.
 ///
 /// For data the server sent, never for a user's value.
 Node nodeFromServerJson(Object? json) =>
@@ -57,6 +58,18 @@ Node _nodeFromJson(
       priorityValue is String ||
       priorityValue is num ||
       (priorityValue is Map && priorityValue.containsKey('.sv')))) {
+    // Server data: a priority the client cannot hold (an object, an array, a boolean) is read
+    // as no priority, so the rest of the data applies (Android 4ce359b19 keeps it; JS and
+    // Android's own parser reject the data). The server sends such data in full again when the
+    // listen hash, computed without it, differs from its own.
+    if (keepHidden) {
+      return _nodeFromJson(
+        data is Map ? (<Object?, Object?>{...data}..remove('.priority')) : data,
+        null,
+        keys,
+        keepHidden: true,
+      );
+    }
     throw ArgumentError.value(
       priorityValue,
       'priority',

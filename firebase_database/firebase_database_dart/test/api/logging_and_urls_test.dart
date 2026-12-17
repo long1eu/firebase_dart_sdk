@@ -131,18 +131,15 @@ void main() {
   // Mutation D: in core/repo_server_actions.dart `onDataUpdate`, log `($e)` in place of
   // `(${e.runtimeType})` after "cannot read".
   group('data the client cannot read is logged by error type', () {
-    // A bool priority is invalid: nodeFromJson throws an ArgumentError whose text is
-    // "Invalid argument (priority): Invalid priority type found: bool: true". The old lines
-    // printed that text; the checks below look for it.
-    const Map<String, Object?> unreadable = <String, Object?>{
-      '.value': 'secret-value',
-      '.priority': true,
-    };
+    // Not a JSON value: the parser throws an ArgumentError whose text is "Invalid argument
+    // (value): Unsupported leaf value type: secret-value". The old lines printed that text; the
+    // checks below look for it. (A priority the client cannot hold is read as none, not an
+    // error.)
+    const Map<String, Object?> unreadable = <String, Object?>{'a': _Secret()};
 
     void expectNoErrorText(List<String> messages) {
       for (final String message in messages) {
-        expect(message, isNot(contains('Invalid priority')), reason: message);
-        expect(message, isNot(contains('bool: true')), reason: message);
+        expect(message, isNot(contains('Unsupported leaf')), reason: message);
         expect(message, isNot(contains('secret-value')), reason: message);
       }
     }
@@ -366,4 +363,12 @@ void main() {
       }
     });
   });
+}
+
+/// A value no JSON decoder produces, whose text stands for the server's data.
+final class _Secret {
+  const _Secret();
+
+  @override
+  String toString() => 'secret-value';
 }
