@@ -1,8 +1,8 @@
-// Which platform app an auth instance was made for, so that the instance never
-// serves another app of the same name. The sources are those of
-// FlutterFireAuthTokenProvider in cloud_firestore_dart_flutterfire (a copy:
-// this package cannot depend on that one); unlike it, this package makes no
-// instance where neither source gives an identity. Not exported.
+// Which platform app an object (an auth instance of firebase_auth_dart_platform,
+// a token provider of cloud_firestore_dart_flutterfire) was made for, so that
+// it never serves another app of the same name. One implementation for both
+// packages, which cannot depend on each other. Nothing is made where neither
+// source gives an identity.
 
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart'
     show
@@ -22,7 +22,7 @@ typedef AppSource = ({
   bool Function(Object app, String name, FirebaseOptions options) isApp,
 });
 
-/// The platform app of a name at the time an auth instance was made.
+/// The platform app of a name at the time an object was made for it.
 ///
 /// The identity is the object of the core: `FirebasePlatform.instance.app(name)`
 /// when two lookups return the same object (the method channel core, the Dart
@@ -44,22 +44,40 @@ final class AppIdentity {
   /// `unsupported-core` when the core has the app and neither the Dart
   /// object nor the JavaScript app identifies it, or when the one that does
   /// is another app than the one with [options].
-  factory AppIdentity.of(String name, FirebaseOptions options) {
+  ///
+  /// [plugin] is the plugin of that exception, [package] the package its text
+  /// names, and [made] what is not made, as the text says it ("an auth
+  /// instance").
+  factory AppIdentity.of(
+    String name,
+    FirebaseOptions options, {
+    required String plugin,
+    required String package,
+    required String made,
+  }) {
     try {
       _dartApp(name);
     } on Object {
       throw noAppExists(name);
     }
-    return firstOf(name, options, const <AppSource>[
-      (lookup: _dartApp, same: identical, isApp: _isDartApp),
-      (lookup: jsAppOf, same: sameJsApp, isApp: _isJsApp),
-    ]);
+    return firstOf(
+      name,
+      options,
+      const <AppSource>[
+        (lookup: _dartApp, same: identical, isApp: _isDartApp),
+        (lookup: jsAppOf, same: sameJsApp, isApp: _isJsApp),
+      ],
+      plugin: plugin,
+      package: package,
+      made: made,
+    );
   }
 
   /// The identity of the app of [name] from the first of [sources] that has
   /// one ([from]).
   ///
-  /// Throws a [FirebaseException] with the code `unsupported-core`:
+  /// Throws a [FirebaseException] of [plugin] with the code
+  /// `unsupported-core`:
   ///
   /// - when none has: without an identity an instance could not tell its app
   ///   from the next app of the name and would serve that one with the user
@@ -77,8 +95,11 @@ final class AppIdentity {
   static AppIdentity firstOf(
     String name,
     FirebaseOptions options,
-    List<AppSource> sources,
-  ) {
+    List<AppSource> sources, {
+    required String plugin,
+    required String package,
+    required String made,
+  }) {
     for (final AppSource source in sources) {
       final AppIdentity? identity = from(name, source.lookup, source.same);
       if (identity == null) {
@@ -94,7 +115,7 @@ final class AppIdentity {
         return identity;
       }
       throw FirebaseException(
-        plugin: 'firebase_auth',
+        plugin: plugin,
         code: 'unsupported-core',
         message:
             "The app that identifies '$name' (the app of "
@@ -102,19 +123,19 @@ final class AppIdentity {
             'is not the app Firebase.app returned: its name or options '
             'differ. FirebasePlatform.instance was replaced after Firebase '
             'first used another core, or a fake core runs next to a '
-            'JavaScript app of the same name; firebase_auth_dart_platform '
-            'refuses to make an auth instance that would follow another '
+            'JavaScript app of the same name; $package '
+            'refuses to make $made that would follow another '
             'app.',
       );
     }
     throw FirebaseException(
-      plugin: 'firebase_auth',
+      plugin: plugin,
       code: 'unsupported-core',
       message:
           "firebase_core gives no stable app object for '$name' and there is "
           'no JavaScript app of that name; this version of '
-          'firebase_auth_dart_platform cannot tell one app from the next '
-          'app of the same name and refuses to make an auth instance. With '
+          '$package cannot tell one app from the next '
+          'app of the same name and refuses to make $made. With '
           'a fake of FirebasePlatform, return the same object from app() '
           'for as long as the app lives.',
     );

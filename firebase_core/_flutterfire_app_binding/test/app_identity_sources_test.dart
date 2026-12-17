@@ -1,4 +1,5 @@
-// #346, test N5: where the identity of an app comes from. The object of the
+// #346, test N5 (moved here from firebase_auth_dart_platform with the code,
+// #485): where the identity of an app comes from. The object of the
 // Dart core first, then the JavaScript app; a source that throws or gives a
 // new object at each call is passed over; with no source left the identity is
 // refused. There is no identity that is always current.
@@ -6,11 +7,11 @@
 @TestOn('vm')
 library;
 
-import 'package:firebase_auth_dart_platform/src/app_binding.dart';
+import 'package:_flutterfire_app_binding/_flutterfire_app_binding.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'support/app_identity_support.dart';
+import 'support/matchers.dart';
 
 /// A source of apps by name, as a test sets it.
 class _Source {
@@ -60,6 +61,28 @@ const FirebaseOptions _options = FirebaseOptions(
   projectId: 'p',
 );
 
+/// [AppIdentity.firstOf] and [AppIdentity.of] with the texts of a caller.
+AppIdentity firstOf(
+  String name,
+  FirebaseOptions options,
+  List<AppSource> sources,
+) => AppIdentity.firstOf(
+  name,
+  options,
+  sources,
+  plugin: testPlugin,
+  package: 'the_package',
+  made: 'a thing',
+);
+
+AppIdentity identityOf(String name, FirebaseOptions options) => AppIdentity.of(
+  name,
+  options,
+  plugin: testPlugin,
+  package: 'the_package',
+  made: 'a thing',
+);
+
 class _Core extends FirebasePlatform {
   _Core(this._app);
 
@@ -79,11 +102,10 @@ void main() {
         'app', () {
       final _Source dart = _Source();
       final _Source js = _Source();
-      final AppIdentity identity = AppIdentity.firstOf(
-        'n',
-        _options,
-        <AppSource>[dart.source, js.source],
-      );
+      final AppIdentity identity = firstOf('n', _options, <AppSource>[
+        dart.source,
+        js.source,
+      ]);
       expect(identity.isCurrent, isTrue);
       expect(js.lookups, 0, reason: 'not asked');
       js.app = Object();
@@ -96,11 +118,10 @@ void main() {
       final _Source dart = _Source()..app = null;
       final _Source js = _Source();
       final Object first = js.app!;
-      final AppIdentity identity = AppIdentity.firstOf(
-        'n',
-        _options,
-        <AppSource>[dart.source, js.source],
-      );
+      final AppIdentity identity = firstOf('n', _options, <AppSource>[
+        dart.source,
+        js.source,
+      ]);
       expect(identity.isCurrent, isTrue);
       expect(identity.isCurrent, isTrue);
       js.app = Object();
@@ -116,11 +137,10 @@ void main() {
           ..throws = how == 'throws'
           ..none = how != 'throws';
         final _Source js = _Source();
-        final AppIdentity identity = AppIdentity.firstOf(
-          'n',
-          _options,
-          <AppSource>[dart.source, js.source],
-        );
+        final AppIdentity identity = firstOf('n', _options, <AppSource>[
+          dart.source,
+          js.source,
+        ]);
         expect(identity.isCurrent, isTrue);
         js.throws = true;
         expect(identity.isCurrent, isFalse);
@@ -131,15 +151,14 @@ void main() {
 
     test('a comparison that throws: the next source', () {
       final _Source js = _Source();
-      final AppIdentity identity =
-          AppIdentity.firstOf('n', _options, <AppSource>[
-            (
-              lookup: (String name) => Object(),
-              same: (Object a, Object b) => throw StateError('same'),
-              isApp: (Object app, String name, FirebaseOptions options) => true,
-            ),
-            js.source,
-          ]);
+      final AppIdentity identity = firstOf('n', _options, <AppSource>[
+        (
+          lookup: (String name) => Object(),
+          same: (Object a, Object b) => throw StateError('same'),
+          isApp: (Object app, String name, FirebaseOptions options) => true,
+        ),
+        js.source,
+      ]);
       expect(identity.isCurrent, isTrue);
       js.none = true;
       expect(identity.isCurrent, isFalse);
@@ -161,10 +180,7 @@ void main() {
           d.value(dart);
           j.value(js);
           expect(
-            () => AppIdentity.firstOf('n', _options, <AppSource>[
-              dart.source,
-              js.source,
-            ]),
+            () => firstOf('n', _options, <AppSource>[dart.source, js.source]),
             throwsUnsupportedCore,
           );
         });
@@ -178,10 +194,7 @@ void main() {
           ..isApp = how == 'is another app' ? false : null;
         final _Source js = _Source();
         expect(
-          () => AppIdentity.firstOf('n', _options, <AppSource>[
-            dart.source,
-            js.source,
-          ]),
+          () => firstOf('n', _options, <AppSource>[dart.source, js.source]),
           throwsUnsupportedCore,
         );
         expect(dart.isAppCalls, 1);
@@ -194,10 +207,7 @@ void main() {
         final _Source js = _Source()
           ..isApp = how == 'is another app' ? false : null;
         expect(
-          () => AppIdentity.firstOf('n', _options, <AppSource>[
-            dart.source,
-            js.source,
-          ]),
+          () => firstOf('n', _options, <AppSource>[dart.source, js.source]),
           throwsUnsupportedCore,
         );
         expect(dart.isAppCalls, 0, reason: 'it gave no identity');
@@ -205,9 +215,39 @@ void main() {
       });
     }
 
+    test('the refusal has the plugin of the caller, and its text names the '
+        'package and what is not made', () {
+      final _Source dart = _Source()..app = null;
+      expect(
+        () => firstOf('n', _options, <AppSource>[dart.source]),
+        throwsA(
+          isA<FirebaseException>()
+              .having((FirebaseException e) => e.plugin, 'plugin', testPlugin)
+              .having(
+                (FirebaseException e) => e.message,
+                'message',
+                allOf(contains('the_package'), contains('make a thing')),
+              ),
+        ),
+      );
+      final _Source another = _Source()..isApp = false;
+      expect(
+        () => firstOf('n', _options, <AppSource>[another.source]),
+        throwsA(
+          isA<FirebaseException>()
+              .having((FirebaseException e) => e.plugin, 'plugin', testPlugin)
+              .having(
+                (FirebaseException e) => e.message,
+                'message',
+                allOf(contains('the_package'), contains('make a thing')),
+              ),
+        ),
+      );
+    });
+
     test('no source at all: refused', () {
       expect(
-        () => AppIdentity.firstOf('n', _options, const <AppSource>[]),
+        () => firstOf('n', _options, const <AppSource>[]),
         throwsUnsupportedCore,
       );
     });
@@ -226,9 +266,9 @@ void main() {
         'refused', () {
       FirebaseAppPlatform app = _App('n', other);
       FirebasePlatform.instance = _Core((String name) => app);
-      expect(() => AppIdentity.of('n', options), throwsUnsupportedCore);
+      expect(() => identityOf('n', options), throwsUnsupportedCore);
       app = _App('m', options);
-      expect(() => AppIdentity.of('n', options), throwsUnsupportedCore);
+      expect(() => identityOf('n', options), throwsUnsupportedCore);
       // Control: equal options in another object.
       app = _App(
         'n',
@@ -239,13 +279,13 @@ void main() {
           projectId: 'p',
         ),
       );
-      expect(AppIdentity.of('n', options).isCurrent, isTrue);
+      expect(identityOf('n', options).isCurrent, isTrue);
     });
 
     test('a core with one object per app: that object', () {
       FirebaseAppPlatform app = _App('n', options);
       FirebasePlatform.instance = _Core((String name) => app);
-      final AppIdentity identity = AppIdentity.of('n', options);
+      final AppIdentity identity = identityOf('n', options);
       expect(identity.isCurrent, isTrue);
       app = _App('n', options);
       expect(identity.isCurrent, isFalse);
@@ -253,14 +293,14 @@ void main() {
 
     test('a core whose app() is new at each call: refused', () {
       FirebasePlatform.instance = _Core((String name) => _App(name, options));
-      expect(() => AppIdentity.of('n', options), throwsUnsupportedCore);
+      expect(() => identityOf('n', options), throwsUnsupportedCore);
     });
 
     test('a core that does not have the app: no-app', () {
       FirebasePlatform.instance = _Core(
         (String name) => throw StateError('none'),
       );
-      expect(() => AppIdentity.of('n', options), throwsNoApp);
+      expect(() => identityOf('n', options), throwsNoApp);
     });
   });
 }

@@ -36,6 +36,8 @@
 
   In each case nothing is made or cached, and `storageFor` and `oauthProvidersFor` are not called. The cores of
   FlutterFire (method channel, web) and of this repository are not affected.
+- The identity code moved to the new internal package `_flutterfire_app_binding`, which
+  `cloud_firestore_dart_flutterfire` uses too (#485). No change of behaviour.
 
 ## 0.5.0
 

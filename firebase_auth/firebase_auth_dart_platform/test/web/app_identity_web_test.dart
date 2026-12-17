@@ -16,8 +16,8 @@
 @TestOn('browser')
 library;
 
+import 'package:_flutterfire_app_binding/_flutterfire_app_binding.dart';
 import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';
-import 'package:firebase_auth_dart_platform/src/app_binding.dart';
 import 'package:firebase_auth_dart_platform/src/core.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
@@ -216,7 +216,13 @@ void main() {
           missing == 'apiKey' ? app.options.apiKey : app.options.appId,
           isEmpty,
         );
-        final AppIdentity identity = AppIdentity.of(name, app.options);
+        final AppIdentity identity = AppIdentity.of(
+          name,
+          app.options,
+          plugin: 'firebase_auth',
+          package: 'firebase_auth_dart_platform',
+          made: 'an auth instance',
+        );
         expect(identity.isCurrent, isTrue);
         // Not refused as a core without an identity. Without an app id the
         // client itself is not made in debug mode (an assertion of
