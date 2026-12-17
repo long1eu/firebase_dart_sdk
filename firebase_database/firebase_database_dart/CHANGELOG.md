@@ -1,4 +1,4 @@
-## (unreleased)
+## 0.3.2
 
 - `estimateSerializedNodeSize` estimates an unresolved server value (`{'.sv': ...}`) as 8 bytes, like a number,
   instead of throwing `ArgumentError`, as Android does (4ce359b19). Such a value reaches the server cache only from
