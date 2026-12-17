@@ -129,6 +129,45 @@ void main() {
     expect(_dartAppsOf('b12'), isEmpty);
   });
 
+  // #485: firebase_app_dart keeps a name without surrounding white space, so
+  // " x" would run on the firebase_app_dart app of "x", whose provider is the
+  // one of the FirebaseAuth of "x".
+  test('names that differ only in white space: the Firestore of " x" does '
+      'not start as the user of "x"; neither app is served while both '
+      'exist', () async {
+    _useCore(WindowCore());
+    final FirebaseApp x = await Firebase.initializeApp(
+      name: 'b12-twin',
+      options: _options,
+    );
+    FirebaseAuth.instanceFor(app: x);
+    NamedAuth.signIn('b12-twin', 'user-of-x');
+    expect(await _firstUse(x), isNull);
+    final dart_app.FirebaseApp dartApp = _dartAppsOf('b12-twin').single;
+    await Future<void>.delayed(Duration.zero);
+    expect(dartApp.authProvider.uid, 'user-of-x');
+
+    final FirebaseApp spaced = await Firebase.initializeApp(
+      name: ' b12-twin',
+      options: _options,
+    );
+    FirebaseAuth.instanceFor(app: spaced);
+    NamedAuth.signIn(' b12-twin', 'user-of-spaced');
+    final int askedBefore = NamedAuth.asked;
+    final Object? first = await _firstUse(spaced);
+    expect(
+      first,
+      isA<StateError>().having(
+        (StateError e) => e.message,
+        'message',
+        allOf(contains('"b12-twin"'), contains('" b12-twin"')),
+      ),
+    );
+    expect(NamedAuth.asked, askedBefore, reason: 'no provider for " x"');
+    expect(_dartAppsOf('b12-twin').single, same(dartApp));
+    expect(dartApp.authProvider.uid, 'user-of-x');
+  });
+
   test('control: on a core with identity the default user is the user of '
       'the FirebaseAuth of the app', () async {
     _useCore(WindowCore());

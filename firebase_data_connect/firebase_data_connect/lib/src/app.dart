@@ -147,7 +147,9 @@ dart_app.FirebaseOptions dartOptionsOf(core.FirebaseOptions options) {
 /// another user.
 ///
 /// The name is compared without leading and trailing white space, as
-/// `firebase_app_dart` keeps it.
+/// `firebase_app_dart` keeps it. Two FlutterFire apps whose names differ only
+/// there would share one `firebase_app_dart` app and its token providers:
+/// while both exist, this function throws a [StateError] for either.
 ///
 /// The Firestore, Storage, Realtime Database and Analytics platform packages
 /// of this repository each have a copy of this function, and so do the
@@ -165,6 +167,24 @@ dart_app.FirebaseApp dartAppFor(
       'other options. The instances of the earlier app are not replaced: use '
       'another app name for the new options, or restart the app.',
     );
+  }
+  // firebase_app_dart keeps a name without leading and trailing white space,
+  // so two FlutterFire apps whose names differ only there ("x" and " x") have
+  // one firebase_app_dart app, and the second to come would run on the token
+  // providers, and so as the user, of the first. Nothing here says for which
+  // of them an app that is found was made (the copies of this function share
+  // no state): while both exist, neither is served.
+  final String trimmedName = app.name.trim();
+  for (final core.FirebaseApp other in core.Firebase.apps) {
+    if (other.name != app.name && other.name.trim() == trimmedName) {
+      throw StateError(
+        'The Firebase apps "${app.name}" and "${other.name}" differ only in '
+        'leading or trailing white space, which firebase_app_dart does not '
+        'keep: they would share one firebase_app_dart app, its token '
+        'providers and its user. Give the apps names that differ in more '
+        'than white space.',
+      );
+    }
   }
   // FirebaseApp.delete of firebase_core disposes the services of the app,
   // then awaits the delete of the platform, and only then forgets the
