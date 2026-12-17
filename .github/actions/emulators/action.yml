@@ -1,6 +1,6 @@
 name: Set up the Firebase emulators
 description: >-
-  Installs Java (25: firebase-tools 16 needs it) and Node, the Firebase CLI and the Firestore emulator JAR. The JAR (in
+  Installs Java and Node, the Firebase CLI (pinned: 16 changed the Enterprise emulator) and the Firestore emulator JAR. The JAR (in
   ~/.cache/firebase/emulators) is cached per version of the Firebase CLI, which decides the
   version of the emulator.
 inputs:
@@ -24,7 +24,7 @@ runs:
       id: cli
       shell: bash
       run: |
-        npm install -g firebase-tools
+        npm install -g firebase-tools@15.40.0
         echo "version=$(firebase --version)" >> "$GITHUB_OUTPUT"
     - name: Cache the emulator JAR
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
