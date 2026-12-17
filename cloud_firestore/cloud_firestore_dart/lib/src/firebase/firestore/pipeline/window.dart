@@ -25,9 +25,6 @@ import 'package:meta/meta.dart';
 /// evaluates to one of those. A bound that is not given is the current input
 /// (the server default).
 ///
-/// **Beta**: window functions are a preview feature of the server; the
-/// Enterprise emulator rejects them.
-///
 /// **Preview, Enterprise only**: the Pipelines API is experimental, may change
 /// in any release and needs a Firestore Enterprise edition database.
 class WindowFrame {
@@ -45,21 +42,15 @@ class WindowFrame {
   /// inputs tied with the current one.
   ///
   /// [unit] (`'microsecond'`, `'millisecond'`, `'second'`, `'minute'`,
-  /// `'hour'`, `'day'`, `'week'`, `'month'`, `'quarter'`, `'year'` or an
-  /// [Expression]) makes the offsets durations, for a timestamp sort key.
-  WindowFrame.range({Object? preceding, Object? following, Object? unit})
+  /// `'hour'`, `'day'`, `'week'`, `'month'`, `'quarter'` or `'year'`) makes
+  /// the offsets durations, for a timestamp sort key. It is a string, as in
+  /// the JS SDK.
+  WindowFrame.range({Object? preceding, Object? following, String? unit})
     : this._('range', preceding, following, unit);
 
   WindowFrame._(this.kind, this.preceding, this.following, this.unit) {
     _checkBound(preceding, 'preceding');
     _checkBound(following, 'following');
-    if (unit != null && unit is! String && unit is! Expression) {
-      throw ArgumentError.value(
-        unit,
-        'unit',
-        'must be a String or an Expression',
-      );
-    }
   }
 
   /// The bound for the current input.
@@ -79,7 +70,7 @@ class WindowFrame {
   final Object? following;
 
   /// The unit of the offsets of a range frame, or null.
-  final Object? unit;
+  final String? unit;
 
   static void _checkBound(Object? bound, String name) {
     if (bound == null || bound is num || bound is Expression) {
@@ -115,7 +106,7 @@ class WindowFrame {
     final pb.MapValue map = pb.MapValue();
     final Object? preceding = this.preceding;
     final Object? following = this.following;
-    final Object? unit = this.unit;
+    final String? unit = this.unit;
     if (preceding != null) {
       map.fields['preceding'] = _boundToProto(encoder, preceding);
     }
@@ -123,9 +114,7 @@ class WindowFrame {
       map.fields['following'] = _boundToProto(encoder, following);
     }
     if (unit != null) {
-      map.fields['unit'] = unit is String
-          ? stringValue(unit)
-          : (unit as Expression).toProto(encoder);
+      map.fields['unit'] = stringValue(unit);
     }
     return pb.Value()..mapValue = map;
   }
@@ -142,8 +131,6 @@ class WindowFrame {
 /// Without [frame], an unsorted window covers the whole partition and a
 /// sorted one runs from the start of the partition up to the inputs tied with
 /// the current one.
-///
-/// **Beta**: window functions are a preview feature of the server.
 ///
 /// **Preview, Enterprise only**: the Pipelines API is experimental, may change
 /// in any release and needs a Firestore Enterprise edition database.
@@ -203,8 +190,8 @@ class WindowSpec {
 /// [AggregateFunction] with a frame (`AggregateFunction.over`).
 ///
 /// Create it directly to call a window function this SDK has no helper for.
-///
-/// **Beta**: window functions are a preview feature of the server.
+/// Only an aggregate takes a frame of its own; a ranking function uses the
+/// frame of the stage.
 ///
 /// **Preview, Enterprise only**: the Pipelines API is experimental, may change
 /// in any release and needs a Firestore Enterprise edition database.
@@ -229,11 +216,6 @@ class WindowFunction {
   /// The frame of this function, or null for the frame of the enclosing
   /// stage.
   final WindowFrame? frame;
-
-  /// This function evaluated over [frame] instead of the frame of the
-  /// enclosing stage.
-  WindowFunction over(WindowFrame frame) =>
-      WindowFunction.withFrame(name, args, frame);
 
   /// Names the result of this function.
   AliasedWindowFunction as(String alias) => AliasedWindowFunction(this, alias);
@@ -267,8 +249,6 @@ class WindowFunction {
 }
 
 /// A [WindowFunction] with a name, created with [WindowFunction.as].
-///
-/// **Beta**: window functions are a preview feature of the server.
 ///
 /// **Preview, Enterprise only**: the Pipelines API is experimental, may change
 /// in any release and needs a Firestore Enterprise edition database.

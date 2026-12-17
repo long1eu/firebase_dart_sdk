@@ -331,9 +331,9 @@ class WindowFrame
   final following: Object
   final kind: String @internal
   final preceding: Object
-  final unit: Object
+  final unit: String
   new WindowFrame.documents({Object preceding, Object following})
-  new WindowFrame.range({Object preceding, Object following, Object unit})
+  new WindowFrame.range({Object preceding, Object following, String unit})
   static final current: String
   static final unbounded: String
   toProto(PipelineEncoder encoder): Value @internal
@@ -345,7 +345,6 @@ class WindowFunction
   final name: String
   new WindowFunction(String name, [List<Object> args])
   new WindowFunction.withFrame(String name, List<Expression> args, WindowFrame frame) @internal
-  over(WindowFrame frame): WindowFunction
   toProto(PipelineEncoder encoder): Value @internal
   toString(): String
 class WindowSpec

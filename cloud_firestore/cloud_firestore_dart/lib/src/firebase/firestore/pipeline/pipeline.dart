@@ -234,9 +234,6 @@ abstract class BasePipeline<P extends BasePipeline<P>> {
   ///   [field('amount').sum().as('runningTotal'), rank().as('rank')],
   /// );
   /// ```
-  ///
-  /// **Beta**: window functions are a preview feature of the server; the
-  /// Enterprise emulator rejects this stage.
   P addWindowFields(
     WindowSpec window,
     List<Object> fields, {

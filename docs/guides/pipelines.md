@@ -246,14 +246,16 @@ differences from the emulator: `execute(indexMode: ...)` is rejected with `inval
 ("Unsupported option: index_mode"), and a `forceIndex` that names no index fails instead of
 being ignored.
 
-## Beta server features
+## Search and window functions
 
-Full-text search and window functions are beta upstream. They are encoded as the JS SDK encodes
-them:
+Full-text search is beta upstream; window functions are GA in the JS SDK, while Pipelines as a whole stay a preview
+here. Both are encoded as the JS SDK encodes them (a ranking function takes the frame of the `WindowSpec`; only an
+aggregate has its own with `over`, and a range frame's `unit` is a string):
 `search(documentMatches('...'), sort: [score().descending()])`, and
 `addWindowFields(WindowSpec(...), [rank().as('rank'), field('n').sum().over(WindowFrame.documents(preceding: 1, following: 1)).as('moving')])`.
 The emulator rejects search, so there its tests only check the encoding; it runs window functions
-since v1.23.0 (firebase-tools 16), where the ported Android window tests pass. Against a real
+since v1.23.0 (firebase-tools 16), where the ported Android window tests pass. Pipelines are evaluated by the
+backend only: no offline evaluation of `addWindowFields`. Against a real
 Enterprise edition database the ported Android tests for both pass (2026-11-21). Search needs a search
 index on the collection, with the text fields and the geo field it uses; without one the
 backend answers `failed-precondition` ("No matching search index found for query").

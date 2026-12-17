@@ -16,9 +16,10 @@
 // test/unit/lite-api/add_window_fields.test.ts), the search stage, typed
 // explain options, pipelines in a transaction and the smaller helpers.
 //
-// The Enterprise emulator rejects add_window_fields and search and ignores
-// explain options, so these encodings are only checked here; see
-// test/integration_enterprise/pipeline_surface_test.dart for what the
+// The Enterprise emulator rejects search and ignores explain options, so those
+// encodings are only checked here (window functions also run there since
+// 1.23.0, in test/integration_enterprise/android_pipeline_window_test.dart);
+// see test/integration_enterprise/pipeline_surface_test.dart for what the
 // emulator runs.
 
 import 'dart:typed_data';
@@ -425,34 +426,18 @@ void main() {
       );
     });
 
-    test('supports over() on rank()', () {
+    test('rank() has no frame of its own, as in the JS SDK', () {
+      // JS c892af168 removed WindowFunction.over: only an aggregate takes a
+      // frame (AggregateFunction.over); rank() uses the frame of the stage.
+      expect(rank().frame, isNull);
       expect(
         fieldsArg(
           base().addWindowFields(
             WindowSpec(sort: <Ordering>[field('date').ascending()]),
-            <Object>[
-              rank()
-                  .over(
-                    WindowFrame.documents(
-                      preceding: WindowFrame.unbounded,
-                      following: WindowFrame.current,
-                    ),
-                  )
-                  .as('r'),
-            ],
+            <Object>[rank().as('r')],
           ),
         ),
-        mapValue(<String, pb.Value>{
-          'r': fn('over', <pb.Value>[
-            fn('rank'),
-            mapValue(<String, pb.Value>{
-              'documents': mapValue(<String, pb.Value>{
-                'preceding': str('unbounded'),
-                'following': str('current'),
-              }),
-            }),
-          ]),
-        }),
+        mapValue(<String, pb.Value>{'r': fn('rank')}),
       );
     });
 
@@ -497,7 +482,19 @@ void main() {
 
     test('rejects frame bounds of other types', () {
       expect(() => WindowFrame.documents(preceding: true), throwsArgumentError);
-      expect(() => WindowFrame.range(unit: 3), throwsArgumentError);
+    });
+
+    test('the unit of a range frame is a string, not an expression', () {
+      // JS c892af168 removed Expression from RangeWindowFrame.unit: the type
+      // is String?, so only a dynamic caller gets as far as the TypeError.
+      expect(
+        () => WindowFrame.range(unit: field('u') as dynamic),
+        throwsA(isA<TypeError>()),
+      );
+      expect(
+        () => WindowFrame.range(unit: 3 as dynamic),
+        throwsA(isA<TypeError>()),
+      );
     });
   });
 

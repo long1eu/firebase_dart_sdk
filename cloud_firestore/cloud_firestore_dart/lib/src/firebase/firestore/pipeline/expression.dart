@@ -1094,8 +1094,6 @@ class AggregateFunction {
   ///   ],
   /// );
   /// ```
-  ///
-  /// **Beta**: window functions are a preview feature of the server.
   WindowFunction over(WindowFrame frame) =>
       WindowFunction.withFrame(name, args, frame);
 

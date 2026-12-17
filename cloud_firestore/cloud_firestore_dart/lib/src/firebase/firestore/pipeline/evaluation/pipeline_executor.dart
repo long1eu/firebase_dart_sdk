@@ -283,12 +283,12 @@ class PipelineExecutor {
         return _findNearest(stage, rows);
       case 'add_window_fields':
         // Android's AddWindowFieldsStage has no local evaluation and JS has
-        // no local pipeline runner for it; the emulator rejects the stage, so
-        // there is no reference for its frames, ties and defaults either.
+        // no local pipeline runner for it. The Enterprise emulator (1.23.0)
+        // runs the stage, but pipelines are server-only here: a note, not a
+        // gap.
         throw UnsupportedExpression(
           'The stage add_window_fields (window functions) is not run '
-          'locally: no SDK evaluates it offline and the emulator does not '
-          'support it, so there is no reference for its semantics',
+          'locally: no SDK evaluates it offline; the backend evaluates it',
         );
       case 'search':
         throw UnsupportedExpression(

@@ -1,3 +1,12 @@
+## Unreleased
+
+- Pipelines (breaking, preview): `WindowFunction.over` is removed, and `WindowFrame.range` takes `unit` as a
+  `String` only (no `Expression`), as the JS SDK did when window functions went GA (firebase-js-sdk c892af168).
+  No ranking function needs them: `rank()` and the others take the frame of the `WindowSpec`, and
+  `AggregateFunction.over(frame)` stays for an aggregate with a frame of its own (its result has no second `over`).
+  The documentation and the error of the offline evaluator no longer say that window functions are Beta or that the
+  Enterprise emulator rejects them; it runs them since 1.23.0. Pipelines stay a preview.
+
 ## 0.4.3
 
 - Security: a queued write no longer goes out with the token of another user when the auth provider shows a new

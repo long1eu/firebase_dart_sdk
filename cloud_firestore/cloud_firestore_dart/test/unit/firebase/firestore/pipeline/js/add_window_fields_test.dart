@@ -710,33 +710,10 @@ void main() {
         );
       });
 
-      test('supports over() on a ranking window function', () {
-        expect(
-          fieldsArg(
-            window(byDateSpec, <Object>[
-              rank()
-                  .over(
-                    WindowFrame.documents(
-                      preceding: WindowFrame.unbounded,
-                      following: WindowFrame.current,
-                    ),
-                  )
-                  .as('r'),
-            ]),
-          ),
-          map(<String, pb.Value>{
-            'r': fn('over', <pb.Value>[
-              fn('rank'),
-              map(<String, pb.Value>{
-                'documents': map(<String, pb.Value>{
-                  'preceding': str('unbounded'),
-                  'following': str('current'),
-                }),
-              }),
-            ]),
-          }),
-        );
-      });
+      // JS c892af168 removed WindowFunction.over (a ranking function takes the
+      // frame of the stage) and the Expression form of RangeWindowFrame.unit;
+      // the public API goldens pin the removal of over, and
+      // pipeline_surface_test.dart pins the type of unit.
     });
 
     group('options overload', () {
@@ -756,7 +733,7 @@ void main() {
       test('validates expressions in partition', () {}, skip: noUndefined);
       test('validates expressions in sort', () {}, skip: noUndefined);
       test(
-        'validates expressions in documents and range frame bounds and unit',
+        'validates expressions in documents and range frame bounds',
         () {},
         skip: noUndefined,
       );
