@@ -46,7 +46,7 @@ dev_dependencies:
   # The packages that the snippets of the README name
   # (test/readme_snippets_test.dart). Resolved from the sibling directories
   # through pubspec_overrides.yaml.
-  cloud_firestore_dart_flutterfire: ^0.1.9
+  cloud_firestore_dart_flutterfire: ^0.2.0
   firebase_app_check: ^0.5.2
   firebase_auth_dart_platform: ^0.5.0
   flutter_test:

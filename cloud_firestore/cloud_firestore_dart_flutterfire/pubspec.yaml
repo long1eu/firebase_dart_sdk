@@ -3,7 +3,7 @@ description: >-
   Unofficial bridge from FlutterFire (firebase_core, firebase_auth) to
   cloud_firestore_dart: the pure-Dart Firestore client uses the FlutterFire
   app options and signed-in user.
-version: 0.1.9
+version: 0.2.0
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/cloud_firestore/cloud_firestore_dart_flutterfire
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
@@ -20,15 +20,19 @@ environment:
 dependencies:
   # Local development resolves these from the sibling packages through
   # pubspec_overrides.yaml (not published).
+  # AppIdentity: which app a token provider was made for. Shared with
+  # firebase_auth_dart_platform.
+  _flutterfire_app_binding: ^0.1.0
   cloud_firestore_dart: '>=0.4.0 <0.5.0'
   firebase_app_dart: ^0.3.0
-  firebase_auth: '>=5.0.0 <8.0.0'
-  firebase_core: '>=3.0.0 <6.0.0'
-  # FirebasePlatform.instance.app(name): the platform app a provider is bound
-  # to (the range of firebase_core 3.x to 5.x).
-  firebase_core_platform_interface: '>=5.0.0 <9.0.0'
+  # The ranges of firebase_auth_dart_platform and of _flutterfire_app_binding:
+  # the identity of an app is tested on one firebase_core range.
+  firebase_auth: ^7.0.1
+  firebase_core: ^5.1.0
+  firebase_core_platform_interface: ^8.1.1
   flutter:
     sdk: flutter
+  meta: ^1.11.0
   rxdart: ^0.28.0
 
 dev_dependencies:
@@ -36,10 +40,14 @@ dev_dependencies:
   # with an in-memory session storage and a fake backend over package:http.
   # Resolved from the sibling directories through pubspec_overrides.yaml.
   firebase_auth_dart_platform: ^0.5.0
+  # The platform interface of firebase_auth: test/support/named_auth.dart is a
+  # firebase_auth platform that keeps its user by app name, as the native
+  # plugins do.
+  firebase_auth_platform_interface: ^9.1.2
   firebase_auth_providers_dart: ^0.7.0
   # The official web implementations, for the tests that run in Chrome.
-  firebase_auth_web: '>=5.13.0 <7.0.0'
-  firebase_core_web: '>=2.18.0 <5.0.0'
+  firebase_auth_web: ^6.3.2
+  firebase_core_web: ^4.1.0
   flutter_test:
     sdk: flutter
   flutter_web_plugins:

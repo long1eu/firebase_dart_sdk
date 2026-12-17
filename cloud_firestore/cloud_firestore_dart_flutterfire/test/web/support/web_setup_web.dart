@@ -118,3 +118,13 @@ const String _fetchStub = r'''
     return realFetch(input, init);
   };
 })()''';
+
+/// Makes a JavaScript app of [name] the way a page does, with exactly the fields of [config]:
+/// `firebase_core.initializeApp(config, name)`. The JS SDK must be loaded.
+void jsInitializeApp(String name, Map<String, String> config) {
+  (globalContext['firebase_core']! as JSObject).callMethod<JSAny?>(
+    'initializeApp'.toJS,
+    config.jsify(),
+    name.toJS,
+  );
+}

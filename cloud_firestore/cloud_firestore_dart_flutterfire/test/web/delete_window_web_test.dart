@@ -17,7 +17,7 @@ library;
 import 'dart:async';
 
 import 'package:cloud_firestore_dart_flutterfire/cloud_firestore_dart_flutterfire.dart';
-import 'package:cloud_firestore_dart_flutterfire/src/app_binding.dart';
+import 'package:cloud_firestore_dart_flutterfire/src/auth_lookup.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -150,7 +150,6 @@ void main() {
       final FirebaseApp a1 = await make(fresh('positive'));
       final FirebaseAuth fa1 = FirebaseAuth.instanceFor(app: a1);
       await signInWeb(fa1, 'u1');
-      expect(AppBinding.of(fa1).isBound, isTrue);
       final FlutterFireAuthTokenProvider p = providerFor(fa1, Rules.platform);
       await pump();
       await expectServes(p, 'u1');

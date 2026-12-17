@@ -56,7 +56,7 @@ dev_dependencies:
   # Its FlutterFireAppCheckProvider is the documented App Check provider;
   # test/unit_test.dart passes requests through it. Resolved from the sibling
   # directory through pubspec_overrides.yaml.
-  cloud_firestore_dart_flutterfire: ^0.1.3
+  cloud_firestore_dart_flutterfire: ^0.2.0
   # test/fake_backend.dart computes the md5Hash of the objects, which every
   # upload checks.
   crypto: ^3.0.3

@@ -4,9 +4,8 @@
 import 'dart:async';
 
 import 'package:cloud_firestore_dart_flutterfire/cloud_firestore_dart_flutterfire.dart';
-import 'package:cloud_firestore_dart_flutterfire/src/app_binding.dart';
 import 'package:cloud_firestore_dart_flutterfire/src/auth_token_provider.dart'
-    show authIsOfItsApp, providerOfPlugin;
+    show providerOfAuth;
 import 'package:firebase_app_dart/firebase_app_dart.dart'
     show FirebaseNoSignedInUserException, IdTokenResult;
 import 'package:firebase_auth/firebase_auth.dart' hide IdTokenResult;
@@ -45,12 +44,10 @@ FlutterFireAuthTokenProvider providerFor(FirebaseAuth auth, Rules rules) =>
         auth,
         userChangeTimeout: const Duration(seconds: 1),
       )
-    : providerOfPlugin(
+    : providerOfAuth(
         auth,
         userChangeTimeout: const Duration(seconds: 1),
         web: true,
-        isLive: () => authIsOfItsApp(auth),
-        binding: AppBinding.of(auth),
       );
 
 /// Lets the events, the requests of the fake backend and the deletes run.

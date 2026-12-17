@@ -14,3 +14,6 @@ void registerHoldComponent() => throw UnsupportedError('browser only');
 
 void Function() holdJsDelete({bool reject = false}) =>
     throw UnsupportedError('browser only');
+
+void jsInitializeApp(String name, Map<String, String> config) =>
+    throw UnsupportedError('browser only');

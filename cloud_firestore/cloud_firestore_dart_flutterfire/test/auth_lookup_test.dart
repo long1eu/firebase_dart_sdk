@@ -1,13 +1,14 @@
 // The lookup that asks firebase_auth for its FirebaseAuth without letting it create one (T11 and D-3 of the #346
-// design), the binding of a provider to the platform app of its name, and what the provider does with an
-// unknown answer.
+// design), what a provider does once the identity of its app (AppIdentity of _flutterfire_app_binding) says the
+// app is another one, and what it does with an unknown answer of the lookup.
 //
 // T11 ran on firebase_auth 7.0.1 with firebase_core 5.1.0 (the lock of this package when it was written). The
 // read order it relies on was read in the source of firebase_auth 5.0.0, 6.7.1, 7.0.1 and 7.1.0; the check of the
 // shape that runs once per process is what guards any other version.
 
+import 'package:_flutterfire_app_binding/_flutterfire_app_binding.dart';
 import 'package:cloud_firestore_dart_flutterfire/cloud_firestore_dart_flutterfire.dart';
-import 'package:cloud_firestore_dart_flutterfire/src/app_binding.dart';
+import 'package:cloud_firestore_dart_flutterfire/src/auth_lookup.dart';
 import 'package:cloud_firestore_dart_flutterfire/src/auth_token_provider.dart'
     show authIsOfItsApp, providerOfPlugin;
 import 'package:firebase_app_dart/firebase_app_dart.dart'
@@ -215,11 +216,13 @@ void main() {
           userChangeTimeout: const Duration(seconds: 1),
           web: web,
           isLive: () => authIsOfItsApp(kept, lookup: lookup),
-          binding: AppBinding.bindWith(
+          identity: AppIdentity.from(
             app.name,
             (String name) => platformApp,
             identical,
-          ),
+          )!,
+          appName: app.name,
+          options: _options,
         );
         expect(provider.isClosed, isTrue, reason: 'web: $web');
         expect(provider.uid, isNull, reason: 'web: $web');
@@ -264,77 +267,41 @@ void main() {
     });
   });
 
-  group('the binding of the constructor', () {
-    test('a fake FirebaseAuth whose app throws still constructs, open, with '
-        'the identity unused', () {
+  group('the constructor (#485)', () {
+    test('a fake FirebaseAuth whose app throws: the error goes on as it is, '
+        'and the FirebaseAuth is not asked', () {
       final FakeFirebaseAuth auth = FakeFirebaseAuth()..signIn('alice');
-      final AppBinding binding = AppBinding.of(auth);
-      expect(binding.kind, AppBindingKind.unused);
-      expect(binding.name, isNull);
-      final FlutterFireAuthTokenProvider provider =
-          FlutterFireAuthTokenProvider(auth);
-      expect(provider.isClosed, isFalse);
-      expect(provider.uid, 'alice');
+      expect(
+        () => FlutterFireAuthTokenProvider(auth),
+        throwsA(isA<UnimplementedError>()),
+      );
+      expect(auth.streams, 0);
     });
 
-    test('a readable name with no app of that name: closed from the start, '
-        'the FirebaseAuth not asked', () async {
+    test('a readable name with no app of that name: no-app, the FirebaseAuth '
+        'not asked', () {
       final NamedFakeAuth auth = NamedFakeAuth(FakeFlutterFireApp('nowhere'))
         ..signIn('alice');
-      expect(AppBinding.of(auth).kind, AppBindingKind.noApp);
-      final FlutterFireAuthTokenProvider provider =
-          FlutterFireAuthTokenProvider(auth);
-      expect(provider.isClosed, isTrue);
-      expect(provider.uid, isNull);
-      expect(auth.streams, 0);
-      await provider.onTokenChanged.drain<void>().timeout(
-        const Duration(seconds: 1),
-      );
-    });
-
-    test('two lookups that differ: no identity', () {
       expect(
-        AppBinding.bindWith('n', (String name) => Object(), identical),
-        isNull,
-      );
-      expect(
-        AppBinding.bindWith(
-          'n',
-          (String name) => throw StateError('no core'),
-          identical,
+        () => FlutterFireAuthTokenProvider(auth),
+        throwsA(
+          isA<FirebaseException>().having(
+            (FirebaseException e) => e.code,
+            'code',
+            'no-app',
+          ),
         ),
-        isNull,
       );
-    });
-
-    test('bound to the app of the name: another app of the name, or none, is '
-        'not it', () async {
-      final FirebaseApp a1 = await Firebase.initializeApp(
-        name: 'bound',
-        options: _options,
-      );
-      final AppBinding binding = AppBinding.of(
-        FirebaseAuth.instanceFor(app: a1),
-      );
-      expect(binding.kind, AppBindingKind.bound);
-      expect(binding.stillBound(), isTrue);
-      await a1.delete();
-      expect(binding.stillBound(), isFalse);
-      final FirebaseApp a2 = await Firebase.initializeApp(
-        name: 'bound',
-        options: _options,
-      );
-      expect(binding.stillBound(), isFalse);
-      expect(AppBinding.of(FirebaseAuth.instanceFor(app: a2)).isBound, isTrue);
+      expect(auth.streams, 0);
     });
   });
 
-  group('the provider with a binding', () {
+  group('the provider and the identity of its app', () {
     late FakeFirebaseAuth auth;
     late Object current;
     late bool throwing;
 
-    AppBinding bindingOf() => AppBinding.bindWith('n', (String name) {
+    AppIdentity identityOf() => AppIdentity.from('n', (String name) {
       if (throwing) {
         throw StateError('lookup');
       }
@@ -353,7 +320,9 @@ void main() {
         userChangeTimeout: const Duration(seconds: 1),
         web: false,
         isLive: () => true,
-        binding: bindingOf(),
+        identity: identityOf(),
+        appName: 'n',
+        options: _options,
       );
       expect(provider.uid, 'alice');
       current = Object();
@@ -370,7 +339,9 @@ void main() {
         userChangeTimeout: const Duration(seconds: 1),
         web: true,
         isLive: () => true,
-        binding: bindingOf(),
+        identity: identityOf(),
+        appName: 'n',
+        options: _options,
       );
       expect(provider.uid, 'alice');
       current = Object();
@@ -385,7 +356,9 @@ void main() {
         userChangeTimeout: const Duration(seconds: 1),
         web: false,
         isLive: () => true,
-        binding: bindingOf(),
+        identity: identityOf(),
+        appName: 'n',
+        options: _options,
       );
       current = Object();
       auth.signIn('bob');
@@ -393,13 +366,15 @@ void main() {
       expect(provider.uid, isNull);
     });
 
-    test('a lookup that throws after the binding closes the provider', () {
+    test('a lookup that throws after the provider was made closes it', () {
       final FlutterFireAuthTokenProvider provider = providerOfPlugin(
         auth,
         userChangeTimeout: const Duration(seconds: 1),
         web: false,
         isLive: () => true,
-        binding: bindingOf(),
+        identity: identityOf(),
+        appName: 'n',
+        options: _options,
       );
       expect(provider.uid, 'alice');
       throwing = true;
@@ -409,7 +384,7 @@ void main() {
     test('a comparison that throws closes the provider', () {
       bool fail = false;
       final Object app = Object();
-      final AppBinding binding = AppBinding.bindWith(
+      final AppIdentity identity = AppIdentity.from(
         'n',
         (String name) => app,
         (Object a, Object b) => fail ? throw StateError('compare') : true,
@@ -419,7 +394,9 @@ void main() {
         userChangeTimeout: const Duration(seconds: 1),
         web: true,
         isLive: () => true,
-        binding: binding,
+        identity: identity,
+        appName: 'n',
+        options: _options,
       );
       expect(provider.uid, 'alice');
       fail = true;
@@ -432,7 +409,9 @@ void main() {
         userChangeTimeout: const Duration(seconds: 1),
         web: true,
         isLive: () => true,
-        binding: bindingOf(),
+        identity: identityOf(),
+        appName: 'n',
+        options: _options,
       );
       for (int i = 0; i < 3; i++) {
         expect(provider.uid, 'alice');
@@ -452,11 +431,11 @@ void main() {
 
     setUp(() => auth = FakeFirebaseAuth()..signIn('alice'));
 
-    test('with an identity, the identity alone decides, and the provider '
+    test('the identity alone decides, and the provider '
         'listens again at the end of the stream', () async {
       Object current = Object();
       final Object first = current;
-      final AppBinding binding = AppBinding.bindWith(
+      final AppIdentity identity = AppIdentity.from(
         'n',
         (String name) => current,
         identical,
@@ -466,7 +445,9 @@ void main() {
         userChangeTimeout: const Duration(seconds: 1),
         web: true,
         isLive: () => null,
-        binding: binding,
+        identity: identity,
+        appName: 'n',
+        options: _options,
       );
       expect(provider.uid, 'alice');
       await auth.closeStreamLikeTheWeb();
@@ -476,27 +457,6 @@ void main() {
       current = Object();
       expect(identical(first, current), isFalse);
       expect(provider.isClosed, isTrue);
-    });
-
-    test('without an identity, checks keep it open and the end of the stream '
-        'closes it', () async {
-      final FlutterFireAuthTokenProvider provider = providerOfPlugin(
-        auth,
-        userChangeTimeout: const Duration(seconds: 1),
-        web: true,
-        isLive: () => null,
-      );
-      for (int i = 0; i < 3; i++) {
-        expect(provider.uid, 'alice');
-      }
-      expect(provider.isClosed, isFalse);
-      expect(
-        (await provider.getAccessToken(forceRefresh: false)).claims['sub'],
-        'alice',
-      );
-      await auth.closeStreamLikeTheWeb();
-      expect(provider.isClosed, isTrue);
-      expect(auth.streams, 1);
     });
   });
 }

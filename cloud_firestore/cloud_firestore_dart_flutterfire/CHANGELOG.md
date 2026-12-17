@@ -1,3 +1,33 @@
+## Unreleased
+
+- **Breaking, security:** a `FlutterFireAuthTokenProvider` made for a `FirebaseAuth` has the identity of its app,
+  or it is not made (#485). Until now a provider whose app gave no identity was made anyway and "did not use the
+  identity": it kept serving after its app was deleted, with the user of the next app of the name.
+  - The constructor, `FlutterFireBridge.firestore` and the default user of `useAuthForAdapters` throw a
+    `FirebaseException` with the code `unsupported-core` when `firebase_core` has the app but its `app()` returns a
+    new object at each call and there is no JavaScript app of the name (a fake of `FirebasePlatform`: return the
+    same object for as long as the app lives), or when the app that identifies the name has another name or other
+    options than the app `Firebase.app` returns.
+  - A `FirebaseAuth` whose `app` cannot be read is refused with its own error. Drive the provider from a fake with
+    `FlutterFireAuthTokenProvider.fromSource`.
+  - A `FirebaseAuth` whose app no longer exists is refused with `no-app`. Until now the provider was made, closed
+    from the start.
+  - `FlutterFireBridge.firestore` closes the provider it finds in an existing `firebase_app_dart` app when the
+    FlutterFire app of that provider has other options than when the provider was made. This check runs at the
+    next `FlutterFireBridge.firestore`, not at the next token: a provider that nothing passes there again is
+    checked by the identity of its app only.
+  - `FlutterFireBridge.firestore` throws a `StateError` when the provider it finds was made for another FlutterFire
+    app: two apps whose names differ only in surrounding spaces, or a later call with another `auth:`. Until now it
+    returned a Firestore that ran as the user of the first app.
+  - A provider from `fromSource` is not checked in either way.
+  - Requires firebase_core ^5.1.0, firebase_core_platform_interface ^8.1.1 and firebase_auth ^7.0.1 (was 3.x to
+    5.x, 5.x to 8.x, 5.x to 7.x).
+  - Not closed: two apps of one name with equal options in two cores cannot be told apart.
+
+  Nothing is made in the refused cases. The cores of FlutterFire and of this repository are not affected.
+- The identity of an app comes from the new internal package `_flutterfire_app_binding`, which
+  `firebase_auth_dart_platform` uses too; the copy this package had is gone.
+
 ## 0.1.9
 
 - `FlutterFireAuthTokenProvider.getAccessToken` returns an `IdTokenResult`, the new name of `GetTokenResult` in

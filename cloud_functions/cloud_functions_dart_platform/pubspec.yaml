@@ -55,7 +55,7 @@ dev_dependencies:
   # Its FlutterFireAppCheckProvider is the documented App Check provider;
   # test/unit_test.dart passes calls through it. Resolved from the sibling
   # directory through pubspec_overrides.yaml.
-  cloud_firestore_dart_flutterfire: ^0.1.3
+  cloud_firestore_dart_flutterfire: ^0.2.0
   # The app-facing package the tests drive, as an app would.
   cloud_functions: ^7.0.1
   # test/default_user_test.dart: the signed-in user of the real Auth client
