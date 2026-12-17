@@ -1070,6 +1070,52 @@ void main() {
       expect(backend.requests, isEmpty);
     });
 
+    test('a move that emptied the storage it left has not looked at the one '
+        'it moved to: the next move away looks there', () async {
+      // The restore cannot read the storage, so the move away empties it (a write, not to the new storage).
+      final _Slow unreadable = _Slow(InMemoryAuthStorage())..hold = true;
+      final FirebaseAuth auth = create(storage: unreadable);
+      final Future<void> failed = expectLater(
+        auth.restore(),
+        throwsA(isA<_Refused>()),
+      );
+      await pump();
+      unreadable.release(fail: true);
+      await failed;
+      await storeSession();
+      final _Slow target = _Slow(file);
+      await auth.setStorage(target);
+      expect(unreadable.deletes, 1);
+      expect(await file.read(_key), isNotNull);
+      expect(target.reads, 0);
+      await auth.setStorage(InMemoryAuthStorage());
+      expect(await file.read(_key), isNull);
+      expect(target.deletes, 1);
+    });
+
+    test('a move that wrote to the storage it moved to (the session, then '
+        'its delete after a sign-out in another tab) has seen it: the next '
+        'move away does not look, a session stored there since stays', () async {
+      final InMemoryAuthStorage shared = InMemoryAuthStorage();
+      final _Tab tab = _Tab(shared);
+      final FirebaseAuth auth = create(storage: tab);
+      await auth.signInWithEmailAndPassword(email: _email, password: 'secret');
+      // Another tab signs out; its event is not delivered before the move, which looks once more as it leaves.
+      shared.write(_key, null);
+      final _Slow target = _Slow(file);
+      await auth.setStorage(target);
+      expect(auth.currentUser, isNull);
+      expect(await file.read(_key), isNull);
+      expect(target.deletes, 1);
+      // Another process signs in on the file.
+      final String stored = await storeSession();
+      final int reads = target.reads;
+      await auth.setStorage(InMemoryAuthStorage());
+      expect(await file.read(_key), stored);
+      expect(target.reads, reads);
+      expect(target.deletes, 1);
+    });
+
     // The storage moved AWAY from, never read by the instance (the constructor, no restore): wrapped as above.
     for (final MapEntry<String, Future<void> Function(FirebaseAuth auth)> move
         in moves.entries) {
@@ -1105,6 +1151,30 @@ void main() {
         await Future.wait(<Future<void>>[moving, restoring]);
         expect(auth.currentUser!.uid, _uid);
         expect(await file.read(_key), isNull);
+        expect(backend.requests, isEmpty);
+      });
+
+      test('${move.key}, and restore() some microtasks behind it: the session '
+          'never stays in the storage that is left', () async {
+        for (int behind = 1; behind <= 8; behind++) {
+          await storeSession();
+          final _Slow slow = _Slow(file);
+          final FirebaseAuth auth = create(storage: slow);
+          final Future<void> moving = move.value(auth);
+          final Completer<void> restored = Completer<void>();
+          void later(int microtasks) => scheduleMicrotask(
+            () => microtasks > 1
+                ? later(microtasks - 1)
+                : restored.complete(auth.restore()),
+          );
+          later(behind);
+          await Future.wait(<Future<void>>[moving, restored.future]);
+          await _settle();
+          // Moved with its user (the restore read before the switch), or deleted by the look of the move.
+          expect(await file.read(_key), isNull, reason: '$behind behind');
+          expect(slow.deletes, 1, reason: '$behind behind');
+          await auth.dispose();
+        }
         expect(backend.requests, isEmpty);
       });
 

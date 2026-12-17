@@ -1147,8 +1147,9 @@ class FirebaseAuth implements AuthTokenProvider {
   ///
   /// Such a value is deleted by this instance in two cases only, both on purpose (if in doubt, delete):
   /// [AuthPersistence.none], given to the constructor or to [setPersistence], empties the local storage whatever
-  /// it holds; and a [signOut], [setStorage] or [setPersistence] after a restore whose read failed empties the
-  /// storage that could not be read (so does a move that overtakes the read of a change another tab made there).
+  /// it holds; and a storage this instance could not read is emptied: by a [signOut], [setStorage] or
+  /// [setPersistence] after a restore whose read failed, and by a move without a restore whose look at the
+  /// storage it leaves fails (so does a move that overtakes the read of a change another tab made there).
   /// A move ([setStorage], [setPersistence]) with nobody signed in otherwise deletes no such value: it writes
   /// nothing to the storage it moves to, and from the storage it moves away from it deletes at most a session of
   /// its own backend (see [setStorage]).
@@ -1382,6 +1383,13 @@ class FirebaseAuth implements AuthTokenProvider {
     bool written = false;
     _moveTarget = storage;
     do {
+      // A restore() called behind the move (not awaited): the session it loads moves too. Only awaited when
+      // one runs (an await is a step also without a future): with nobody to move, nothing below waits, so no
+      // restore can start reading the storage that is left between this check and the switch.
+      if (_restoring != null) {
+        await _waitForRestore();
+        _checkNotDisposed();
+      }
       moved = _session;
       try {
         // A move of nobody is a delete: it removes the session this move placed in the pass before, and leaves
@@ -1398,10 +1406,6 @@ class FirebaseAuth implements AuthTokenProvider {
                 ownerUid: placed,
               ) ||
               written;
-        } else {
-          // Nothing was written, so nothing was waited for: a restore() called right behind the move (in the
-          // same turn, not awaited) is waited for here, and the session it loads moves in the next pass.
-          await _waitForRestore();
         }
       } on Object {
         if (moved != null && !_closed) {

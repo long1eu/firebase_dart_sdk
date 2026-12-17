@@ -411,10 +411,10 @@ a session of the real service that is in its storage, sends its refresh token no
 it stored; an instance of the real service does the same with a session of an emulator. Both use
 the one stored value of a storage key, so a sign-in on one writes over the session of the other.
 Two more things delete such a session, both on purpose: `AuthPersistence.none` (in the constructor,
-`forApp` and `setPersistence`) empties the local storage whatever it holds, and after a restore
-that could not read the storage, `signOut`, `setStorage` and `setPersistence` empty it. A
-`setStorage` or `setPersistence` with nobody signed in otherwise deletes no such session: it writes
-nothing to the new storage, and deletes from the old one only a session of its own backend.
+`forApp` and `setPersistence`) empties the local storage whatever it holds, and a storage that the
+restore, or the look of a move without a restore, could not read is emptied by `signOut`,
+`setStorage` and `setPersistence`. A move with nobody signed in otherwise deletes no such session:
+it writes nothing to the new storage, and deletes from the old one only a session of its backend.
 
 An instance made with the constructor can be pointed at the emulator later with
 `useAuthEmulator(host)`, as long as it was not used: before its first request, `signOut`,
