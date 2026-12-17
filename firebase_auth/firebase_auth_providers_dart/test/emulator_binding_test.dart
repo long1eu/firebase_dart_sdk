@@ -935,6 +935,276 @@ void main() {
       });
     }
 
+    // The storage moved TO. It is wrapped (a new object over the file), as a new process sees it: the lane of
+    // this process knows what the file itself holds from the sign-in of storeSession, and skips deletes there.
+    final Map<
+      String,
+      ({
+        FirebaseAuth Function(String? emulatorHost, AuthStorage target) make,
+        Future<void> Function(FirebaseAuth auth, AuthStorage target) move,
+      })
+    >
+    movesTo =
+        <
+          String,
+          ({
+            FirebaseAuth Function(String? emulatorHost, AuthStorage target)
+            make,
+            Future<void> Function(FirebaseAuth auth, AuthStorage target) move,
+          })
+        >{
+          'setStorage': (
+            make: (String? emulatorHost, AuthStorage target) => create(
+              emulatorHost: emulatorHost,
+              storage: InMemoryAuthStorage(),
+            ),
+            move: (FirebaseAuth auth, AuthStorage target) =>
+                auth.setStorage(target),
+          ),
+          'setPersistence(session)': (
+            make: (String? emulatorHost, AuthStorage target) {
+              final FirebaseAuth auth = backend.create(
+                emulatorHost: emulatorHost,
+                storage: InMemoryAuthStorage(),
+                sessionStorage: target,
+              );
+              created.add(auth);
+              return auth;
+            },
+            move: (FirebaseAuth auth, AuthStorage target) =>
+                auth.setPersistence(AuthPersistence.session),
+          ),
+        };
+
+    for (final String name in movesTo.keys) {
+      final FirebaseAuth Function(String? emulatorHost, AuthStorage target)
+      make = movesTo[name]!.make;
+      final Future<void> Function(FirebaseAuth auth, AuthStorage target) to =
+          movesTo[name]!.move;
+
+      test('$name on an emulator instance to a storage that holds a session '
+          'of the real service leaves it there', () async {
+        final String stored = await storeSession();
+        for (final bool restore in <bool>[true, false]) {
+          final _Slow target = _Slow(file);
+          final FirebaseAuth auth = make(_emulator, target);
+          if (restore) {
+            await auth.restore();
+          }
+          await to(auth, target);
+          expect(auth.currentUser, isNull);
+          expect(await file.read(_key), stored, reason: 'restore: $restore');
+          expect(target.deletes, 0);
+          // Nor when it moves away again, nor at a sign-out.
+          await auth.signOut();
+          await auth.setStorage(InMemoryAuthStorage());
+          expect(await file.read(_key), stored, reason: 'restore: $restore');
+          expect(target.deletes, 0);
+        }
+        expect(backend.requests, isEmpty);
+      });
+
+      test('$name on an instance of the real service to a storage that holds '
+          'a session of an emulator leaves it there', () async {
+        final String stored = await storeSession(emulatorHost: _emulator);
+        final _Slow target = _Slow(file);
+        final FirebaseAuth auth = make(null, target);
+        await auth.restore();
+        await to(auth, target);
+        expect(await file.read(_key), stored);
+        expect(target.deletes, 0);
+      });
+
+      test('$name to a storage that holds a value this package did not write '
+          'leaves it there', () async {
+        await file.write(_key, 'not a session');
+        final _Slow target = _Slow(file);
+        final FirebaseAuth auth = make(_emulator, target);
+        await auth.restore();
+        await to(auth, target);
+        expect(await file.read(_key), 'not a session');
+        expect(target.deletes, 0);
+        expect(target.reads, 0);
+      });
+
+      test('$name to a storage, a sign-in there, and a move away: the session '
+          'moves on and the storage is emptied', () async {
+        final _Slow target = _Slow(file);
+        final FirebaseAuth auth = make(null, target);
+        await to(auth, target);
+        expect(target.deletes, 0);
+        await auth.signInWithEmailAndPassword(
+          email: _email,
+          password: 'secret',
+        );
+        expect(await file.read(_key), isNotNull);
+        await auth.setStorage(InMemoryAuthStorage());
+        expect(await file.read(_key), isNull);
+        expect(auth.currentUser!.uid, _uid);
+      });
+    }
+
+    test('a storage moved to with nobody signed in was not looked at: the '
+        'move away from it deletes a session of this backend there, and '
+        'leaves that of another', () async {
+      final String stored = await storeSession();
+      final _Slow target = _Slow(file);
+      final FirebaseAuth auth = create(storage: InMemoryAuthStorage());
+      await auth.setStorage(target);
+      expect(await file.read(_key), stored);
+      expect(target.reads, 0);
+      await auth.setStorage(InMemoryAuthStorage());
+      expect(await file.read(_key), isNull);
+      expect(target.deletes, 1);
+
+      final String again = await storeSession();
+      final _Slow second = _Slow(file);
+      final FirebaseAuth emulator = create(
+        emulatorHost: _emulator,
+        storage: InMemoryAuthStorage(),
+      );
+      await emulator.setStorage(second);
+      await emulator.setStorage(InMemoryAuthStorage());
+      expect(await file.read(_key), again);
+      expect(second.deletes, 0);
+      expect(backend.requests, isEmpty);
+    });
+
+    // The storage moved AWAY from, never read by the instance (the constructor, no restore): wrapped as above.
+    for (final MapEntry<String, Future<void> Function(FirebaseAuth auth)> move
+        in moves.entries) {
+      test('${move.key} without a restore deletes the session of its own '
+          'backend from the storage it leaves', () async {
+        await storeSession();
+        final _Slow slow = _Slow(file);
+        final FirebaseAuth auth = create(storage: slow);
+        await move.value(auth);
+        expect(auth.currentUser, isNull);
+        expect(await file.read(_key), isNull);
+        expect(slow.deletes, 1);
+        expect(backend.requests, isEmpty);
+
+        // The same on an emulator instance over a session of that emulator.
+        await storeSession(emulatorHost: _emulator);
+        final _Slow second = _Slow(file);
+        final FirebaseAuth emulator = create(
+          emulatorHost: _emulator,
+          storage: second,
+        );
+        await move.value(emulator);
+        expect(await file.read(_key), isNull);
+        expect(second.deletes, 1);
+      });
+
+      test('${move.key} and restore() in one turn, the move first: the '
+          'restored session moves, it is not deleted unread', () async {
+        await storeSession();
+        final FirebaseAuth auth = create(storage: _Slow(file));
+        final Future<void> moving = move.value(auth);
+        final Future<void> restoring = auth.restore();
+        await Future.wait(<Future<void>>[moving, restoring]);
+        expect(auth.currentUser!.uid, _uid);
+        expect(await file.read(_key), isNull);
+        expect(backend.requests, isEmpty);
+      });
+
+      test('${move.key} without a restore leaves the session of another '
+          'backend and a value this package did not write', () async {
+        final String stored = await storeSession(emulatorHost: _emulator);
+        final _Slow slow = _Slow(file);
+        await move.value(create(storage: slow));
+        expect(await file.read(_key), stored);
+        expect(slow.deletes, 0);
+        // Of another emulator origin.
+        final _Slow other = _Slow(file);
+        await move.value(
+          create(emulatorHost: 'localhost:9099', storage: other),
+        );
+        expect(await file.read(_key), stored);
+        expect(other.deletes, 0);
+
+        await file.write(_key, 'not a session');
+        final _Slow foreign = _Slow(file);
+        await move.value(create(storage: foreign));
+        expect(await file.read(_key), 'not a session');
+        expect(foreign.deletes, 0);
+        expect(backend.requests, isEmpty);
+      });
+
+      test('${move.key} without a restore, the storage it leaves cannot be '
+          'read: emptied', () async {
+        await storeSession(emulatorHost: _emulator);
+        final _Slow slow = _Slow(file)..hold = true;
+        final FirebaseAuth auth = create(storage: slow);
+        final Future<void> moving = move.value(auth);
+        await pump();
+        slow.release(fail: true);
+        await moving;
+        expect(await file.read(_key), isNull);
+      });
+
+      test('${move.key} without a restore, the delete is refused: owed, and '
+          'made by the next move', () async {
+        await storeSession();
+        final _Slow slow = _Slow(file)..failDeletes = true;
+        final FirebaseAuth auth = create(storage: slow);
+        await expectLater(move.value(auth), throwsA(isA<_Refused>()));
+        expect(await file.read(_key), isNotNull);
+        slow.failDeletes = false;
+        await auth.setStorage(InMemoryAuthStorage());
+        expect(await file.read(_key), isNull);
+      });
+
+      test('${move.key} after a restore that read the storage does not look '
+          'again: a session stored there since stays', () async {
+        final _Slow slow = _Slow(file);
+        final FirebaseAuth auth = create(storage: slow);
+        await auth.restore();
+        expect(auth.currentUser, isNull);
+        // Another process signs in on the same file.
+        final String stored = await storeSession();
+        final int reads = slow.reads;
+        await move.value(auth);
+        expect(await file.read(_key), stored);
+        expect(slow.reads, reads);
+        expect(slow.deletes, 0);
+      });
+
+      test('${move.key} after a sign-in and a sign-out, without a restore, '
+          'does not look again: a session stored there since stays', () async {
+        final _Slow slow = _Slow(file);
+        final FirebaseAuth auth = create(storage: slow);
+        await auth.signInWithEmailAndPassword(
+          email: _email,
+          password: 'secret',
+        );
+        await auth.signOut();
+        expect(await file.read(_key), isNull);
+        expect(slow.deletes, 1);
+        // Another process signs in on the same file.
+        final String stored = await storeSession();
+        final int reads = slow.reads;
+        await move.value(auth);
+        expect(await file.read(_key), stored);
+        expect(slow.reads, reads);
+        expect(slow.deletes, 1);
+      });
+
+      test('${move.key} without a restore leaves the session a live instance '
+          'of this process keeps in the same storage', () async {
+        final FirebaseAuth live = create();
+        await live.signInWithEmailAndPassword(
+          email: _email,
+          password: 'secret',
+        );
+        final String stored = (await file.read(_key))!;
+        // On the file itself: the lane knows whose it is.
+        await move.value(create());
+        expect(await file.read(_key), stored);
+        expect(live.currentUser!.uid, _uid);
+      });
+    }
+
     test('AuthPersistence.none empties the local storage whatever it holds: '
         'setPersistence and the constructor, on an emulator instance over a '
         'session of the real service', () async {

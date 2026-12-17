@@ -1,3 +1,18 @@
+## Unreleased
+
+- Security: `setStorage` and `setPersistence` with nobody signed in no longer write to the storage they move to.
+  0.7.0 emptied it first, also of the session of another backend (an instance of an Auth emulator pointed at the
+  session file of the real service deleted the session in it) and of a value this package did not write. What
+  that storage holds stays, and is not loaded (only `restore()` loads).
+- `setStorage` and `setPersistence` with nobody signed in, on an instance that never read the storage it leaves
+  nor wrote to it (made with the constructor, no `restore()` before the move; or moved there with nobody signed
+  in): the move looks at that storage and deletes a session of the instance's own backend, so that the session an
+  earlier run left does not stay. 0.7.0 left it. The session of another backend and a value this package did not
+  write stay; a storage that cannot be read then is emptied (if in doubt, delete), as after a restore that could
+  not read it. After a `restore()` that read the storage, the move leaves it as it is, as in 0.7.0.
+- `useAuthEmulator` before the instance is used, with the host it already has and other `options`, is another
+  configuration: a restored user is dropped and comes back.
+
 ## 0.7.0
 
 - Security: a change of the signed-in user is announced in the step in which it happens. Before, `currentUser`,

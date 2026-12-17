@@ -413,8 +413,8 @@ the one stored value of a storage key, so a sign-in on one writes over the sessi
 Two more things delete such a session, both on purpose: `AuthPersistence.none` (in the constructor,
 `forApp` and `setPersistence`) empties the local storage whatever it holds, and after a restore
 that could not read the storage, `signOut`, `setStorage` and `setPersistence` empty it. A
-`setStorage` or `setPersistence` with nobody signed in otherwise leaves the storage it moves away
-from as it is.
+`setStorage` or `setPersistence` with nobody signed in otherwise deletes no such session: it writes
+nothing to the new storage, and deletes from the old one only a session of its own backend.
 
 An instance made with the constructor can be pointed at the emulator later with
 `useAuthEmulator(host)`, as long as it was not used: before its first request, `signOut`,
