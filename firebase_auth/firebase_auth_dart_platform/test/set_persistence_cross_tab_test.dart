@@ -532,26 +532,26 @@ void main() {
         );
 
         test(
-          'X4, fail closed: signed out here, another tab signs B in during the move: this tab stays '
-          'signed out and the move deletes',
+          'X4, fail closed: signed out here, another tab signs B in and the move overtakes the read of '
+          'that change: this tab stays signed out and the move deletes',
           () async {
             final _Store local = _Store();
             final _Plain session = _Plain();
             final FirebaseAuth one = make(wrap(local), session: wrap(session));
             await one.restore();
-            final _Gate delete = session.hold('delete');
-            final Future<Object?> moved = res(
-              one.setPersistence(AuthPersistence.session),
-            );
-            await delete.entered.future;
+            // With nobody signed in the move writes nothing to the session storage, so there is no step of it
+            // to hold: the change is reported first, and the move starts while its read is under way.
             final _Gate followerRead = local.hold('read');
             local.elsewhere(key, _sessionOf(_uidB, 'refresh:$_uidB:other-tab'));
             await followerRead.entered.future;
-            delete.release.complete();
+            final Future<Object?> moved = res(
+              one.setPersistence(AuthPersistence.session),
+            );
             await _settle();
             followerRead.release.complete();
             expect(await moved, isNull);
             await _settle();
+            expect(session.calls, isEmpty);
             expectState(
               one,
               local,

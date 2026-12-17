@@ -939,6 +939,11 @@ class FirebaseAuth implements AuthTokenProvider {
   /// a [signOut] with nobody signed in deletes it.
   bool _restoreFailed = false;
 
+  /// Whether this instance has read the storage in use or written to it since it came into use: a [restore]
+  /// that read it, a session or a delete written there. While false, the instance has never looked at it, and a
+  /// move away with nobody signed in looks first (see [_setStorage]).
+  bool _storageSeen = false;
+
   /// Counts the sessions: it changes when a session is installed for a sign-in, [updateCurrentUser] or [restore],
   /// and when the session is cleared. An operation of the signed-in user (a token refresh, an update, a link)
   /// records it when it starts and drops its result when it changed, so that a result of the previous session is
@@ -1142,10 +1147,12 @@ class FirebaseAuth implements AuthTokenProvider {
   ///
   /// Such a value is deleted by this instance in two cases only, both on purpose (if in doubt, delete):
   /// [AuthPersistence.none], given to the constructor or to [setPersistence], empties the local storage whatever
-  /// it holds; and a [signOut], [setStorage] or [setPersistence] after a restore whose read failed empties the
-  /// storage that could not be read (so does a move that overtakes the read of a change another tab made there).
-  /// A move ([setStorage], [setPersistence]) with nobody signed in otherwise leaves the storage it moves away
-  /// from as it is.
+  /// it holds; and a storage this instance could not read is emptied: by a [signOut], [setStorage] or
+  /// [setPersistence] after a restore whose read failed, and by a move without a restore whose look at the
+  /// storage it leaves fails (so does a move that overtakes the read of a change another tab made there).
+  /// A move ([setStorage], [setPersistence]) with nobody signed in otherwise deletes no such value: it writes
+  /// nothing to the storage it moves to, and from the storage it moves away from it deletes at most a session of
+  /// its own backend (see [setStorage]).
   ///
   /// A sign-in that completes while the storage is read wins: the session read is not loaded. A sign-in that fails
   /// meanwhile does not stop the restore. A [signOut] waits for the restore, then signs its user out; after a
@@ -1203,6 +1210,9 @@ class FirebaseAuth implements AuthTokenProvider {
       return;
     }
     _restoreFailed = false;
+    if (identical(storage, _storage)) {
+      _storageSeen = true;
+    }
     if (stored == null ||
         _session != null ||
         _closed ||
@@ -1241,11 +1251,17 @@ class FirebaseAuth implements AuthTokenProvider {
   /// Keeps the session in [storage] from now on, and moves the current one there (`setPersistence` of the JS
   /// SDK): it is written to [storage] first, then deleted from the storage used until now.
   ///
-  /// With nobody signed in there is nothing to move, and the storage used until now is left as it is: a value
-  /// this class did not write, or the session of another backend (see [restore]), stays there. It is emptied all
-  /// the same when this instance does not know what it holds (after a [restore] that could not read it, or while
-  /// a change another tab made there, reported by an [ObservableAuthStorage], has not been read yet), and when
-  /// this instance owes a delete there or may have left a session there (a write that failed).
+  /// With nobody signed in there is nothing to move. Nothing is written to [storage]: what it holds stays there
+  /// (it is not loaded either; only [restore] loads). In the storage used until now, a value this class did not
+  /// write, or the session of another backend (see [restore]), stays as well. A session of this instance's own
+  /// backend stays there too once this instance has read that storage or written to it (a [restore], a sign-in,
+  /// a sign-out): then it was stored since, by somebody else. When this instance has never looked at that storage
+  /// (made with the constructor, no [restore]; or moved there with nobody signed in), the move looks: a session
+  /// of its own backend that an earlier run left there is deleted, unless another instance in this process is
+  /// known to keep it there, and a storage that cannot be read then is emptied. The storage used until now is
+  /// emptied whatever it holds when this instance does not know what it holds (after a [restore] that could not
+  /// read it, or while a change another tab made there, reported by an [ObservableAuthStorage], has not been read
+  /// yet), and when this instance owes a delete there or may have left a session there (a write that failed).
   ///
   /// Waits for a [restore] in progress, so that the restored session moves too. A session that changes during the
   /// move (a token refresh, a sign-in) is written to [storage] again before the switch.
@@ -1363,13 +1379,34 @@ class FirebaseAuth implements AuthTokenProvider {
     _Session? moved;
     // The user whose session the pass before wrote to [storage].
     String? placed;
+    // Whether this move has written to [storage] (a session, or the delete of one it had placed).
+    bool written = false;
     _moveTarget = storage;
     do {
+      // A restore() called behind the move (not awaited): the session it loads moves too. Only awaited when
+      // one runs (an await is a step also without a future): with nobody to move, nothing below waits, so no
+      // restore can start reading the storage that is left between this check and the switch.
+      if (_restoring != null) {
+        await _waitForRestore();
+        _checkNotDisposed();
+      }
       moved = _session;
       try {
         // A move of nobody is a delete: it removes the session this move placed in the pass before, and leaves
-        // the session of another user of the same storage alone.
-        await _write(storage, moved, owner: moved == null, ownerUid: placed);
+        // the session of another user of the same storage alone. With nobody to move and nothing placed, there
+        // is nothing of this move in [storage], and nothing is written there: what it holds (the session of
+        // another backend, a value this class did not write) stays. A delete this instance owes there is
+        // tried again at the end.
+        if (moved != null || placed != null) {
+          written =
+              await _write(
+                storage,
+                moved,
+                owner: moved == null,
+                ownerUid: placed,
+              ) ||
+              written;
+        }
       } on Object {
         if (moved != null && !_closed) {
           // The write may have landed all the same, and the session of the pass before may still be in
@@ -1406,7 +1443,10 @@ class FirebaseAuth implements AuthTokenProvider {
     // A change another tab made to the storage that is left, reported and not read yet: its read is dropped by
     // the switch, so what that storage holds now is not known to this instance.
     final bool unseen = _following != null;
+    // Of the storage that is left: this instance never read it and never wrote to it.
+    final bool neverSeen = !_storageSeen;
     _storage = storage;
+    _storageSeen = written;
     // The session is stored now, also when an earlier write to the old storage had failed. A failed restore read
     // was of the old storage, not of this one.
     _unsaved = false;
@@ -1428,6 +1468,18 @@ class FirebaseAuth implements AuthTokenProvider {
         unseen ||
         (_ownOn[left]?.isNotEmpty ?? false)) {
       await _write(previous, null, owner: true, ownerUid: moved?.user.uid);
+    } else if (neverSeen) {
+      // Never looked at by this instance (no restore, no write): it may hold a session of this backend that an
+      // earlier run left, which a move away is there to delete. Looked at and deleted in one turn of the lane,
+      // and only a session of this backend: the session of another backend and a value this class did not
+      // write stay. A storage that cannot be read is emptied, as after a restore that could not read it.
+      try {
+        await _deleteIfOf(previous, null, unreadable: true);
+      } on _LeftBehind catch (behind, stackTrace) {
+        _owedDeletes[left] = (previous, behind.uid);
+        _changedSinceFailedDelete = false;
+        Error.throwWithStackTrace(behind.error, stackTrace);
+      }
     }
     await _retryOwedDeletes();
   }
@@ -4668,6 +4720,9 @@ class FirebaseAuth implements AuthTokenProvider {
           rethrow;
         }
         lane.learn(item, session?.user.uid, written: true);
+        if (identical(storage, _storage)) {
+          _storageSeen = true;
+        }
         _owedDeletes.remove(item);
         _failedWrites.remove(item);
         if (session == null) {
@@ -4682,18 +4737,27 @@ class FirebaseAuth implements AuthTokenProvider {
 
   /// Looks at [storage] and deletes the session it holds when that is of one of [uids], in one turn of the
   /// lane, so that nothing comes between the look and the delete. Nothing is deleted when the storage is empty or
-  /// holds another user's session or a value this class did not write. A storage that cannot be read is emptied
+  /// holds another user's session or a value this class did not write (the session of another backend is one,
+  /// see [_Stored]). A storage that cannot be read is emptied
   /// when [unreadable] (if in doubt, delete); otherwise it is left alone and the error of the read is thrown.
   /// Throws a [_LeftBehind] when the delete fails.
+  ///
+  /// Null [uids] (a move away from a storage this instance never looked at, with nobody signed in): the session
+  /// of any user of this backend is deleted, unless the lane knows the storage to hold a session (another
+  /// instance of this process has stored or read it since: it is that instance's, and nothing is read or
+  /// deleted), as for the delete of a sign-out with nobody signed in.
   Future<void> _deleteIfOf(
     AuthStorage storage,
-    Set<String> uids, {
+    Set<String>? uids, {
     required bool unreadable,
   }) {
     final _Lane lane = _Lane.of(_storageKey);
     final Object item = _itemOf(storage);
     return _atIdle(
       () => lane.run(() async {
+        if (uids == null && lane.holdsOther(item, null)) {
+          return;
+        }
         String? found;
         try {
           final String? read = await _readFrom(storage);
@@ -4705,7 +4769,7 @@ class FirebaseAuth implements AuthTokenProvider {
             _ownOn.remove(item);
             return;
           }
-          if (!uids.contains(found)) {
+          if (uids != null && !uids.contains(found)) {
             // Not what was just written. It may still be an older session of this instance (the mark of the failed
             // write stays), which the delete of the next sign-out or an owed delete removes. Whatever else this
             // instance may have left there is gone.
