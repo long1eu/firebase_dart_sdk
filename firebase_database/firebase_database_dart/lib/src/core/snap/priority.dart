@@ -25,21 +25,33 @@ String priorityHashText(Object priority) {
 ///
 /// Throws a [StateError] (JS internal assertion) when it is not.
 void validatePriorityNode(Node priorityNode) {
+  final String? problem = _priorityProblem(priorityNode);
+  if (problem != null) {
+    throw StateError(problem);
+  }
+}
+
+/// Whether [priorityNode] is a valid priority, as [validatePriorityNode] checks.
+bool isValidPriorityNode(Node priorityNode) =>
+    _priorityProblem(priorityNode) == null;
+
+String? _priorityProblem(Node priorityNode) {
   final bool isMax = identical(priorityNode, MaxNode.instance);
   if (priorityNode is LeafNode) {
     final Object value = priorityNode.value;
     if (!(value is String ||
         value is num ||
         (value is Map && value.containsKey('.sv')))) {
-      throw StateError('Priority must be a string or number.');
+      return 'Priority must be a string or number.';
     }
   } else if (!isMax && !priorityNode.isEmpty) {
-    throw StateError('priority of unexpected type.');
+    return 'priority of unexpected type.';
   }
   // Don't read the priority of the max node (it is its own priority).
   if (!isMax && !priorityNode.priority.isEmpty) {
-    throw StateError("Priority nodes can't have a priority of their own.");
+    return "Priority nodes can't have a priority of their own.";
   }
+  return null;
 }
 
 /// The priority node for a JSON priority value (null gives the empty node).

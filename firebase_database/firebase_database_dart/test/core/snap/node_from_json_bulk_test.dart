@@ -376,27 +376,35 @@ void main() {
     expect(sorted.numChildren, 100000);
   });
 
+  // A priority the client cannot hold is an error in a user's value and read as no priority in
+  // server data.
+  final List<Object?> invalidPriorities = <Object?>[
+    <String, Object?>{
+      'a': 1,
+      'b': <String, Object?>{'.priority': true, 'c': 1},
+    },
+    <String, Object?>{
+      'a': 1,
+      'b': <String, Object?>{'.priority': <Object?>[]},
+    },
+    <String, Object?>{'.priority': true, 'a': 1},
+  ];
+
   test('invalid values throw the same error in any order', () {
-    for (final Object? json in <Object?>[
-      <String, Object?>{
-        'a': 1,
-        'b': <String, Object?>{'.priority': true, 'c': 1},
-      },
-      <String, Object?>{
-        'a': 1,
-        'b': <String, Object?>{'.priority': <Object?>[]},
-      },
-      <String, Object?>{'.priority': true, 'a': 1},
-      <String, Object?>{'a': 1, 'b': Object()},
-      <String, Object?>{
-        'a': 1,
-        'b': <String, Object?>{'.value': Object()},
-      },
-    ]) {
-      for (final Node Function(Object?) parse in <Node Function(Object?)>[
-        nodeFromJson,
-        nodeFromServerJson,
-      ]) {
+    for (final (Object? json, List<Node Function(Object?)> parsers)
+        in <(Object?, List<Node Function(Object?)>)>[
+          for (final Object? json in invalidPriorities)
+            (json, <Node Function(Object?)>[nodeFromJson]),
+          for (final Object? json in <Object?>[
+            <String, Object?>{'a': 1, 'b': Object()},
+            <String, Object?>{
+              'a': 1,
+              'b': <String, Object?>{'.value': Object()},
+            },
+          ])
+            (json, <Node Function(Object?)>[nodeFromJson, nodeFromServerJson]),
+        ]) {
+      for (final Node Function(Object?) parse in parsers) {
         String error(Object? data) {
           try {
             parse(data);
@@ -409,6 +417,28 @@ void main() {
         final String expected = error(_reversed(json));
         expect(error(json), expected);
         expect(error(_serverOrder(json)), expected);
+      }
+    }
+  });
+
+  test('server data reads an invalid priority as none, in any order', () {
+    final List<Object?> withoutPriority = <Object?>[
+      <String, Object?>{
+        'a': 1,
+        'b': <String, Object?>{'c': 1},
+      },
+      <String, Object?>{'a': 1},
+      <String, Object?>{'a': 1},
+    ];
+    for (int i = 0; i < invalidPriorities.length; i++) {
+      final Object? json = invalidPriorities[i];
+      final Node expected = nodeFromServerJson(withoutPriority[i]);
+      for (final Object? form in <Object?>[
+        json,
+        _reversed(json),
+        _serverOrder(json),
+      ]) {
+        _expectSameTree(nodeFromServerJson(form), expected);
       }
     }
   });
