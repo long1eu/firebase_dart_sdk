@@ -31,7 +31,7 @@ dependencies:
   # pubspec_overrides.yaml while it is not published yet.
   firebase_app_dart: ^0.3.0
   # 1.6.0: AbortableRequest, and BrowserClient streams response bodies.
-  http: ^1.7.0
+  http: ^1.6.0
   meta: ^1.11.0
 
 dev_dependencies:
@@ -40,4 +40,4 @@ dev_dependencies:
   # The production verification kit signs a test user in.
   firebase_auth_providers_dart: ^0.7.0
   lints: ^6.1.0
-  test: ^1.34.0
+  test: ^1.25.0
