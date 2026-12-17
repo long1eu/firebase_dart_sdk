@@ -284,9 +284,10 @@ final class ServerCacheRows {
 
   /// The estimated JSON size of [node]; 0, with a warning, when the estimator fails.
   ///
-  /// The estimator throws on an unresolved server value (`{'.sv': ...}`), which the server cache
-  /// should never hold; such a node is then stored in one row, unresolved, and never reaches the
-  /// application as an error.
+  /// The estimator of firebase_database_dart 0.3.1 and earlier throws on an unresolved server value
+  /// (`{'.sv': ...}`), which the server cache should never hold; with those versions such a node
+  /// is stored in one row, unresolved, and never reaches the application as an error. Later
+  /// versions estimate it as 8 bytes and the node is split as any other.
   int _estimatedSize(Node node) {
     try {
       return estimateSerializedNodeSize(node);

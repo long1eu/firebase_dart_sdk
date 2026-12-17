@@ -40,6 +40,36 @@ void main() {
     );
   });
 
+  // Android 4ce359b19 (NodeSizeEstimatorTest): an unresolved server value, which the server
+  // cache should never hold, is estimated like a number instead of throwing.
+  test('an unresolved server value is estimated as 8 bytes, not thrown', () {
+    const Map<String, Object?> sv = <String, Object?>{'.sv': 'timestamp'};
+    expect(estimateSerializedNodeSize(nodeFromJson(sv)), 8);
+    // 1 + ("t": 1 + 4 + 8) + ("x": 1 + 4 + 8) = 27, as with a number at t.
+    expect(
+      estimateSerializedNodeSize(
+        nodeFromJson(<String, Object?>{'t': sv, 'x': 1}),
+      ),
+      estimateSerializedNodeSize(
+        nodeFromJson(<String, Object?>{'t': 2, 'x': 1}),
+      ),
+    );
+    // As a priority: 24 overhead + 5 ("abc") + 8.
+    expect(
+      estimateSerializedNodeSize(
+        nodeFromJson(<String, Object?>{'.value': 'abc', '.priority': sv}),
+      ),
+      37,
+    );
+    // As the priority of a children node: 1 + ("a": 1 + 4 + 8) + 12 + 8.
+    expect(
+      estimateSerializedNodeSize(
+        nodeFromJson(<String, Object?>{'a': 1, '.priority': sv}),
+      ),
+      34,
+    );
+  });
+
   test('nodeCount counts leaves', () {
     expect(nodeCount(ChildrenNode.empty), 0);
     expect(nodeCount(nodeFromJson('x')), 1);

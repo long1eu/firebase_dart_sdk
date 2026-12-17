@@ -15,9 +15,9 @@ int _estimateLeafNodeSize(LeafNode node) {
     LeafType.number => 8,
     LeafType.boolean => 4,
     LeafType.string => 2 + (node.value as String).length,
-    LeafType.deferredValue => throw ArgumentError(
-      'Unknown leaf node type: ${node.leafType}',
-    ),
+    // An unresolved server value (`{'.sv': ...}`), which the server should have resolved:
+    // estimated like a number, what server values usually resolve to (Android 4ce359b19).
+    LeafType.deferredValue => 8,
   };
   final Node priority = node.priority;
   if (priority.isEmpty) {

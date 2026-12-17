@@ -1212,7 +1212,9 @@ void main() {
       },
     );
 
-    // Mutation: in ServerCacheRows._estimatedSize, drop the `on ArgumentError` clause.
+    // The estimator of firebase_database_dart estimates an unresolved server value as 8 bytes
+    // (Android 4ce359b19); `ServerCacheRows._estimatedSize` keeps its `on ArgumentError` clause
+    // for 0.3.0 and 0.3.1, which this package allows and whose estimator throws.
     test(
       'an unresolved server value in the server cache is stored, not thrown',
       () {
@@ -1225,7 +1227,28 @@ void main() {
           h.cache('s').toJson(exportFormat: true),
           withServerValue.toJson(exportFormat: true),
         );
-        expect(h.warnings.single, contains('unresolved server value'));
+        expect(h.warnings, isEmpty);
+        expect(h.engine.serverCacheEstimatedSizeInBytes(), h.fullSum());
+      },
+    );
+
+    // Mutation: in estimateSerializedNodeSize (firebase_database_dart), throw again on
+    // LeafType.deferredValue: the node is then stored in one row, with a warning.
+    test(
+      'a large node with an unresolved server value is split as any other',
+      () {
+        final Node big = node(<String, Object?>{
+          't': <String, Object?>{'.sv': 'timestamp'},
+          for (int i = 0; i < 20; i++) 'c$i': 'v' * 1024,
+        });
+        h.overwrite('s', big);
+        expect(
+          h.cache('s').toJson(exportFormat: true),
+          big.toJson(exportFormat: true),
+        );
+        expect(h.warnings, isEmpty);
+        // One row per child and the row that hides ancestors at /s/.
+        expect(h.rawScalar('SELECT count(*) FROM server_cache'), 22);
         expect(h.engine.serverCacheEstimatedSizeInBytes(), h.fullSum());
       },
     );
