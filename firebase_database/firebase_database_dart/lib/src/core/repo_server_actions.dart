@@ -24,8 +24,8 @@ extension _RepoServerActions on Repo {
     final Map<Path, Node>? children;
     final Node? node;
     try {
-      children = isMerge ? _changedChildren(data) : null;
-      node = isMerge ? null : nodeFromServerJson(data);
+      children = isMerge ? _changedChildren(path, data) : null;
+      node = isMerge ? null : _serverPriority(path, nodeFromServerJson(data));
     } on Object catch (e) {
       _log(
         DatabaseLogLevel.error,
@@ -60,11 +60,31 @@ extension _RepoServerActions on Repo {
     }
   }
 
-  static Map<Path, Node> _changedChildren(Object? data) => <Path, Node>{
+  Map<Path, Node> _changedChildren(Path path, Object? data) => <Path, Node>{
     for (final MapEntry<Object?, Object?> entry
         in (data! as Map<Object?, Object?>).entries)
-      Path('${entry.key}'): nodeFromServerJson(entry.value),
+      Path('${entry.key}'): _serverPriority(
+        path.childPath(Path('${entry.key}')),
+        nodeFromServerJson(entry.value),
+      ),
   };
+
+  /// [node] as the server sent it for [path], except that a priority the client cannot hold (an
+  /// object, an array, a boolean, or a leaf with a priority of its own) sent for a path ending
+  /// in `.priority` is read as no priority. Android 4ce359b19 keeps such a priority as an object
+  /// and makes hashing tolerate it; JS fails the whole update. Either way the server sends the
+  /// node again when the listen hash differs. Only the path is logged: the value is the server's
+  /// data.
+  Node _serverPriority(Path path, Node node) {
+    if (!(path.back?.isPriorityKey ?? false) || isValidPriorityNode(node)) {
+      return node;
+    }
+    _log(
+      DatabaseLogLevel.warning,
+      'The server set a priority the client cannot hold at $path; it is read as no priority',
+    );
+    return ChildrenNode.empty;
+  }
 
   /// Android `Repo.onRangeMergeUpdate`.
   void _onRangeMergeUpdate(

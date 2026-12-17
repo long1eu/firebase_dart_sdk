@@ -35,6 +35,7 @@ import 'package:firebase_database_dart/src/core/repo_info.dart';
 import 'package:firebase_database_dart/src/core/snap/child_key.dart';
 import 'package:firebase_database_dart/src/core/snap/children_node.dart';
 import 'package:firebase_database_dart/src/core/snap/indexes/priority_index.dart';
+import 'package:firebase_database_dart/src/core/snap/priority.dart';
 import 'package:firebase_database_dart/src/core/snap/leaf_node.dart';
 import 'package:firebase_database_dart/src/core/snap/node.dart';
 import 'package:firebase_database_dart/src/core/snap/node_from_json.dart';

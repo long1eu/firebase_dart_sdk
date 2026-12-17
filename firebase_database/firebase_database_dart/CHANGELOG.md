@@ -4,6 +4,10 @@
   instead of throwing `ArgumentError`, as Android does (4ce359b19). Such a value reaches the server cache only from
   a faulty server or a damaged cache; the listen's compound-hash check and the SQLite cache's row split no longer
   fail on it. Estimates of other data are unchanged.
+- A server update that sets a priority at a path ending in `.priority` to an object, an array, a boolean or a
+  node with its own priority is applied with that priority read as no priority, and a warning is logged (Android
+  4ce359b19 keeps such a priority; JS fails the update). Before, the whole update was dropped, so the other
+  children of a merge that carried one were missing until the server sent them again.
 
 ## 0.3.1
 
