@@ -155,6 +155,15 @@ final Matcher isNoApp = isA<FirebaseException>().having(
 
 final Matcher throwsNoApp = throwsA(isNoApp);
 
+/// The refusal of a core that gives no identity of its apps.
+final Matcher isUnsupportedCore = isA<FirebaseException>().having(
+  (FirebaseException e) => e.code,
+  'code',
+  'unsupported-core',
+);
+
+final Matcher throwsUnsupportedCore = throwsA(isUnsupportedCore);
+
 final Matcher throwsDisposed = throwsA(isA<FirebaseAuthDisposedError>());
 
 /// Expects every call on [auth] to throw `no-app`; `idTokenChanges()` and

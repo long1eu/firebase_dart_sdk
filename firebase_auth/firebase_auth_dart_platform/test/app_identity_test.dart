@@ -6,11 +6,13 @@
 //   K1  WindowCore: knows nothing of firebase_app_dart, a delete can be held.
 //   K2  WindowCore with removeFirst: a delete removes the app before it
 //       waits, the order of the web.
-//   K5  UnstableCore: `app()` returns a new object at each call and there is
-//       no JavaScript app, so no identity can be taken (a fake core).
+//   K7  LinuxFirebaseCore: the core this package installs on Linux (K4 is
+//       the same core in Chrome).
 //
 // K6 (the method channel core) is in app_identity_method_channel_test.dart,
-// K3 and K4 (Chrome) in web/app_identity_web_test.dart.
+// K3 and K4 (Chrome) in web/app_identity_web_test.dart. K5 (UnstableCore, a
+// core that gives no identity of its apps) is refused:
+// app_identity_refusal_test.dart.
 
 @TestOn('vm')
 library;
@@ -20,6 +22,7 @@ import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';
+import 'package:firebase_auth_dart_platform/src/core.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     show AuthStorage, FileAuthStorage, FirebaseAuthDisposedError;
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
@@ -28,52 +31,12 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
 import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart'
     show FirebaseAuthPlatform;
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_identity_cases.dart';
 import 'support/app_identity_support.dart';
 import 'support/window_core.dart';
-
-/// An app of [UnstableCore].
-class _UnstableApp extends FirebaseAppPlatform {
-  _UnstableApp(this._core, super.name, super.options);
-
-  final UnstableCore _core;
-
-  @override
-  Future<void> delete() async => _core._options.remove(name);
-}
-
-/// A core whose `app()` returns a new object at each call.
-class UnstableCore extends FirebasePlatform {
-  final Map<String, FirebaseOptions> _options = <String, FirebaseOptions>{};
-
-  @override
-  List<FirebaseAppPlatform> get apps => <FirebaseAppPlatform>[
-    for (final MapEntry<String, FirebaseOptions> entry in _options.entries)
-      _UnstableApp(this, entry.key, entry.value),
-  ];
-
-  @override
-  Future<FirebaseAppPlatform> initializeApp({
-    String? name,
-    FirebaseOptions? options,
-  }) async {
-    final String appName = name ?? defaultFirebaseAppName;
-    _options[appName] = options!;
-    return _UnstableApp(this, appName, options);
-  }
-
-  @override
-  FirebaseAppPlatform app([String name = defaultFirebaseAppName]) {
-    final FirebaseOptions? options = _options[name];
-    return options == null
-        ? (throw noAppExists(name))
-        : _UnstableApp(this, name, options);
-  }
-}
 
 final WindowCore _core = WindowCore();
 
@@ -108,7 +71,9 @@ final Kind k2Kind = Kind('K2 WindowCore, removes first', () {
   useCore(_core);
 }, platformWindow: _platformWindow);
 
-final Kind k5Kind = Kind('K5 UnstableCore', () => useCore(UnstableCore()));
+final LinuxFirebaseCore _linuxCore = LinuxFirebaseCore();
+
+final Kind k7Kind = Kind('K7 LinuxFirebaseCore', () => useCore(_linuxCore));
 
 /// The stored session of a file, behind a gate: the next write can be held
 /// before it reaches the file, so the file's own order of writes does not
@@ -154,33 +119,21 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  for (final Kind kind in <Kind>[k1Kind, k2Kind, k5Kind]) {
+  for (final Kind kind in <Kind>[k1Kind, k2Kind, k7Kind]) {
     t0(kind);
-  }
-  for (final Kind kind in <Kind>[k1Kind, k2Kind]) {
     t6(kind);
     t7(kind);
   }
   t9(k1Kind);
   // The platform phase of T9.
   t9(k2Kind);
+  t9(k7Kind);
   t10Live(k1Kind);
+  t10Live(k7Kind);
   t11(k1Kind);
+  t11(k7Kind);
   t12(k1Kind);
-
-  // What the fix must not rely on: without an identity (K5) the earlier
-  // behaviour stays, one instance per name until dispose().
-  test('K5: a core without an identity keeps one instance per name', () async {
-    await k5Kind.install();
-    final String name = fresh('k5');
-    final FirebaseApp a1 = await make(name);
-    final dart_auth.FirebaseAuth raw = FirebaseAuthDart.userAuthFor(a1);
-    await signInRaw(raw, 'u1');
-    expect(identical(FirebaseAuthDart.userAuthFor(a1), raw), isTrue);
-    expect(raw.uid, uidFor('u1'));
-    await a1.delete();
-    expect(() => FirebaseAuthDart.userAuthFor(a1), throwsNoApp);
-  });
+  t12(k7Kind);
 
   group('T5 [${k2Kind.label}] n#2 made while the delete of n#1 is pending', () {
     test('n#2 serves u2; in n#3 FirebaseAuth throws no-app and userAuthFor '

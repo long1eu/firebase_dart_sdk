@@ -45,3 +45,33 @@ bool sameJsApp(Object a, Object b) {
     return false;
   }
 }
+
+/// Whether an answer of [jsAppOf] has this name, API key and app id (`name`,
+/// `options.apiKey` and `options.appId` of the JavaScript app). An API key or
+/// app id the JavaScript options do not have is the empty string, as
+/// firebase_core_web reads it. False for anything else, and when a read
+/// throws.
+bool jsAppIs(Object app, String name, String apiKey, String appId) {
+  try {
+    if (app is! _JsApp) {
+      return false;
+    }
+    final JSAny? options = app.app['options'];
+    if (options == null || !options.typeofEquals('object')) {
+      return false;
+    }
+    return _isString(app.app['name'], name) &&
+        _isOption((options as JSObject)['apiKey'], apiKey) &&
+        _isOption(options['appId'], appId);
+  } on Object {
+    return false;
+  }
+}
+
+bool _isOption(JSAny? value, String expected) =>
+    value == null ? expected.isEmpty : _isString(value, expected);
+
+bool _isString(JSAny? value, String expected) =>
+    value != null &&
+    value.typeofEquals('string') &&
+    (value as JSString).toDart == expected;

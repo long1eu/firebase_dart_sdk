@@ -106,7 +106,8 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
     : _client = null,
       _config = const DartAuthConfig(),
       _oauthProviders = const <String, dart_auth.OAuthLoopbackProvider>{},
-      _identity = AppIdentity.none(),
+      _identity = null,
+      _options = null,
       super();
 
   DartFirebaseAuth._(
@@ -115,7 +116,8 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
     this._config,
     this._oauthProviders,
     this._identity,
-  ) : super(appInstance: app);
+  ) : _options = app.options,
+      super(appInstance: app);
 
   /// The configuration of the instances created from now on.
   static DartAuthConfig config = const DartAuthConfig();
@@ -142,37 +144,61 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   /// client have no user, and the next call here makes a new instance for the
   /// new app.
   ///
-  /// Throws a [FirebaseException] with the code `no-app` when `firebase_core`
-  /// has no app of that name (it was deleted, or [app] is a fake that was
-  /// never initialized).
+  /// The instance of the name is returned again only for an app with the
+  /// options its client was built from; with other options it is retired
+  /// (its `client` throws `no-app`) and a new one is made. That check is
+  /// here only: an instance something already holds is checked by its
+  /// identity alone until the next call here for the name.
+  ///
+  /// Every instance has the identity of its app, or it is not made:
+  ///
+  /// - Throws a [FirebaseException] with the code `no-app` when
+  ///   `firebase_core` has no app of that name (it was deleted, or [app] is a
+  ///   fake that was never initialized).
+  /// - Throws a [FirebaseException] with the code `unsupported-core` when
+  ///   `firebase_core` has the app but gives no identity of it: its `app()`
+  ///   returns a new object at each call and there is no JavaScript app of
+  ///   the name (a fake core, or a `firebase_core_web` this version does not
+  ///   know); or the app that would identify it has another name or other
+  ///   options than the app `Firebase.app` returned (a replaced
+  ///   `FirebasePlatform.instance`, or a fake core next to a JavaScript app of
+  ///   the name).
+  /// - Anything else `Firebase.app` throws is rethrown as it is.
+  ///
+  /// In each case nothing is made, and `storageFor` and `oauthProvidersFor`
+  /// are not called.
   static DartFirebaseAuth forApp(FirebaseApp app) {
     final String name = app.name;
-    FirebaseApp current = app;
-    // Whether firebase_core could be asked for the app of the name. A core
-    // that throws something else (a fake) gets the behaviour without an
-    // identity: the instance is built from [app] and lives until dispose().
-    bool asked = true;
+    final FirebaseApp current;
     try {
       current = Firebase.app(name);
-    } on FirebaseException catch (e) {
-      if (e.code == 'no-app' || e.code == 'not-initialized') {
-        _instances[name]?._retireIfStale();
+    } on Object catch (e) {
+      // firebase_core cannot say which app the name has now, so the instance
+      // there is ends if its own lookup agrees, and none is made from [app].
+      _instances[name]?._retireIfStale();
+      if (e is FirebaseException &&
+          (e.code == 'no-app' || e.code == 'not-initialized')) {
         throw noAppExists(name);
       }
-      asked = false;
-    } on Object {
-      asked = false;
+      rethrow;
     }
     final DartFirebaseAuth? existing = _instances[name];
     if (existing != null) {
       if (!existing._retireIfStale()) {
-        return existing;
+        if (existing._options == current.options) {
+          return existing;
+        }
+        // Its identity follows an app that is not the one of Firebase (see
+        // AppIdentity.firstOf), or a core changed the options of the app
+        // object it keeps: it was made for an earlier app of the name with
+        // other options, and is not the instance of this one.
+        existing._retire();
       }
     }
-    // Before the client: the client asks it from its first read on.
-    final AppIdentity identity = asked
-        ? AppIdentity.of(name)
-        : AppIdentity.none();
+    // Before anything is read from the configuration or created, and before
+    // the client, which asks it from its first read on. Throws when there is
+    // no identity to take, or when it is not the identity of [current].
+    final AppIdentity identity = AppIdentity.of(name, current.options);
     // Read first: a duplicate id throws before anything is created.
     final Map<String, dart_auth.OAuthLoopbackProvider> providers =
         <String, dart_auth.OAuthLoopbackProvider>{
@@ -251,8 +277,13 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   final Map<String, dart_auth.OAuthLoopbackProvider> _oauthProviders;
   final Expando<DartUser> _users = Expando<DartUser>();
 
-  /// The platform app this instance was made for.
-  final AppIdentity _identity;
+  /// The platform app this instance was made for. Null only for the
+  /// instance without an app, which has no client.
+  final AppIdentity? _identity;
+
+  /// The options its client was built from, read once when it was made: the
+  /// app object can be one a core changes later. Null with [_identity].
+  final FirebaseOptions? _options;
 
   /// Takes this instance out of the instances by name, when it is the one
   /// there.
@@ -268,12 +299,20 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   /// first, then its client is disposed (it has no user from then on; what
   /// the dispose throws is dropped).
   bool _retireIfStale() {
-    if (_identity.isCurrent) {
+    final AppIdentity? identity = _identity;
+    if (identity == null || identity.isCurrent) {
       return false;
     }
+    _retire();
+    return true;
+  }
+
+  /// Retires this instance whatever its identity says, and ends the
+  /// identity: [client] throws `no-app` from now on.
+  void _retire() {
+    _identity?.end();
     _unpublish();
     _client?.dispose().ignore();
-    return true;
   }
 
   /// The client of this instance's app.

@@ -212,7 +212,9 @@ abstract final class FirebaseAuthDart {
   /// Firestore write of a start.
   ///
   /// When `firebase_core` loses the app under a product (its delete started),
-  /// the product fails with `no-app` and does not start. After a delete of
+  /// the product fails with `no-app` and does not start; when `firebase_core`
+  /// has the app but cannot say which app it is (see [userAuthFor]), the
+  /// product fails with `unsupported-core`. After a delete of
   /// the default app outside the web, which always fails, the products keep
   /// the disposed client and send nothing as a user until the restart.
   ///
@@ -312,7 +314,13 @@ abstract final class FirebaseAuthDart {
   /// requests. Ask again for the new app of that name.
   ///
   /// Throws a [FirebaseException] with the code `no-app` when `firebase_core`
-  /// has no app of that name.
+  /// has no app of that name, and one with the code `unsupported-core` when
+  /// `firebase_core` has the app but cannot say which app it is: its `app()`
+  /// returns a new object at each call and there is no JavaScript app of the
+  /// name (a test fake, or a `firebase_core_web` this version does not know),
+  /// or the app it identifies has other options than [app]'s (a replaced
+  /// `FirebasePlatform.instance`). No client is made then. Anything else
+  /// `Firebase.app` throws is rethrown.
   static FirebaseAuth userAuthFor(FirebaseApp app) =>
       DartFirebaseAuth.forApp(app).client;
 

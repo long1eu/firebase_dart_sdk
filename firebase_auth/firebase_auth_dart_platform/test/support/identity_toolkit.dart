@@ -30,7 +30,11 @@ class FakeIdentityToolkit {
   /// The requests that had no answer. A test can expect it to stay empty.
   final List<String> unhandled = <String>[];
 
+  /// How many requests arrived.
+  int requests = 0;
+
   late final http.Client client = MockClient((http.Request request) async {
+    requests++;
     final String path = request.url.path;
     if (request.url.host == 'securetoken.googleapis.com' ||
         path.endsWith('/v1/token')) {
