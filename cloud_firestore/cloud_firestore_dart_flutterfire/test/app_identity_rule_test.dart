@@ -687,6 +687,146 @@ void main() {
       await expectUser(dartApp.authProvider, 'user-of-x');
     });
 
+    /// "x" and " x" with equal options, each with its user.
+    Future<(FirebaseApp x, FirebaseApp spaced, String name, String spacedName)>
+    setUpTwins() async {
+      final String name = fresh('b9-twin');
+      final String spacedName = ' $name';
+      deleteAppAtEnd(name);
+      deleteAppAtEnd(spacedName);
+      deleteDartAppAtEnd(name);
+      final FirebaseApp x = await make(name);
+      final FirebaseApp spaced = await make(spacedName);
+      FirebaseAuth.instanceFor(app: x);
+      FirebaseAuth.instanceFor(app: spaced);
+      NamedAuth.signIn(name, 'user-of-x');
+      NamedAuth.signIn(spacedName, 'user-of-spaced');
+      return (x, spaced, name, spacedName);
+    }
+
+    test('the other order: firestore(app: " x"), then firestore(app: "x") is '
+        'refused, and the provider serves the user of " x" (the provider '
+        'keeps its name untrimmed)', () async {
+      final (FirebaseApp x, FirebaseApp spaced, String name, _) =
+          await setUpTwins();
+      await FlutterFireBridge.firestore(app: spaced, readyTimeout: _ready);
+      final dart.FirebaseApp dartApp = existingDartApp(name)!;
+      expect(dartApp.name, name, reason: 'firebase_app_dart trims');
+      await expectLater(
+        FlutterFireBridge.firestore(app: x, readyTimeout: _ready),
+        throwsA(isA<StateError>()),
+      );
+      await expectUser(dartApp.authProvider, 'user-of-spaced');
+      await FlutterFireBridge.firestore(app: spaced, readyTimeout: _ready);
+      await expectUser(dartApp.authProvider, 'user-of-spaced');
+    });
+
+    test('outside firestore(): after firestore(app: "x"), '
+        'FlutterFireBridge.app(app: " x"), dartAppFor(" x", ...) and '
+        'waitForCurrentUser(app: " x") are refused, so " x" gets neither the '
+        'firebase_app_dart app nor the provider of "x"', () async {
+      final (
+        FirebaseApp x,
+        FirebaseApp spaced,
+        String name,
+        String spacedName,
+      ) = await setUpTwins();
+      await FlutterFireBridge.firestore(app: x, readyTimeout: _ready);
+      final dart.FirebaseApp dartApp = existingDartApp(name)!;
+      final Matcher refused = throwsA(
+        allOf(isStateErrorWith('"$name"'), isStateErrorWith('"$spacedName"')),
+      );
+      expect(() => FlutterFireBridge.app(app: spaced), refused);
+      expect(() => dartAppFor(spacedName, spaced.options), refused);
+      expect(() => FlutterFireBridge.waitForCurrentUser(app: spaced), refused);
+      // Also with the auth of "x": the firebase_app_dart app is the one of "x".
+      await expectLater(
+        FlutterFireBridge.firestore(
+          app: spaced,
+          auth: FirebaseAuth.instanceFor(app: x),
+          readyTimeout: _ready,
+        ),
+        refused,
+      );
+      // "x" is served as before.
+      expect(identical(FlutterFireBridge.app(app: x), dartApp), isTrue);
+      await FlutterFireBridge.waitForCurrentUser(app: x);
+      await expectUser(dartApp.authProvider, 'user-of-x');
+    });
+
+    test('the same in the other order: after firestore(app: " x"), "x" is '
+        'refused by app(), dartAppFor and waitForCurrentUser', () async {
+      final (
+        FirebaseApp x,
+        FirebaseApp spaced,
+        String name,
+        String spacedName,
+      ) = await setUpTwins();
+      await FlutterFireBridge.firestore(app: spaced, readyTimeout: _ready);
+      final dart.FirebaseApp dartApp = existingDartApp(name)!;
+      final Matcher refused = throwsA(
+        allOf(isStateErrorWith('"$name"'), isStateErrorWith('"$spacedName"')),
+      );
+      expect(() => FlutterFireBridge.app(app: x), refused);
+      expect(() => dartAppFor(name, x.options), refused);
+      expect(() => FlutterFireBridge.waitForCurrentUser(app: x), refused);
+      expect(identical(FlutterFireBridge.app(app: spaced), dartApp), isTrue);
+      await FlutterFireBridge.waitForCurrentUser(app: spaced);
+      await expectUser(dartApp.authProvider, 'user-of-spaced');
+    });
+
+    test(
+      'an empty slot: FlutterFireBridge.app(app: " x") first makes the '
+      'firebase_app_dart app the one of " x"; firestore(app: "x") is '
+      'refused and makes no provider, firestore(app: " x") is served',
+      () async {
+        final (FirebaseApp x, FirebaseApp spaced, String name, _) =
+            await setUpTwins();
+        final dart.FirebaseApp dartApp = FlutterFireBridge.app(app: spaced);
+        final int asked = NamedAuth.asked;
+        await expectLater(
+          FlutterFireBridge.firestore(app: x, readyTimeout: _ready),
+          throwsA(isA<StateError>()),
+        );
+        expect(identical(dartApp.authProvider, dartApp), isTrue);
+        expect(NamedAuth.asked, asked, reason: 'no provider was made for "x"');
+        await FlutterFireBridge.firestore(app: spaced, readyTimeout: _ready);
+        expect(identical(existingDartApp(name), dartApp), isTrue);
+        await expectUser(dartApp.authProvider, 'user-of-spaced');
+      },
+    );
+
+    test('a firebase_app_dart app that this package did not make, with both '
+        '"x" and " x" there: refused for both, since nothing says whose it '
+        'is; with one of them alone it is used', () async {
+      final (
+        FirebaseApp x,
+        FirebaseApp spaced,
+        String name,
+        String spacedName,
+      ) = await setUpTwins();
+      final dart.FirebaseApp foreign = dart.FirebaseApp.withOptions(
+        firebaseOptionsFromFlutterFire(x.options),
+        name: name,
+      );
+      final Matcher refused = throwsA(
+        allOf(isStateErrorWith('"$name"'), isStateErrorWith('"$spacedName"')),
+      );
+      for (final FirebaseApp app in <FirebaseApp>[x, spaced]) {
+        expect(() => FlutterFireBridge.app(app: app), refused);
+        await expectLater(
+          FlutterFireBridge.firestore(app: app, readyTimeout: _ready),
+          refused,
+        );
+        expect(() => FlutterFireBridge.waitForCurrentUser(app: app), refused);
+      }
+      expect(identical(foreign.authProvider, foreign), isTrue);
+      await spaced.delete();
+      await pump();
+      await FlutterFireBridge.firestore(app: x, readyTimeout: _ready);
+      await expectUser(foreign.authProvider, 'user-of-x');
+    });
+
     /// A and B on the WindowCore, each with its user.
     Future<(FirebaseApp a, FirebaseAuth authOfB, String nameA, String nameB)>
     setUpPair() async {
@@ -753,6 +893,37 @@ void main() {
       await expectUser(held, 'user-of-b');
     });
   });
+
+  test(
+    'a firebase_app_dart app that cannot be made (no appId): the provider '
+    'made for it is closed and no longer listens to the FirebaseAuth',
+    () async {
+      final String name = fresh('no-app-id');
+      deleteAppAtEnd(name);
+      final FirebaseApp a1 = await make(
+        name,
+        const FirebaseOptions(
+          apiKey: 'key',
+          appId: '',
+          messagingSenderId: '1',
+          projectId: 'demo-a',
+        ),
+      );
+      FirebaseAuth.instanceFor(app: a1);
+      NamedAuth.signIn(name, 'u1');
+      final int listens = NamedAuth.listens;
+      final int listening = NamedAuth.listening;
+      await expectLater(
+        FlutterFireBridge.firestore(app: a1, readyTimeout: _ready),
+        // An assert of firebase_app_dart in a debug build, an ArgumentError in a release build.
+        throwsA(anything),
+      );
+      await pump();
+      expect(NamedAuth.listens, listens + 1, reason: 'the provider was made');
+      expect(NamedAuth.listening, listening, reason: 'and listens no longer');
+      expect(existingDartApp(name), isNull);
+    },
+  );
 
   test('B10 a fromSource provider in the slot is not checked: firestore '
       'returns the same instance twice, also with the auth of another app, '

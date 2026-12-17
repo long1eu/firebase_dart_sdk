@@ -27,6 +27,9 @@ class NamedAuth extends FirebaseAuthPlatform {
   static int delegatesMade = 0;
   static int listens = 0;
 
+  /// The streams of a user that somebody listens to now.
+  static int listening = 0;
+
   /// Everything a FirebaseAuth can be asked through a provider, in one number: unchanged means "not asked".
   static int get asked => delegatesMade + listens;
 
@@ -73,11 +76,15 @@ class NamedAuth extends FirebaseAuthPlatform {
     listens++;
     late final StreamController<UserPlatform?> controller;
     controller = StreamController<UserPlatform?>.broadcast(
-      onListen: () => scheduleMicrotask(() {
-        if (!controller.isClosed) {
-          controller.add(currentUser);
-        }
-      }),
+      onListen: () {
+        listening++;
+        scheduleMicrotask(() {
+          if (!controller.isClosed) {
+            controller.add(currentUser);
+          }
+        });
+      },
+      onCancel: () => listening--,
     );
     _controllers.add(controller);
     return controller.stream;

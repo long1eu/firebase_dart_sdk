@@ -21,6 +21,9 @@ abstract final class FlutterFireBridge {
 
   /// The `firebase_app_dart` app with the name and the options of the FlutterFire [app] (default:
   /// `Firebase.app()`), created on the first call and returned by later ones. See [dartAppFor].
+  ///
+  /// Throws a [StateError] when the `firebase_app_dart` app of that name is the one of another FlutterFire app:
+  /// of two apps whose names differ only in surrounding spaces, only the first is served (see [dartAppFor]).
   static FirebaseApp app({
     flutterfire.FirebaseApp? app,
     PlatformDependencies? dependencies,
@@ -146,13 +149,19 @@ abstract final class FlutterFireBridge {
       created = FlutterFireAuthTokenProvider(
         auth ?? flutterfire.FirebaseAuth.instanceFor(app: current),
       );
-      dartApp = dartAppFor(
-        source.name,
-        source.options,
-        dependencies: dependencies,
-        authProvider: created,
-        appCheckProvider: appCheckProvider,
-      );
+      try {
+        dartApp = dartAppFor(
+          source.name,
+          source.options,
+          dependencies: dependencies,
+          authProvider: created,
+          appCheckProvider: appCheckProvider,
+        );
+      } on Object {
+        // Nobody holds the provider: it must not go on listening to the FirebaseAuth.
+        unawaited(created.dispose());
+        rethrow;
+      }
     } else {
       final AuthTokenProvider current = existing.authProvider;
       if (identical(current, existing)) {
@@ -246,11 +255,17 @@ abstract final class FlutterFireBridge {
   /// await FlutterFireBridge.waitForCurrentUser();
   /// ```
   ///
-  /// Throws a [StateError] when the app was not set up by [firestore] (or has another token provider), and a
-  /// [TimeoutException] when the plugin does not report the user in time.
+  /// Throws a [StateError] when the app was not set up by [firestore] (or has another token provider), or when
+  /// its `firebase_app_dart` app is the one of another FlutterFire app (a name that differs only in surrounding
+  /// spaces, see [dartAppFor]), and a [TimeoutException] when the plugin does not report the user in time.
   static Future<void> waitForCurrentUser({flutterfire.FirebaseApp? app}) {
     final String name = (app ?? flutterfire.Firebase.app()).name;
-    final AuthTokenProvider? provider = existingDartApp(name)?.authProvider;
+    final FirebaseApp? existing = existingDartApp(name);
+    if (existing != null) {
+      // Before the provider is read: it may be the one of another FlutterFire app.
+      checkDartAppIsOf(existing, name, claim: false);
+    }
+    final AuthTokenProvider? provider = existing?.authProvider;
     if (provider is! FlutterFireAuthTokenProvider) {
       throw StateError(
         'The firebase_app_dart app "$name" has no FlutterFireAuthTokenProvider: create it with '

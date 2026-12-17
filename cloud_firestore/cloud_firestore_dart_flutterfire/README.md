@@ -39,8 +39,8 @@ anything other than the defaults. Later calls return the same instance.
 
 One `auth` per app: a later call for the same app must name the same `auth:` as the first (or
 none, when the first named none). A call that finds the provider of another FlutterFire app in
-the `firebase_app_dart` app throws a `StateError`; that also happens for two apps whose names
-differ only in surrounding spaces, which map to one `firebase_app_dart` app.
+the `firebase_app_dart` app throws a `StateError`. Two apps whose names differ only in surrounding
+spaces map to one `firebase_app_dart` app: every call of the bridge for the second of them throws.
 
 Firestore follows the plugin's user: a sign-in, a sign-out or a switch of users restarts its
 streams with the new identity, and the pending writes of each user stay with that user, as with
