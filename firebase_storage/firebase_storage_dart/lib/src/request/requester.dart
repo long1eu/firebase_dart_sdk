@@ -291,10 +291,14 @@ class Requester {
     final _AbortState abort = _AbortState(abortTrigger);
     final DateTime deadline = _clock().add(request.timeout);
     final bool withTokens = mayCarryTokens(request.url);
+    // The tokens are read once per logical request, and a cancel ends each wait for them (see
+    // [_unlessAborted]); the deadline is not applied to them.
     String? authToken = withTokens
-        ? await _authToken(forceRefresh: false)
+        ? await _unlessAborted(abort, () => _authToken(forceRefresh: false))
         : null;
-    final String? appCheckToken = withTokens ? await _appCheckToken() : null;
+    final String? appCheckToken = withTokens
+        ? await _appCheckToken(abort)
+        : null;
     bool refreshed = false;
     int waitSeconds = 1;
     while (true) {
@@ -320,7 +324,10 @@ class Requester {
             _mockUserToken == null) {
           _discard(response);
           refreshed = true;
-          authToken = await _authToken(forceRefresh: true);
+          authToken = await _unlessAborted<String?>(
+            abort,
+            () => _authToken(forceRefresh: true),
+          );
           continue;
         }
         if (request.retryOnStatus && isRetryStatus(status)) {
@@ -509,6 +516,37 @@ class Requester {
     return utf8.decode(bytes, allowMalformed: true);
   }
 
+  /// What [read] fetches (a token), unless the request is canceled first: once [abort] has seen the trigger,
+  /// this throws `canceled` without calling [read]; a trigger seen during the wait throws it at once. What
+  /// the provider answers after that, a failure included, is dropped. [abort] learns of a trigger one
+  /// microtask after it completes, so the first read of a request whose trigger fired before it started
+  /// still calls the provider, and is canceled right after.
+  static Future<T> _unlessAborted<T>(
+    _AbortState abort,
+    Future<T> Function() read,
+  ) {
+    abort.check();
+    final Completer<T> result = Completer<T>();
+    read().then(
+      (T token) {
+        if (!result.isCompleted) {
+          result.complete(token);
+        }
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (!result.isCompleted) {
+          result.completeError(error, stackTrace);
+        }
+      },
+    );
+    abort.onAbort(() {
+      if (!result.isCompleted) {
+        result.completeError(canceled());
+      }
+    });
+    return result.future;
+  }
+
   Future<String?> _authToken({required bool forceRefresh}) async {
     final String? mockUserToken = _mockUserToken;
     if (mockUserToken != null) {
@@ -533,17 +571,21 @@ class Requester {
     }
   }
 
-  Future<String?> _appCheckToken() async {
+  /// The App Check token, or null when the provider fails. The race with [abort] is around the provider
+  /// itself, so a failure that comes after a cancel is dropped by [_unlessAborted].
+  Future<String?> _appCheckToken(_AbortState abort) async {
     final AppCheckTokenProvider? provider = app.appCheckProvider;
     if (provider == null) {
       return null;
     }
     try {
-      final AppCheckTokenResult result = await provider.getToken(
-        forceRefresh: false,
+      final AppCheckTokenResult result = await _unlessAborted(
+        abort,
+        () => provider.getToken(forceRefresh: false),
       );
       return result.token.isEmpty ? null : result.token;
     } on Object {
+      abort.check();
       // Like Firestore: the request goes out without the header and the backend decides.
       return null;
     }

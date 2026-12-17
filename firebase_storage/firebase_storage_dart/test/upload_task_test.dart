@@ -488,6 +488,65 @@ void main() {
       ]);
     });
 
+    test(
+      'the retry time and wait start over when a status query confirms more bytes',
+      () async {
+        // Six 1 s waits (6 s) exceed both 3 s limits: only resetting the wait, the upload time and the
+        // chunk's waits on each confirmed advance lets the upload finish.
+        storageFor(
+          FakeTime(),
+          retry: const StorageRetryPolicy(
+            upload: Duration(seconds: 3),
+            uploadChunk: Duration(seconds: 3),
+          ),
+        );
+        // Six chunks fail, each after the server kept 1 KiB more of it: each query confirms progress.
+        server.chunkHook = (int index, Recorded r) {
+          if (index < 6) {
+            server.store(r.bodyBytes.sublist(0, kib));
+            return http.Response('unavailable', 503);
+          }
+          return null;
+        };
+        final Uint8List data = patternBytes(2 * mib);
+        await ref().startUpload(data).result;
+        expect(server.received, data);
+        expect(time.delays, <Duration>[
+          for (int i = 0; i < 6; i++) const Duration(seconds: 1),
+        ]);
+      },
+    );
+
+    test(
+      'a status query at the same offset does not start the retry time over',
+      () async {
+        storageFor(
+          FakeTime(),
+          retry: const StorageRetryPolicy(upload: Duration(seconds: 10)),
+        );
+        // The first failed chunk leaves 1 KiB on the server; every later one leaves nothing.
+        server.chunkHook = (int index, Recorded r) {
+          if (index == 0) {
+            server.store(r.bodyBytes.sublist(0, kib));
+          }
+          return http.Response('unavailable', 503);
+        };
+        final UploadTask task = ref().startUpload(patternBytes(300 * kib));
+        await expectLater(
+          task.result,
+          throwsStorageCode('retry-limit-exceeded'),
+        );
+        // Starts over once (at 1 KiB); then 1+2+4 = 7 s < 10 s, and 7+8 = 15 s >= 10 s.
+        expect(time.delays, const <Duration>[
+          Duration(seconds: 1),
+          Duration(seconds: 1),
+          Duration(seconds: 2),
+          Duration(seconds: 4),
+          Duration(seconds: 8),
+        ]);
+      },
+    );
+
     test('a shorter upload time caps the uploadChunk time', () async {
       storageFor(
         FakeTime(),

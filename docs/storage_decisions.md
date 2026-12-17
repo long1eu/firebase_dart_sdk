@@ -54,7 +54,11 @@ the package does not depend on the Auth package. A token is sent only over https
 `emulatorHost`, or to a loopback host, and never to a URL with user info. `emulatorHost` is read by the one
 emulator host rule of these packages (`EmulatorHost` of `_firebase_transport_dart`), which refuses a production
 host of Google or Firebase; the requests are built from the parsed host. The App Check token still goes to the configured emulator, as in the JS
-SDK. Without a signed-in user the request carries no `Authorization` header.
+SDK. Without a signed-in user the request carries no `Authorization` header. The tokens are read once per
+logical request (plus one forced refresh after a 401). A cancel ends the wait for any of these reads at once
+with `canceled`, and whatever the provider answers later is dropped. The retry deadline does not bound the
+wait: a provider must keep its own contract (App Check: answer within 8 s). Unlike Functions, Data Connect, AI
+and Database, Storage does not use the transport `TokenSource`.
 
 **Why.** Any token provider works, including a service account or a test fake. A token in clear text to an
 arbitrary host is a credential leak, and a misconfigured host is easy to produce.
@@ -67,7 +71,9 @@ that the client was not given.
 
 **Pinned by.** `test/hardening_test.dart` (group "tokens travel only over https, to the emulator or to
 loopback"); `test/security/hosts_test.dart` (groups "token scope of the request layer" and "emulator", test
-"the configured emulator gets both tokens over plain http"); `test/requester_test.dart` (group "headers").
+"the configured emulator gets both tokens over plain http"); `test/requester_test.dart` (group "headers", and
+in group "abort" the three "ends the wait for the ... token" tests and "a cancel that comes with a 401 does
+not refresh the token").
 
 ## 4. Fixes of JS quirks
 

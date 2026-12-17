@@ -48,6 +48,7 @@ void main() {
   FirebaseStorage single({
     Future<void> Function(Recorded request, int consumed)? onConsumed,
     Duration requestTimeout = const Duration(minutes: 1),
+    StorageRetryPolicy retry = const StorageRetryPolicy(),
   }) {
     return storage = slowStorage(
       app,
@@ -56,6 +57,7 @@ void main() {
       maxUploadChunkSize: null,
       onConsumed: onConsumed,
       requestTimeout: requestTimeout,
+      retry: retry,
     );
   }
 
@@ -139,6 +141,43 @@ void main() {
           contains(300 * kib),
         );
         expect(events.last.state, UploadState.success);
+      },
+    );
+
+    test(
+      'bytes sent but not confirmed by the server do not start the retry time over',
+      () async {
+        final Uint8List data = patternBytes(1 * mib);
+        single(
+          retry: const StorageRetryPolicy(
+            upload: Duration(seconds: 20),
+            uploadChunk: Duration(minutes: 10),
+          ),
+          onConsumed: (Recorded request, int consumed) async {
+            // Every attempt sends 300 KiB, then breaks; the server keeps none of it.
+            if (consumed >= 300 * kib) {
+              throw http.ClientException('Connection reset by peer');
+            }
+          },
+        );
+        final UploadTask task = storage!.ref('f').startUpload(data);
+        final Future<List<UploadProgress>> events = task.progress.toList();
+
+        await expectLater(
+          task.result,
+          throwsStorageCode('retry-limit-exceeded'),
+        );
+        // The sending progress moved on, but each query confirmed 0 bytes: the waits keep doubling.
+        expect(
+          (await events).any((UploadProgress p) => p.bytesTransferred > 0),
+          isTrue,
+        );
+        expect(time.delays.take(3), const <Duration>[
+          Duration(seconds: 1),
+          Duration(seconds: 2),
+          Duration(seconds: 4),
+        ]);
+        expect(server.received, isEmpty);
       },
     );
 

@@ -554,6 +554,135 @@ void main() {
         throwsStorageCode('canceled'),
       );
     });
+
+    // A cancel does not wait for a token: the request ends as canceled at once, and what the provider
+    // answers later, a failure included, is dropped (an unhandled one would fail the test).
+    test(
+      'ends the wait for the auth token, and drops its late failure',
+      () async {
+        final Completer<void> trigger = Completer<void>();
+        final _PendingAuth auth = _PendingAuth();
+        app.authProvider = auth;
+        // The setter's warm-up call stays pending; only the request's call fires the trigger.
+        auth
+          ..calls.clear()
+          ..pending.clear()
+          ..onPending = trigger.complete;
+        final FakeAppCheck appCheck = FakeAppCheck(
+          const AppCheckTokenResult('ac'),
+        );
+        app.appCheckProvider = appCheck;
+        final FirebaseStorage storage = storageOf(statuses(<int>[200]));
+        await expectLater(
+          storage.requester.send(request(), abortTrigger: trigger.future),
+          throwsStorageCode('canceled'),
+        );
+        expect(requests, isEmpty);
+        expect(appCheck.calls, isEmpty);
+        auth.pending.single.completeError(StateError('late'));
+        await pumpEventQueue();
+      },
+      timeout: const Timeout(Duration(seconds: 5)),
+    );
+
+    test(
+      'ends the wait for the App Check token, and drops its late failure',
+      () async {
+        final Completer<void> trigger = Completer<void>();
+        app.authProvider = FakeAuth(<String>['t']);
+        final _PendingAppCheck appCheck = _PendingAppCheck(
+          onCall: trigger.complete,
+        );
+        app.appCheckProvider = appCheck;
+        final FirebaseStorage storage = storageOf(statuses(<int>[200]));
+        await expectLater(
+          storage.requester.send(request(), abortTrigger: trigger.future),
+          throwsStorageCode('canceled'),
+        );
+        expect(requests, isEmpty);
+        expect(appCheck.calls, <bool>[false]);
+        appCheck.pending.single.completeError(StateError('late'));
+        await pumpEventQueue();
+      },
+      timeout: const Timeout(Duration(seconds: 5)),
+    );
+
+    test(
+      'ends the wait for the token refreshed after a 401, and drops its late failure',
+      () async {
+        final Completer<void> trigger = Completer<void>();
+        final _PendingAuth auth = _PendingAuth(token: 'old');
+        app.authProvider = auth;
+        // The setter's warm-up (a forced refresh) stays pending.
+        auth
+          ..calls.clear()
+          ..pending.clear()
+          ..onPending = trigger.complete;
+        final FirebaseStorage storage = storageOf(statuses(<int>[401, 200]));
+        await expectLater(
+          storage.requester.send(request(), abortTrigger: trigger.future),
+          throwsStorageCode('canceled'),
+        );
+        expect(requests, hasLength(1));
+        expect(auth.calls, <bool>[false, true]);
+        auth.pending.single.completeError(StateError('late'));
+        await pumpEventQueue();
+      },
+      timeout: const Timeout(Duration(seconds: 5)),
+    );
+
+    // The cancel lands just after the 401: the request does not ask the provider for a refreshed token
+    // it would only drop.
+    test(
+      'a cancel that comes with a 401 does not refresh the token',
+      () async {
+        final Completer<void> trigger = Completer<void>.sync();
+        final FakeAuth auth = FakeAuth(<String>['old', 'new']);
+        app.authProvider = auth;
+        final _HeldClient client = _HeldClient();
+        final FirebaseStorage storage = FirebaseStorage.test(
+          app,
+          httpClient: client,
+          clock: time.clock,
+        );
+        addTearDown(storage.close);
+        final Future<void> sent = storage.requester.send(
+          request(),
+          abortTrigger: trigger.future,
+        );
+        await pumpEventQueue();
+        auth.calls.clear();
+        // Both completers are sync: the response is in, then the cancel, before the request goes on.
+        client.held.single.complete(
+          http.StreamedResponse(const Stream<List<int>>.empty(), 401),
+        );
+        trigger.complete();
+        await expectLater(sent, throwsStorageCode('canceled'));
+        expect(auth.calls, isEmpty);
+      },
+      timeout: const Timeout(Duration(seconds: 5)),
+    );
+
+    test(
+      'tokens that arrive before a cancel are read once for the request',
+      () async {
+        final FakeAuth auth = FakeAuth(<String>['t']);
+        app.authProvider = auth;
+        auth.calls.clear();
+        final FakeAppCheck appCheck = FakeAppCheck(
+          const AppCheckTokenResult('ac'),
+        );
+        app.appCheckProvider = appCheck;
+        final FirebaseStorage storage = storageOf(
+          statuses(<int>[503, 503, 200]),
+        );
+        final Completer<void> trigger = Completer<void>();
+        await storage.requester.send(request(), abortTrigger: trigger.future);
+        expect(requests, hasLength(3));
+        expect(auth.calls, <bool>[false]);
+        expect(appCheck.calls, <bool>[false]);
+      },
+    );
   });
 
   group('open', () {
@@ -630,6 +759,75 @@ void main() {
       expect(closed, isFalse);
     });
   });
+}
+
+/// An auth provider that answers a call without `forceRefresh` with [token] when there is one, and leaves every
+/// other call waiting on a completer in [pending], calling [onPending].
+class _PendingAuth extends AuthTokenProvider {
+  _PendingAuth({this.token});
+
+  final String? token;
+  void Function()? onPending;
+  final List<bool> calls = <bool>[];
+  final List<Completer<IdTokenResult>> pending = <Completer<IdTokenResult>>[];
+
+  @override
+  Future<IdTokenResult> getAccessToken({required bool forceRefresh}) {
+    calls.add(forceRefresh);
+    final String? answer = token;
+    if (answer != null && !forceRefresh) {
+      return Future<IdTokenResult>.value(IdTokenResult(answer));
+    }
+    final Completer<IdTokenResult> completer = Completer<IdTokenResult>();
+    pending.add(completer);
+    onPending?.call();
+    return completer.future;
+  }
+
+  @override
+  String? get uid => null;
+
+  @override
+  Stream<AuthTokenChange> get onTokenChanged =>
+      const Stream<AuthTokenChange>.empty();
+}
+
+/// An App Check provider whose calls wait on completers in [pending]; it calls [onCall] on each call.
+class _PendingAppCheck extends AppCheckTokenProvider {
+  _PendingAppCheck({required this.onCall});
+
+  final void Function() onCall;
+  final List<bool> calls = <bool>[];
+  final List<Completer<AppCheckTokenResult>> pending =
+      <Completer<AppCheckTokenResult>>[];
+
+  @override
+  Future<AppCheckTokenResult> getToken({required bool forceRefresh}) {
+    calls.add(forceRefresh);
+    final Completer<AppCheckTokenResult> completer =
+        Completer<AppCheckTokenResult>();
+    pending.add(completer);
+    onCall();
+    return completer.future;
+  }
+
+  @override
+  Stream<AppCheckTokenResult> get onTokenChanged =>
+      const Stream<AppCheckTokenResult>.empty();
+}
+
+/// A client that holds each request until the test completes its sync completer in [held].
+class _HeldClient extends http.BaseClient {
+  final List<Completer<http.StreamedResponse>> held =
+      <Completer<http.StreamedResponse>>[];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    final Completer<http.StreamedResponse> completer =
+        Completer<http.StreamedResponse>.sync();
+    held.add(completer);
+    return completer.future;
+  }
 }
 
 class _ClosingClient extends http.BaseClient {

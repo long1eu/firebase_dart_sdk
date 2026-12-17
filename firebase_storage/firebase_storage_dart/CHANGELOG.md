@@ -1,3 +1,15 @@
+## Unreleased
+
+- A resumable upload whose status query confirms more bytes than before starts its retry wait,
+  `StorageRetryPolicy.upload` time and `uploadChunk` time over, as after a successful chunk and as iOS. Before,
+  an upload that kept advancing between failures (such as a VM single-request upload whose connection breaks
+  again and again) failed with `retry-limit-exceeded` once `upload` (10 min) had passed since its first
+  failure. A query at the same offset, and bytes sent but not confirmed by the server, do not start it over.
+- A cancel no longer waits for the auth or App Check token of a request: an upload, download or other
+  operation canceled while its token is being fetched (including the refreshed token after a 401) fails with
+  `canceled` at once. A token or failure that comes later is dropped, and is not reported as an unhandled
+  error. Tokens are still read once per request, and the retry deadline still does not bound the wait for them.
+
 ## 0.4.1
 
 - Every upload checks the MD5 of its data: `putData`, `putString`, `startUpload`, `startStreamUpload` and

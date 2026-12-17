@@ -198,11 +198,13 @@ FirebaseStorage slowStorage(
   Future<void> Function(Recorded request, int consumed)? onConsumed,
   int? maxUploadChunkSize = chunkedUploads,
   Duration requestTimeout = const Duration(minutes: 1),
+  StorageRetryPolicy retry = const StorageRetryPolicy(),
 }) {
   return FirebaseStorage.test(
     app,
     maxUploadChunkSize: maxUploadChunkSize,
     requestTimeout: requestTimeout,
+    retry: retry,
     httpClient: MockClient.streaming((
       http.BaseRequest request,
       http.ByteStream body,
