@@ -868,6 +868,18 @@ dev_dependencies:
       );
       expect(plan.notes.first, contains('n 0.1.0 is not on pub.dev'));
     });
+
+    test('--skip leaves out a package that needs one not on pub.dev', () async {
+      final Repo repo = Repo();
+      repo.git.target.addAll(released('n', '0.1.0'));
+      repo.set(
+        'f/a/pubspec.yaml',
+        pubspec('a', '0.1.1', devDeps: <String>['n']),
+      );
+      final RoundPlan plan = await repo.round().prepare(skip: <String>['a']);
+      expect(plan.problems, isNot(contains(contains('a needs n'))));
+      expect(plan.skipped, <String>['a']);
+    });
   });
 
   group('round', () {
