@@ -154,6 +154,10 @@ final class AppIdentity {
   final Object _app;
   bool _stale = false;
 
+  /// Ends this identity: [isCurrent] is false from now on. For an instance
+  /// that is retired while its app lives.
+  void end() => _stale = true;
+
   /// Whether the app of the name is still the one this identity was made
   /// for. False, from then on for good, once a lookup threw or returned
   /// another object (the app was deleted, or deleted and made again, or the

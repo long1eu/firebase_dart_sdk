@@ -17,12 +17,22 @@
     without an identity.
   - The identity must be of the app `Firebase.app(name)` returned, the one the client is built from: the app that
     identifies it (the app of `FirebasePlatform.instance`, on the web the JavaScript app) must have the same name
-    and options (the JavaScript app: the same API key and app id), else `unsupported-core`. Until now, when
+    and options (the JavaScript app: the same API key and app id, where one its config does not have is the empty
+    string, as `firebase_core_web` reads it), else `unsupported-core`. Until now, when
     `FirebasePlatform.instance` was replaced after `Firebase` first used another core and both had the name, or
     when a fake core ran in a page that had a JavaScript app of the name, the identity followed that other app,
     stayed current while the app of `Firebase` was deleted and made again, and the next app got the earlier client.
-    An instance kept under such an identity is retired at the next call for an app of the name with other options.
-    Not closed: two apps of one name with equal options in two cores cannot be told apart.
+  - An instance is reused only for an app with the options its client was built from (a copy kept when it was made,
+    not the options of the app object read again). This check runs in `DartFirebaseAuth.forApp` only, that is at
+    `userAuthFor`, `validatePassword`, the default user of the product adapters and the first
+    `FirebaseAuth.instanceFor` of an app: an instance whose identity is still current and whose app has other
+    options by then is retired there, a new one is made, and the retired one throws `no-app` from then on. A
+    `FirebaseAuth` of `firebase_auth` that already holds its instance does not pass there: it is checked by the
+    identity only, at each call, and keeps its user until one of the calls above is made for the name.
+  - Not closed: two apps of one name with equal options in two cores (a replaced `FirebasePlatform.instance`, or a
+    fake core next to a JavaScript app with the same API key and app id) cannot be told apart. The identity then
+    follows the other app: while that one lives, the instance survives a delete of the app of `Firebase` that did
+    not go through `FirebaseApp.delete()`, until the options check above meets an app with other options.
 
   In each case nothing is made or cached, and `storageFor` and `oauthProvidersFor` are not called. The cores of
   FlutterFire (method channel, web) and of this repository are not affected.

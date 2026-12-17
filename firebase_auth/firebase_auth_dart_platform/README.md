@@ -362,7 +362,12 @@ code `unsupported-core` when `firebase_core` has the app but cannot say which ap
 object at each call and there is no JavaScript app: a test fake, or a `firebase_core_web` this version does not
 know; or the app it identifies has other options than the one `Firebase.app` returned, after
 `FirebasePlatform.instance` was replaced): no client is made then, because it could not tell its app from the next
-one of the name. Create the
+one of the name. Not closed: when two cores have an app of the name with equal options (a replaced
+`FirebasePlatform.instance`, or a fake core next to a JavaScript app with the same API key and app id), they cannot
+be told apart and the client follows the other app. A client is reused only for an app with the options it was
+built from; that is checked at `userAuthFor`, `validatePassword`, the default user of the product adapters and the
+first `FirebaseAuth.instanceFor` of an app, not at each use of a `FirebaseAuth` that already exists, which is
+checked by the identity of its app only. Create the
 `FirebaseAuth` of an app before its `delete()` is called, not while it runs, and make the next app of a name after
 the delete has returned: otherwise `firebase_auth` keeps a `FirebaseAuth` object for the name that throws `no-app`
 for every later app of that name until the process restarts (`userAuthFor` still returns a client for each new

@@ -86,6 +86,47 @@ class FaultyCore extends FirebasePlatform {
   }
 }
 
+class _ChangingApp extends FirebaseAppPlatform {
+  _ChangingApp(super.name, super.options);
+
+  FirebaseOptions? now;
+  bool live = true;
+
+  @override
+  FirebaseOptions get options => now ?? super.options;
+
+  @override
+  Future<void> delete() async => live = false;
+}
+
+/// A core that keeps one app object per name for good and changes its
+/// options when the next app of the name is made: its apps cannot be told
+/// apart by the object.
+class ChangingCore extends FirebasePlatform {
+  final Map<String, _ChangingApp> _apps = <String, _ChangingApp>{};
+
+  @override
+  List<FirebaseAppPlatform> get apps =>
+      _apps.values.where((_ChangingApp app) => app.live).toList();
+
+  @override
+  Future<FirebaseAppPlatform> initializeApp({
+    String? name,
+    FirebaseOptions? options,
+  }) async {
+    final String appName = name ?? defaultFirebaseAppName;
+    return (_apps[appName] ??= _ChangingApp(appName, options!))
+      ..now = options
+      ..live = true;
+  }
+
+  @override
+  FirebaseAppPlatform app([String name = defaultFirebaseAppName]) {
+    final _ChangingApp? app = _apps[name];
+    return app != null && app.live ? app : (throw noAppExists(name));
+  }
+}
+
 /// Makes the app of [name]. After the test the app is deleted and the
 /// instance the test made for it, if any, is retired, so that it is out of
 /// `anyStarted`.
@@ -367,7 +408,9 @@ void main() {
       // Control: with the options of the app of Firebase the identity is
       // taken, which is the case that cannot be told apart.
       final FirebaseApp a2 = await _make(name, k2);
+      final DartFirebaseAuth instance2 = DartFirebaseAuth.forApp(a2);
       final dart_auth.FirebaseAuth raw2 = FirebaseAuthDart.userAuthFor(a2);
+      expect(instance2.client, same(raw2));
       expect(storageForCalls.last, '$name:k2');
       await a2.delete();
 
@@ -378,6 +421,9 @@ void main() {
       expect(storageForCalls, hasLength(made), reason: 'nothing made');
       expect(DartFirebaseAuth.anyStarted, isFalse);
       await expectRetired(raw2);
+      // Retired while the app of its identity lives: no-app, like an
+      // instance whose app is gone.
+      expect(() => instance2.client, throwsNoApp);
       await replaced.app(name).delete();
     });
 
@@ -401,6 +447,31 @@ void main() {
         (thrown! as FirebaseException).message,
         allOf(contains("'$name'"), contains('is not the app Firebase.app')),
       );
+    });
+  });
+
+  group('G3 [ChangingCore] a core changes the options of the one app object '
+      'it keeps for a name', () {
+    test('the next app of the name, with other options, is not served by '
+        'the instance of the earlier one', () async {
+      useCore(ChangingCore());
+      final String name = fresh('g3');
+      final FirebaseApp a1 = await _make(name);
+      final DartFirebaseAuth instance1 = DartFirebaseAuth.forApp(a1);
+      final dart_auth.FirebaseAuth raw1 = instance1.client;
+      await signInRaw(raw1, 'u1');
+      expect(FirebaseAuthDart.userAuthFor(a1), same(raw1));
+
+      // No call between the delete and the next app: the object is the
+      // same, so the identity of the instance stays current.
+      await a1.delete();
+      final FirebaseApp a2 = await _make(name, k2);
+      final dart_auth.FirebaseAuth raw2 = FirebaseAuthDart.userAuthFor(a2);
+      expect(raw2, isNot(same(raw1)));
+      expect(raw2.uid, isNull);
+      expect(storageForCalls.last, '$name:k2');
+      await expectRetired(raw1);
+      expect(() => instance1.client, throwsNoApp);
     });
   });
 

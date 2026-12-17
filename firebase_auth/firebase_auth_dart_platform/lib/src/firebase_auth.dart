@@ -107,6 +107,7 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
       _config = const DartAuthConfig(),
       _oauthProviders = const <String, dart_auth.OAuthLoopbackProvider>{},
       _identity = null,
+      _options = null,
       super();
 
   DartFirebaseAuth._(
@@ -115,7 +116,8 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
     this._config,
     this._oauthProviders,
     this._identity,
-  ) : super(appInstance: app);
+  ) : _options = app.options,
+      super(appInstance: app);
 
   /// The configuration of the instances created from now on.
   static DartAuthConfig config = const DartAuthConfig();
@@ -141,6 +143,12 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   /// deleted, or deleted and made again, the instance is retired: it and its
   /// client have no user, and the next call here makes a new instance for the
   /// new app.
+  ///
+  /// The instance of the name is returned again only for an app with the
+  /// options its client was built from; with other options it is retired
+  /// (its `client` throws `no-app`) and a new one is made. That check is
+  /// here only: an instance something already holds is checked by its
+  /// identity alone until the next call here for the name.
   ///
   /// Every instance has the identity of its app, or it is not made:
   ///
@@ -177,12 +185,13 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
     final DartFirebaseAuth? existing = _instances[name];
     if (existing != null) {
       if (!existing._retireIfStale()) {
-        if (existing.app.options == current.options) {
+        if (existing._options == current.options) {
           return existing;
         }
         // Its identity follows an app that is not the one of Firebase (see
-        // AppIdentity.firstOf): it was made for an earlier app of the name
-        // with other options, and is not the instance of this one.
+        // AppIdentity.firstOf), or a core changed the options of the app
+        // object it keeps: it was made for an earlier app of the name with
+        // other options, and is not the instance of this one.
         existing._retire();
       }
     }
@@ -272,6 +281,10 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   /// instance without an app, which has no client.
   final AppIdentity? _identity;
 
+  /// The options its client was built from, read once when it was made: the
+  /// app object can be one a core changes later. Null with [_identity].
+  final FirebaseOptions? _options;
+
   /// Takes this instance out of the instances by name, when it is the one
   /// there.
   void _unpublish() {
@@ -294,7 +307,10 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
     return true;
   }
 
+  /// Retires this instance whatever its identity says, and ends the
+  /// identity: [client] throws `no-app` from now on.
   void _retire() {
+    _identity?.end();
     _unpublish();
     _client?.dispose().ignore();
   }
