@@ -1,3 +1,10 @@
+## (unreleased)
+
+- `estimateSerializedNodeSize` estimates an unresolved server value (`{'.sv': ...}`) as 8 bytes, like a number,
+  instead of throwing `ArgumentError`, as Android does (4ce359b19). Such a value reaches the server cache only from
+  a faulty server or a damaged cache; the listen's compound-hash check and the SQLite cache's row split no longer
+  fail on it. Estimates of other data are unchanged.
+
 ## 0.3.1
 
 - Requires _firebase_transport_dart ^0.1.5.

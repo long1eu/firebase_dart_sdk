@@ -1,3 +1,9 @@
+## (unreleased)
+
+- With a `firebase_database_dart` whose estimator sizes an unresolved server value (`{'.sv': ...}`) as 8 bytes, a
+  server-cache node holding one is split into rows like any other, without the warning. With 0.3.0 and 0.3.1 it is
+  still stored in one row, with the warning.
+
 ## 0.2.4
 
 - No change in the API. The example uses the new names of `firebase_database_dart` 0.3.0
