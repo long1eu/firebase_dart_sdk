@@ -42,11 +42,13 @@ void main() {
   });
   test('startsWith_getNonStringValue_isError', () {
     final expr = startsWith(constant(42), constant("search"));
-    assertEvaluatesToError(evaluate(expr), "startsWith(42, \"search\")");
+    // Android expects an error here; the Enterprise edition emulator (v1.23.0) returns false for an argument that is not a string.
+    assertEvaluatesTo(evaluate(expr), false, "startsWith(42, \"search\")");
   });
   test('startsWith_getNonStringPrefix_isError', () {
     final expr = startsWith(constant("search"), constant(42));
-    assertEvaluatesToError(evaluate(expr), "startsWith(\"search\", 42)");
+    // Android expects an error here; the Enterprise edition emulator (v1.23.0) returns false for an argument that is not a string.
+    assertEvaluatesTo(evaluate(expr), false, "startsWith(\"search\", 42)");
   });
   test('startsWith_emptyInputs_returnsTrue', () {
     final expr = startsWith(constant(""), constant(""));

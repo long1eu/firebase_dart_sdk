@@ -60,7 +60,8 @@ _Function _inequality(bool Function(int order) test) =>
       return order != null && test(order);
     });
 
-/// `equal_any(value, list)` and its negation.
+/// `equal_any(value, list)` and its negation. A list that is not an array
+/// contains nothing.
 _Function _equalAny({required bool negate}) {
   return (_Call call) {
     if (call.length != 2) {
@@ -75,7 +76,7 @@ _Function _equalAny({required bool negate}) {
     if (_isNull(listValue)) {
       return _null;
     } else if (listValue is! ArrayValue) {
-      return _error;
+      return _bool(negate);
     }
     final FieldValue? search = value.value;
     final bool found =

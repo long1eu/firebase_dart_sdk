@@ -56,7 +56,7 @@
 {"expression":"multiply(Field(big), Constant(2))","result":"ERROR"}
 {"expression":"subtract(Field(min), Constant(1))","result":"ERROR"}
 {"expression":"multiply(Field(big), Constant(2.0))","result":"GQAAAAAAAPBD"}
-{"expression":"divide(Field(min), Constant(-1))","result":"EICAgICAgICAgAE="}
+{"expression":"divide(Field(min), Constant(-1))","result":"ERROR"}
 {"expression":"abs(Field(min))","result":"ERROR"}
 {"expression":"mod(Field(min), Constant(-1))","result":"EAA="}
 {"expression":"divide(Field(i), Constant(2))","result":"EAM="}
@@ -325,7 +325,7 @@
 {"expression":"round(Field(min), Constant(-1))","result":"EAA="}
 {"expression":"round(Constant(1.5), Constant(9223372036854775807))","result":"GQAAAAAAAPg/"}
 {"expression":"round(Constant(1.5), Constant(-9223372036854775807))","result":"GQAAAAAAAAAA"}
-{"expression":"ln(Constant(NaN))","result":"ERROR"}
+{"expression":"ln(Constant(NaN))","result":"GQAAAAAAAPh/"}
 {"expression":"log10(Constant(NaN))","result":"GQAAAAAAAPh/"}
 {"expression":"exp(Constant(NaN))","result":"GQAAAAAAAPh/"}
 {"expression":"sqrt(Constant(NaN))","result":"GQAAAAAAAPh/"}
@@ -582,7 +582,7 @@
 {"expression":"equal_any(Field(n), Instance of '_ListOfExpressions')","result":"CAE="}
 {"expression":"equal_any(Field(missing), Instance of '_ListOfExpressions')","result":"CAA="}
 {"expression":"equal_any(Field(i), Field(n))","result":"WAA="}
-{"expression":"equal_any(Field(i), Field(s))","result":"ERROR"}
+{"expression":"equal_any(Field(i), Field(s))","result":"CAA="}
 {"expression":"not_equal_any(Field(i), Instance of '_ListOfExpressions')","result":"CAE="}
 {"expression":"not_equal_any(Field(i), Instance of '_ListOfExpressions')","result":"CAE="}
 {"expression":"not_equal_any(Field(n), Instance of '_ListOfExpressions')","result":"CAE="}
@@ -892,7 +892,7 @@
 {"expression":"string_concat(Field(s), Constant(1))","result":"ERROR"}
 {"expression":"string_concat(Field(s), Constant(null))","result":"WAA="}
 {"expression":"starts_with(Field(s), Constant(hé))","result":"CAE="}
-{"expression":"starts_with(Field(s), Constant(1))","result":"ERROR"}
+{"expression":"starts_with(Field(s), Constant(1))","result":"CAA="}
 {"expression":"starts_with(Field(s), Field(n))","result":"WAA="}
 {"expression":"starts_with(Field(s), Constant())","result":"CAE="}
 {"expression":"ends_with(Field(s), Constant(ld))","result":"CAE="}
@@ -900,13 +900,13 @@
 {"expression":"string_contains(Field(s), Constant(lo w))","result":"CAE="}
 {"expression":"string_contains(Field(s), Constant())","result":"CAE="}
 {"expression":"string_contains(Field(s), Constant(zz))","result":"CAA="}
-{"expression":"starts_with(Field(b), Field(b))","result":"ERROR"}
+{"expression":"starts_with(Field(b), Field(b))","result":"CAA="}
 {"expression":"like(Field(s), Constant(h%w_rld))","result":"CAE="}
 {"expression":"like(Constant(50%), Constant(50\\%))","result":"CAE="}
 {"expression":"like(Constant(a), Constant(a\\))","result":"ERROR"}
 {"expression":"like(Field(s), Constant(H%))","result":"CAA="}
-{"expression":"like(Constant(a b), Constant(a%b))","result":"CAA="}
-{"expression":"like(Constant(a b), Constant(a_b))","result":"CAA="}
+{"expression":"like(Constant(a b), Constant(a%b))","result":"CAE="}
+{"expression":"like(Constant(a b), Constant(a_b))","result":"CAE="}
 {"expression":"like(Constant(a.c), Constant(a.c))","result":"CAE="}
 {"expression":"like(Constant(abc), Constant(a.c))","result":"CAA="}
 {"expression":"like(Field(s), Constant(%))","result":"CAE="}
@@ -1215,7 +1215,7 @@
 {"expression":"array_contains(Field(arr), Constant(1.0))","result":"CAE="}
 {"expression":"array_contains(Field(arr), Constant(null))","result":"CAE="}
 {"expression":"array_contains(Field(arr), Field(missing))","result":"CAA="}
-{"expression":"array_contains(Field(s), Constant(1))","result":"ERROR"}
+{"expression":"array_contains(Field(s), Constant(1))","result":"CAA="}
 {"expression":"array_contains(Field(n), Constant(1))","result":"WAA="}
 {"expression":"array_contains(Field(arr), Field(nan))","result":"CAA="}
 {"expression":"array_contains_any(Field(arr), Instance of '_ListOfExpressions')","result":"CAE="}
@@ -1282,7 +1282,7 @@
 {"expression":"array_transform(Field(nums), Constant(element), Constant(index), add(Variable(element), Variable(index)))","result":"SgwKAhADCgIQAgoCEAQ="}
 {"expression":"array_transform(Field(arr), Constant(element), add(Variable(element), Constant(1)))","result":"ERROR"}
 {"expression":"array_transform(Field(arr), Constant(element), type(Variable(element)))","result":"SjQKCIoBBWludDY0CgiKAQVpbnQ2NAoJigEGc3RyaW5nCgeKAQRudWxsCgqKAQdmbG9hdDY0"}
-{"expression":"array_transform(Field(arr), Constant(element), Field(missing))","result":"REJECTED"}
+{"expression":"array_transform(Field(arr), Constant(element), Field(missing))","result":"ShQKAlgACgJYAAoCWAAKAlgACgJYAA=="}
 {"expression":"array_transform(Field(n), Constant(element), Variable(element))","result":"WAA="}
 {"expression":"map_get(Field(m), Constant(k))","result":"EAE="}
 {"expression":"map_get(Field(m), Constant(zz))","result":"UNSET"}
@@ -1721,12 +1721,12 @@
 {"expression":"equal_any(Constant(null), Constant([3, a, null, 1.5]))","result":"CAE="}
 {"expression":"equal_any(Constant(null), Constant(null))","result":"WAA="}
 {"expression":"equal_any(Constant(null), Field(zz))","result":"WAA="}
-{"expression":"equal_any(Constant(null), Constant({a: 1}))","result":"ERROR"}
+{"expression":"equal_any(Constant(null), Constant({a: 1}))","result":"CAA="}
 {"expression":"equal_any(Constant(null), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"equal_any(Field(zz), Constant([3, a, null, 1.5]))","result":"CAA="}
 {"expression":"equal_any(Field(zz), Constant(null))","result":"WAA="}
 {"expression":"equal_any(Field(zz), Field(zz))","result":"WAA="}
-{"expression":"equal_any(Field(zz), Constant({a: 1}))","result":"ERROR"}
+{"expression":"equal_any(Field(zz), Constant({a: 1}))","result":"CAA="}
 {"expression":"equal_any(Field(zz), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"equal_any(divide(Constant(1), Constant(0)), Constant([3, a, null, 1.5]))","result":"ERROR"}
 {"expression":"equal_any(divide(Constant(1), Constant(0)), Constant(null))","result":"ERROR"}
@@ -1734,18 +1734,18 @@
 {"expression":"equal_any(divide(Constant(1), Constant(0)), Constant({a: 1}))","result":"ERROR"}
 {"expression":"equal_any(Constant(7), Constant(null))","result":"WAA="}
 {"expression":"equal_any(Constant(7), Field(zz))","result":"WAA="}
-{"expression":"equal_any(Constant(7), Constant({a: 1}))","result":"ERROR"}
+{"expression":"equal_any(Constant(7), Constant({a: 1}))","result":"CAA="}
 {"expression":"equal_any(Constant(7), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"not_equal_any(Constant(7), Constant([3, a, null, 1.5]))","result":"CAE="}
 {"expression":"not_equal_any(Constant(null), Constant([3, a, null, 1.5]))","result":"CAA="}
 {"expression":"not_equal_any(Constant(null), Constant(null))","result":"WAA="}
 {"expression":"not_equal_any(Constant(null), Field(zz))","result":"WAA="}
-{"expression":"not_equal_any(Constant(null), Constant({a: 1}))","result":"ERROR"}
+{"expression":"not_equal_any(Constant(null), Constant({a: 1}))","result":"CAE="}
 {"expression":"not_equal_any(Constant(null), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"not_equal_any(Field(zz), Constant([3, a, null, 1.5]))","result":"CAE="}
 {"expression":"not_equal_any(Field(zz), Constant(null))","result":"WAA="}
 {"expression":"not_equal_any(Field(zz), Field(zz))","result":"WAA="}
-{"expression":"not_equal_any(Field(zz), Constant({a: 1}))","result":"ERROR"}
+{"expression":"not_equal_any(Field(zz), Constant({a: 1}))","result":"CAE="}
 {"expression":"not_equal_any(Field(zz), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"not_equal_any(divide(Constant(1), Constant(0)), Constant([3, a, null, 1.5]))","result":"ERROR"}
 {"expression":"not_equal_any(divide(Constant(1), Constant(0)), Constant(null))","result":"ERROR"}
@@ -1753,7 +1753,7 @@
 {"expression":"not_equal_any(divide(Constant(1), Constant(0)), Constant({a: 1}))","result":"ERROR"}
 {"expression":"not_equal_any(Constant(7), Constant(null))","result":"WAA="}
 {"expression":"not_equal_any(Constant(7), Field(zz))","result":"WAA="}
-{"expression":"not_equal_any(Constant(7), Constant({a: 1}))","result":"ERROR"}
+{"expression":"not_equal_any(Constant(7), Constant({a: 1}))","result":"CAE="}
 {"expression":"not_equal_any(Constant(7), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"and(Constant(true), Constant(true))","result":"CAE="}
 {"expression":"and(Constant(null), Constant(true))","result":"WAA="}
@@ -1795,7 +1795,7 @@
 {"expression":"or(Constant(7), Field(zz))","result":"ERROR"}
 {"expression":"or(Constant(7), Constant(7))","result":"ERROR"}
 {"expression":"or(Constant(7), divide(Constant(1), Constant(0)))","result":"ERROR"}
-{"expression":"or(divide(Constant(1), Constant(0)), Constant(true))","result":"ERROR"}
+{"expression":"or(divide(Constant(1), Constant(0)), Constant(true))","result":"CAE="}
 {"expression":"or(divide(Constant(1), Constant(0)), Constant(null))","result":"ERROR"}
 {"expression":"or(divide(Constant(1), Constant(0)), Field(zz))","result":"ERROR"}
 {"expression":"or(divide(Constant(1), Constant(0)), Constant(7))","result":"ERROR"}
@@ -1819,7 +1819,7 @@
 {"expression":"nor(Constant(7), Field(zz))","result":"ERROR"}
 {"expression":"nor(Constant(7), Constant(7))","result":"ERROR"}
 {"expression":"nor(Constant(7), divide(Constant(1), Constant(0)))","result":"ERROR"}
-{"expression":"nor(divide(Constant(1), Constant(0)), Constant(true))","result":"ERROR"}
+{"expression":"nor(divide(Constant(1), Constant(0)), Constant(true))","result":"CAA="}
 {"expression":"nor(divide(Constant(1), Constant(0)), Constant(null))","result":"ERROR"}
 {"expression":"nor(divide(Constant(1), Constant(0)), Field(zz))","result":"ERROR"}
 {"expression":"nor(divide(Constant(1), Constant(0)), Constant(7))","result":"ERROR"}
@@ -2730,17 +2730,17 @@
 {"expression":"starts_with(Constant(null), Constant(abab))","result":"WAA="}
 {"expression":"starts_with(Constant(null), Constant(null))","result":"WAA="}
 {"expression":"starts_with(Constant(null), Field(zz))","result":"WAA="}
-{"expression":"starts_with(Constant(null), Constant(7))","result":"ERROR"}
+{"expression":"starts_with(Constant(null), Constant(7))","result":"WAA="}
 {"expression":"starts_with(Constant(null), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"starts_with(Field(zz), Constant(abab))","result":"WAA="}
 {"expression":"starts_with(Field(zz), Constant(null))","result":"WAA="}
 {"expression":"starts_with(Field(zz), Field(zz))","result":"WAA="}
-{"expression":"starts_with(Field(zz), Constant(7))","result":"ERROR"}
+{"expression":"starts_with(Field(zz), Constant(7))","result":"WAA="}
 {"expression":"starts_with(Field(zz), divide(Constant(1), Constant(0)))","result":"ERROR"}
-{"expression":"starts_with(Constant(7), Constant(abab))","result":"ERROR"}
-{"expression":"starts_with(Constant(7), Constant(null))","result":"ERROR"}
-{"expression":"starts_with(Constant(7), Field(zz))","result":"ERROR"}
-{"expression":"starts_with(Constant(7), Constant(7))","result":"ERROR"}
+{"expression":"starts_with(Constant(7), Constant(abab))","result":"CAA="}
+{"expression":"starts_with(Constant(7), Constant(null))","result":"WAA="}
+{"expression":"starts_with(Constant(7), Field(zz))","result":"WAA="}
+{"expression":"starts_with(Constant(7), Constant(7))","result":"CAA="}
 {"expression":"starts_with(Constant(7), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"starts_with(divide(Constant(1), Constant(0)), Constant(abab))","result":"ERROR"}
 {"expression":"starts_with(divide(Constant(1), Constant(0)), Constant(null))","result":"ERROR"}
@@ -2748,23 +2748,23 @@
 {"expression":"starts_with(divide(Constant(1), Constant(0)), Constant(7))","result":"ERROR"}
 {"expression":"starts_with(Constant(abab), Constant(null))","result":"WAA="}
 {"expression":"starts_with(Constant(abab), Field(zz))","result":"WAA="}
-{"expression":"starts_with(Constant(abab), Constant(7))","result":"ERROR"}
+{"expression":"starts_with(Constant(abab), Constant(7))","result":"CAA="}
 {"expression":"starts_with(Constant(abab), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"ends_with(Constant(abab), Constant(abab))","result":"CAE="}
 {"expression":"ends_with(Constant(null), Constant(abab))","result":"WAA="}
 {"expression":"ends_with(Constant(null), Constant(null))","result":"WAA="}
 {"expression":"ends_with(Constant(null), Field(zz))","result":"WAA="}
-{"expression":"ends_with(Constant(null), Constant(7))","result":"ERROR"}
+{"expression":"ends_with(Constant(null), Constant(7))","result":"WAA="}
 {"expression":"ends_with(Constant(null), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"ends_with(Field(zz), Constant(abab))","result":"WAA="}
 {"expression":"ends_with(Field(zz), Constant(null))","result":"WAA="}
 {"expression":"ends_with(Field(zz), Field(zz))","result":"WAA="}
-{"expression":"ends_with(Field(zz), Constant(7))","result":"ERROR"}
+{"expression":"ends_with(Field(zz), Constant(7))","result":"WAA="}
 {"expression":"ends_with(Field(zz), divide(Constant(1), Constant(0)))","result":"ERROR"}
-{"expression":"ends_with(Constant(7), Constant(abab))","result":"ERROR"}
-{"expression":"ends_with(Constant(7), Constant(null))","result":"ERROR"}
-{"expression":"ends_with(Constant(7), Field(zz))","result":"ERROR"}
-{"expression":"ends_with(Constant(7), Constant(7))","result":"ERROR"}
+{"expression":"ends_with(Constant(7), Constant(abab))","result":"CAA="}
+{"expression":"ends_with(Constant(7), Constant(null))","result":"WAA="}
+{"expression":"ends_with(Constant(7), Field(zz))","result":"WAA="}
+{"expression":"ends_with(Constant(7), Constant(7))","result":"CAA="}
 {"expression":"ends_with(Constant(7), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"ends_with(divide(Constant(1), Constant(0)), Constant(abab))","result":"ERROR"}
 {"expression":"ends_with(divide(Constant(1), Constant(0)), Constant(null))","result":"ERROR"}
@@ -2772,23 +2772,23 @@
 {"expression":"ends_with(divide(Constant(1), Constant(0)), Constant(7))","result":"ERROR"}
 {"expression":"ends_with(Constant(abab), Constant(null))","result":"WAA="}
 {"expression":"ends_with(Constant(abab), Field(zz))","result":"WAA="}
-{"expression":"ends_with(Constant(abab), Constant(7))","result":"ERROR"}
+{"expression":"ends_with(Constant(abab), Constant(7))","result":"CAA="}
 {"expression":"ends_with(Constant(abab), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"string_contains(Constant(abab), Constant(abab))","result":"CAE="}
 {"expression":"string_contains(Constant(null), Constant(abab))","result":"WAA="}
 {"expression":"string_contains(Constant(null), Constant(null))","result":"WAA="}
 {"expression":"string_contains(Constant(null), Field(zz))","result":"WAA="}
-{"expression":"string_contains(Constant(null), Constant(7))","result":"ERROR"}
+{"expression":"string_contains(Constant(null), Constant(7))","result":"WAA="}
 {"expression":"string_contains(Constant(null), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"string_contains(Field(zz), Constant(abab))","result":"WAA="}
 {"expression":"string_contains(Field(zz), Constant(null))","result":"WAA="}
 {"expression":"string_contains(Field(zz), Field(zz))","result":"WAA="}
-{"expression":"string_contains(Field(zz), Constant(7))","result":"ERROR"}
+{"expression":"string_contains(Field(zz), Constant(7))","result":"WAA="}
 {"expression":"string_contains(Field(zz), divide(Constant(1), Constant(0)))","result":"ERROR"}
-{"expression":"string_contains(Constant(7), Constant(abab))","result":"ERROR"}
-{"expression":"string_contains(Constant(7), Constant(null))","result":"ERROR"}
-{"expression":"string_contains(Constant(7), Field(zz))","result":"ERROR"}
-{"expression":"string_contains(Constant(7), Constant(7))","result":"ERROR"}
+{"expression":"string_contains(Constant(7), Constant(abab))","result":"CAA="}
+{"expression":"string_contains(Constant(7), Constant(null))","result":"WAA="}
+{"expression":"string_contains(Constant(7), Field(zz))","result":"WAA="}
+{"expression":"string_contains(Constant(7), Constant(7))","result":"CAA="}
 {"expression":"string_contains(Constant(7), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"string_contains(divide(Constant(1), Constant(0)), Constant(abab))","result":"ERROR"}
 {"expression":"string_contains(divide(Constant(1), Constant(0)), Constant(null))","result":"ERROR"}
@@ -2796,22 +2796,22 @@
 {"expression":"string_contains(divide(Constant(1), Constant(0)), Constant(7))","result":"ERROR"}
 {"expression":"string_contains(Constant(abab), Constant(null))","result":"WAA="}
 {"expression":"string_contains(Constant(abab), Field(zz))","result":"WAA="}
-{"expression":"string_contains(Constant(abab), Constant(7))","result":"ERROR"}
+{"expression":"string_contains(Constant(abab), Constant(7))","result":"CAA="}
 {"expression":"string_contains(Constant(abab), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"like(Constant(abab), Constant(a%))","result":"CAE="}
 {"expression":"like(Constant(null), Constant(a%))","result":"WAA="}
 {"expression":"like(Field(zz), Constant(a%))","result":"WAA="}
-{"expression":"like(Constant(7), Constant(a%))","result":"ERROR"}
+{"expression":"like(Constant(7), Constant(a%))","result":"CAA="}
 {"expression":"like(divide(Constant(1), Constant(0)), Constant(a%))","result":"ERROR"}
 {"expression":"regex_contains(Constant(abab), Constant(a))","result":"CAE="}
 {"expression":"regex_contains(Constant(null), Constant(a))","result":"WAA="}
 {"expression":"regex_contains(Field(zz), Constant(a))","result":"WAA="}
-{"expression":"regex_contains(Constant(7), Constant(a))","result":"ERROR"}
+{"expression":"regex_contains(Constant(7), Constant(a))","result":"CAA="}
 {"expression":"regex_contains(divide(Constant(1), Constant(0)), Constant(a))","result":"ERROR"}
 {"expression":"regex_match(Constant(abab), Constant(a))","result":"CAA="}
 {"expression":"regex_match(Constant(null), Constant(a))","result":"WAA="}
 {"expression":"regex_match(Field(zz), Constant(a))","result":"WAA="}
-{"expression":"regex_match(Constant(7), Constant(a))","result":"ERROR"}
+{"expression":"regex_match(Constant(7), Constant(a))","result":"CAA="}
 {"expression":"regex_match(divide(Constant(1), Constant(0)), Constant(a))","result":"ERROR"}
 {"expression":"regex_find(Constant(abab), Constant(a))","result":"igEBYQ=="}
 {"expression":"regex_find(Constant(null), Constant(a))","result":"WAA="}
@@ -3049,9 +3049,9 @@
 {"expression":"array_contains(Field(zz), Constant(null))","result":"WAA="}
 {"expression":"array_contains(Field(zz), Field(zz))","result":"WAA="}
 {"expression":"array_contains(Field(zz), divide(Constant(1), Constant(0)))","result":"ERROR"}
-{"expression":"array_contains(Constant({a: 1}), Constant(7))","result":"ERROR"}
-{"expression":"array_contains(Constant({a: 1}), Constant(null))","result":"ERROR"}
-{"expression":"array_contains(Constant({a: 1}), Field(zz))","result":"ERROR"}
+{"expression":"array_contains(Constant({a: 1}), Constant(7))","result":"CAA="}
+{"expression":"array_contains(Constant({a: 1}), Constant(null))","result":"CAA="}
+{"expression":"array_contains(Constant({a: 1}), Field(zz))","result":"CAA="}
 {"expression":"array_contains(Constant({a: 1}), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"array_contains(divide(Constant(1), Constant(0)), Constant(7))","result":"ERROR"}
 {"expression":"array_contains(divide(Constant(1), Constant(0)), Constant(null))","result":"ERROR"}
@@ -3063,17 +3063,17 @@
 {"expression":"array_contains_any(Constant(null), Constant([3, a, null, 1.5]))","result":"WAA="}
 {"expression":"array_contains_any(Constant(null), Constant(null))","result":"WAA="}
 {"expression":"array_contains_any(Constant(null), Field(zz))","result":"WAA="}
-{"expression":"array_contains_any(Constant(null), Constant({a: 1}))","result":"ERROR"}
+{"expression":"array_contains_any(Constant(null), Constant({a: 1}))","result":"WAA="}
 {"expression":"array_contains_any(Constant(null), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"array_contains_any(Field(zz), Constant([3, a, null, 1.5]))","result":"WAA="}
 {"expression":"array_contains_any(Field(zz), Constant(null))","result":"WAA="}
 {"expression":"array_contains_any(Field(zz), Field(zz))","result":"WAA="}
-{"expression":"array_contains_any(Field(zz), Constant({a: 1}))","result":"ERROR"}
+{"expression":"array_contains_any(Field(zz), Constant({a: 1}))","result":"WAA="}
 {"expression":"array_contains_any(Field(zz), divide(Constant(1), Constant(0)))","result":"ERROR"}
-{"expression":"array_contains_any(Constant({a: 1}), Constant([3, a, null, 1.5]))","result":"ERROR"}
-{"expression":"array_contains_any(Constant({a: 1}), Constant(null))","result":"ERROR"}
-{"expression":"array_contains_any(Constant({a: 1}), Field(zz))","result":"ERROR"}
-{"expression":"array_contains_any(Constant({a: 1}), Constant({a: 1}))","result":"ERROR"}
+{"expression":"array_contains_any(Constant({a: 1}), Constant([3, a, null, 1.5]))","result":"CAA="}
+{"expression":"array_contains_any(Constant({a: 1}), Constant(null))","result":"WAA="}
+{"expression":"array_contains_any(Constant({a: 1}), Field(zz))","result":"WAA="}
+{"expression":"array_contains_any(Constant({a: 1}), Constant({a: 1}))","result":"CAA="}
 {"expression":"array_contains_any(Constant({a: 1}), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"array_contains_any(divide(Constant(1), Constant(0)), Constant([3, a, null, 1.5]))","result":"ERROR"}
 {"expression":"array_contains_any(divide(Constant(1), Constant(0)), Constant(null))","result":"ERROR"}
@@ -3081,23 +3081,23 @@
 {"expression":"array_contains_any(divide(Constant(1), Constant(0)), Constant({a: 1}))","result":"ERROR"}
 {"expression":"array_contains_any(Constant([3, a, null, 1.5]), Constant(null))","result":"WAA="}
 {"expression":"array_contains_any(Constant([3, a, null, 1.5]), Field(zz))","result":"WAA="}
-{"expression":"array_contains_any(Constant([3, a, null, 1.5]), Constant({a: 1}))","result":"ERROR"}
+{"expression":"array_contains_any(Constant([3, a, null, 1.5]), Constant({a: 1}))","result":"CAA="}
 {"expression":"array_contains_any(Constant([3, a, null, 1.5]), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"array_contains_all(Constant([3, a, null, 1.5]), Constant([3, a, null, 1.5]))","result":"CAE="}
 {"expression":"array_contains_all(Constant(null), Constant([3, a, null, 1.5]))","result":"WAA="}
 {"expression":"array_contains_all(Constant(null), Constant(null))","result":"WAA="}
 {"expression":"array_contains_all(Constant(null), Field(zz))","result":"WAA="}
-{"expression":"array_contains_all(Constant(null), Constant({a: 1}))","result":"ERROR"}
+{"expression":"array_contains_all(Constant(null), Constant({a: 1}))","result":"WAA="}
 {"expression":"array_contains_all(Constant(null), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"array_contains_all(Field(zz), Constant([3, a, null, 1.5]))","result":"WAA="}
 {"expression":"array_contains_all(Field(zz), Constant(null))","result":"WAA="}
 {"expression":"array_contains_all(Field(zz), Field(zz))","result":"WAA="}
-{"expression":"array_contains_all(Field(zz), Constant({a: 1}))","result":"ERROR"}
+{"expression":"array_contains_all(Field(zz), Constant({a: 1}))","result":"WAA="}
 {"expression":"array_contains_all(Field(zz), divide(Constant(1), Constant(0)))","result":"ERROR"}
-{"expression":"array_contains_all(Constant({a: 1}), Constant([3, a, null, 1.5]))","result":"ERROR"}
-{"expression":"array_contains_all(Constant({a: 1}), Constant(null))","result":"ERROR"}
-{"expression":"array_contains_all(Constant({a: 1}), Field(zz))","result":"ERROR"}
-{"expression":"array_contains_all(Constant({a: 1}), Constant({a: 1}))","result":"ERROR"}
+{"expression":"array_contains_all(Constant({a: 1}), Constant([3, a, null, 1.5]))","result":"CAA="}
+{"expression":"array_contains_all(Constant({a: 1}), Constant(null))","result":"WAA="}
+{"expression":"array_contains_all(Constant({a: 1}), Field(zz))","result":"WAA="}
+{"expression":"array_contains_all(Constant({a: 1}), Constant({a: 1}))","result":"CAA="}
 {"expression":"array_contains_all(Constant({a: 1}), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"array_contains_all(divide(Constant(1), Constant(0)), Constant([3, a, null, 1.5]))","result":"ERROR"}
 {"expression":"array_contains_all(divide(Constant(1), Constant(0)), Constant(null))","result":"ERROR"}
@@ -3105,7 +3105,7 @@
 {"expression":"array_contains_all(divide(Constant(1), Constant(0)), Constant({a: 1}))","result":"ERROR"}
 {"expression":"array_contains_all(Constant([3, a, null, 1.5]), Constant(null))","result":"WAA="}
 {"expression":"array_contains_all(Constant([3, a, null, 1.5]), Field(zz))","result":"WAA="}
-{"expression":"array_contains_all(Constant([3, a, null, 1.5]), Constant({a: 1}))","result":"ERROR"}
+{"expression":"array_contains_all(Constant([3, a, null, 1.5]), Constant({a: 1}))","result":"CAA="}
 {"expression":"array_contains_all(Constant([3, a, null, 1.5]), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"array_reverse(Constant([3, a, null, 1.5]))","result":"ShkKCRkAAAAAAAD4PwoCWAAKBIoBAWEKAhAD"}
 {"expression":"array_reverse(Constant(null))","result":"WAA="}

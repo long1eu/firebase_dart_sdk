@@ -18,20 +18,20 @@
 //         dart test test/integration_enterprise/pipeline_surface_test.dart
 //
 // Covers pipelines in a read-only transaction, arraySum, log10, mapSet with
-// several pairs and the explain options. The emulator (v1.22.0) does not
-// support the rest, which is only checked for its encoding in
-// test/unit/firebase/firestore/pipeline/pipeline_surface_test.dart:
-// add_window_fields ("Unsupported stage"), search, document_matches and score
-// ("does not exist", or an internal error for a search with another
-// condition), and it ignores explain options. The last group records those
-// answers, so that a newer emulator that supports them shows up as a failure.
+// several pairs, add_window_fields and the explain options. The emulator
+// (v1.23.0) does not support the rest, which is only checked for its encoding
+// in test/unit/firebase/firestore/pipeline/pipeline_surface_test.dart:
+// search, document_matches and score ("does not exist", or an internal error
+// for a search with another condition), and it ignores explain options. The
+// last group records those answers, so that a newer emulator that supports
+// them shows up as a failure.
 // Everything is skipped, with a reason, when the variable is not set.
 //
 // Against a real Enterprise edition database
 // (IntegrationTestUtil.enterpriseUsesRealProject) the explain options are
 // checked for an explanation, and the group that pins the emulator's answers
-// is skipped: android_pipeline_window_test.dart and
-// android_pipeline_search_test.dart run those stages against the backend.
+// is skipped: android_pipeline_search_test.dart runs those stages against the
+// backend.
 
 import 'package:cloud_firestore_dart/cloud_firestore_dart.dart';
 import 'package:cloud_firestore_dart/pipelines.dart';
@@ -199,6 +199,22 @@ void main() {
         expect(pipelineResultEqual(first[0], second[0]), isTrue);
         expect(pipelineResultEqual(first[0], second[1]), isFalse);
       }, skip: skip);
+
+      test('addWindowFields ranks and sums over the sort', () async {
+        // Unsupported by emulators before v1.23.0 (firebase-tools 16).
+        final PipelineSnapshot snapshot = await source()
+            .addWindowFields(
+              WindowSpec(sort: <Ordering>[field('n').ascending()]),
+              <Object>[rank().as('rank'), field('n').sum().as('total')],
+            )
+            .select(<Object>['n', 'rank', 'total'])
+            .sort(<Ordering>[field('n').ascending()])
+            .execute();
+        expect(rows(snapshot), <Map<String, Object?>>[
+          <String, Object?>{'n': 1, 'rank': 1, 'total': 1},
+          <String, Object?>{'n': 2, 'rank': 2, 'total': 3},
+        ]);
+      }, skip: skip);
     });
 
     group('explain options', () {
@@ -250,16 +266,6 @@ void main() {
         'run these stages against the backend',
       ),
       () {
-        test('add_window_fields is an unsupported stage', () async {
-          await expectLater(
-            source().addWindowFields(
-              WindowSpec(sort: <Ordering>[field('n').ascending()]),
-              <Object>[rank().as('rank'), field('n').sum().as('total')],
-            ).execute(),
-            failsWith(FirestoreErrorCode.invalidArgument, 'add_window_fields'),
-          );
-        }, skip: skip);
-
         test('search, document_matches and score do not exist', () async {
           await expectLater(
             source().search('waffles').execute(),

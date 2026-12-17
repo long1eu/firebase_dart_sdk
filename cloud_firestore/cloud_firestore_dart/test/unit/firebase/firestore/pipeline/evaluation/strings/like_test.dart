@@ -41,11 +41,13 @@ void main() {
   });
   test('like_getNonStringLike_isError', () {
     final expr = like(constant(42), constant("search"));
-    assertEvaluatesToError(evaluate(expr), "like(42, \"search\")");
+    // Android expects an error here; the Enterprise edition emulator (v1.23.0) returns false for an argument that is not a string.
+    assertEvaluatesTo(evaluate(expr), false, "like(42, \"search\")");
   });
   test('like_getNonStringValue_isError', () {
     final expr = like(constant("ear"), constant(42));
-    assertEvaluatesToError(evaluate(expr), "like(\"ear\", 42)");
+    // Android expects an error here; the Enterprise edition emulator (v1.23.0) returns false for an argument that is not a string.
+    assertEvaluatesTo(evaluate(expr), false, "like(\"ear\", 42)");
   });
   test('like_getStaticLike', () {
     final expr = like(constant("yummy food"), constant("%food"));

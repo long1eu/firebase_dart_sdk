@@ -47,19 +47,35 @@ EvaluateResult _arrayLength(_Call call) => _strict(
   (List<FieldValue> v) => _int(_elements(v[0]).length),
 );
 
-EvaluateResult _arrayContains(_Call call) =>
-    _onArray(call, 2, (List<FieldValue> array, List<EvaluateResult> others) {
-      final FieldValue? search = others[0].value;
-      return _bool(
-        search != null && array.any((FieldValue e) => _valuesEqual(e, search)),
-      );
-    });
+/// `array_contains`: null for a null array, false for a value that is not an
+/// array (whatever the element searched for is).
+EvaluateResult _arrayContains(_Call call) {
+  if (call.length != 2) {
+    return _error;
+  }
+  final List<EvaluateResult> results = call.evalAll();
+  if (results.any((EvaluateResult r) => r.isError)) {
+    return _error;
+  }
+  final FieldValue? array = results[0].value;
+  if (_isNull(array)) {
+    return _null;
+  } else if (array is! ArrayValue) {
+    return _bool(false);
+  }
+  final FieldValue? search = results[1].value;
+  return _bool(
+    search != null &&
+        _elements(array).any((FieldValue e) => _valuesEqual(e, search)),
+  );
+}
 
-/// `array_contains_any` and `array_contains_all`.
+/// `array_contains_any` and `array_contains_all`: an argument that is not an
+/// array makes them false ([_predicate]).
 _Function _arrayContainsList({required bool all}) {
-  return (_Call call) => _strict(
+  return (_Call call) => _predicate(
     call,
-    <bool Function(FieldValue)?>[_isArray, _isArray],
+    <bool Function(FieldValue)>[_isArray, _isArray],
     (List<FieldValue> v) {
       final List<FieldValue> array = _elements(v[0]);
       bool contains(FieldValue search) =>

@@ -29,7 +29,7 @@
 @TestOn('vm')
 library;
 
-import 'package:test/test.dart' show TestOn, expect, test;
+import 'package:test/test.dart' show TestOn, test;
 
 import 'realtime_pipeline_test_util.dart';
 
@@ -310,11 +310,11 @@ void main() {
         .collection('users')
         .where(arrayContains(field('age'), constant(double.nan)));
 
-    // Android: no documents (its realtime `where` drops the error of
-    // array_contains over a value that is not an array). The backend fails
-    // the whole pipeline instead (array_contains(Field(s), 1) is an error
-    // on the Enterprise edition emulator, see emulator_results.golden.jsonl).
-    expect(() => runPipeline(pipeline, documents), failsThePipeline);
+    // array_contains over a value that is not an array is false (Enterprise
+    // edition emulator v1.23.0, see emulator_results.golden.jsonl; earlier
+    // emulators failed the pipeline), so no documents, as on Android.
+    final result = runPipeline(pipeline, documents);
+    assertThat(result).isEmpty();
   });
 
   test('arrayContainsAny with Nan', () {

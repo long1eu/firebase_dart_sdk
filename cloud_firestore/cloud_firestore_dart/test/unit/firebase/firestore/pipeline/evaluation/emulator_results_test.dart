@@ -28,6 +28,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/pipeline/evaluation/
 import 'package:test/test.dart';
 
 import '../../../../../util/pipeline_evaluation_cases.dart';
+import '../../../../../util/pipeline_known_differences.dart';
 import '../../../../../util/property_pipeline.dart';
 
 void main() {
@@ -87,7 +88,14 @@ void main() {
                 actual.isUnset == expected.isUnset &&
                 a == null &&
                 e == null;
-      if (!same) {
+      if (!same &&
+          knownDifference(
+                description,
+                '',
+                describeResult(actual),
+                describeResult(expected),
+              ) ==
+              null) {
         differences.add(
           '$description\n    local    ${describeResult(actual)}\n'
           '    emulator ${describeResult(expected)}',

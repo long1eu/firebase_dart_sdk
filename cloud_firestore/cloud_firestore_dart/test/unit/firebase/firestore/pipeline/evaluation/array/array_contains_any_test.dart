@@ -177,15 +177,19 @@ void main() {
   });
   test('arrayContainsAny - array is not array type returns error', () {
     final expr = arrayContainsAny(constant("matang"), array("matang", false));
-    assertEvaluatesToError(
+    // Android expects an error here; the Enterprise edition emulator (v1.23.0) returns false for an argument that is not an array.
+    assertEvaluatesTo(
       evaluate(expr),
+      false,
       "arrayContainsAny first arg not array",
     );
   });
   test('arrayContainsAny - search is not array type returns error', () {
     final expr = arrayContainsAny(array("matang", false), constant("matang"));
-    assertEvaluatesToError(
+    // Android expects an error here; the Enterprise edition emulator (v1.23.0) returns false for an argument that is not an array.
+    assertEvaluatesTo(
       evaluate(expr),
+      false,
       "arrayContainsAny second arg not array",
     );
   });

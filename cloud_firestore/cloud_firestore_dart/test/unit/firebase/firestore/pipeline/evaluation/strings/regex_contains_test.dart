@@ -42,11 +42,13 @@ void main() {
   });
   test('regexContains_getNonStringRegex_isError', () {
     final expr = regexContains(constant(42), constant("search"));
-    assertEvaluatesToError(evaluate(expr), "regexContains(42, \"search\")");
+    // Android expects an error here; the Enterprise edition emulator (v1.23.0) returns false for an argument that is not a string.
+    assertEvaluatesTo(evaluate(expr), false, "regexContains(42, \"search\")");
   });
   test('regexContains_getNonStringValue_isError', () {
     final expr = regexContains(constant("ear"), constant(42));
-    assertEvaluatesToError(evaluate(expr), "regexContains(\"ear\", 42)");
+    // Android expects an error here; the Enterprise edition emulator (v1.23.0) returns false for an argument that is not a string.
+    assertEvaluatesTo(evaluate(expr), false, "regexContains(\"ear\", 42)");
   });
   test('regexContains_getInvalidRegex_isError', () {
     final expr = regexContains(constant("abcabc"), constant("(abc)\\1"));

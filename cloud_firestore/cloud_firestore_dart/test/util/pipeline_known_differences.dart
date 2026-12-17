@@ -21,6 +21,15 @@ String? knownDifference(
         'emulator returns them as its hash map has them, the evaluator '
         'sorted';
   }
+  if (local == 'error' &&
+      remote.startsWith('Bool(') &&
+      _logical.hasMatch(expression)) {
+    return 'emulator v1.23.0: in and/or/nor a deciding argument (false for '
+        'and, true for or) wins over an evaluation error of another '
+        'argument (division by zero, ln of a non-positive number), but not '
+        'over a type error; the evaluator has one kind of error and returns '
+        'it';
+  }
   return null;
 }
 
@@ -52,6 +61,7 @@ String? knownEmulatorFailure(String expression) {
 final RegExp _splitOfConcat = RegExp(
   r'split\(.*\b(string_concat|concat|join)\(',
 );
+final RegExp _logical = RegExp(r'\b(and|n?or)\(');
 final RegExp _mapParts = RegExp(r'map_(keys|values|entries)\(');
 
 /// A difference between the local pipeline executor and the emulator for a

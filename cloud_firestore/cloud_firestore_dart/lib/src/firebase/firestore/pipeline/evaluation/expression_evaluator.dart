@@ -399,6 +399,41 @@ EvaluateResult _strict(
   }
 }
 
+/// The rule of the predicates of strings and arrays (starts_with, like,
+/// array_contains_any, ...) since emulator v1.23.0: an error in any argument
+/// is an error; then a null (or missing) argument makes the result null; then
+/// an argument of the wrong type makes it false; only then [body] sees the
+/// values. [types] has a check for each argument.
+EvaluateResult _predicate(
+  _Call call,
+  List<bool Function(FieldValue value)> types,
+  EvaluateResult Function(List<FieldValue> values) body,
+) {
+  if (call.length != types.length) {
+    return _error;
+  }
+  final List<EvaluateResult> results = call.evalAll();
+  if (results.any((EvaluateResult r) => r.isError)) {
+    return _error;
+  }
+  if (results.any((EvaluateResult r) => _isNull(r.value))) {
+    return _null;
+  }
+  final List<FieldValue> values = <FieldValue>[
+    for (final EvaluateResult r in results) r.value!,
+  ];
+  for (int i = 0; i < values.length; i++) {
+    if (!types[i](values[i])) {
+      return _bool(false);
+    }
+  }
+  try {
+    return body(values);
+  } on _EvaluationError {
+    return _error;
+  }
+}
+
 /// Thrown inside a function body to make the result an error.
 class _EvaluationError implements Exception {
   const _EvaluationError();
