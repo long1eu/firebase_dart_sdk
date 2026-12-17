@@ -31,7 +31,8 @@ import 'support/identity_toolkit.dart';
 import 'support/window_core.dart';
 
 /// A WindowCore whose `app(name)` returns a new object at each call, as a fake of firebase_core can: the provider
-/// has no identity of the app there and follows the rules of 0.1.4 (with a lookup that creates nothing).
+/// has no identity of the app there and follows the rules of 0.1.4 (with a lookup that creates nothing). The Auth
+/// of this repository makes no client on such a core (`unsupported-core`), so nobody signs in there.
 class NoIdentityCore extends WindowCore {
   @override
   FirebaseAppPlatform app([String name = defaultFirebaseAppName]) =>
@@ -219,7 +220,6 @@ void main() {
         in <(String, WindowCore Function(), bool)>[
           ('remove-last core', () => core, false),
           ('remove-first core', () => core, true),
-          ('core without identity', () => noIdentityCore, false),
         ]) {
       for (final Rules rules in Rules.values) {
         test('$kind, ${rules.name} rules', () async {
@@ -232,7 +232,7 @@ void main() {
           await pump();
           expect(
             AppBinding.of(fa1).isBound,
-            !identical(c, noIdentityCore),
+            isTrue,
             reason: 'the identity is used where the core gives one',
           );
           await expectServes(p, 'u1');
@@ -246,6 +246,33 @@ void main() {
           await a1.delete();
         });
       }
+    }
+
+    for (final Rules rules in Rules.values) {
+      test('core without identity, ${rules.name} rules: the provider has no '
+          'identity to check, and the Auth of this repository makes no '
+          'client, so there is no provider and no user to serve', () async {
+        useCore(noIdentityCore..removeFirst = false);
+        final String name = fresh('positive');
+        final FirebaseApp a1 = await make(name);
+        final FirebaseAuth fa1 = FirebaseAuth.instanceFor(app: a1);
+        expect(AppBinding.of(fa1).isBound, isFalse);
+        final Matcher refused = throwsA(
+          isA<FirebaseException>().having(
+            (FirebaseException e) => e.code,
+            'code',
+            'unsupported-core',
+          ),
+        );
+        await expectLater(() => signIn(fa1, 'u1'), refused);
+        expect(() => fa1.currentUser, refused);
+        expectClientsMade(name, 0, reason: 'refused before anything is made');
+        // A provider of that FirebaseAuth is not made either.
+        expect(() => providerFor(fa1, rules), refused);
+        await pump();
+        expectClientsMade(name, 0, reason: 'the provider made none either');
+        await a1.delete();
+      });
     }
   });
 

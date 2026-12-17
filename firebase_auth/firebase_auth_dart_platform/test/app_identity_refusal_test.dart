@@ -1,0 +1,365 @@
+// #346, the rest of it: every auth instance has an identity of its app, or it
+// is not made (tests N1 to N4 of the review of the design note of
+// 2026-12-17). On the VM, with firebase_auth 7.x over a fake backend, on:
+//
+//   K5  UnstableCore: `app()` returns a new object at each call and there is
+//       no JavaScript app, so no identity can be taken. Refused.
+//   FaultyCore: a core with stable apps whose `app()` can be made to throw,
+//       always or once.
+//
+// No instance outlives a test here, so `DartFirebaseAuth.anyStarted` says
+// exactly whether the test made one.
+
+@TestOn('vm')
+library;
+
+import 'package:firebase_app_dart/firebase_app_dart.dart'
+    as dart_app
+    show HostAuth;
+import 'package:firebase_auth_dart_platform/firebase_auth_dart_platform.dart';
+import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
+    as dart_auth
+    show FirebaseAuth;
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/app_identity_support.dart';
+
+class _App extends FirebaseAppPlatform {
+  _App(this._remove, super.name, super.options);
+
+  final void Function(String name) _remove;
+
+  @override
+  Future<void> delete() async => _remove(name);
+}
+
+/// A core whose `app()` returns a new object at each call.
+class UnstableCore extends FirebasePlatform {
+  final Map<String, FirebaseOptions> _options = <String, FirebaseOptions>{};
+
+  @override
+  List<FirebaseAppPlatform> get apps => <FirebaseAppPlatform>[
+    for (final MapEntry<String, FirebaseOptions> entry in _options.entries)
+      _App(_options.remove, entry.key, entry.value),
+  ];
+
+  @override
+  Future<FirebaseAppPlatform> initializeApp({
+    String? name,
+    FirebaseOptions? options,
+  }) async {
+    final String appName = name ?? defaultFirebaseAppName;
+    _options[appName] = options!;
+    return _App(_options.remove, appName, options);
+  }
+
+  @override
+  FirebaseAppPlatform app([String name = defaultFirebaseAppName]) {
+    final FirebaseOptions? options = _options[name];
+    return options == null
+        ? (throw noAppExists(name))
+        : _App(_options.remove, name, options);
+  }
+}
+
+/// A core with one object per app, whose `app()` can be made to throw.
+class FaultyCore extends FirebasePlatform {
+  final Map<String, _App> _apps = <String, _App>{};
+
+  /// While set, every `app()` throws it.
+  Object? failApp;
+
+  int? _failAt;
+  int _calls = 0;
+
+  /// The [call]-th `app()` from now (1 is the next) throws a [StateError],
+  /// once.
+  void failOnceAt(int call) {
+    _calls = 0;
+    _failAt = call;
+  }
+
+  @override
+  List<FirebaseAppPlatform> get apps => _apps.values.toList();
+
+  @override
+  Future<FirebaseAppPlatform> initializeApp({
+    String? name,
+    FirebaseOptions? options,
+  }) async {
+    final String appName = name ?? defaultFirebaseAppName;
+    return _apps[appName] ??= _App(_apps.remove, appName, options!);
+  }
+
+  @override
+  FirebaseAppPlatform app([String name = defaultFirebaseAppName]) {
+    final Object? fail = failApp;
+    if (fail != null) {
+      Error.throwWithStackTrace(fail, StackTrace.current);
+    }
+    if (_failAt != null && ++_calls == _failAt) {
+      _failAt = null;
+      throw StateError('app() failed once');
+    }
+    return _apps[name] ?? (throw noAppExists(name));
+  }
+}
+
+/// Makes the app of [name]. After the test the app is deleted and the
+/// instance the test made for it, if any, is retired, so that it is out of
+/// `anyStarted`.
+Future<FirebaseApp> _make(String name, [FirebaseOptions options = k1]) async {
+  final FirebaseApp app = await make(name, options);
+  addTearDown(() async {
+    try {
+      await Firebase.app(name).delete();
+    } on Object {
+      // Deleted by the test, or the core throws.
+    }
+    try {
+      DartFirebaseAuth.forApp(app);
+    } on Object {
+      // The call retired what there was.
+    }
+  });
+  return app;
+}
+
+/// Expects that nothing was made for [name]: no instance, no storage and no
+/// providers asked for, no request sent.
+void _expectNothingMade(String name, int requestsBefore) {
+  expect(DartFirebaseAuth.anyStarted, isFalse);
+  expect(storageForCalls.where((String c) => c.startsWith('$name:')), isEmpty);
+  expect(
+    oauthProvidersForCalls.where((String c) => c.startsWith('$name:')),
+    isEmpty,
+  );
+  expect(backend.requests, requestsBefore);
+}
+
+void main() {
+  setUpAll(() {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    useAdapter();
+  });
+
+  tearDownAll(() {
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  setUp(() {
+    expect(
+      DartFirebaseAuth.anyStarted,
+      isFalse,
+      reason: 'no instance is left from an earlier test',
+    );
+  });
+
+  group('N1 [K5 UnstableCore] a core that gives no identity of its apps is '
+      'refused', () {
+    final Map<String, Future<Object?> Function(FirebaseApp app)> entries =
+        <String, Future<Object?> Function(FirebaseApp app)>{
+          'userAuthFor': (FirebaseApp app) async =>
+              FirebaseAuthDart.userAuthFor(app),
+          'FirebaseAuth.currentUser': (FirebaseApp app) async =>
+              fa(app).currentUser,
+          'validatePassword': (FirebaseApp app) =>
+              FirebaseAuthDart.validatePassword(app, 'password'),
+          'HostAuth.resolve': (FirebaseApp app) async =>
+              dart_app.HostAuth.resolve(app),
+          'DartFirebaseAuth.forApp': (FirebaseApp app) async =>
+              DartFirebaseAuth.forApp(app),
+        };
+    for (final MapEntry<String, Future<Object?> Function(FirebaseApp app)> entry
+        in entries.entries) {
+      test('${entry.key} throws unsupported-core and makes nothing, at each '
+          'call', () async {
+        useCore(UnstableCore());
+        final String name = fresh('n1');
+        final FirebaseApp app = await _make(name);
+        final int requests = backend.requests;
+
+        await expectLater(() => entry.value(app), throwsUnsupportedCore);
+        _expectNothingMade(name, requests);
+        // Nothing was cached: the answer is the same.
+        await expectLater(() => entry.value(app), throwsUnsupportedCore);
+        await pump();
+        _expectNothingMade(name, requests);
+      });
+    }
+
+    test('the message names the app and says why, and is not no-app', () async {
+      useCore(UnstableCore());
+      final String name = fresh('n1m');
+      final FirebaseApp app = await _make(name);
+      Object? thrown;
+      try {
+        FirebaseAuthDart.userAuthFor(app);
+      } on Object catch (error) {
+        thrown = error;
+      }
+      expect(thrown, isUnsupportedCore);
+      final FirebaseException error = thrown! as FirebaseException;
+      expect(error.plugin, 'firebase_auth');
+      expect(error.message, contains("'$name'"));
+      expect(error.message, contains('refuses'));
+    });
+
+    test('three apps of one name, with and without a use in the delete '
+        'window: no client for any of them', () async {
+      useCore(UnstableCore());
+      final String name = fresh('n1w');
+      final int requests = backend.requests;
+      final FirebaseApp a1 = await _make(name);
+      expect(() => FirebaseAuthDart.userAuthFor(a1), throwsUnsupportedCore);
+      final EndWindow end = await disposeWindow(a1);
+      expect(() => FirebaseAuthDart.userAuthFor(a1), throwsUnsupportedCore);
+      expect(() => fa(a1).currentUser, throwsUnsupportedCore);
+      await end();
+      // The app is gone: the usual answer.
+      expect(() => FirebaseAuthDart.userAuthFor(a1), throwsNoApp);
+
+      final FirebaseApp a2 = await _make(name, k2);
+      expect(() => FirebaseAuthDart.userAuthFor(a2), throwsUnsupportedCore);
+      expect(() => fa(a2).currentUser, throwsUnsupportedCore);
+      await a2.delete();
+      final FirebaseApp a3 = await _make(name);
+      expect(() => FirebaseAuthDart.userAuthFor(a3), throwsUnsupportedCore);
+      expect(() => fa(a3).currentUser, throwsUnsupportedCore);
+      _expectNothingMade(name, requests);
+    });
+  });
+
+  group('N2 [FaultyCore] Firebase.app throws something other than no-app, no '
+      'instance yet', () {
+    final Map<String, Object> errors = <String, Object>{
+      'a StateError': StateError('the core is broken'),
+      'a FirebaseException with another code': FirebaseException(
+        plugin: 'core',
+        code: 'unknown',
+      ),
+    };
+    for (final MapEntry<String, Object> entry in errors.entries) {
+      test('${entry.key}: forApp rethrows it and makes nothing', () async {
+        final FaultyCore core = FaultyCore();
+        useCore(core);
+        final String name = fresh('n2');
+        final FirebaseApp app = await _make(name);
+        final int requests = backend.requests;
+        core.failApp = entry.value;
+
+        for (int call = 0; call < 2; call++) {
+          expect(
+            () => FirebaseAuthDart.userAuthFor(app),
+            throwsA(same(entry.value)),
+          );
+          expect(() => fa(app).currentUser, throwsA(same(entry.value)));
+          expect(
+            () => DartFirebaseAuth.forApp(app),
+            throwsA(same(entry.value)),
+          );
+          _expectNothingMade(name, requests);
+        }
+
+        // Control: the core answers again, and the app gets its client.
+        core.failApp = null;
+        final dart_auth.FirebaseAuth raw = FirebaseAuthDart.userAuthFor(app);
+        await signInRaw(raw, 'u1');
+        expect(raw.uid, uidFor('u1'));
+        expect(storageForCalls, contains('$name:k1'));
+      });
+    }
+  });
+
+  group('N3 [FaultyCore] Firebase.app starts to throw under a live '
+      'instance', () {
+    test('forApp rethrows, the held client is retired, and nothing is made '
+        'in its place', () async {
+      final FaultyCore core = FaultyCore();
+      useCore(core);
+      final String name = fresh('n3');
+      final FirebaseApp app = await _make(name);
+      final dart_auth.FirebaseAuth raw = FirebaseAuthDart.userAuthFor(app);
+      await signInRaw(raw, 'u1');
+      expect(raw.uid, uidFor('u1'));
+      expect(identical(FirebaseAuthDart.userAuthFor(app), raw), isTrue);
+      final int made = storageForCalls.length;
+
+      final StateError broken = StateError('the core is broken');
+      core.failApp = broken;
+      expect(() => FirebaseAuthDart.userAuthFor(app), throwsA(same(broken)));
+      expect(DartFirebaseAuth.anyStarted, isFalse, reason: 'retired');
+      expect(storageForCalls, hasLength(made), reason: 'nothing made');
+      await expectRetired(raw);
+      expect(() => FirebaseAuthDart.userAuthFor(app), throwsA(same(broken)));
+      expect(storageForCalls, hasLength(made));
+
+      // The core answers again: a new client, signed out.
+      core.failApp = null;
+      final dart_auth.FirebaseAuth next = FirebaseAuthDart.userAuthFor(app);
+      expect(identical(next, raw), isFalse);
+      expect(next.uid, isNull);
+      await expectRetired(raw);
+      expect(backend.unhandled, isEmpty);
+    });
+
+    test('the read of the held client comes first: it is retired by that '
+        'read', () async {
+      final FaultyCore core = FaultyCore();
+      useCore(core);
+      final String name = fresh('n3r');
+      final FirebaseApp app = await _make(name);
+      final dart_auth.FirebaseAuth raw = FirebaseAuthDart.userAuthFor(app);
+      await signInRaw(raw, 'u1');
+      core.failApp = StateError('the core is broken');
+      await expectRetired(raw);
+      expect(DartFirebaseAuth.anyStarted, isFalse);
+      core.failApp = null;
+    });
+  });
+
+  group('N4 [FaultyCore] a lookup of the app throws once, while the instance '
+      'is being made', () {
+    // The calls of `app()` in one forApp, in order: Firebase.app, the check
+    // that the core has the app, and the two lookups of the identity.
+    final Map<int, Matcher> thrown = <int, Matcher>{
+      1: throwsStateError,
+      2: throwsNoApp,
+      3: throwsUnsupportedCore,
+      4: throwsUnsupportedCore,
+    };
+    for (final MapEntry<int, Matcher> entry in thrown.entries) {
+      test('call ${entry.key}: that forApp throws and makes nothing; the '
+          'next one makes an instance that ends with its app', () async {
+        final FaultyCore core = FaultyCore();
+        useCore(core);
+        final String name = fresh('n4');
+        final FirebaseApp a1 = await _make(name);
+        final int requests = backend.requests;
+
+        core.failOnceAt(entry.key);
+        expect(() => FirebaseAuthDart.userAuthFor(a1), entry.value);
+        _expectNothingMade(name, requests);
+
+        final dart_auth.FirebaseAuth raw = FirebaseAuthDart.userAuthFor(a1);
+        await signInRaw(raw, 'u1');
+        expect(raw.uid, uidFor('u1'));
+        expect(identical(FirebaseAuthDart.userAuthFor(a1), raw), isTrue);
+        await a1.delete();
+
+        // n#2, with other options: its own client, built from them.
+        final FirebaseApp a2 = await _make(name, k2);
+        await expectRetired(raw);
+        final dart_auth.FirebaseAuth raw2 = FirebaseAuthDart.userAuthFor(a2);
+        expect(identical(raw2, raw), isFalse);
+        expect(raw2.uid, isNull);
+        expect(storageForCalls.last, '$name:k2');
+        await expectRetired(raw);
+        expect(backend.unhandled, isEmpty);
+      });
+    }
+  });
+}

@@ -106,7 +106,7 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
     : _client = null,
       _config = const DartAuthConfig(),
       _oauthProviders = const <String, dart_auth.OAuthLoopbackProvider>{},
-      _identity = AppIdentity.none(),
+      _identity = null,
       super();
 
   DartFirebaseAuth._(
@@ -142,26 +142,34 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   /// client have no user, and the next call here makes a new instance for the
   /// new app.
   ///
-  /// Throws a [FirebaseException] with the code `no-app` when `firebase_core`
-  /// has no app of that name (it was deleted, or [app] is a fake that was
-  /// never initialized).
+  /// Every instance has the identity of its app, or it is not made:
+  ///
+  /// - Throws a [FirebaseException] with the code `no-app` when
+  ///   `firebase_core` has no app of that name (it was deleted, or [app] is a
+  ///   fake that was never initialized).
+  /// - Throws a [FirebaseException] with the code `unsupported-core` when
+  ///   `firebase_core` has the app but gives no identity of it: its `app()`
+  ///   returns a new object at each call and there is no JavaScript app of
+  ///   the name (a fake core, or a `firebase_core_web` this version does not
+  ///   know).
+  /// - Anything else `Firebase.app` throws is rethrown as it is.
+  ///
+  /// In each case nothing is made, and `storageFor` and `oauthProvidersFor`
+  /// are not called.
   static DartFirebaseAuth forApp(FirebaseApp app) {
     final String name = app.name;
-    FirebaseApp current = app;
-    // Whether firebase_core could be asked for the app of the name. A core
-    // that throws something else (a fake) gets the behaviour without an
-    // identity: the instance is built from [app] and lives until dispose().
-    bool asked = true;
+    final FirebaseApp current;
     try {
       current = Firebase.app(name);
-    } on FirebaseException catch (e) {
-      if (e.code == 'no-app' || e.code == 'not-initialized') {
-        _instances[name]?._retireIfStale();
+    } on Object catch (e) {
+      // firebase_core cannot say which app the name has now, so the instance
+      // there is ends if its own lookup agrees, and none is made from [app].
+      _instances[name]?._retireIfStale();
+      if (e is FirebaseException &&
+          (e.code == 'no-app' || e.code == 'not-initialized')) {
         throw noAppExists(name);
       }
-      asked = false;
-    } on Object {
-      asked = false;
+      rethrow;
     }
     final DartFirebaseAuth? existing = _instances[name];
     if (existing != null) {
@@ -169,10 +177,10 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
         return existing;
       }
     }
-    // Before the client: the client asks it from its first read on.
-    final AppIdentity identity = asked
-        ? AppIdentity.of(name)
-        : AppIdentity.none();
+    // Before anything is read from the configuration or created, and before
+    // the client, which asks it from its first read on. Throws when there is
+    // no identity to take.
+    final AppIdentity identity = AppIdentity.of(name);
     // Read first: a duplicate id throws before anything is created.
     final Map<String, dart_auth.OAuthLoopbackProvider> providers =
         <String, dart_auth.OAuthLoopbackProvider>{
@@ -251,8 +259,9 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   final Map<String, dart_auth.OAuthLoopbackProvider> _oauthProviders;
   final Expando<DartUser> _users = Expando<DartUser>();
 
-  /// The platform app this instance was made for.
-  final AppIdentity _identity;
+  /// The platform app this instance was made for. Null only for the
+  /// instance without an app, which has no client.
+  final AppIdentity? _identity;
 
   /// Takes this instance out of the instances by name, when it is the one
   /// there.
@@ -268,7 +277,8 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   /// first, then its client is disposed (it has no user from then on; what
   /// the dispose throws is dropped).
   bool _retireIfStale() {
-    if (_identity.isCurrent) {
+    final AppIdentity? identity = _identity;
+    if (identity == null || identity.isCurrent) {
       return false;
     }
     _unpublish();

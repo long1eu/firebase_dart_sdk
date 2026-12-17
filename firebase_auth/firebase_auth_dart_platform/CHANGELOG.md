@@ -1,3 +1,24 @@
+## Unreleased
+
+- **Breaking, security:** every auth instance has the identity of its app, or it is not made (#346). Until now a
+  core that gave no identity kept "the earlier behaviour", one client per name until `FirebaseAuth` was disposed:
+  the next app of the name, also one with other options, was served with the user and the API key of the earlier
+  one. That fallback is gone:
+  - `FirebaseAuth.instanceFor(app: app)` (at its first call), `userAuthFor(app)`, `validatePassword(app, ...)`,
+    `DartFirebaseAuth.forApp(app)` and the default user of the product adapters throw a `FirebaseException` with the
+    new code `unsupported-core` when `firebase_core` has the app but its `app()` returns a new object at each call
+    and there is no JavaScript app of the name. That is a fake of `FirebasePlatform` in a test (return the same
+    object from `app()` for as long as the app lives), or a `firebase_core_web` that no longer publishes the
+    JavaScript SDK the way 2.18 to 4.3.0 do: the web then fails at the first auth call, it does not sign anybody in.
+  - When `Firebase.app(name)` throws something other than `no-app` or `not-initialized`, that error is rethrown as
+    it is (the instance was built from the passed `app` before), and the instance there was for the name is retired
+    when its own lookup of the app fails too.
+  - A lookup that fails once while an instance is being made fails that call; the instance no longer lives on
+    without an identity.
+
+  In each case nothing is made or cached, and `storageFor` and `oauthProvidersFor` are not called. The cores of
+  FlutterFire (method channel, web) and of this repository are not affected.
+
 ## 0.5.0
 
 - The web reCAPTCHA verifier builds its request with `RecaptchaRequest.v2` of the next `secure_flow` release (the

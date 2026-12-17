@@ -357,7 +357,10 @@ user and give no token; call `userAuthFor` and `FirebaseAuth.instanceFor(app: ap
 new client takes nothing over from the memory of the earlier one; like any new client, it restores the session
 stored under the app's API key and name, as after a restart, so sign out before deleting an app whose next user
 must not be the same. Both
-throw a `FirebaseException` with the code `no-app` when `firebase_core` has no app of that name. Create the
+throw a `FirebaseException` with the code `no-app` when `firebase_core` has no app of that name, and one with the
+code `unsupported-core` when `firebase_core` has the app but cannot say which app it is (its `app()` returns a new
+object at each call and there is no JavaScript app: a test fake, or a `firebase_core_web` this version does not
+know): no client is made then, because it could not tell its app from the next one of the name. Create the
 `FirebaseAuth` of an app before its `delete()` is called, not while it runs, and make the next app of a name after
 the delete has returned: otherwise `firebase_auth` keeps a `FirebaseAuth` object for the name that throws `no-app`
 for every later app of that name until the process restarts (`userAuthFor` still returns a client for each new
