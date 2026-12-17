@@ -35,6 +35,8 @@ import 'package:http/http.dart' as http;
 
 import 'fake_backend.dart';
 
+import 'fakes.dart';
+
 const String apiKeyOfTests = 'AIzaApiKeyKeptOutOfTheLogs';
 
 class _Refused implements Exception {
@@ -152,6 +154,13 @@ class _Store extends _Plain implements ObservableAuthStorage {
   final StreamController<String> _changes = StreamController<String>.broadcast(
     sync: true,
   );
+
+  @override
+  Future<({bool written, String? existing})> writeIf(
+    String key,
+    String value,
+    bool Function(String? existing) replaces,
+  ) => writeIfByReadThenWrite(this, key, value, replaces);
 
   @override
   Stream<void> changes(String key) =>

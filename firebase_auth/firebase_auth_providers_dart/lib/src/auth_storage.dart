@@ -106,6 +106,22 @@ abstract interface class ObservableAuthStorage implements AuthStorage {
   /// Whether the stream is broadcast depends on the storage; it does not replay, so a change that happened before
   /// the listen is not reported.
   Stream<void> changes(String key);
+
+  /// Stores [value] under [key] only when [replaces] answers true for the value stored now.
+  /// The look and the write are one step of the storage: no other write lands in between.
+  ///
+  /// [replaces] is synchronous, must not call the storage and must be pure: it may be called more
+  /// than once for one call (a storage that starts its step again). It gets null for no value and
+  /// for a stored value that is not a string.
+  ///
+  /// Returns whether it wrote, and the value it found. Throws when the storage cannot tell: after
+  /// an error the caller knows neither whether the value was written nor what is stored, and reads
+  /// again before it concludes anything.
+  Future<({bool written, String? existing})> writeIf(
+    String key,
+    String value,
+    bool Function(String? existing) replaces,
+  );
 }
 
 /// An [AuthStorage] that lives as long as the object: the default of [FirebaseAuth]. The user has to sign in

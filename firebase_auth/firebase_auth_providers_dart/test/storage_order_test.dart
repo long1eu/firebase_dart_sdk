@@ -164,6 +164,13 @@ class TabStore extends HeldStore implements ObservableAuthStorage {
   void notify() => _changes.add(key);
 
   @override
+  Future<({bool written, String? existing})> writeIf(
+    String key,
+    String value,
+    bool Function(String? existing) replaces,
+  ) => writeIfByReadThenWrite(this, key, value, replaces);
+
+  @override
   Stream<void> changes(String key) =>
       _changes.stream.where((String changed) => changed == key);
 }
@@ -1387,26 +1394,39 @@ void main() {
         },
       );
 
+      // The update of a refresh is one conditional step of the storage, made in the lane of the key: a
+      // move issued meanwhile waits for it. (Before, the look was a read outside the lane, and the move
+      // could end first.)
       test(
-        'U1: no event yet, the read of a token refresh is under way when the move ends: signed out, the '
-        'refresh throws and writes nothing',
+        'U1: no event yet, the conditional write of a token refresh is under way when the move is asked '
+        'for: the move waits, signed out, the refresh throws and no session stays',
         () async {
           final FirebaseAuth one = await onLocal();
           rotateRefreshTokens();
           local.storedElsewhere(null, notify: false);
-          final Completer<void> refreshRead = local.holdNext();
+          final Completer<void> refreshLook = local.holdNext();
           final int held = local.lastHeld;
           final Future<IdTokenResult> refreshed = quiet(
             one.getAccessToken(forceRefresh: true),
           );
           await local.entered(held);
-          await one.setPersistence(AuthPersistence.session);
-          refreshRead.complete();
+          bool moveDone = false;
+          final Future<void> moved = one
+              .setPersistence(AuthPersistence.session)
+              .whenComplete(() => moveDone = true);
+          await turns();
+          expect(moveDone, isFalse, reason: 'the move overtook the update');
+          expect(session.calls, isEmpty);
+          refreshLook.complete();
           await expectLater(refreshed, throwsNoUser);
+          await moved;
           await turns();
           expect(one.uid, isNull);
           expect(local.storedUid, isNull);
+          // The move had taken B along before it waited: it writes B, finds the sign-out at its last look
+          // and deletes again.
           expect(session.calls, <String>['write $uidB', 'delete']);
+          expect(session.storedUid, isNull);
         },
       );
 
@@ -2003,21 +2023,30 @@ void main() {
       );
 
       test(
-        'the read of a token refresh returns after the move: the refreshed session is not written over '
-        'that of the other instance',
+        'a token refresh under way holds the move back (its conditional write runs with the calls of the '
+        'key), and the session another instance then signs in on the new storage is not written over',
         () async {
           final FirebaseAuth one = await onLocal();
           rotateRefreshTokens();
-          final Completer<void> refreshRead = local.holdNext();
+          final Completer<void> refreshLook = local.holdNext();
           final int held = local.lastHeld;
           final Future<IdTokenResult> refreshed = one.getAccessToken(
             forceRefresh: true,
           );
           await local.entered(held);
-          await one.setPersistence(AuthPersistence.session);
-          await signInC(onSession());
-          refreshRead.complete();
+          final Future<void> moved = one.setPersistence(
+            AuthPersistence.session,
+          );
+          await turns();
+          expect(
+            session.calls,
+            isEmpty,
+            reason: 'the move overtook the update',
+          );
+          refreshLook.complete();
           await refreshed;
+          await moved;
+          await signInC(onSession());
           await turns();
           expect(session.calls, <String>['write $uidB', 'write $uidC']);
           expect(session.storedUid, uidC);

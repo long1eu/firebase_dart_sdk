@@ -120,6 +120,13 @@ class _Checked implements ObservableAuthStorage {
   }
 
   @override
+  Future<({bool written, String? existing})> writeIf(
+    String key,
+    String value,
+    bool Function(String? existing) replaces,
+  ) => writeIfByReadThenWrite(this, key, value, replaces);
+
+  @override
   Stream<void> changes(String key) => _changes.stream;
 
   @override

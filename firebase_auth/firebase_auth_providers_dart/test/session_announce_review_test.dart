@@ -17,6 +17,8 @@ import 'package:test/test.dart';
 
 import 'harness.dart';
 
+import 'fakes.dart';
+
 const String _key = 'firebase_auth_providers_dart:$apiKey';
 
 /// A store that reports its changes when told to, and records its calls.
@@ -31,6 +33,13 @@ class _Store implements ObservableAuthStorage {
   String? get uid => values[_key] == null
       ? null
       : RegExp('"uid":"([^"]*)"').firstMatch(values[_key]!)?[1] ?? '?';
+
+  @override
+  Future<({bool written, String? existing})> writeIf(
+    String key,
+    String value,
+    bool Function(String? existing) replaces,
+  ) => writeIfByReadThenWrite(this, key, value, replaces);
 
   @override
   Stream<void> changes(String key) => changed.stream;

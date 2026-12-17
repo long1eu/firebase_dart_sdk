@@ -31,4 +31,11 @@ class WebAuthStorage implements ObservableAuthStorage {
   /// Emits when another tab changed [key] (the browser's `storage` event).
   @override
   Stream<void> changes(String key) => throw UnsupportedError('No browser');
+
+  @override
+  Future<({bool written, String? existing})> writeIf(
+    String key,
+    String value,
+    bool Function(String? existing) replaces,
+  ) => throw UnsupportedError('No browser');
 }

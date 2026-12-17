@@ -25,6 +25,8 @@ import 'package:http/http.dart' as http;
 
 import 'fake_backend.dart';
 
+import 'fakes.dart';
+
 const String _apiKey = 'AIzaApiKeyKeptOutOfTheLogs';
 const String _uidB = 'uid-of-b@example.com';
 const String _uidC = 'uid-of-c@example.com';
@@ -137,6 +139,13 @@ class _Store extends _Plain implements ObservableAuthStorage {
   }
 
   void notify(String key) => _changes.add(key);
+
+  @override
+  Future<({bool written, String? existing})> writeIf(
+    String key,
+    String value,
+    bool Function(String? existing) replaces,
+  ) => writeIfByReadThenWrite(this, key, value, replaces);
 
   @override
   Stream<void> changes(String key) =>
@@ -397,67 +406,53 @@ void main() {
               );
             },
           );
-
-          test(
-            'U1: no event yet, the read of a token refresh is under way, released $at: signed out, '
-            'the refresh throws and writes nothing',
-            () async {
-              final _Store local = _Store();
-              final _Plain session = _Plain();
-              final FirebaseAuth one = await signedInB(local, session);
-              local.elsewhere(key, null, notify: false);
-              final _Gate refreshRead = local.hold('read');
-              final Future<Object?> refreshed = res(
-                one.getAccessToken(forceRefresh: true),
-              );
-              await refreshRead.entered.future;
-              final _Gate write = session.hold('write');
-              final Future<Object?> moved = res(
-                one.setPersistence(AuthPersistence.session),
-              );
-              await write.entered.future;
-              if (at.startsWith('before')) {
-                refreshRead.release.complete();
-                await _settle();
-                write.release.complete();
-              } else {
-                final _Gate look = local.hold('read');
-                final _Gate delete = local.hold('delete');
-                write.release.complete();
-                await look.entered.future;
-                if (at == 'during the last look') {
-                  refreshRead.release.complete();
-                  await _settle();
-                }
-                look.release.complete();
-                await delete.entered.future;
-                if (at.startsWith('during the delete')) {
-                  refreshRead.release.complete();
-                  await _settle();
-                }
-                delete.release.complete();
-              }
-              expect(await moved, isNull);
-              if (at.startsWith('after')) {
-                refreshRead.release.complete();
-              }
-              expect('${await refreshed}', contains('no-signed-in-user'));
-              await _settle();
-              expectState(
-                one,
-                local,
-                session,
-                user: null,
-                inLocal: null,
-                inSession: null,
-              );
-              expect(session.calls, <String>[
-                'write b',
-                'delete',
-              ], reason: 'nothing is written after the delete');
-            },
-          );
         }
+
+        // The update of a refresh is one conditional step of the storage, made in the lane of the key: a move
+        // asked for meanwhile waits for it. (Before, the look was a read outside the lane, and the move could
+        // end first, at four different points.)
+        test(
+          'U1: no event yet, the conditional write of a token refresh is under way when the move is asked '
+          'for: the move waits, signed out, the refresh throws and no session stays',
+          () async {
+            final _Store local = _Store();
+            final _Plain session = _Plain();
+            final FirebaseAuth one = await signedInB(local, session);
+            local.elsewhere(key, null, notify: false);
+            final _Gate refreshLook = local.hold('read');
+            final Future<Object?> refreshed = res(
+              one.getAccessToken(forceRefresh: true),
+            );
+            await refreshLook.entered.future;
+            final Future<Object?> moved = res(
+              one.setPersistence(AuthPersistence.session),
+            );
+            await _settle();
+            expect(
+              session.calls,
+              isEmpty,
+              reason: 'the move overtook the update',
+            );
+            refreshLook.release.complete();
+            expect('${await refreshed}', contains('no-signed-in-user'));
+            expect(await moved, isNull);
+            await _settle();
+            expectState(
+              one,
+              local,
+              session,
+              user: null,
+              inLocal: null,
+              inSession: null,
+            );
+            // The move had taken B along before it waited: it writes B, finds the sign-out at its last
+            // look and deletes again.
+            expect(session.calls, <String>[
+              'write b',
+              'delete',
+            ], reason: 'nothing is written after the delete');
+          },
+        );
 
         test(
           'control (U0): without a move, the refresh takes the sign-out over',
@@ -1539,8 +1534,8 @@ void main() {
 
         if (!shim) {
           test(
-            'the read of a token refresh, returning after the move, leaves what is known about the new '
-            'storage: the refreshed session is not written over C',
+            'a token refresh under way holds the move back, and the session another instance then signs '
+            'in on the new storage is not written over',
             () async {
               final _Store local = _Store();
               final _Plain session = _Plain();
@@ -1550,18 +1545,20 @@ void main() {
                 session: session,
                 persistence: AuthPersistence.session,
               );
-              final _Gate refreshRead = local.hold('read');
+              final _Gate refreshLook = local.hold('read');
               final Future<Object?> refreshed = res(
                 one.getAccessToken(forceRefresh: true),
               );
-              await refreshRead.entered.future;
-              expect(
-                await res(one.setPersistence(AuthPersistence.session)),
-                isNull,
+              await refreshLook.entered.future;
+              final Future<Object?> moved = res(
+                one.setPersistence(AuthPersistence.session),
               );
-              await signIn(two, 'c');
-              refreshRead.release.complete();
+              await _settle();
+              expect(session.calls, isEmpty);
+              refreshLook.release.complete();
               expect(await refreshed, isNull);
+              expect(await moved, isNull);
+              await signIn(two, 'c');
               await _settle();
               expect(session.user(key), 'c');
               expect(session.calls, <String>['write b', 'write c']);

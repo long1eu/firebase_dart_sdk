@@ -61,6 +61,24 @@ class WebAuthStorage implements ObservableAuthStorage {
     }
   }
 
+  /// Reads [key], asks [replaces] and writes [value] in one synchronous block: nothing of this
+  /// page runs in between. `localStorage` has no transactions, so a tab in another process can
+  /// still write between the look and the write. See [ObservableAuthStorage.writeIf].
+  @override
+  Future<({bool written, String? existing})> writeIf(
+    String key,
+    String value,
+    bool Function(String? existing) replaces,
+  ) async {
+    final String storageKey = '$prefix$key';
+    final String? existing = _storage.getItem(storageKey);
+    if (!replaces(existing)) {
+      return (written: false, existing: existing);
+    }
+    _storage.setItem(storageKey, value);
+    return (written: true, existing: existing);
+  }
+
   /// Emits when another tab or window changes [key] (under [prefix]) or clears the storage: the
   /// browser's `storage` event of this storage. The listener on `window` is added while the stream
   /// is listened to.

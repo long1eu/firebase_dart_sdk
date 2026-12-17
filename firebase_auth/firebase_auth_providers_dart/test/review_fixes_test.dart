@@ -62,6 +62,13 @@ class Tab implements ObservableAuthStorage {
   }
 
   @override
+  Future<({bool written, String? existing})> writeIf(
+    String key,
+    String value,
+    bool Function(String? existing) replaces,
+  ) => writeIfByReadThenWrite(this, key, value, replaces);
+
+  @override
   Stream<void> changes(String key) =>
       Stream<void>.multi((MultiStreamController<void> c) {
         _listeners.add(c);
