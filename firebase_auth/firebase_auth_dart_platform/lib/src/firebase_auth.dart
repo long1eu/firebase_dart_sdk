@@ -151,7 +151,10 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   ///   `firebase_core` has the app but gives no identity of it: its `app()`
   ///   returns a new object at each call and there is no JavaScript app of
   ///   the name (a fake core, or a `firebase_core_web` this version does not
-  ///   know).
+  ///   know); or the app that would identify it has another name or other
+  ///   options than the app `Firebase.app` returned (a replaced
+  ///   `FirebasePlatform.instance`, or a fake core next to a JavaScript app of
+  ///   the name).
   /// - Anything else `Firebase.app` throws is rethrown as it is.
   ///
   /// In each case nothing is made, and `storageFor` and `oauthProvidersFor`
@@ -174,13 +177,19 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
     final DartFirebaseAuth? existing = _instances[name];
     if (existing != null) {
       if (!existing._retireIfStale()) {
-        return existing;
+        if (existing.app.options == current.options) {
+          return existing;
+        }
+        // Its identity follows an app that is not the one of Firebase (see
+        // AppIdentity.firstOf): it was made for an earlier app of the name
+        // with other options, and is not the instance of this one.
+        existing._retire();
       }
     }
     // Before anything is read from the configuration or created, and before
     // the client, which asks it from its first read on. Throws when there is
-    // no identity to take.
-    final AppIdentity identity = AppIdentity.of(name);
+    // no identity to take, or when it is not the identity of [current].
+    final AppIdentity identity = AppIdentity.of(name, current.options);
     // Read first: a duplicate id throws before anything is created.
     final Map<String, dart_auth.OAuthLoopbackProvider> providers =
         <String, dart_auth.OAuthLoopbackProvider>{
@@ -281,9 +290,13 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
     if (identity == null || identity.isCurrent) {
       return false;
     }
+    _retire();
+    return true;
+  }
+
+  void _retire() {
     _unpublish();
     _client?.dispose().ignore();
-    return true;
   }
 
   /// The client of this instance's app.

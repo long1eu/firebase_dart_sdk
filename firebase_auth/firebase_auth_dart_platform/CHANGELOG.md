@@ -15,6 +15,14 @@
     when its own lookup of the app fails too.
   - A lookup that fails once while an instance is being made fails that call; the instance no longer lives on
     without an identity.
+  - The identity must be of the app `Firebase.app(name)` returned, the one the client is built from: the app that
+    identifies it (the app of `FirebasePlatform.instance`, on the web the JavaScript app) must have the same name
+    and options (the JavaScript app: the same API key and app id), else `unsupported-core`. Until now, when
+    `FirebasePlatform.instance` was replaced after `Firebase` first used another core and both had the name, or
+    when a fake core ran in a page that had a JavaScript app of the name, the identity followed that other app,
+    stayed current while the app of `Firebase` was deleted and made again, and the next app got the earlier client.
+    An instance kept under such an identity is retired at the next call for an app of the name with other options.
+    Not closed: two apps of one name with equal options in two cores cannot be told apart.
 
   In each case nothing is made or cached, and `storageFor` and `oauthProvidersFor` are not called. The cores of
   FlutterFire (method channel, web) and of this repository are not affected.

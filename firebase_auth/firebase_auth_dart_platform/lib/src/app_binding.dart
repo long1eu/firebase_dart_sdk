@@ -5,15 +5,21 @@
 // instance where neither source gives an identity. Not exported.
 
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart'
-    show FirebaseException, FirebasePlatform, noAppExists;
+    show
+        FirebaseAppPlatform,
+        FirebaseException,
+        FirebaseOptions,
+        FirebasePlatform,
+        noAppExists;
 
 import 'js_app_io.dart' if (dart.library.js_interop) 'js_app_web.dart';
 
-/// Where the app of a name can be looked up, and how two answers are
-/// compared.
+/// Where the app of a name can be looked up, how two answers are compared,
+/// and whether an answer is the app of a name with these options.
 typedef AppSource = ({
   Object? Function(String name) lookup,
   bool Function(Object a, Object b) same,
+  bool Function(Object app, String name, FirebaseOptions options) isApp,
 });
 
 /// The platform app of a name at the time an auth instance was made.
@@ -24,43 +30,82 @@ typedef AppSource = ({
 /// JavaScript app of firebase_core_web (`getApp(name)`, compared with `===`).
 /// An app that is deleted and created again under the same name is another
 /// object in each of them. There is no identity without one of the two: a
-/// core that offers neither is refused ([firstOf]).
+/// core that offers neither is refused ([firstOf]), and so is an identity
+/// that is not of the app `Firebase.app(name)` returned.
 final class AppIdentity {
   AppIdentity._(this._name, this._lookup, this._same, this._app);
 
   /// The identity of the app of [name] now, for a name `Firebase.app(name)`
-  /// just found.
+  /// just found with [options].
   ///
   /// Throws `no-app` when `FirebasePlatform.instance.app(name)` throws: the
   /// core was replaced after `Firebase` first used another one, and the core
   /// that would be asked about the app does not have it. Throws
   /// `unsupported-core` when the core has the app and neither the Dart
-  /// object nor the JavaScript app identifies it.
-  factory AppIdentity.of(String name) {
+  /// object nor the JavaScript app identifies it, or when the one that does
+  /// is another app than the one with [options].
+  factory AppIdentity.of(String name, FirebaseOptions options) {
     try {
       _dartApp(name);
     } on Object {
       throw noAppExists(name);
     }
-    return firstOf(name, const <AppSource>[
-      (lookup: _dartApp, same: identical),
-      (lookup: jsAppOf, same: sameJsApp),
+    return firstOf(name, options, const <AppSource>[
+      (lookup: _dartApp, same: identical, isApp: _isDartApp),
+      (lookup: jsAppOf, same: sameJsApp, isApp: _isJsApp),
     ]);
   }
 
   /// The identity of the app of [name] from the first of [sources] that has
   /// one ([from]).
   ///
-  /// Throws a [FirebaseException] with the code `unsupported-core` when none
-  /// has: without an identity an instance could not tell its app from the
-  /// next app of the name and would serve that one with the user of this
-  /// one, so nothing is made.
-  static AppIdentity firstOf(String name, List<AppSource> sources) {
+  /// Throws a [FirebaseException] with the code `unsupported-core`:
+  ///
+  /// - when none has: without an identity an instance could not tell its app
+  ///   from the next app of the name and would serve that one with the user
+  ///   of this one;
+  /// - when the app of that source is not the app of [name] with [options],
+  ///   the one `Firebase.app(name)` returned and the instance is built from
+  ///   (`FirebasePlatform.instance` was replaced after `Firebase` first used
+  ///   another core, and both have the name; or a fake core next to a
+  ///   JavaScript app of the name): the identity would follow another app
+  ///   and stay current when this one is deleted and made again. The later
+  ///   sources are not asked then. Two apps of one name with equal options
+  ///   cannot be told apart here.
+  ///
+  /// Nothing is made in either case.
+  static AppIdentity firstOf(
+    String name,
+    FirebaseOptions options,
+    List<AppSource> sources,
+  ) {
     for (final AppSource source in sources) {
       final AppIdentity? identity = from(name, source.lookup, source.same);
-      if (identity != null) {
+      if (identity == null) {
+        continue;
+      }
+      bool isApp = false;
+      try {
+        isApp = source.isApp(identity._app, name, options);
+      } on Object {
+        // Not known to be the app.
+      }
+      if (isApp) {
         return identity;
       }
+      throw FirebaseException(
+        plugin: 'firebase_auth',
+        code: 'unsupported-core',
+        message:
+            "The app that identifies '$name' (the app of "
+            'FirebasePlatform.instance, or on the web the JavaScript app) '
+            'is not the app Firebase.app returned: its name or options '
+            'differ. FirebasePlatform.instance was replaced after Firebase '
+            'first used another core, or a fake core runs next to a '
+            'JavaScript app of the same name; firebase_auth_dart_platform '
+            'refuses to make an auth instance that would follow another '
+            'app.',
+      );
     }
     throw FirebaseException(
       plugin: 'firebase_auth',
@@ -96,6 +141,12 @@ final class AppIdentity {
   }
 
   static Object? _dartApp(String name) => FirebasePlatform.instance.app(name);
+
+  static bool _isDartApp(Object app, String name, FirebaseOptions options) =>
+      app is FirebaseAppPlatform && app.name == name && app.options == options;
+
+  static bool _isJsApp(Object app, String name, FirebaseOptions options) =>
+      jsAppIs(app, name, options.apiKey, options.appId);
 
   final String _name;
   final Object? Function(String name) _lookup;

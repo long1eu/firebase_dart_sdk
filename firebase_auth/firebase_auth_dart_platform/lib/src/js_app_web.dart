@@ -45,3 +45,28 @@ bool sameJsApp(Object a, Object b) {
     return false;
   }
 }
+
+/// Whether an answer of [jsAppOf] has this name, API key and app id (`name`,
+/// `options.apiKey` and `options.appId` of the JavaScript app). False for
+/// anything else, and when a read throws.
+bool jsAppIs(Object app, String name, String apiKey, String appId) {
+  try {
+    if (app is! _JsApp) {
+      return false;
+    }
+    final JSAny? options = app.app['options'];
+    if (options == null || !options.typeofEquals('object')) {
+      return false;
+    }
+    return _isString(app.app['name'], name) &&
+        _isString((options as JSObject)['apiKey'], apiKey) &&
+        _isString(options['appId'], appId);
+  } on Object {
+    return false;
+  }
+}
+
+bool _isString(JSAny? value, String expected) =>
+    value != null &&
+    value.typeofEquals('string') &&
+    (value as JSString).toDart == expected;

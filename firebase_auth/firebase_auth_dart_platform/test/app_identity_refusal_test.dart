@@ -7,6 +7,11 @@
 //   FaultyCore: a core with stable apps whose `app()` can be made to throw,
 //       always or once.
 //
+// And two cases of the code review of the fix, on two FaultyCores, one that
+// `Firebase` uses and one that is `FirebasePlatform.instance`: the identity
+// must be of the app `Firebase.app` returned (F1), and an instance whose own
+// lookup still answers is kept when `Firebase.app` throws (F2).
+//
 // No instance outlives a test here, so `DartFirebaseAuth.anyStarted` says
 // exactly whether the test made one.
 
@@ -26,6 +31,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_identity_support.dart';
+import 'support/identity_toolkit.dart';
+import 'support/unstable_core.dart';
 
 class _App extends FirebaseAppPlatform {
   _App(this._remove, super.name, super.options);
@@ -34,35 +41,6 @@ class _App extends FirebaseAppPlatform {
 
   @override
   Future<void> delete() async => _remove(name);
-}
-
-/// A core whose `app()` returns a new object at each call.
-class UnstableCore extends FirebasePlatform {
-  final Map<String, FirebaseOptions> _options = <String, FirebaseOptions>{};
-
-  @override
-  List<FirebaseAppPlatform> get apps => <FirebaseAppPlatform>[
-    for (final MapEntry<String, FirebaseOptions> entry in _options.entries)
-      _App(_options.remove, entry.key, entry.value),
-  ];
-
-  @override
-  Future<FirebaseAppPlatform> initializeApp({
-    String? name,
-    FirebaseOptions? options,
-  }) async {
-    final String appName = name ?? defaultFirebaseAppName;
-    _options[appName] = options!;
-    return _App(_options.remove, appName, options);
-  }
-
-  @override
-  FirebaseAppPlatform app([String name = defaultFirebaseAppName]) {
-    final FirebaseOptions? options = _options[name];
-    return options == null
-        ? (throw noAppExists(name))
-        : _App(_options.remove, name, options);
-  }
 }
 
 /// A core with one object per app, whose `app()` can be made to throw.
@@ -318,6 +296,111 @@ void main() {
       await expectRetired(raw);
       expect(DartFirebaseAuth.anyStarted, isFalse);
       core.failApp = null;
+    });
+  });
+
+  group('F2 [two FaultyCores] Firebase.app throws, the lookup of the '
+      'instance still answers', () {
+    test('forApp rethrows, the instance is kept with its user, and it is the '
+        'instance again once Firebase.app answers', () async {
+      final FaultyCore healthy = FaultyCore();
+      final FaultyCore broken = FaultyCore()
+        ..failApp = StateError('the core of Firebase is broken');
+      useCore(healthy);
+      addTearDown(() => useCore(healthy));
+      final String name = fresh('f2');
+      final FirebaseApp app = await _make(name);
+      final dart_auth.FirebaseAuth raw = FirebaseAuthDart.userAuthFor(app);
+      await signInRaw(raw, 'u1');
+      final int made = storageForCalls.length;
+
+      // Firebase asks the broken core; FirebasePlatform.instance, which the
+      // identity asks, still has the app.
+      Firebase.delegatePackingProperty = broken;
+      for (int call = 0; call < 2; call++) {
+        expect(
+          () => FirebaseAuthDart.userAuthFor(app),
+          throwsA(same(broken.failApp)),
+        );
+        expect(
+          () => DartFirebaseAuth.forApp(app),
+          throwsA(same(broken.failApp)),
+        );
+        expect(DartFirebaseAuth.anyStarted, isTrue, reason: 'not retired');
+        expect(raw.uid, uidFor('u1'));
+        expect(
+          subOf((await raw.getAccessToken(forceRefresh: true)).token),
+          uidFor('u1'),
+        );
+      }
+      expect(storageForCalls, hasLength(made), reason: 'nothing made');
+
+      Firebase.delegatePackingProperty = healthy;
+      expect(identical(FirebaseAuthDart.userAuthFor(app), raw), isTrue);
+      expect(raw.uid, uidFor('u1'));
+      expect(storageForCalls, hasLength(made));
+      expect(backend.unhandled, isEmpty);
+    });
+  });
+
+  group('F1 [two FaultyCores] FirebasePlatform.instance was replaced after '
+      'Firebase used another core, and both have the name', () {
+    test('other options: refused, nothing made, for each app of the '
+        'name', () async {
+      final FaultyCore used = FaultyCore();
+      final FaultyCore replaced = FaultyCore();
+      useCore(used);
+      addTearDown(() => useCore(used));
+      final String name = fresh('f1');
+      final int requests = backend.requests;
+      FirebasePlatform.instance = replaced;
+      await replaced.initializeApp(name: name, options: k2);
+
+      // n#1 of Firebase has k1; the app that would be the identity has k2.
+      final FirebaseApp a1 = await _make(name);
+      expect(a1.options.apiKey, 'k1');
+      expect(() => FirebaseAuthDart.userAuthFor(a1), throwsUnsupportedCore);
+      expect(() => fa(a1).currentUser, throwsUnsupportedCore);
+      _expectNothingMade(name, requests);
+      await a1.delete();
+
+      // Control: with the options of the app of Firebase the identity is
+      // taken, which is the case that cannot be told apart.
+      final FirebaseApp a2 = await _make(name, k2);
+      final dart_auth.FirebaseAuth raw2 = FirebaseAuthDart.userAuthFor(a2);
+      expect(storageForCalls.last, '$name:k2');
+      await a2.delete();
+
+      // n#3 has k1 again: not served by the client of n#2, which ends.
+      final FirebaseApp a3 = await _make(name);
+      final int made = storageForCalls.length;
+      expect(() => FirebaseAuthDart.userAuthFor(a3), throwsUnsupportedCore);
+      expect(storageForCalls, hasLength(made), reason: 'nothing made');
+      expect(DartFirebaseAuth.anyStarted, isFalse);
+      await expectRetired(raw2);
+      await replaced.app(name).delete();
+    });
+
+    test('the message says which apps differ', () async {
+      final FaultyCore used = FaultyCore();
+      final FaultyCore replaced = FaultyCore();
+      useCore(used);
+      addTearDown(() => useCore(used));
+      final String name = fresh('f1m');
+      FirebasePlatform.instance = replaced;
+      await replaced.initializeApp(name: name, options: k2);
+      final FirebaseApp a1 = await _make(name);
+      Object? thrown;
+      try {
+        FirebaseAuthDart.userAuthFor(a1);
+      } on Object catch (error) {
+        thrown = error;
+      }
+      expect(thrown, isUnsupportedCore);
+      expect(
+        (thrown! as FirebaseException).message,
+        allOf(contains("'$name'"), contains('is not the app Firebase.app')),
+      );
     });
   });
 
