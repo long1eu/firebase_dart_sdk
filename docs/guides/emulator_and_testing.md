@@ -178,8 +178,9 @@ App Check enforcement and real network conditions are not tested by it.
 ## Enterprise edition differences
 
 The whole standard suite also runs against the Enterprise edition emulator
-(`tool/test_integration.sh enterprise`). With emulator v1.22.0 the client behaves the same on
-both editions except for the points below; the eleven tests that expect the Standard behaviour are
+(`tool/test_integration.sh enterprise`; CI runs emulator v1.23.0, from firebase-tools 16.0.0).
+With emulator v1.22.0 (not checked again on v1.23.0) the client behaved the same on both editions
+except for the points below; the eleven tests that expect the Standard behaviour are
 skipped there with a reason, and `test/integration_enterprise/edition_differences_test.dart`
 pins the Enterprise behaviour. These were observed with the emulator only, not with a production
 Enterprise database.

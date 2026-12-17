@@ -353,7 +353,8 @@ bool _isNull(FieldValue? value) => value == null || value is NullValue;
 /// The rule most functions follow ("mirroring" in the Android sources): the
 /// arguments are all evaluated; an error in any of them is an error; then an
 /// argument of the wrong type is an error; then a null (or missing) argument
-/// makes the result null; only then [body] sees the values.
+/// makes the result null; only then [body] sees the values. (The predicates
+/// of strings and arrays follow [_predicate] instead.)
 ///
 /// [types] has a check for each argument (the last one is used for the
 /// remaining arguments); a null check accepts every value.

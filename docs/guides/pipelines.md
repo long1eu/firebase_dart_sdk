@@ -252,8 +252,9 @@ Full-text search and window functions are beta upstream. They are encoded as the
 them:
 `search(documentMatches('...'), sort: [score().descending()])`, and
 `addWindowFields(WindowSpec(...), [rank().as('rank'), field('n').sum().over(WindowFrame.documents(preceding: 1, following: 1)).as('moving')])`.
-The emulator rejects both, so there the tests only check the encoding; against a real Enterprise
-edition database the ported Android tests for both pass (2026-11-21). Search needs a search
+The emulator rejects search, so there its tests only check the encoding; it runs window functions
+since v1.23.0 (firebase-tools 16), where the ported Android window tests pass. Against a real
+Enterprise edition database the ported Android tests for both pass (2026-11-21). Search needs a search
 index on the collection, with the text fields and the geo field it uses; without one the
 backend answers `failed-precondition` ("No matching search index found for query").
 `geoDistance` is only accepted inside the `search` stage (anywhere else the backend answers

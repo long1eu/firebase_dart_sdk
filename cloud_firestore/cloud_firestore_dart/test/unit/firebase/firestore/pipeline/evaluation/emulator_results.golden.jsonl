@@ -427,6 +427,10 @@
 {"expression":"log(Constant(8), Constant(2))","result":"GQAAAAAAAAhA"}
 {"expression":"log(Constant(8), Constant(1))","result":"ERROR"}
 {"expression":"log(Constant(100), Constant(10))","result":"GQAAAAAAAABA"}
+{"expression":"log(Field(nan), Constant(1))","result":"GQAAAAAAAPh/"}
+{"expression":"log(Field(nan), Constant(0))","result":"GQAAAAAAAPh/"}
+{"expression":"log(Constant(-1), Field(nan))","result":"GQAAAAAAAPh/"}
+{"expression":"log(Constant(0), Field(nan))","result":"GQAAAAAAAPh/"}
 {"expression":"pow(Constant(0), Constant(-1))","result":"ERROR"}
 {"expression":"pow(Constant(2.0), Constant(10000))","result":"GQAAAAAAAPB/"}
 {"expression":"pow(Constant(1), Field(nan))","result":"GQAAAAAAAPA/"}
@@ -647,6 +651,18 @@
 {"expression":"xor(Constant(false), Constant(false))","result":"CAA="}
 {"expression":"xor(Field(n), Field(n))","result":"WAA="}
 {"expression":"xor(Constant(true), Constant(false), Field(n))","result":"WAA="}
+{"expression":"and(divide(Constant(1), Constant(0)), Constant(false))","result":"CAA="}
+{"expression":"and(Constant(false), divide(Constant(1), Constant(0)))","result":"CAA="}
+{"expression":"and(divide(Constant(1), Constant(0)), Constant(true))","result":"ERROR"}
+{"expression":"and(Constant(true), divide(Constant(1), Constant(0)))","result":"ERROR"}
+{"expression":"or(divide(Constant(1), Constant(0)), Constant(false))","result":"ERROR"}
+{"expression":"or(Constant(false), divide(Constant(1), Constant(0)))","result":"ERROR"}
+{"expression":"or(divide(Constant(1), Constant(0)), Constant(true))","result":"CAE="}
+{"expression":"or(Constant(true), divide(Constant(1), Constant(0)))","result":"CAE="}
+{"expression":"nor(divide(Constant(1), Constant(0)), Constant(false))","result":"ERROR"}
+{"expression":"nor(Constant(false), divide(Constant(1), Constant(0)))","result":"ERROR"}
+{"expression":"nor(divide(Constant(1), Constant(0)), Constant(true))","result":"CAA="}
+{"expression":"nor(Constant(true), divide(Constant(1), Constant(0)))","result":"CAA="}
 {"expression":"not(Field(n))","result":"WAA="}
 {"expression":"not(Field(i))","result":"ERROR"}
 {"expression":"not(Field(missing))","result":"WAA="}
@@ -913,6 +929,9 @@
 {"expression":"like(Constant(), Constant())","result":"CAE="}
 {"expression":"like(Constant(a_c), Constant(a\\_c))","result":"CAE="}
 {"expression":"like(Constant(abc), Constant(a\\_c))","result":"CAA="}
+{"expression":"like(Constant(7), Constant(a\\))","result":"CAA="}
+{"expression":"regex_match(Constant(7), Constant([))","result":"CAA="}
+{"expression":"regex_contains(Constant(7), Constant([))","result":"CAA="}
 {"expression":"regex_contains(Constant(héllo wörld), Constant(l+o))","result":"CAE="}
 {"expression":"regex_match(Constant(héllo wörld), Constant(l+o))","result":"CAA="}
 {"expression":"regex_find(Constant(héllo wörld), Constant(l+o))","result":"igEDbGxv"}
