@@ -180,12 +180,14 @@ void main() {
       expect(like('aab', 'a%ab'), isTrue);
       expect(like('ab', 'a%%b'), isTrue);
       expect(like('a', 'a%a'), isFalse);
-      // Neither % nor _ matches a line feed; a literal one does.
-      expect(like('a\nb', 'a%b'), isFalse);
-      expect(like('a\nb', 'a_b'), isFalse);
+      // % and _ match a line feed too (emulator v1.23.0); so does a literal
+      // one.
+      expect(like('a\nb', 'a%b'), isTrue);
+      expect(like('a\nb', 'a_b'), isTrue);
       expect(like('a\nb', 'a\n%'), isTrue);
       expect(like('a\nb\nc', '%\n%\nc'), isTrue);
-      expect(like('a\nb', '%'), isFalse);
+      expect(like('a\nb', '%'), isTrue);
+      expect(like('a\nb', 'a\n_\n'), isFalse);
       // Escapes and code points.
       expect(like('50%', r'50\%'), isTrue);
       expect(like('50x', r'50\%'), isFalse);

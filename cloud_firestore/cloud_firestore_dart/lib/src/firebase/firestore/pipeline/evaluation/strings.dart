@@ -346,24 +346,23 @@ int _sizeOf(FieldValue value) => switch (value) {
   _ => 1,
 };
 
-/// A predicate of two strings.
+/// A predicate of two strings: an argument that is not a string makes it
+/// false ([_predicate]).
 _Function _stringPredicate(bool Function(String value, String other) test) {
-  return (_Call call) => _strict(call, <bool Function(FieldValue)?>[
+  return (_Call call) => _predicate(call, <bool Function(FieldValue)>[
     _isString,
     _isString,
   ], (List<FieldValue> v) => _bool(test(_text(v[0]), _text(v[1]))));
 }
 
 /// Whether [value] matches the `like` [pattern]: `%` is any text, `_` any
-/// character, a backslash makes the next character literal. Neither `%` nor
-/// `_` matches a line feed (what the backend does). Characters are code
-/// points.
+/// character (line feeds included, since emulator v1.23.0), a backslash makes
+/// the next character literal. Characters are code points.
 ///
-/// A direct matcher, not a regular expression: every line feed of the value
-/// has to be matched by a literal line feed of the pattern, so both are split
-/// at them; inside a line, the pieces between `%` are found left to right,
-/// each at its first occurrence. That takes O(n·m) time at worst (n and m the
-/// lengths), O(n) for a pattern without `_` in its pieces.
+/// A direct matcher, not a regular expression: the pieces between `%` are
+/// found left to right, each at its first occurrence. That takes O(n·m) time
+/// at worst (n and m the lengths), O(n) for a pattern without `_` in its
+/// pieces.
 bool _like(String value, String pattern) {
   // The tokens of the pattern: a code point, or -1 for `_`, -2 for `%`.
   final List<int> tokens = <int>[];
@@ -385,18 +384,7 @@ bool _like(String value, String pattern) {
   if (escape) {
     throw const _EvaluationError();
   }
-  final List<int> text = value.runes.toList();
-  final List<List<int>> patternLines = _splitAt(tokens, 0x0a);
-  final List<List<int>> textLines = _splitAt(text, 0x0a);
-  if (patternLines.length != textLines.length) {
-    return false;
-  }
-  for (int i = 0; i < textLines.length; i++) {
-    if (!_likeLine(textLines[i], patternLines[i])) {
-      return false;
-    }
-  }
-  return true;
+  return _likeTokens(value.runes.toList(), tokens);
 }
 
 const int _likeAny = -1;
@@ -414,8 +402,8 @@ List<List<int>> _splitAt(List<int> values, int separator) {
   return parts;
 }
 
-/// [text] (without line feeds) against [tokens] (without line feeds).
-bool _likeLine(List<int> text, List<int> tokens) {
+/// [text] against the [tokens] of a `like` pattern.
+bool _likeTokens(List<int> text, List<int> tokens) {
   final List<List<int>> pieces = _splitAt(tokens, _likeText);
   bool matchesAt(List<int> piece, int at) {
     for (int k = 0; k < piece.length; k++) {

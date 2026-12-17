@@ -141,8 +141,9 @@ code; he reviews and tests it. Response times are in the [support policy](suppor
   deferred until after 0.1.0; the tabs of the web IndexedDB cache have a preview, `multiTab: true`), popup and
   redirect sign-in of Firebase Auth (the loopback `signInWithProvider` replaces them on desktop), and
   Pipelines beyond the preview (no real-time pipelines and no offline evaluation; a local
-  evaluator exists but is internal and not used yet; search, window functions and explain
-  options are only checked for their encoding, since the emulator rejects them).
+  evaluator exists but is internal and not used yet; search and explain options are only
+  checked for their encoding, since the emulator rejects or ignores them; window functions run
+  on the emulator since v1.23.0).
   [docs/guides/features.md](guides/features.md) lists the known gaps.
 
 This repository ports Firestore and the Firebase Core pieces it needs, a Firebase Auth client in

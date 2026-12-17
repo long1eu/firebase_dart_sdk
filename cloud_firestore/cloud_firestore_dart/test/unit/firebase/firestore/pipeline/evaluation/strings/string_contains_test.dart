@@ -41,12 +41,15 @@ void main() {
   });
   test('stringContains_value_nonString_isError', () {
     final expr = stringContains(constant(42), constant("value"));
-    assertEvaluatesToError(evaluate(expr), "stringContains(42, \"value\")");
+    // Android expects an error here; the Enterprise edition emulator (v1.23.0) returns false for an argument that is not a string.
+    assertEvaluatesTo(evaluate(expr), false, "stringContains(42, \"value\")");
   });
   test('stringContains_subString_nonString_isError', () {
     final expr = stringContains(constant("search space"), constant(42));
-    assertEvaluatesToError(
+    // Android expects an error here; the Enterprise edition emulator (v1.23.0) returns false for an argument that is not a string.
+    assertEvaluatesTo(
       evaluate(expr),
+      false,
       "stringContains(\"search space\", 42)",
     );
   });

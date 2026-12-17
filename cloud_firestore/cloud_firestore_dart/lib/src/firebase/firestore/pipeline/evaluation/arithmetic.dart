@@ -87,10 +87,9 @@ BigInt _integerDivide(BigInt a, BigInt b) {
   if (b == BigInt.zero) {
     throw const _EvaluationError();
   }
-  // The one quotient that does not fit wraps around, as in two's complement
-  // arithmetic: the smallest integer divided by -1 is itself.
-  final BigInt quotient = a ~/ b;
-  return quotient > _maxInt64 ? _minInt64 : quotient;
+  // The one quotient that does not fit (the smallest integer divided by -1)
+  // is an overflow error, as for the other functions.
+  return a ~/ b;
 }
 
 BigInt _integerRemainder(BigInt a, BigInt b) {
@@ -290,14 +289,18 @@ double _exp(double value) {
 // edition emulator returns.
 
 double _ln(double value) {
-  if (value.isNaN || value <= 0) {
+  // NaN is NaN (v1.23.0; earlier emulators failed).
+  if (value <= 0) {
     throw const _EvaluationError();
   }
   return math.log(value);
 }
 
 double _log(double value, double base) {
-  if (value == double.negativeInfinity || base == double.infinity) {
+  if (value.isNaN ||
+      base.isNaN ||
+      value == double.negativeInfinity ||
+      base == double.infinity) {
     return double.nan;
   } else if (base <= 0 || value <= 0 || base == 1.0) {
     throw const _EvaluationError();

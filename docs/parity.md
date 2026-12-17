@@ -176,7 +176,7 @@ Preview, Enterprise edition only, as in the JS SDK. See [Pipelines](guides/pipel
 | Subqueries, variables | supported (preview) | See [Pipelines](guides/pipelines.md#variables-subqueries-and-lambdas) |
 | DML stages (`delete`, `update`, `insert`, `upsert`), `literals`, atomic execute | supported (preview) | `test/integration_enterprise/android_pipeline_dml_integration_test.dart`. The emulator denies `literals` to clients under security rules |
 | `createFrom(query)` | supported | `createFrom`, `createFromAggregateQuery`, `createFromVectorQuery`; `test/integration_enterprise/pipeline_create_from_test.dart`, also against a real Enterprise edition database (2026-11-21). By design it keeps the results of the classic query for `!=` / `not-in`, which JS 4.20.0 no longer does; see [Known limitations](#known-limitations) |
-| Full-text search, geo search, window functions | supported (preview) | Run against a real Enterprise edition database (2026-11-21): `test/integration_enterprise/android_pipeline_search_test.dart` (12 tests; the collection needs a search index with its text fields and its geo field) and `android_pipeline_window_test.dart`. The emulator rejects these stages, so there the tests only check the encoding |
+| Full-text search, geo search, window functions | supported (preview) | Run against a real Enterprise edition database (2026-11-21): `test/integration_enterprise/android_pipeline_search_test.dart` (12 tests; the collection needs a search index with its text fields and its geo field) and `android_pipeline_window_test.dart`. The emulator rejects search (there those tests only check the encoding); it runs window functions since v1.23.0 (firebase-tools 16), where `android_pipeline_window_test.dart` passes too |
 | Explain options | supported | `PipelineExplainOptions`; a real Enterprise edition database answers with the explain statistics (`test/integration_enterprise/pipeline_surface_test.dart`, `pipeline_phase2_test.dart`, 2026-11-21). The emulator ignores them |
 | Pipelines in a transaction | supported (extra) | `transaction.execute(pipeline)` in read-only transactions (a read-write transaction rejects it). Not in the JS client SDK; `test/integration_enterprise/pipeline_surface_test.dart` |
 | Real-time pipelines | not supported | Also not public in JS 4.20.0 (`RealtimePipeline` is marked `@internal` there); `test/integration_enterprise/android_realtime_pipeline_test.dart` lists the Android tests as skipped |
@@ -270,8 +270,9 @@ Every gap and behaviour difference we know of, the ones you are most likely to m
    [Enterprise edition differences](guides/emulator_and_testing.md#enterprise-edition-differences).
 9. **Pipelines are a preview.** Server only
     (no cache, no pending writes, `unavailable` offline); no real-time pipelines (not public in JS
-    either). The emulator rejects full-text search, geo search and window functions and ignores
-    explain options; these were run against a real Enterprise edition database instead.
+    either). The emulator rejects full-text search and geo search (it runs window functions since
+    v1.23.0) and ignores explain options; these were run against a real Enterprise edition
+    database instead.
     That run showed that the backend rejects `execute(indexMode: ...)` ("Unsupported option:
     index_mode"), accepts `geoDistance` only inside `search`, and answers some wrong-type and
     error cases differently from the emulator; the local evaluator of the test suite (which the

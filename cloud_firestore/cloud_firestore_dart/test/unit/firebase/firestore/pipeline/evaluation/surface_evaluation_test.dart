@@ -6,8 +6,8 @@
 // Android has no local evaluation for any of these (its registry has
 // `map_set` as not implemented and no `sum`, `log10`, `document_matches`,
 // `score`; its AddWindowFieldsStage has no `evaluate`), so the expected values
-// are the answers of the Enterprise emulator (v1.22.0), also recorded in
-// emulator_results.golden.jsonl.
+// are the answers of the Enterprise emulator (v1.22.0, unchanged in v1.23.0),
+// also recorded in emulator_results.golden.jsonl.
 
 // 64-bit integers and integral doubles: VM only, like evaluator_test.dart.
 @TestOn('vm')

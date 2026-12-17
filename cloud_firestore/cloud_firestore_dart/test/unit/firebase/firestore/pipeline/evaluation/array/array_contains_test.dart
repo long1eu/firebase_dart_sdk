@@ -89,7 +89,12 @@ void main() {
   });
   test('arrayContains - array to search is not array type returns error', () {
     final expr = arrayContains(constant("matang"), constant("values"));
-    assertEvaluatesToError(evaluate(expr), "arrayContains first arg not array");
+    // Android expects an error here; the Enterprise edition emulator (v1.23.0) returns false for an argument that is not an array.
+    assertEvaluatesTo(
+      evaluate(expr),
+      false,
+      "arrayContains first arg not array",
+    );
   });
   test('arrayContains - array to search not found returns null', () {
     final expr = arrayContains(field("not-exist"), constant("matang"));

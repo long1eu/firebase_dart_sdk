@@ -20,17 +20,10 @@
 // FIRESTORE_ENTERPRISE_EMULATOR_HOST (tool/start_enterprise_emulator.sh);
 // without it they are skipped.
 //
-// The Enterprise edition emulator (v1.22.0) does not support the
-// add_window_fields stage: it fails every pipeline with it with
-// INVALID_ARGUMENT ("Unsupported stage: add_window_fields"). The cases
-// record that answer: where the pipeline fails with it the case passes,
-// where it runs (a backend with window functions) Android's checks apply.
-// The cases that expect a server error check the emulator's.
-//
-// Against a real Enterprise edition database
-// (IntegrationTestUtil.enterpriseUsesRealProject) the emulator's answer is not
-// accepted: every pipeline has to run and return Android's expected results,
-// and the cases that expect a server error check the backend's.
+// The Enterprise edition emulator runs add_window_fields since v1.23.0
+// (firebase-tools 16); earlier ones rejected the stage. The cases that expect
+// a server error check the emulator's, or the backend's against a real
+// Enterprise edition database (IntegrationTestUtil.enterpriseUsesRealProject).
 
 // ignore_for_file: prefer_single_quotes, always_specify_types
 // ignore_for_file: lines_longer_than_80_chars, prefer_final_locals
@@ -95,59 +88,32 @@ final Map<String, Map<String, Object?>> windowTestDocs =
 Future<CollectionReference<Map<String, Object?>>> windowTestCollection() =>
     testCollectionWithDocs(windowTestDocs);
 
-/// The emulator's answer to a pipeline with add_window_fields. Against a real
-/// Enterprise edition database, the server error Android expects instead: a
-/// [FirestoreException] whose text contains [backendMessage] when given.
-Future<void> expectEmulatorRejectsWindows(
+/// Android's server error for a pipeline with add_window_fields: a
+/// [FirestoreException] (INVALID_ARGUMENT on the emulator) whose text contains
+/// [message] when given.
+Future<void> expectWindowsError(
   Future<Object?> execute, {
-  String? backendMessage,
+  String? message,
 }) async {
   final Object error = await assertThrows(null, () => execute);
   expect(error, isA<FirestoreException>());
-  if (IntegrationTestUtil.enterpriseUsesRealProject) {
-    if (backendMessage != null) {
-      assertThat("$error".toLowerCase()).contains(backendMessage);
-    }
-    return;
+  if (!IntegrationTestUtil.enterpriseUsesRealProject) {
+    expect(
+      (error as FirestoreException).errorCode,
+      FirestoreErrorCode.invalidArgument,
+    );
   }
-  expect(
-    (error as FirestoreException).errorCode,
-    FirestoreErrorCode.invalidArgument,
-  );
-  assertThat("$error").contains("add_window_fields");
-}
-
-/// Whether [execute] fails with the emulator's answer to add_window_fields.
-/// False when the pipeline runs (a backend with window functions); any
-/// other failure is rethrown, and against a real Enterprise edition database
-/// every failure is.
-Future<bool> emulatorRejectsWindows(Future<PipelineSnapshot> execute) async {
-  if (IntegrationTestUtil.enterpriseUsesRealProject) {
-    await execute;
-    return false;
-  }
-  try {
-    await execute;
-    return false;
-  } on FirestoreException catch (e) {
-    if (e.errorCode == FirestoreErrorCode.invalidArgument &&
-        "$e".contains("Unsupported stage: add_window_fields")) {
-      return true;
-    }
-    rethrow;
+  if (message != null) {
+    assertThat("$error".toLowerCase()).contains(message);
   }
 }
 
 /// Android's expectResults(results, expected): the results in order,
-/// compared as whole documents. On the emulator, which rejects the stage,
-/// checks that answer instead.
+/// compared as whole documents.
 Future<void> expectWindowResults(
   Future<PipelineSnapshot> execute,
   List<Object?> expected,
 ) async {
-  if (await emulatorRejectsWindows(execute)) {
-    return;
-  }
   final List<PipelineResult> results = (await execute).results;
   assertThat(results).hasSize(expected.length);
   for (int i = 0; i < expected.length; i++) {
@@ -333,9 +299,8 @@ void main() {
 
     test('testWindowFieldsRejectsARangeFrameWithoutASort', () async {
       var salesCol = (await windowTestCollection());
-      // Android expects a server error that mentions "range"; the emulator
-      // rejects the stage first (EMULATOR_ANSWER).
-      await expectEmulatorRejectsWindows(
+      // Android expects a server error that mentions "range".
+      await expectWindowsError(
         firestore.pipeline().collection(salesCol).addWindowFields(
           WindowSpec(
             frame: WindowFrame.range(
@@ -345,7 +310,7 @@ void main() {
           ),
           <Object>[ex("quantity").count().as("windowCount")],
         ).execute(),
-        backendMessage: "range",
+        message: "range",
       );
     });
 
@@ -1286,9 +1251,8 @@ void main() {
     test('testWindowFieldsRejectsMixingStageAndAccumulatorFraming', () async {
       // Android runs this case only with FIRESTORE_RUN_COMPREHENSIVE_TESTS.
       var salesCol = (await windowTestCollection());
-      // Android expects a server error; the emulator rejects the stage first
-      // (EMULATOR_ANSWER).
-      await expectEmulatorRejectsWindows(
+      // Android expects a server error.
+      await expectWindowsError(
         firestore.pipeline().collection(salesCol).addWindowFields(
           WindowSpec(
             sort: <Ordering>[ex("date").ascending()],
@@ -1370,9 +1334,6 @@ void main() {
             "maximumPrice",
           ])
           .execute();
-      if (await emulatorRejectsWindows(execute)) {
-        return;
-      }
       var results = (await execute).results;
       assertThat(results).hasSize(5);
 
@@ -1537,9 +1498,6 @@ void main() {
           .sort([ex("date").ascending()])
           .select(["product", "allPrices"])
           .execute();
-      if (await emulatorRejectsWindows(execute)) {
-        return;
-      }
       var results = (await execute).results;
       assertThat(results).hasSize(5);
 
@@ -1568,9 +1526,6 @@ void main() {
           .sort([ex("date").ascending()])
           .select(["product", "distinctPrices"])
           .execute();
-      if (await emulatorRejectsWindows(execute)) {
-        return;
-      }
       var results = (await execute).results;
       assertThat(results).hasSize(5);
 
@@ -1698,9 +1653,6 @@ void main() {
             .sort([ex("date").ascending()])
             .select(["product", "lookAheadAverage", "windowCount"])
             .execute();
-        if (await emulatorRejectsWindows(execute)) {
-          return;
-        }
         var results = (await execute).results;
         assertThat(results).hasSize(5);
 
@@ -1744,9 +1696,6 @@ void main() {
             .sort([ex("date").ascending()])
             .select(["product", "lookBehindAverage", "windowCount"])
             .execute();
-        if (await emulatorRejectsWindows(execute)) {
-          return;
-        }
         var results = (await execute).results;
         assertThat(results).hasSize(5);
 
@@ -1791,9 +1740,6 @@ void main() {
             .sort([ex("date").ascending()])
             .select(["product", "lookBehindAverage", "windowCount"])
             .execute();
-        if (await emulatorRejectsWindows(execute)) {
-          return;
-        }
         var results = (await execute).results;
         assertThat(results).hasSize(5);
 
@@ -1837,9 +1783,6 @@ void main() {
             .sort([ex("date").ascending()])
             .select(["product", "lookAheadAverage", "windowCount"])
             .execute();
-        if (await emulatorRejectsWindows(execute)) {
-          return;
-        }
         var results = (await execute).results;
         assertThat(results).hasSize(5);
 

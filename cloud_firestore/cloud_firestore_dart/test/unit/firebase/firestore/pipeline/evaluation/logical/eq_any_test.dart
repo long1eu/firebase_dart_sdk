@@ -269,9 +269,11 @@ void main() {
   );
   test('eqAny - array is not array type returns error', () {
     final expr = equalAny(constant("matang"), constant("values"));
-    assertEvaluatesToError(
+    // Android expects an error here; the Enterprise edition emulator (v1.23.0) returns false for a list that is not an array.
+    assertEvaluatesTo(
       evaluate(expr, emptyDoc),
-      "The function eq_any(...) requires `Array` but got `STRING`",
+      false,
+      "eqAny of a list that is not an array",
     );
   });
   test('eqAny - search is map', () {

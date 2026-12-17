@@ -147,6 +147,8 @@ List<Expression> curatedCases() {
       constant(value).abs(),
     ],
     constant(8).log(2), constant(8).log(1), constant(100).log(10),
+    // NaN against the bases and values that are otherwise errors.
+    nan.log(1), nan.log(0), constant(-1).log(nan), constant(0).log(nan),
     constant(0).pow(-1), constant(2.0).pow(10000), constant(1).pow(nan),
     nan.pow(0), constant(1000).exp(), constant(16).sqrt(),
 
@@ -182,6 +184,15 @@ List<Expression> curatedCases() {
         <Object?>[true, i], <Object?>[false, i], <Object?>[i, false],
         <Object?>[true, x], <Object?>[false, x], <Object?>[true, true, true],
         <Object?>[false, false], <Object?>[n, n], <Object?>[true, false, n],
+      ])
+        _f(name, args),
+    // An evaluation error (not a type error) next to a deciding argument.
+    for (final String name in <String>['and', 'or', 'nor'])
+      for (final List<Object?> args in <List<Object?>>[
+        <Object?>[constant(1).divide(0), false], //
+        <Object?>[false, constant(1).divide(0)],
+        <Object?>[constant(1).divide(0), true],
+        <Object?>[true, constant(1).divide(0)],
       ])
         _f(name, args),
     _f('not', <Object?>[n]), _f('not', <Object?>[i]), _f('not', <Object?>[x]),
@@ -268,6 +279,9 @@ List<Expression> curatedCases() {
     constant('a.c').like('a.c'), constant('abc').like('a.c'), s.like('%'),
     constant('').like(''), constant('a_c').like(r'a\_c'),
     constant('abc').like(r'a\_c'),
+    // The type of the value is checked before the pattern.
+    constant(7).like('a\\'), constant(7).regexMatch('['),
+    constant(7).regexContains('['),
     for (final (String value, String pattern) in <(String, String)>[
       ('héllo wörld', 'l+o'),
       ('héllo wörld', 'h.*d'),

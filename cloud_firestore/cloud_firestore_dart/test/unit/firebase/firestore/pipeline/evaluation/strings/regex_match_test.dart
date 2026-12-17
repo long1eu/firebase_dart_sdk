@@ -43,19 +43,23 @@ void main() {
   });
   test('regexMatch_getNonStringRegex_isError', () {
     final expr = regexMatch(constant(42), constant("search"));
-    assertEvaluatesToError(evaluate(expr), "regexMatch(42, \"search\")");
+    // Android expects an error here; the Enterprise edition emulator (v1.23.0) returns false for an argument that is not a string.
+    assertEvaluatesTo(evaluate(expr), false, "regexMatch(42, \"search\")");
   });
   test('regexMatch_getNonStringValue_isError', () {
     final expr = regexMatch(constant("ear"), constant(42));
-    assertEvaluatesToError(evaluate(expr), "regexMatch(\"ear\", 42)");
+    // Android expects an error here; the Enterprise edition emulator (v1.23.0) returns false for an argument that is not a string.
+    assertEvaluatesTo(evaluate(expr), false, "regexMatch(\"ear\", 42)");
   });
   test('regexMatch_getNaNRegex_isError', () {
     final expr = regexMatch(constant("foo"), doubleNaN);
-    assertEvaluatesToError(evaluate(expr), "regexMatch(foo, NaN)");
+    // Android expects an error here; the Enterprise edition emulator (v1.23.0) returns false for an argument that is not a string.
+    assertEvaluatesTo(evaluate(expr), false, "regexMatch(foo, NaN)");
   });
   test('regexMatch_getNaNValue_isError', () {
     final expr = regexMatch(doubleNaN, constant("foo"));
-    assertEvaluatesToError(evaluate(expr), "regexMatch(NaN, foo)");
+    // Android expects an error here; the Enterprise edition emulator (v1.23.0) returns false for an argument that is not a string.
+    assertEvaluatesTo(evaluate(expr), false, "regexMatch(NaN, foo)");
   });
   test('regexMatch_getInvalidRegex_isError', () {
     final expr = regexMatch(constant("abcabc"), constant("(abc)\\1"));
