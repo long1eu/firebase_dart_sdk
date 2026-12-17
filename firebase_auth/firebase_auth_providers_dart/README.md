@@ -189,12 +189,19 @@ another connection upgraded it, the browser closed it) is opened again once. Its
 blocked, or in a worker without it) and never throws.
 
 `BestWebAuthStorage` makes the choice of the JS SDK's `getAuth` once, at its first use: IndexedDB, else
-`localStorage`, else memory (`kind` says which). The probe runs on the connection the sessions then use. When it
+`localStorage`, else memory (`kind` says which). The probe runs on the connection the sessions then use. IndexedDB
+is left only when the browser has none or refuses it (`SecurityError`, or `InvalidStateError` when it is opened); a
+probe that times out or fails otherwise keeps it, because the database may hold a session. While IndexedDB does not
+answer, `restore()` throws the error of the read (the app starts signed out and knows why), and a sign-in or
+sign-out made then is kept in `localStorage` under a marker, read from there by every tab and at the next load, and
+moved to IndexedDB later. When it
 picks IndexedDB, a session that an earlier version of the app kept in `localStorage` (with `WebAuthStorage.local`
 and the same prefix) is moved at the first read: written to IndexedDB, read back, and only then deleted from
-`localStorage`. A session IndexedDB already has wins; a `localStorage` copy that differs is deleted. Where IndexedDB
-failed its probe, each write also leaves a marker in `localStorage` and tries to delete the key from IndexedDB; the
-next read with IndexedDB takes the marked state (a sign-out stays one) and keeps a copy that later writes update.
+`localStorage`. A session IndexedDB already has wins; a `localStorage` copy that differs is deleted. Where the
+browser has no IndexedDB, each write also leaves the marker in `localStorage` and tries to delete the key from
+IndexedDB; a read with IndexedDB takes the marked state (a sign-out stays one) and keeps a copy that later writes
+update. A sign-out with IndexedDB sets the marker before it deletes, so a page that closes in between does not
+bring the session back.
 
 ```dart web
 final FirebaseAuth auth = await FirebaseAuth.forApp(app, storage: BestWebAuthStorage());
@@ -204,17 +211,26 @@ Both are readable by every script of the origin, like `localStorage`: a cross-si
 token away. On the Dart VM their constructors throw an `UnsupportedError`.
 
 The tabs of a browser follow each other, as in the JS SDK. The web storages are `ObservableAuthStorage`s:
-`IndexedDbAuthStorage` reads the key in a `readonly` transaction every 800 ms (`pollInterval`) while someone
-listens, `WebAuthStorage` listens to the browser's `storage` event, and `BestWebAuthStorage` follows whichever it
-chose. A `FirebaseAuth` on one of them listens from its construction until `dispose` (or `setStorage` to
+`IndexedDbAuthStorage` announces every committed write on a `BroadcastChannel`
+(`firebase_auth_providers_dart:<databaseName>`; a message names the key, never the value) and reads the key when a
+message comes, when the tab becomes visible, gets the focus or comes back from the back/forward cache, and again
+after a read that failed (after 250 ms, then less often, up to every 30 s). Only where `BroadcastChannel` is missing
+it reads every 800 ms (`pollInterval`) instead. `WebAuthStorage` listens to the browser's `storage` event, and
+`BestWebAuthStorage` follows whichever it chose, and the marker. A `FirebaseAuth` on one of them listens from its construction until `dispose` (or `setStorage` to
 another storage): a sign-out in another tab signs it out, another user signed in there becomes its user, and new
 tokens or data of the same user are taken over. It reads what the other tab stored and never writes it back, and
-the `beforeAuthStateChanged` callbacks do not run for such a change. Before it stores an update of the user's
-session (a rotated refresh token, a profile update, a reload), it reads the storage and takes over a sign-out or
-another user stored there instead of writing over it, so a sign-out in one tab is not undone by another tab that
-has not heard of it yet. The polls stop when nobody listens and at `close()`, and pause while the page is in the
-back/forward cache. Two tabs where `BestWebAuthStorage` chose differently (one without IndexedDB) follow each
-other through the `localStorage` copy, once the tab without IndexedDB has written it.
+the `beforeAuthStateChanged` callbacks do not run for such a change. An update of the user's session (a rotated
+refresh token, a profile update, a reload) is stored with `ObservableAuthStorage.writeIf`, only over a stored
+session of the same user; the look and the write are one step of the storage (one `readwrite` transaction in
+IndexedDB; in `localStorage` one step within the tab's process). When the storage holds nothing or another user,
+the tab takes that state over instead, so a sign-out in one tab is not undone by another tab that has not heard of
+it yet. A sign-in whose first write failed (`session-not-saved`) is the exception: the next token change stores it
+without a look. While another tab keeps IndexedDB busy, an update fails and `getAccessToken` throws the error of
+the storage, with the new token in use; the next refresh stores it. A storage of your own that implements
+`ObservableAuthStorage` must implement `writeIf`. The channel is closed when nobody uses it, at `close()`, and
+while the page is in the back/forward cache. Two tabs where `BestWebAuthStorage` chose differently (one without
+IndexedDB) follow each other through the marker and the `localStorage` copy; the tab without IndexedDB hears the
+other once it has written the copy.
 
 ### Authenticator app second factors (TOTP)
 
