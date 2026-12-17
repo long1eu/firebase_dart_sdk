@@ -536,6 +536,13 @@ final class UploadTask {
     }
     _adoptedSession = false;
     _sent = math.max(_sent, received);
+    if (received > _confirmed) {
+      // The server confirmed more bytes: the series of failures ends, as after a successful chunk (and as
+      // iOS). Bytes only handed to the client (`_reportSending`) and an unchanged offset do not count.
+      _retryWait = Duration.zero;
+      _chunkWaited = Duration.zero;
+      _failingSince = null;
+    }
     _setProgress(received);
     _needStatus = false;
     _needMetadata = status == 'final';
