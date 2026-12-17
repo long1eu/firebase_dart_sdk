@@ -1,3 +1,13 @@
+## Unreleased
+
+- Pipelines evaluated locally now follow the Enterprise edition emulator v1.23.0 (firebase-tools 16.0.0):
+  `startsWith`, `endsWith`, `stringContains`, `like`, `regexContains`, `regexMatch`, `arrayContainsAny` and
+  `arrayContainsAll` give null for a null or missing argument and false for an argument of the wrong type, instead of
+  an error; `arrayContains` on a value that is not an array and `equalAny` with a list that is not an array give false
+  (`notEqualAny` gives true); `%` and `_` in `like` match a line feed; `divide(minInt64, -1)` is an overflow error
+  instead of wrapping; `ln` and `log` of NaN give NaN. Known difference: in `and`, `or` and `nor` a deciding value
+  wins over a runtime error on the emulator, while the local evaluator still answers with the error.
+
 ## 0.4.3
 
 - Security: a queued write no longer goes out with the token of another user when the auth provider shows a new
