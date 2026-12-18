@@ -1,5 +1,46 @@
 ## Unreleased
 
+- Security: on the web, an update of the signed-in user's session (a rotated refresh token, changed
+  user data) is stored only over a stored session of the same user, and the look and the write are
+  one step of the storage: one `readwrite` transaction in IndexedDB. Before, they were two
+  transactions, a look that failed let the write go on, and a retry after a failed update did not
+  look at all, so a tab could store a session again after another tab had signed out. When the
+  storage holds nothing or another user, the tab takes that state over, as before.
+  - Breaking: `ObservableAuthStorage` has a new method, `writeIf(key, value, replaces)`. A storage of
+    your own that implements the interface must add it.
+  - Breaking: an update is no longer written over a value that is not a session of this backend.
+  - Not changed: a sign-in whose first write failed (`session-not-saved`) is still stored by the
+    next token change without a look at the storage.
+  - Known limits: in `localStorage` the look and the write are one step within a tab's process, not
+    across processes; and while another tab holds the IndexedDB store, an update fails
+    (`getAccessToken` throws the error of the storage, with the new token in use) for as long as
+    that lasts. There is no bound; the JS SDK is the same.
+- Security: `BestWebAuthStorage` no longer leaves IndexedDB because it was slow or failing at start.
+  Before, a probe that took longer than 2.5 s, or failed for any reason, chose `localStorage` for the
+  life of the page: the app started signed out, `signOut()` deleted nothing, and the session came
+  back at the next load. Now `localStorage` is chosen only when the browser has no IndexedDB or
+  refuses it (`SecurityError`, or `InvalidStateError` when it is opened).
+  - A sign-in or sign-out made while IndexedDB does not answer is kept in `localStorage` under a
+    marker, read from there by every tab and at the next load, and moved to IndexedDB later. `kind`
+    stays `indexedDb`. `signOut()` no longer throws in that case, unless `localStorage` cannot take
+    the marker either. With a plain
+    `IndexedDbAuthStorage` a sign-in while IndexedDB is busy still throws `session-not-saved`.
+  - Breaking: `restore()` now throws the error of the read where it used to start signed out
+    without a word. `FirebaseAuth.forApp` installs the instance and rethrows, so catch the error
+    there if the app should start signed out.
+  - Start-up can take about 5 s before the first auth state while IndexedDB is busy (the probe,
+    then the read, 2.5 s each).
+  - `IndexedDbAuthStorage.isAvailable()` is unchanged.
+- Security: in `BestWebAuthStorage`, a sign-out made in a tab without IndexedDB is no longer
+  written over by a write that another tab had under way, and a sign-out is recorded in
+  `localStorage` before the delete in IndexedDB, so a page that closes in between does not bring
+  the session back. The marker key's value is now a token, not `1`.
+- `IndexedDbAuthStorage` follows other tabs through a `BroadcastChannel`
+  (`firebase_auth_providers_dart:<databaseName>`; a message names the key, never the value) and reads
+  once when the tab becomes visible, gets the focus or comes back from the back/forward cache. It no
+  longer reads IndexedDB every 800 ms in every tab. A read that fails is tried again after 250 ms,
+  then less often, up to every 30 s. `pollInterval` is used only where `BroadcastChannel` is
+  missing; `pollCount` and `isPolling` are about that fallback.
 - Security: `setStorage` and `setPersistence` with nobody signed in no longer write to the storage they move to.
   0.7.0 emptied it first, also of the session of another backend (an instance of an Auth emulator pointed at the
   session file of the real service deleted the session in it) and of a value this package did not write. What

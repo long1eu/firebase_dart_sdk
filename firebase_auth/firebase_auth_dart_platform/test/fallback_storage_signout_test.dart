@@ -38,6 +38,8 @@ import 'package:http/http.dart' as http;
 import 'fake_backend.dart';
 import 'fake_secure_store.dart';
 
+import 'fakes.dart';
+
 const String _apiKey = 'AIzaApiKeyKeptOutOfTheLogs';
 const String _uidAnon = 'anon-user';
 const String _uidA = 'uid-of-a@example.com';
@@ -174,6 +176,13 @@ class _Tab implements ObservableAuthStorage {
     await _store.write(key, value);
     _store._tell(this, key);
   }
+
+  @override
+  Future<({bool written, String? existing})> writeIf(
+    String key,
+    String value,
+    bool Function(String? existing) replaces,
+  ) => writeIfByReadThenWrite(this, key, value, replaces);
 
   @override
   Stream<void> changes(String key) => _changes.stream
@@ -942,12 +951,12 @@ void main() {
       );
       expect(store.uidOf(key), _uidA);
 
-      // A token-refresh write is held in the store, which will refuse it.
-      _rotateRefreshTokens();
+      // The write of a sign-in is held in the store, which will refuse it. (The write of an update that the
+      // store refuses is thrown and does not turn to memory; only a sign-in does.)
       store.failWrites = true;
       final Completer<void> release = store.holdNext();
       final Future<void> refresh = client
-          .getAccessToken(forceRefresh: true)
+          .signInWithEmailAndPassword(email: 'a@example.com', password: 'pw')
           .then<void>((_) {}, onError: (Object _) {});
       await store.entered;
 
@@ -998,12 +1007,16 @@ void main() {
         password: 'pw',
       );
 
-      // A token-refresh write is refused: memory from now on. The delete of the sign-out is refused too.
-      _rotateRefreshTokens();
+      // The write of a sign-in is refused: memory from now on. (The write of an update that the store refuses
+      // is thrown and does not turn to memory.) Every delete is refused too: the one of the stored session
+      // that follows the refused write, and the one of the sign-out.
       store.failWrites = true;
-      await client.getAccessToken(forceRefresh: true);
-      expect(printed.single, contains('kept in memory'));
       store.failDeletes = true;
+      await client.signInWithEmailAndPassword(
+        email: 'a@example.com',
+        password: 'pw',
+      );
+      expect(printed.single, contains('kept in memory'));
       await expectLater(client.signOut(), _throwsRefusedDelete);
       expect(store.uidOf(key), _uidA);
 
@@ -1026,7 +1039,8 @@ void main() {
     });
 
     test(
-      'a token-refresh write that fails in one tab does not sign out the others',
+      'a token-refresh write that fails in one tab is thrown, does not turn that tab to memory and does not '
+      'sign out the others',
       () async {
         final _BrowserStore store = _BrowserStore();
         final (dart_auth.FirebaseAuth one, _) = await openTab(store);
@@ -1038,17 +1052,35 @@ void main() {
         // The quota of the storage: it refuses a new value and still deletes.
         _rotateRefreshTokens();
         store.failWrites = true;
-        await one.getAccessToken(forceRefresh: true);
+        // The error of the storage, each time, with the new token in use.
+        await expectLater(
+          one.getAccessToken(forceRefresh: true),
+          throwsA(
+            isA<_Refused>().having(
+              (_Refused e) => e.operation,
+              'operation',
+              'write',
+            ),
+          ),
+        );
         await _settle();
 
-        expect(printed.single, contains('kept in memory'));
+        expect(printed, isEmpty, reason: 'memory is not in use');
         expect(store.count('delete'), 0);
         expect(store.values[key], stored);
         expect(tabTwo.events, 0);
         expect(two.uid, _uidAnon, reason: 'the other tab is untouched');
         expect(one.uid, _uidAnon);
 
-        // The sign-out of the tab in memory mode still reaches the storage, and so the other tab.
+        // The storage takes writes again: the next refresh stores the session, and the other tab hears it.
+        store.failWrites = false;
+        await one.getAccessToken(forceRefresh: true);
+        await _settle();
+        expect(store.values[key], isNot(stored));
+        expect(store.uidOf(key), _uidAnon);
+        expect(two.uid, _uidAnon);
+
+        // The sign-out reaches the storage, and so the other tab.
         await one.signOut();
         await _settle();
         expect(store.values[key], isNull);

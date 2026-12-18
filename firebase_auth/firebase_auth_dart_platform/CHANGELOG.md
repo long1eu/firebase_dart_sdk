@@ -1,5 +1,13 @@
 ## Unreleased
 
+- The web storage follows `firebase_auth_providers_dart` (see that package's changelog): with the
+  default `BestWebAuthStorage` a busy IndexedDB at start no longer moves the app to `localStorage`,
+  and a sign-in or sign-out made meanwhile is kept under a marker instead of in memory.
+  `FallbackStorage` passes the conditional write of an `ObservableAuthStorage` on.
+  - Breaking: a token refresh whose new refresh token cannot be stored because IndexedDB is busy
+    now throws the error of the storage each time, until IndexedDB answers; the first refresh
+    after that stores it. Before, the
+    storage went to memory for the rest of the run and stopped following other tabs.
 - **Breaking, security:** every auth instance has the identity of its app, or it is not made (#346). Until now a
   core that gave no identity kept "the earlier behaviour", one client per name until `FirebaseAuth` was disposed:
   the next app of the name, also one with other options, was served with the user and the API key of the earlier

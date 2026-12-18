@@ -19,6 +19,8 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:test/test.dart';
 import 'package:web/web.dart' as web;
 
+import 'idb_helpers.dart';
+
 /// What goes before the `localStorage` keys of this file. The browser test files run side by side
 /// on one origin and share `localStorage`, so each file uses and cleans its own keys only.
 const String _p = 'idb_auth_storage_test:';
@@ -42,9 +44,6 @@ int _databases = 0;
 /// The databases the current test used, deleted after it.
 final List<String> _used = <String>[];
 
-/// The undo functions of the prototype patches of the current test, called after it.
-final List<JSFunction> _patches = <JSFunction>[];
-
 /// A database name of its own for each test.
 String _newDatabase() {
   final String name =
@@ -53,78 +52,9 @@ String _newDatabase() {
   return name;
 }
 
-Future<void> _deleteDatabase(String name) {
-  final Completer<void> done = Completer<void>();
-  final web.IDBOpenDBRequest request = web.window.indexedDB.deleteDatabase(
-    name,
-  );
-  request.onsuccess = ((web.Event _) => done.complete()).toJS;
-  request.onerror = ((web.Event _) => done.completeError(
-    StateError('deleteDatabase($name) failed'),
-  )).toJS;
-  return done.future;
-}
-
-/// Opens [databaseName] at the version of the storage without the storage, creating the object
-/// stores [stores] when it creates the database. The connection ignores `versionchange`, so it
-/// blocks a delete until it is closed.
-Future<web.IDBDatabase> _openRaw(
-  String databaseName, {
-  List<String> stores = const <String>[IndexedDbAuthStorage.objectStoreName],
-}) {
-  final Completer<web.IDBDatabase> opened = Completer<web.IDBDatabase>();
-  final web.IDBOpenDBRequest open = web.window.indexedDB.open(
-    databaseName,
-    IndexedDbAuthStorage.databaseVersion,
-  );
-  open.onupgradeneeded = ((web.Event _) {
-    final web.IDBDatabase db = open.result as web.IDBDatabase;
-    for (final String store in stores) {
-      db.createObjectStore(store);
-    }
-  }).toJS;
-  open.onsuccess = ((web.Event _) => opened.complete(
-    open.result as web.IDBDatabase,
-  )).toJS;
-  open.onerror = ((web.Event _) => opened.completeError(
-    StateError('open failed'),
-  )).toJS;
-  return opened.future;
-}
-
-/// Writes [value] under [key] in the store of [databaseName] without the storage, for an entry it
-/// did not write.
-Future<void> _putRaw(String databaseName, String key, JSAny value) async {
-  final web.IDBDatabase db = await _openRaw(databaseName);
-  final Completer<void> done = Completer<void>();
-  final web.IDBTransaction transaction = db.transaction(
-    IndexedDbAuthStorage.objectStoreName.toJS,
-    'readwrite',
-  );
-  transaction
-      .objectStore(IndexedDbAuthStorage.objectStoreName)
-      .put(value, key.toJS);
-  transaction.oncomplete = ((web.Event _) => done.complete()).toJS;
-  transaction.onabort = ((web.Event _) => done.completeError(
-    StateError('put failed'),
-  )).toJS;
-  await done.future;
-  db.close();
-}
-
-/// Calls the JS function [source], which patches a prototype and returns the function that
-/// undoes it; the undo runs after the test.
-void _patch(String source) {
-  final JSFunction undo = globalContext.callMethod<JSFunction>(
-    'eval'.toJS,
-    '($source)()'.toJS,
-  );
-  _patches.add(undo);
-}
-
 /// The first [times] calls of `IDBDatabase.prototype.transaction` throw an `InvalidStateError`,
 /// as on a connection that closed before the storage heard of it.
-void _transactionThrows(int times) => _patch('''
+void _transactionThrows(int times) => patch('''
 (function () {
   const proto = IDBDatabase.prototype;
   const original = proto.transaction;
@@ -139,29 +69,6 @@ void _transactionThrows(int times) => _patch('''
   return function () { proto.transaction = original; };
 })''');
 
-/// The first [times] requests (get, put, delete) abort their transaction from script right after
-/// they are made: the abort carries no error of its own, as when the browser closes a connection.
-void _requestsAbort(int times) => _patch('''
-(function () {
-  const proto = IDBObjectStore.prototype;
-  const originals = {};
-  let left = $times;
-  for (const name of ['get', 'put', 'delete']) {
-    originals[name] = proto[name];
-    proto[name] = function (...args) {
-      const request = originals[name].apply(this, args);
-      if (left > 0) {
-        left--;
-        this.transaction.abort();
-      }
-      return request;
-    };
-  }
-  return function () {
-    for (const name of ['get', 'put', 'delete']) { proto[name] = originals[name]; }
-  };
-})''');
-
 /// Counts the calls of `indexedDB.open` for [databaseName] in the returned list's first element.
 List<int> _countOpens(String databaseName) {
   final List<int> count = <int>[0];
@@ -171,7 +78,7 @@ List<int> _countOpens(String databaseName) {
     }
   }).toJS;
   globalContext['__countOpen'] = counter;
-  _patch('''
+  patch('''
 (function () {
   const proto = IDBFactory.prototype;
   const original = proto.open;
@@ -182,68 +89,6 @@ List<int> _countOpens(String databaseName) {
   return function () { proto.open = original; delete globalThis.__countOpen; };
 })''');
   return count;
-}
-
-/// Makes `indexedDB` of the window null, as in a context without IndexedDB.
-void _hideIndexedDb() => _patch('''
-(function () {
-  let owner = globalThis;
-  while (!Object.getOwnPropertyDescriptor(owner, 'indexedDB')) {
-    owner = Object.getPrototypeOf(owner);
-  }
-  const original = Object.getOwnPropertyDescriptor(owner, 'indexedDB');
-  Object.defineProperty(globalThis, 'indexedDB', { value: null, configurable: true });
-  return function () {
-    if (owner === globalThis) {
-      Object.defineProperty(globalThis, 'indexedDB', original);
-    } else {
-      delete globalThis.indexedDB;
-    }
-  };
-})''');
-
-/// Keeps a readwrite transaction on the store of [databaseName] busy (one get after another) until
-/// the returned function is called.
-Future<void Function()> _holdStore(String databaseName) async {
-  final web.IDBDatabase db = await _openRaw(databaseName);
-  bool held = true;
-  final web.IDBObjectStore store = db
-      .transaction(IndexedDbAuthStorage.objectStoreName.toJS, 'readwrite')
-      .objectStore(IndexedDbAuthStorage.objectStoreName);
-  void next() {
-    final web.IDBRequest request = store.get('busy'.toJS);
-    request.onsuccess = ((web.Event _) {
-      if (held) {
-        next();
-      }
-    }).toJS;
-  }
-
-  next();
-  void release() {
-    held = false;
-    db.close();
-  }
-
-  // Also after a failure, so that the deletion of the database after the test is not blocked.
-  addTearDown(release);
-  return release;
-}
-
-/// A connection that ignores `versionchange` and a deletion of [databaseName] waiting for it: an
-/// open of the database waits behind that deletion until the returned function closes it.
-Future<void Function()> _blockOpens(String databaseName) async {
-  final web.IDBDatabase holder = await _openRaw(databaseName);
-  final Completer<void> blocked = Completer<void>();
-  final web.IDBOpenDBRequest deletion = web.window.indexedDB.deleteDatabase(
-    databaseName,
-  );
-  deletion.onblocked = ((web.Event _) => blocked.complete()).toJS;
-  await blocked.future;
-  // Also after a failure, so that the deletion of the database after the test is not blocked.
-  void release() => holder.close();
-  addTearDown(release);
-  return release;
 }
 
 TypeMatcher<IndexedDbAuthStorageException> _storageError(
@@ -288,25 +133,19 @@ class _FlakyLocal extends WebAuthStorage {
   }
 }
 
-/// An IndexedDB storage whose read after a write returns another value once, as if another context
-/// had written in between.
+/// An IndexedDB storage whose first read that finds a value returns another value once, as if
+/// another context had written in between. (The move looks, puts in one transaction of its own,
+/// and reads back: the read back is that first read.)
 class _OverwrittenIndexedDb extends IndexedDbAuthStorage {
   _OverwrittenIndexedDb(String databaseName)
     : super(databaseName: databaseName);
 
-  bool _written = false;
   bool _lied = false;
-
-  @override
-  Future<void> write(String key, String? value) {
-    _written = value != null;
-    return super.write(key, value);
-  }
 
   @override
   Future<String?> read(String key) async {
     final String? stored = await super.read(key);
-    if (_written && !_lied) {
+    if (stored != null && !_lied) {
       _lied = true;
       return 'written by someone else';
     }
@@ -330,16 +169,13 @@ void main() {
   }
 
   tearDown(() async {
-    for (final JSFunction undo in _patches.reversed) {
-      undo.callAsFunction();
-    }
-    _patches.clear();
+    undoPatches();
     for (final IndexedDbAuthStorage storage in open) {
       await storage.close();
     }
     open.clear();
     for (final String name in _used) {
-      await _deleteDatabase(name);
+      await deleteDatabase(name);
     }
     _used.clear();
     _clearOwnKeys();
@@ -467,7 +303,7 @@ void _roundTripTests(_NewStorage newStorage) {
       final String name = _newDatabase();
       final IndexedDbAuthStorage storage = newStorage(name);
       await storage.write('other', 'x'); // creates the database and store
-      await _putRaw(name, 'k', <JSString>['s3cret-value'.toJS].toJS);
+      await putRaw(name, 'k', <JSString>['s3cret-value'.toJS].toJS);
       await expectLater(
         storage.read('k'),
         throwsA(
@@ -492,7 +328,7 @@ void _retryTests(_NewStorage newStorage) {
     final IndexedDbAuthStorage storage = newStorage(name);
     await storage.write('k', 'v');
     // The open connection closes on versionchange, so the delete is not blocked.
-    await _deleteDatabase(name);
+    await deleteDatabase(name);
     expect(await storage.read('k'), isNull);
     await storage.write('k', 'w');
     expect(await storage.read('k'), 'w');
@@ -530,10 +366,10 @@ void _retryTests(_NewStorage newStorage) {
     final String name = _newDatabase();
     final IndexedDbAuthStorage storage = newStorage(name);
     await storage.write('k', 'v');
-    _requestsAbort(1);
+    requestsAbort(1);
     await storage.write('k', 'w');
     expect(await storage.read('k'), 'w');
-    _requestsAbort(2);
+    requestsAbort(2);
     await expectLater(
       storage.read('k'),
       throwsA(_storageError(IndexedDbOperation.read, name: 'AbortError')),
@@ -547,7 +383,7 @@ void _limitTests(_NewStorage newStorage) {
     'an open that does not finish in time fails, and the calls behind it go on',
     () async {
       final String name = _newDatabase();
-      final void Function() release = await _blockOpens(name);
+      final void Function() release = await blockOpens(name);
       final IndexedDbAuthStorage storage = newStorage(
         name,
         requestTimeout: const Duration(milliseconds: 200),
@@ -586,7 +422,7 @@ void _limitTests(_NewStorage newStorage) {
       requestTimeout: const Duration(milliseconds: 200),
     );
     await storage.write('k', 'v');
-    final void Function() release = await _holdStore(name);
+    final void Function() release = await holdStore(name);
     await expectLater(
       storage.write('k', 'w'),
       throwsA(
@@ -604,7 +440,7 @@ void _limitTests(_NewStorage newStorage) {
 
   test('isAvailable is false when the probe does not finish in time', () async {
     final String name = _newDatabase();
-    final void Function() release = await _blockOpens(name);
+    final void Function() release = await blockOpens(name);
     final Stopwatch watch = Stopwatch()..start();
     expect(
       await IndexedDbAuthStorage.isAvailable(
@@ -629,7 +465,7 @@ void _databaseTests(_NewStorage newStorage) {
   test(
     'without IndexedDB: unavailable, and a call fails at the open',
     () async {
-      _hideIndexedDb();
+      hideIndexedDb();
       expect(
         await IndexedDbAuthStorage.isAvailable(databaseName: _newDatabase()),
         isFalse,
@@ -650,8 +486,8 @@ void _databaseTests(_NewStorage newStorage) {
 
   test('the default database without the store is created again', () async {
     _used.add(IndexedDbAuthStorage.defaultDatabaseName);
-    await _deleteDatabase(IndexedDbAuthStorage.defaultDatabaseName);
-    (await _openRaw(
+    await deleteDatabase(IndexedDbAuthStorage.defaultDatabaseName);
+    (await openRaw(
       IndexedDbAuthStorage.defaultDatabaseName,
       stores: <String>[],
     )).close();
@@ -664,12 +500,12 @@ void _databaseTests(_NewStorage newStorage) {
 
   test('a database of another name without the store is left alone', () async {
     final String name = _newDatabase();
-    (await _openRaw(name, stores: <String>['theirs'])).close();
+    (await openRaw(name, stores: <String>['theirs'])).close();
     await expectLater(
       newStorage(name).write('k', 'v'),
       throwsA(_storageError(IndexedDbOperation.open)),
     );
-    final web.IDBDatabase db = await _openRaw(name, stores: <String>[]);
+    final web.IDBDatabase db = await openRaw(name, stores: <String>[]);
     expect(db.objectStoreNames.contains('theirs'), isTrue);
     expect(
       db.objectStoreNames.contains(IndexedDbAuthStorage.objectStoreName),
@@ -680,8 +516,8 @@ void _databaseTests(_NewStorage newStorage) {
 
   test('a deletion blocked by another connection fails at once', () async {
     _used.add(IndexedDbAuthStorage.defaultDatabaseName);
-    await _deleteDatabase(IndexedDbAuthStorage.defaultDatabaseName);
-    final web.IDBDatabase holder = await _openRaw(
+    await deleteDatabase(IndexedDbAuthStorage.defaultDatabaseName);
+    final web.IDBDatabase holder = await openRaw(
       IndexedDbAuthStorage.defaultDatabaseName,
       stores: <String>[],
     );
@@ -1017,9 +853,16 @@ void _fallbackWriteTests(_NewStorage newStorage) {
         databaseName: name,
       );
       await next.write('k', 'C');
-      // The marker goes; the copy follows the write.
-      expect(_ownKeys(), <String>['${_p}k']);
+      // The key was marked: the write is recorded under the marker, then moved to IndexedDB in the
+      // background. The marker goes then; the copy stays.
       expect(web.window.localStorage.getItem('${_p}k'), 'C');
+      expect(await next.read('k'), 'C');
+      await until(
+        () => _ownKeys().length == 1,
+        'the marker to go once IndexedDB has the session',
+      );
+      expect(_ownKeys(), <String>['${_p}k']);
+      expect(await getRaw(name, 'k'), 'C');
       expect(await next.read('k'), 'C');
       await next.close();
     },

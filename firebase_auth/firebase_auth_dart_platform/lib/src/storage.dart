@@ -228,7 +228,9 @@ void _printMigrationIssue(SecureAuthStorageMigrationIssue issue) {
 /// When the storage of the app reports the changes other tabs make (an
 /// [ObservableAuthStorage]: the web storages), the object is one too and
 /// passes them on, so that the client follows a sign-out or a sign-in made in
-/// another tab; once memory is in use they are ignored. Otherwise it is a
+/// another tab; once memory is in use they are ignored. It also passes on the
+/// conditional write of an update (`writeIf`), whose failure is thrown and
+/// does not switch to memory. Otherwise it is a
 /// plain [AuthStorage], so that the client never reads the store (the
 /// Keychain, the Keystore) before it stores an update of the session.
 class FallbackStorage implements AuthStorage {
@@ -446,4 +448,44 @@ class _ObservableFallbackStorage extends FallbackStorage
   Stream<void> changes(String key) => (_persistent as ObservableAuthStorage)
       .changes(key)
       .where((_) => !_persistentFailed);
+
+  /// An update of the session: passed on to the storage of the app, which
+  /// looks and writes in one step. Once memory is in use, the look and the
+  /// write are made there.
+  ///
+  /// A failure is thrown and does not switch to memory, unlike the failed
+  /// write of a sign-in: memory stops following the other tabs and loses
+  /// every later sign-in at the reload, which is too much for one update that
+  /// came while the storage was busy. The client writes the update again at
+  /// the next refresh.
+  @override
+  Future<({bool written, String? existing})> writeIf(
+    String key,
+    String value,
+    bool Function(String? existing) replaces,
+  ) async {
+    if (_persistentFailed) {
+      final String? existing = _memory.read(key);
+      if (!replaces(existing)) {
+        return (written: false, existing: existing);
+      }
+      _memory.write(key, value);
+      return (written: true, existing: existing);
+    }
+    _writes++;
+    final ({bool written, String? existing}) result;
+    try {
+      result = await (_persistent as ObservableAuthStorage).writeIf(
+        key,
+        value,
+        replaces,
+      );
+    } on Object {
+      // Not known: the value may have been written.
+      _held.remove(key);
+      rethrow;
+    }
+    _learn(key, result.written ? value : result.existing);
+    return result;
+  }
 }

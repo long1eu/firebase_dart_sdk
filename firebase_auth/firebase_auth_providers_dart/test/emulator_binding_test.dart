@@ -108,6 +108,13 @@ class _Tab implements ObservableAuthStorage {
   FutureOr<void> write(String key, String? value) => inner.write(key, value);
 
   @override
+  Future<({bool written, String? existing})> writeIf(
+    String key,
+    String value,
+    bool Function(String? existing) replaces,
+  ) => writeIfByReadThenWrite(this, key, value, replaces);
+
+  @override
   Stream<void> changes(String key) =>
       _changes.stream.where((String changed) => changed == key);
 }

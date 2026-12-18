@@ -3,6 +3,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
+
 class FakeClock {
   FakeClock([DateTime? start]) : now = start ?? DateTime.utc(2026, 1, 1, 12);
 
@@ -73,3 +75,20 @@ String idToken(
 
 /// Lets pending microtasks and zero-delay futures run.
 Future<void> pump() => Future<void>.delayed(Duration.zero);
+
+/// The `writeIf` of a fake [ObservableAuthStorage]: the fake's own `read`, then its own `write`. Not one step
+/// (a fake has no other tab that could write in between), so a fake sees the read and the write of an update as
+/// two calls.
+Future<({bool written, String? existing})> writeIfByReadThenWrite(
+  AuthStorage storage,
+  String key,
+  String value,
+  bool Function(String? existing) replaces,
+) async {
+  final String? existing = await storage.read(key);
+  if (!replaces(existing)) {
+    return (written: false, existing: existing);
+  }
+  await storage.write(key, value);
+  return (written: true, existing: existing);
+}

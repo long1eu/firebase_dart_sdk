@@ -67,6 +67,13 @@ class IndexedDbAuthStorage implements ObservableAuthStorage {
   @override
   Stream<void> changes(String key) => throw UnsupportedError('No browser');
 
+  @override
+  Future<({bool written, String? existing})> writeIf(
+    String key,
+    String value,
+    bool Function(String? existing) replaces,
+  ) => throw UnsupportedError('No browser');
+
   /// The number of polls started so far, for tests.
   @visibleForTesting
   int get pollCount => throw UnsupportedError('No browser');
@@ -74,6 +81,10 @@ class IndexedDbAuthStorage implements ObservableAuthStorage {
   /// Whether the polls of [changes] run, for tests.
   @visibleForTesting
   bool get isPolling => throw UnsupportedError('No browser');
+
+  /// The number of reads started so far for [changes], for tests.
+  @visibleForTesting
+  int get syncReadCount => throw UnsupportedError('No browser');
 
   /// Ends the streams of [changes] and closes the connection to the database.
   Future<void> close() => throw UnsupportedError('No browser');
@@ -123,6 +134,13 @@ class BestWebAuthStorage implements ObservableAuthStorage {
   /// Emits when another tab changed [key] in the storage in use.
   @override
   Stream<void> changes(String key) => throw UnsupportedError('No browser');
+
+  @override
+  Future<({bool written, String? existing})> writeIf(
+    String key,
+    String value,
+    bool Function(String? existing) replaces,
+  ) => throw UnsupportedError('No browser');
 
   /// Ends the streams of [changes] and closes the IndexedDB connection.
   Future<void> close() => throw UnsupportedError('No browser');

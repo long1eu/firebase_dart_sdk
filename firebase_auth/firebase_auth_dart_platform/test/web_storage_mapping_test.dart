@@ -17,6 +17,8 @@ import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
         ObservableAuthStorage;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'fakes.dart';
+
 /// A storage that only has a name, to tell the fakes apart.
 class _Named extends InMemoryAuthStorage {
   _Named(this.name);
@@ -279,6 +281,13 @@ class _Observable extends InMemoryAuthStorage implements ObservableAuthStorage {
     }
     super.write(key, value);
   }
+
+  @override
+  Future<({bool written, String? existing})> writeIf(
+    String key,
+    String value,
+    bool Function(String? existing) replaces,
+  ) => writeIfByReadThenWrite(this, key, value, replaces);
 
   @override
   Stream<void> changes(String key) =>

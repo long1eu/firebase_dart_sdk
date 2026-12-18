@@ -1,7 +1,9 @@
 // Cross-tab sync in a browser: two FirebaseAuth instances on one IndexedDB database (two
 // storage objects, as two tabs would have) or on localStorage (with the `storage` event another
 // tab would send), against a fake backend. Sign-out, another user, a rotated refresh token, no
-// write back, the life of the polls, and the fallback marker of BestWebAuthStorage. No emulator.
+// write back, the sync by event (BroadcastChannel, catch-up at visibility, focus and pageshow,
+// the retry of a failed read, the poll only without a channel), and the fallback marker of
+// BestWebAuthStorage. No emulator. No poll helps unless a test says so: the interval is one hour.
 //
 //     dart test -p chrome test/browser/cross_tab_sync_test.dart               # dart2js
 //     dart test -p chrome -c dart2wasm test/browser/cross_tab_sync_test.dart  # dart2wasm
@@ -10,7 +12,9 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:test/test.dart';
@@ -18,6 +22,7 @@ import 'package:web/web.dart' as web;
 
 import '../fakes.dart';
 import '../harness.dart';
+import 'idb_helpers.dart';
 
 const String _key = 'firebase_auth_providers_dart:$apiKey';
 
@@ -26,14 +31,8 @@ const String _key = 'firebase_auth_providers_dart:$apiKey';
 /// `storage` event of another file's write is filtered out by the prefix.
 const String _p = 'cross_tab_sync_test:';
 
-/// The `localStorage` keys of this file.
-List<String> _ownKeys() => <String>[
-  for (int i = 0; i < web.window.localStorage.length; i++)
-    if (web.window.localStorage.key(i) case final String key
-        when key.startsWith(_p))
-      key,
-];
 const Duration _poll = Duration(milliseconds: 40);
+const Duration _never = Duration(hours: 1);
 
 int _databases = 0;
 final List<String> _used = <String>[];
@@ -45,22 +44,13 @@ String _newDatabase() {
   return name;
 }
 
-Future<void> _deleteDatabase(String name) {
-  final Completer<void> done = Completer<void>();
-  final web.IDBOpenDBRequest request = web.window.indexedDB.deleteDatabase(
-    name,
-  );
-  request.onsuccess = ((web.Event _) => done.complete()).toJS;
-  request.onerror = ((web.Event _) => done.completeError(
-    StateError('deleteDatabase($name) failed'),
-  )).toJS;
-  return done.future;
-}
-
 /// An IndexedDB storage that counts its writes.
 class _CountingIndexedDb extends IndexedDbAuthStorage {
-  _CountingIndexedDb(String databaseName)
-    : super(databaseName: databaseName, pollInterval: _poll);
+  _CountingIndexedDb(
+    String databaseName, {
+    super.pollInterval = _never,
+    super.requestTimeout,
+  }) : super(databaseName: databaseName);
 
   int writes = 0;
 
@@ -84,19 +74,42 @@ class _CountingLocal extends WebAuthStorage {
   }
 }
 
-/// Waits until [condition] holds, polling every few milliseconds, for at most two seconds.
-Future<void> _until(bool Function() condition, String what) async {
-  final DateTime end = DateTime.now().add(const Duration(seconds: 2));
-  while (!condition()) {
-    if (DateTime.now().isAfter(end)) {
-      fail('timed out waiting for $what');
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 5));
-  }
+Future<void> _until(bool Function() condition, String what) =>
+    until(condition, what);
+
+/// Longer than anything that could still be under way.
+Future<void> _aWhile() => pause(200);
+
+String _channelName(String databaseName) =>
+    'firebase_auth_providers_dart:$databaseName';
+
+/// Posts [message] as another tab would, on the channel of [databaseName].
+void _post(String databaseName, JSAny? message) {
+  final web.BroadcastChannel channel = web.BroadcastChannel(
+    _channelName(databaseName),
+  );
+  channel.postMessage(message);
+  channel.close();
 }
 
-/// Lets several polls run.
-Future<void> _severalPolls() => Future<void>.delayed(_poll * 5);
+JSObject _keyMessage(String key) => JSObject()..['key'] = key.toJS;
+
+/// A same-origin frame as the second tab; `eval` of its window runs plain JS there.
+Future<JSObject> _secondTab() async {
+  final web.HTMLIFrameElement frame =
+      web.document.createElement('iframe') as web.HTMLIFrameElement;
+  final Completer<void> loaded = Completer<void>();
+  frame.onload = ((web.Event _) {
+    if (!loaded.isCompleted) {
+      loaded.complete();
+    }
+  }).toJS;
+  frame.setAttribute('srcdoc', '<!doctype html><title>second tab</title>');
+  web.document.body!.appendChild(frame);
+  addTearDown(() => frame.remove());
+  await loaded.future;
+  return frame.contentWindow! as JSObject;
+}
 
 /// Sends the `storage` event another tab's change of [fullKey] in localStorage would send here.
 void _storageEventFromAnotherTab(String? fullKey, {web.Storage? area}) {
@@ -122,8 +135,16 @@ void main() {
     return auth;
   }
 
-  _CountingIndexedDb indexedDb(String name) {
-    final _CountingIndexedDb storage = _CountingIndexedDb(name);
+  _CountingIndexedDb indexedDb(
+    String name, {
+    Duration pollInterval = _never,
+    Duration requestTimeout = IndexedDbAuthStorage.defaultRequestTimeout,
+  }) {
+    final _CountingIndexedDb storage = _CountingIndexedDb(
+      name,
+      pollInterval: pollInterval,
+      requestTimeout: requestTimeout,
+    );
     storages.add(storage);
     return storage;
   }
@@ -131,6 +152,7 @@ void main() {
   setUp(() => backend = FakeBackend());
 
   tearDown(() async {
+    undoPatches();
     for (final FirebaseAuth auth in clients) {
       await auth.dispose();
     }
@@ -140,10 +162,10 @@ void main() {
     }
     storages.clear();
     for (final String name in _used) {
-      await _deleteDatabase(name);
+      await deleteDatabase(name);
     }
     _used.clear();
-    for (final String key in _ownKeys()) {
+    for (final String key in ownKeys(_p)) {
       web.window.localStorage.removeItem(key);
     }
   });
@@ -169,6 +191,13 @@ void main() {
       await _until(() => tabB.uid == 'uid-of-$email', 'tab B to take over');
     }
 
+    // T2: every test of this group is followed without a poll.
+    tearDown(() {
+      expect(storageA.isPolling, isFalse);
+      expect(storageB.isPolling, isFalse);
+      expect(storageA.pollCount + storageB.pollCount, 0);
+    });
+
     test(
       'a sign-out in one tab signs the other out, without a write',
       () async {
@@ -182,7 +211,7 @@ void main() {
 
         expect(states, <User?>[null]);
         expect(storageB.writes, writes);
-        await _severalPolls();
+        await _aWhile();
         expect(await storageA.read(_key), isNull);
         expect(tabA.currentUser, isNull);
       },
@@ -234,7 +263,7 @@ void main() {
       await _until(() => tabB.uid == 'anon-user', 'tab B to sign in');
       final int writesA = storageA.writes;
 
-      await _severalPolls();
+      await _aWhile();
 
       expect(storageB.writes, 0);
       expect(storageA.writes, writesA);
@@ -242,34 +271,381 @@ void main() {
       expect(tabA.uid, 'anon-user');
     });
 
-    test('the polls stop at dispose and at close', () async {
-      expect(storageA.isPolling, isTrue);
+    test('nothing is read after dispose and after close', () async {
+      await signInBoth('a@x.com');
       await tabA.dispose();
-      expect(storageA.isPolling, isFalse);
-      final int polls = storageA.pollCount;
-      await _severalPolls();
-      expect(storageA.pollCount, polls);
+      final int reads = storageA.syncReadCount;
+      await tabB.signOut();
+      await _aWhile();
+      expect(storageA.syncReadCount, reads);
 
-      expect(storageB.isPolling, isTrue);
       await storageB.close();
-      expect(storageB.isPolling, isFalse);
-      final int pollsB = storageB.pollCount;
-      await _severalPolls();
-      expect(storageB.pollCount, pollsB);
+      final int readsB = storageB.syncReadCount;
+      _post(storageB.databaseName, _keyMessage(_key));
+      web.window.dispatchEvent(web.Event('focus'));
+      await _aWhile();
+      expect(storageB.syncReadCount, readsB);
+    });
+
+    // T22 (b). Tab A hears the sign-out (the storage's own read succeeds), then its read of the
+    // stored session fails once: the second `get` on the database from here on throws.
+    test('T22b a follow read that fails is made again without a new '
+        'trigger', () async {
+      await signInBoth('a@x.com');
+      await _aWhile();
+      getThrowsAt(storageA.databaseName, 2, 'UnknownError');
+      await tabB.signOut();
+      await _until(() => tabA.currentUser == null, 'tab A to sign out');
     });
   });
 
   group('IndexedDbAuthStorage.changes', () {
+    // T1.
+    test('T1 a write of another object is heard through the channel, '
+        'without a poll', () async {
+      final String name = _newDatabase();
+      final _CountingIndexedDb a = indexedDb(name);
+      final _CountingIndexedDb b = indexedDb(name);
+      int events = 0;
+      b.changes('k').listen((_) => events++);
+      await b.read('k');
+      await a.write('k', 'v1');
+      await _until(() => events == 1, 'the change to arrive');
+      expect(b.isPolling, isFalse);
+      expect(b.pollCount, 0);
+      expect(await b.read('k'), 'v1');
+    });
+
+    // T3a, T3b, T3c: a change nobody announced is found at each catch-up event.
+    for (final (String what, void Function() trigger)
+        in <(String, void Function())>[
+          (
+            'visibilitychange',
+            () {
+              visibilityIs('visible');
+              web.document.dispatchEvent(web.Event('visibilitychange'));
+            },
+          ),
+          ('focus', () => web.window.dispatchEvent(web.Event('focus'))),
+          (
+            'pageshow',
+            () => web.window.dispatchEvent(web.PageTransitionEvent('pageshow')),
+          ),
+        ]) {
+      test('T3 a change that was not announced is found at $what', () async {
+        final String name = _newDatabase();
+        final _CountingIndexedDb b = indexedDb(name);
+        int events = 0;
+        b.changes('k').listen((_) => events++);
+        await b.write('k', 'v0');
+        await putRaw(name, 'k', 'v1'.toJS);
+        await _aWhile();
+        expect(events, 0);
+        trigger();
+        await _until(() => events == 1, 'the change to be found');
+      });
+    }
+
+    test('T3 a visibilitychange to hidden reads nothing', () async {
+      final String name = _newDatabase();
+      final _CountingIndexedDb b = indexedDb(name);
+      b.changes('k').listen((_) {});
+      await b.write('k', 'v0');
+      await _aWhile();
+      final int reads = b.syncReadCount;
+      visibilityIs('hidden');
+      web.document.dispatchEvent(web.Event('visibilitychange'));
+      await _aWhile();
+      expect(b.syncReadCount, reads);
+    });
+
+    // T4.
+    test('T4 many messages in one turn are one read, or two; a message for '
+        'a key nobody watches is none', () async {
+      final String name = _newDatabase();
+      final _CountingIndexedDb b = indexedDb(name);
+      b.changes('k').listen((_) {});
+      await b.write('k', 'v0');
+      await _aWhile();
+      final int reads = b.syncReadCount;
+      final web.BroadcastChannel channel = web.BroadcastChannel(
+        _channelName(name),
+      );
+      addTearDown(() => channel.close());
+      for (int i = 0; i < 10; i++) {
+        channel.postMessage(_keyMessage('k'));
+      }
+      await _aWhile();
+      expect(b.syncReadCount, inInclusiveRange(reads + 1, reads + 2));
+
+      final int after = b.syncReadCount;
+      channel.postMessage(_keyMessage('other'));
+      // What is not a message of this library is ignored as well.
+      channel.postMessage('k'.toJS);
+      channel.postMessage(null);
+      channel.postMessage(JSObject()..['key'] = 7.toJS);
+      await _aWhile();
+      expect(b.syncReadCount, after);
+    });
+
+    // T5: a real second browsing context, in plain JS.
+    group('T5 with a frame as the second tab', () {
+      test('(a) a value the frame stores and announces is heard', () async {
+        final String name = _newDatabase();
+        final _CountingIndexedDb storage = indexedDb(name);
+        int events = 0;
+        storage.changes('k').listen((_) => events++);
+        await storage.write('k', 'v0');
+        final JSObject frame = await _secondTab();
+        await frame
+            .callMethod<JSPromise<JSAny?>>(
+              'eval'.toJS,
+              '''
+new Promise((resolve, reject) => {
+  const open = indexedDB.open('$name', ${IndexedDbAuthStorage.databaseVersion});
+  open.onerror = () => reject(open.error);
+  open.onsuccess = () => {
+    const db = open.result;
+    const tx = db.transaction('${IndexedDbAuthStorage.objectStoreName}', 'readwrite');
+    tx.objectStore('${IndexedDbAuthStorage.objectStoreName}').put('from-frame', 'k');
+    tx.onabort = () => reject(tx.error);
+    tx.oncomplete = () => {
+      db.close();
+      const channel = new BroadcastChannel('${_channelName(name)}');
+      channel.postMessage({key: 'k'});
+      channel.close();
+      resolve();
+    };
+  };
+})'''
+                  .toJS,
+            )
+            .toDart;
+        await _until(() => events == 1, 'the change of the frame');
+        expect(await storage.read('k'), 'from-frame');
+        expect(storage.pollCount, 0);
+      });
+
+      test('(b), (c) a write is announced once, after its commit, with the '
+          'key only and on the channel of its database', () async {
+        final String name = _newDatabase();
+        final _CountingIndexedDb storage = indexedDb(name);
+        await storage.read('k'); // the database exists
+        final JSObject frame = await _secondTab();
+        frame.callMethod<JSAny?>(
+          'eval'.toJS,
+          '''
+window.got = [];
+window.others = 0;
+window.mine = new BroadcastChannel('${_channelName(name)}');
+window.mine.onmessage = (event) => {
+  const names = Object.getOwnPropertyNames(event.data);
+  const open = indexedDB.open('$name', ${IndexedDbAuthStorage.databaseVersion});
+  open.onsuccess = () => {
+    const db = open.result;
+    const request = db.transaction('${IndexedDbAuthStorage.objectStoreName}', 'readonly')
+        .objectStore('${IndexedDbAuthStorage.objectStoreName}').get(event.data.key);
+    request.onsuccess = () => {
+      window.got.push(JSON.stringify({names: names, key: event.data.key, value: request.result}));
+      db.close();
+    };
+  };
+};
+window.other = new BroadcastChannel('${_channelName('${name}_other')}');
+window.other.onmessage = () => window.others++;
+'''
+              .toJS,
+        );
+        addTearDown(
+          () => frame.callMethod<JSAny?>(
+            'eval'.toJS,
+            'window.mine.close(); window.other.close();'.toJS,
+          ),
+        );
+        // As one string: an array of the frame is not an array of this page for dart2wasm.
+        List<String> got() =>
+            (jsonDecode(
+                      (frame.callMethod<JSAny?>(
+                                'eval'.toJS,
+                                'JSON.stringify(window.got)'.toJS,
+                              )!
+                              as JSString)
+                          .toDart,
+                    )
+                    as List<Object?>)
+                .cast<String>();
+
+        await storage.write('k', 'secret-value');
+        await _until(() => got().isNotEmpty, 'the message to reach the frame');
+        await _aWhile();
+        expect(got(), <String>[
+          '{"names":["key"],"key":"k","value":"secret-value"}',
+        ]);
+        expect((frame['others']! as JSNumber).toDartInt, 0);
+      });
+    });
+
+    // T6.
+    test('T6 after pagehide nothing is open or read, also for an object that '
+        'only wrote; pageshow reads once and finds what changed', () async {
+      final String name = _newDatabase();
+      final ({Map<String, int> opened, Map<String, int> closed}) channels =
+          countChannels();
+      int open() =>
+          (channels.opened[_channelName(name)] ?? 0) -
+          (channels.closed[_channelName(name)] ?? 0);
+      final _CountingIndexedDb watcher = indexedDb(name);
+      final _CountingIndexedDb writer = indexedDb(name);
+      int events = 0;
+      watcher.changes('k').listen((_) => events++);
+      await watcher.read('k');
+      await writer.write('k', 'v0');
+      await _until(() => events == 1, 'the first change');
+      expect(open(), 2);
+
+      web.window.dispatchEvent(web.PageTransitionEvent('pagehide'));
+      expect(open(), 0, reason: 'a channel was left open at pagehide');
+      final int reads = watcher.syncReadCount;
+      await putRaw(name, 'k', 'v1'.toJS);
+      _post(name, _keyMessage('k'));
+      web.window.dispatchEvent(web.Event('focus'));
+      await _aWhile();
+      expect(watcher.syncReadCount, reads);
+      expect(events, 1);
+      expect(watcher.isPolling, isFalse);
+
+      web.window.dispatchEvent(web.PageTransitionEvent('pageshow'));
+      await _until(() => events == 2, 'the change made while hidden');
+      expect(watcher.syncReadCount, reads + 1);
+      expect(open(), 1, reason: 'only the watcher opens its channel again');
+    });
+
+    // T5 (c) from the sender's side: at the moment a message is posted, the transaction that
+    // wrote has completed. A receiver cannot tell (it gets the message a task later).
+    test('T5 every announcement is posted after the commit of its write, '
+        'conditional write and delete', () async {
+      final String name = _newDatabase();
+      final _CountingIndexedDb storage = indexedDb(name);
+      await storage.read('k');
+      final List<int> posts = recordPosts(name, _channelName(name));
+      await storage.write('k', 'v1');
+      expect(posts, <int>[0], reason: 'a write posted before its commit');
+      await storage.writeIf('k', 'v2', (String? existing) => existing == 'v1');
+      expect(posts, <int>[0, 0], reason: 'a writeIf posted before its commit');
+      await storage.write('k', null);
+      expect(posts, <int>[
+        0,
+        0,
+        0,
+      ], reason: 'a delete posted before its commit');
+    });
+
+    // Review F4. A sign-out followed at once by a navigation commits after pagehide.
+    test('a write that commits after pagehide is still announced, and no '
+        'channel stays open', () async {
+      final String name = _newDatabase();
+      final ({Map<String, int> opened, Map<String, int> closed}) channels =
+          countChannels();
+      int open() =>
+          (channels.opened[_channelName(name)] ?? 0) -
+          (channels.closed[_channelName(name)] ?? 0);
+      final _CountingIndexedDb writer = indexedDb(name);
+      await writer.write('k', 'v0');
+      await _aWhile();
+      final List<String> heard = <String>[];
+      final web.BroadcastChannel otherTab = web.BroadcastChannel(
+        _channelName(name),
+      );
+      addTearDown(() => otherTab.close());
+      otherTab.onmessage = ((web.MessageEvent event) {
+        heard.add(((event.data! as JSObject)['key']! as JSString).toDart);
+      }).toJS;
+
+      final void Function() release = await holdStore(name);
+      final Future<void> signingOut = writer.write('k', null);
+      await pause(50);
+      web.window.dispatchEvent(web.PageTransitionEvent('pagehide'));
+      addTearDown(
+        () => web.window.dispatchEvent(web.PageTransitionEvent('pageshow')),
+      );
+      release();
+      await signingOut;
+      expect(await getRaw(name, 'k'), isNull);
+      await _until(() => heard.isNotEmpty, 'the announcement of the delete');
+      await _aWhile();
+      expect(heard, <String>['k']);
+      expect(open(), 1, reason: 'only the listener of this test is open');
+    });
+
+    // T22 (a). The change is in the queue of the browser behind a held store when the reader is
+    // triggered; its read fails, and nothing triggers it again.
+    for (final int wait in <int>[300, 700]) {
+      test('T22a a sync read that fails is made again until one succeeds '
+          '(held for $wait ms)', () async {
+        final String name = _newDatabase();
+        final _CountingIndexedDb b = indexedDb(
+          name,
+          requestTimeout: const Duration(milliseconds: 200),
+        );
+        int events = 0;
+        b.changes('k').listen((_) => events++);
+        await b.write('k', 'v0');
+        await _aWhile();
+        final int reads = b.syncReadCount;
+
+        final void Function() release = await holdStore(name);
+        final Future<void> queued = putRaw(name, 'k', 'v1'.toJS);
+        web.window.dispatchEvent(web.Event('focus'));
+        await pause(wait);
+        expect(events, 0);
+        release();
+        await queued;
+        await _until(() => events == 1, 'the change to be found by a retry');
+        expect(b.syncReadCount, greaterThanOrEqualTo(reads + 2));
+        // The retry ends with the first read that succeeds.
+        await pause(700);
+        final int settled = b.syncReadCount;
+        await pause(700);
+        expect(b.syncReadCount, settled);
+      });
+    }
+
+    // G1: the poll is still there where there is no BroadcastChannel.
+    test('G1 without BroadcastChannel a change arrives by the poll', () async {
+      hideBroadcastChannel();
+      final String name = _newDatabase();
+      final _CountingIndexedDb a = indexedDb(name, pollInterval: _poll);
+      final _CountingIndexedDb b = indexedDb(name, pollInterval: _poll);
+      int events = 0;
+      final StreamSubscription<void> subscription = b
+          .changes('k')
+          .listen((_) => events++);
+      await b.read('k');
+      expect(b.isPolling, isTrue);
+      await a.write('k', 'v1');
+      await _until(() => events == 1, 'the change to arrive');
+      expect(b.pollCount, greaterThan(0));
+      await subscription.cancel();
+      expect(b.isPolling, isFalse);
+      final int polls = b.pollCount;
+      await _aWhile();
+      expect(b.pollCount, polls);
+    });
+
     test('no poll without a listener', () async {
-      final _CountingIndexedDb storage = indexedDb(_newDatabase());
+      hideBroadcastChannel();
+      final _CountingIndexedDb storage = indexedDb(
+        _newDatabase(),
+        pollInterval: _poll,
+      );
       await storage.write('k', 'v');
-      await _severalPolls();
+      await _aWhile();
       expect(storage.pollCount, 0);
       expect(storage.isPolling, isFalse);
     });
 
     test(
-      'polls while listened to, and stops when the last listener goes',
+      'reads while listened to, and stops when the last listener goes',
       () async {
         final String name = _newDatabase();
         final _CountingIndexedDb storage = indexedDb(name);
@@ -287,30 +663,43 @@ void main() {
         await _until(() => events == 1, 'the change of the other object');
         // The writes of the object itself never emit.
         await storage.write('k', 'v2');
-        await _severalPolls();
+        await _aWhile();
         expect(events, 1);
 
         await first.cancel();
-        expect(storage.isPolling, isTrue);
+        await other.write('k', 'v3');
+        await _until(
+          () => storage.syncReadCount > 0,
+          'a read for the listener that is left',
+        );
+        await _aWhile();
         await second.cancel();
+        final int reads = storage.syncReadCount;
+        await other.write('k', 'v4');
+        web.window.dispatchEvent(web.Event('focus'));
+        await _aWhile();
+        expect(storage.syncReadCount, reads);
         expect(storage.isPolling, isFalse);
-        final int polls = storage.pollCount;
-        await _severalPolls();
-        expect(storage.pollCount, polls);
+        expect(storage.pollCount, 0);
       },
     );
 
-    test('close ends the streams; a new listener polls again', () async {
-      final _CountingIndexedDb storage = indexedDb(_newDatabase());
+    test('close ends the streams; a new listener hears again', () async {
+      final String name = _newDatabase();
+      final _CountingIndexedDb storage = indexedDb(name);
+      final _CountingIndexedDb other = indexedDb(name);
       final Completer<void> done = Completer<void>();
       storage.changes('k').listen((_) {}, onDone: done.complete);
       await storage.close();
       await done.future;
-      expect(storage.isPolling, isFalse);
+      int events = 0;
       final StreamSubscription<void> again = storage
           .changes('k')
-          .listen((_) {});
-      expect(storage.isPolling, isTrue);
+          .listen((_) => events++);
+      await storage.read('k');
+      await other.write('k', 'v');
+      await _until(() => events == 1, 'the change after the close');
+      expect(storage.isPolling, isFalse);
       await again.cancel();
     });
 
@@ -323,8 +712,11 @@ void main() {
   });
 
   group('BestWebAuthStorage', () {
-    test('close stops the polls of its IndexedDB storage', () async {
-      final _CountingIndexedDb inner = indexedDb(_newDatabase());
+    test('close closes the channel of its IndexedDB storage', () async {
+      final String name = _newDatabase();
+      final ({Map<String, int> opened, Map<String, int> closed}) channels =
+          countChannels();
+      final _CountingIndexedDb inner = indexedDb(name);
       final BestWebAuthStorage best = BestWebAuthStorage.forTesting(
         localStoragePrefix: _p,
         indexedDb: inner,
@@ -332,8 +724,15 @@ void main() {
       );
       final FirebaseAuth auth = client(best);
       await auth.restore();
-      await _until(() => inner.isPolling, 'the polls to start');
+      await _until(
+        () => (channels.opened[_channelName(name)] ?? 0) > 0,
+        'the channel to open',
+      );
       await best.close();
+      expect(
+        channels.closed[_channelName(name)],
+        channels.opened[_channelName(name)],
+      );
       expect(inner.isPolling, isFalse);
     });
 
@@ -370,7 +769,15 @@ void main() {
           await fallback.close();
 
           await _until(() => tabB.uid == expectedUid, 'tab B to follow $what');
-          await _severalPolls();
+          await _until(
+            () =>
+                web.window.localStorage.getItem(
+                  '$_p$_key.written-without-indexeddb',
+                ) ==
+                null,
+            'the marker to be settled',
+          );
+          await _aWhile();
           expect(tabB.uid, expectedUid);
           // The marked state is in IndexedDB; the marker goes, a copy of a session stays.
           expect(await indexedDb(name).read(_key), written);
@@ -415,13 +822,13 @@ void main() {
           () => tabA.uid == 'uid-of-c@x.com',
           'tab A to follow tab B',
         );
-        await _severalPolls();
+        await _aWhile();
         expect(
           web.window.localStorage.getItem('$_p$_key'),
           contains('uid-of-c@x.com'),
         );
         _storageEventFromAnotherTab('$_p$_key');
-        await _severalPolls();
+        await _aWhile();
         expect(tabB.uid, 'uid-of-c@x.com');
 
         // Tab A's sign-in replaces the copy, which tab B follows.
