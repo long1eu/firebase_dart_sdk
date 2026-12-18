@@ -996,6 +996,47 @@ void main() {
       expect(shared.values[_key], contains('uid-of-v@x.com'));
       expect(shared.values[_key], contains('Vera'));
     });
+
+    // Recheck R1. The write of sign-in X is still in the storage when sign-in Y starts. When it
+    // lands it says nothing about Y: Y's own write fails, so Y stays "never stored" and its next
+    // update is written without a look. With a look, the update would find nothing and sign the
+    // tab out.
+    test('lands after another sign-in started, whose own write fails: the '
+        'new user stays never stored, and its update is written without a '
+        'condition', () async {
+      shared.delivering = false;
+      final Completer<void> gate = Completer<void>();
+      storageA.writeGate = gate;
+      final Future<void> signingInX = tabA
+          .signInWithEmailAndPassword(email: 'x@x.com', password: 'pw')
+          .then<void>((_) {}, onError: (Object _) {});
+      await _untilWrites(storageA, 1);
+      storageA.writeGate = null;
+      storageA.sessionWriteError = StateError('storage busy');
+      final Future<void> signingInY = tabA
+          .signInWithEmailAndPassword(email: 'y@x.com', password: 'pw')
+          .then<void>((_) {}, onError: (Object _) {});
+      for (int i = 0; i < 50; i++) {
+        await pump();
+      }
+      expect(tabA.uid, 'uid-of-y@x.com');
+      gate.complete(); // X's write lands, then Y's has its turn and fails
+      await signingInX;
+      await signingInY;
+      await settle();
+      storageA.sessionWriteError = null;
+      expect(tabA.uid, 'uid-of-y@x.com');
+      expect(shared.values[_key], isNull, reason: 'X must not come back');
+
+      final int writeIfs = storageA.writeIfs;
+      await changeNameOf('uid-of-y@x.com', 'Yara');
+      await tabA.reload();
+      await settle();
+      expect(storageA.writeIfs, writeIfs, reason: 'a conditional write');
+      expect(tabA.uid, 'uid-of-y@x.com');
+      expect(shared.values[_key], contains('uid-of-y@x.com'));
+      expect(shared.values[_key], contains('Yara'));
+    });
   });
 
   // _adoptStoredSession reads what another tab stored. A local change made while that read is

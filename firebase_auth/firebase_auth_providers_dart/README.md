@@ -238,8 +238,9 @@ other once it has written the copy.
 What stays open here:
 
 - A `localStorage` that cannot be read at that moment reads as "not marked": the tab asks IndexedDB, which may still
-  hold the session a marked sign-out replaced, until `localStorage` answers again (an unreadable `localStorage` does
-  not sign the user out).
+  hold the session a marked sign-out replaced, until `localStorage` answers again. An unreadable `localStorage`
+  deletes nothing; only while a session is moved from it (IndexedDB still empty) the read answers nobody, so that
+  start is signed out, the copy stays, and the next load restores it.
 - A tab without IndexedDB writes its copy before its marker, so another process can see the new copy under the old
   marker for a moment; the move to IndexedDB compares both inside its transaction and leaves the marker when either
   changed.

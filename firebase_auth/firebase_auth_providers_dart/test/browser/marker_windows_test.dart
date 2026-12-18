@@ -392,6 +392,124 @@ void main() {
       expect(await getRaw(name, 'k'), 'newer');
       expect(await nextLoad(name).read('k'), 'newer');
     });
+
+    // Recheck R2. The other tab acts after this tab's look, while the put is under way: the
+    // looks after the put answer.
+    test('does not remove a copy that another tab marked while the put was '
+        'under way', () async {
+      final String name = _newDatabase();
+      web.window.localStorage.setItem('${_p}k', 'legacy');
+      final BestWebAuthStorage tabA = onIndexedDb(name);
+      await tabA.kind;
+      atNextPut(name, 'k', () {
+        web.window.localStorage.setItem(
+          '${_p}k$_markerSuffix',
+          'token-of-another-tab',
+        );
+      });
+
+      expect(await tabA.read('k'), 'legacy');
+      expect(_copy('k'), 'legacy', reason: 'the marked copy was removed');
+      await until(
+        () async => await getRaw(name, 'k') == 'legacy' && _marker('k') == null,
+        'the marked state to reach IndexedDB',
+      );
+      expect(_copy('k'), 'legacy');
+      expect(await nextLoad(name).read('k'), 'legacy');
+    });
+
+    test('answers nobody when another tab moved the copy and signed out '
+        'while the put was under way', () async {
+      final String name = _newDatabase();
+      web.window.localStorage.setItem('${_p}k', 'legacy');
+      final BestWebAuthStorage tabA = onIndexedDb(name);
+      await tabA.kind;
+      final web.IDBDatabase raw = await openRaw(name);
+      addTearDown(() => raw.close());
+      atNextPut(name, 'k', () {
+        // The other tab's sign-out: the copy goes now, its delete lands after this put.
+        web.window.localStorage.removeItem('${_p}k');
+        raw
+            .transaction(IndexedDbAuthStorage.objectStoreName.toJS, 'readwrite')
+            .objectStore(IndexedDbAuthStorage.objectStoreName)
+            .delete('k'.toJS);
+      });
+
+      expect(await tabA.read('k'), isNull, reason: 'the session is back');
+      expect(await getRaw(name, 'k'), isNull, reason: 'the session is back');
+      expect(await nextLoad(name).read('k'), isNull);
+    });
+
+    // Recheck R3. Another tab changes the copy before each of this tab's transactions: the read
+    // gives up at the third time, and nothing is deleted. The copy holds still afterwards, so a
+    // read without the limit would move it and answer.
+    test('gives up with a migrate error when the key keeps changing, and '
+        'deletes nothing', () async {
+      final String name = _newDatabase();
+      web.window.localStorage.setItem('${_p}k', 'legacy');
+      final BestWebAuthStorage tabA = onIndexedDb(name);
+      await tabA.kind;
+      int changes = 0;
+      void change() {
+        changes++;
+        web.window.localStorage.setItem('${_p}k', 'changed-$changes');
+        if (changes < 3) {
+          beforeNextReadwrite(name, change);
+        }
+      }
+
+      beforeNextReadwrite(name, change);
+
+      await expectLater(
+        tabA.read('k'),
+        throwsA(
+          isA<IndexedDbAuthStorageException>().having(
+            (IndexedDbAuthStorageException e) => e.operation,
+            'operation',
+            IndexedDbOperation.migrate,
+          ),
+        ),
+      );
+      expect(changes, 3);
+      expect(_copy('k'), 'changed-3', reason: 'the copy was deleted');
+      expect(_marker('k'), isNull);
+      expect(await getRaw(name, 'k'), isNull);
+      // The next read starts again and moves what is there.
+      expect(await tabA.read('k'), 'changed-3');
+    });
+
+    // Recheck R4. `localStorage` stops answering between the read's look and the look inside
+    // the transaction: nothing is moved, the read answers nobody for this start, and the copy
+    // stays for the next load.
+    test('moves nothing when localStorage cannot be read inside the '
+        'transaction, and keeps the copy', () async {
+      final String name = _newDatabase();
+      web.window.localStorage.setItem('${_p}k', 'legacy');
+      final BestWebAuthStorage tabA = onIndexedDb(name);
+      await tabA.kind;
+      late final void Function() readable;
+      beforeNextReadwrite(name, () {
+        readable = patch('''
+(function () {
+  const proto = Storage.prototype;
+  const original = proto.getItem;
+  proto.getItem = function (key) {
+    if (this === globalThis.localStorage) {
+      throw new DOMException('injected by the test', 'SecurityError');
+    }
+    return original.call(this, key);
+  };
+  return function () { proto.getItem = original; };
+})''');
+      });
+
+      expect(await tabA.read('k'), isNull);
+      readable();
+      expect(_copy('k'), 'legacy', reason: 'the copy was deleted');
+      expect(_marker('k'), isNull);
+      expect(await getRaw(name, 'k'), isNull, reason: 'the copy was moved');
+      expect(await nextLoad(name).read('k'), 'legacy');
+    });
   });
 
   // The read looks at the marker again after IndexedDB has answered: a reader without a
