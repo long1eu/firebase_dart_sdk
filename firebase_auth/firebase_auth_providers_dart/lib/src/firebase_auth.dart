@@ -938,8 +938,10 @@ class FirebaseAuth implements AuthTokenProvider {
 
   /// Whether the current session came from a sign-in or [updateCurrentUser] and no write of it has succeeded
   /// yet: the storage may still hold the session it replaces, so an update of it is written without a look at
-  /// what is stored (see [_setSession]). Cleared when a write of the current session succeeds, when a read
-  /// finds exactly this session in the storage, when a stored session is applied, and by a sign-out.
+  /// what is stored (see [_setSession]; looked at when the write has its turn in the lane, see [_write]).
+  /// Cleared when a write of a session of the current sign-in succeeds (also one that a refresh or a reload
+  /// has replaced in memory since), when a read finds exactly this session in the storage, when a stored
+  /// session is applied, and by a sign-out.
   bool _installUnsaved = false;
 
   /// The retry of a read of [_followStoredSession] that failed.
@@ -4473,8 +4475,9 @@ class FirebaseAuth implements AuthTokenProvider {
           _installUnsaved = true;
         }
         final AuthStorage storage = _storage;
-        final bool conditional =
-            update && !_installUnsaved && storage is ObservableAuthStorage;
+        // Whether the write is conditional is decided at its turn in the lane ([_write]): an install write
+        // ahead of it may land or fail before then.
+        final bool observed = update && storage is ObservableAuthStorage;
         _unsaved = true;
         _Found? found;
         // A write dropped at its turn leaves _unsaved as it is: set by the newer call that won, else still true.
@@ -4482,7 +4485,7 @@ class FirebaseAuth implements AuthTokenProvider {
               session,
               update: update,
               install: install,
-              found: conditional
+              found: observed
                   ? (String? existing) => found = _Found(existing)
                   : null,
             ) &&
@@ -4657,7 +4660,8 @@ class FirebaseAuth implements AuthTokenProvider {
   /// [signOut]: the storage in use is skipped while a user is signed in ([_retryOwedDeletes]), and a later write
   /// of the session that succeeds settles it. The error thrown is that of the write.
   ///
-  /// [found] (an update of the session in an [ObservableAuthStorage]): the write is made with
+  /// [found] (an update of the session in an [ObservableAuthStorage]): unless the session was never stored
+  /// ([_installUnsaved] at the write's turn), the write is made with
   /// [ObservableAuthStorage.writeIf], only over a stored session of the same user. When the storage holds
   /// anything else (nothing, another user, a value this class did not write) nothing is written, [found] gets
   /// what it holds, and the call returns false. The lane then forgets the item, as after a read whose value may
@@ -4741,8 +4745,11 @@ class FirebaseAuth implements AuthTokenProvider {
         final String? heldUid = lane.uidOf(item);
         final bool known = lane.knows(item);
         try {
+          // Decided here, at the write's turn: a session that was never stored ([_installUnsaved], of this
+          // session count: an overtaken write was dropped above) is written without a condition.
           if (found != null &&
               session != null &&
+              !_installUnsaved &&
               storage is ObservableAuthStorage) {
             final String uid = session.user.uid;
             final String backend = _backend;
@@ -4797,6 +4804,15 @@ class FirebaseAuth implements AuthTokenProvider {
         lane.learn(item, session?.user.uid, written: true);
         if (identical(storage, _storage)) {
           _storageSeen = true;
+        }
+        if (session != null &&
+            generation != null &&
+            generation == _generation &&
+            identical(storage, _storage)) {
+          // A session of the current sign-in is stored, also when a newer session object of it (a refresh, a
+          // reload) is current by now: from here on its updates are conditional. Cleared here and not by the
+          // caller, so that the next write in the lane already sees it.
+          _installUnsaved = false;
         }
         _owedDeletes.remove(item);
         _failedWrites.remove(item);

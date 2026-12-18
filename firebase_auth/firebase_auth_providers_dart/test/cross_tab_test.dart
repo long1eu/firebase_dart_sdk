@@ -157,9 +157,16 @@ class _Tab implements ObservableAuthStorage {
     _apply(key, value);
   }
 
+  /// Runs once, right after the next write of this tab was applied: what another tab does before
+  /// anything else has its turn.
+  void Function()? afterWrite;
+
   void _apply(String key, String? value) {
     _shared._store(key, value);
     _shared._notify(this, key);
+    final void Function()? after = afterWrite;
+    afterWrite = null;
+    after?.call();
   }
 
   @override
@@ -881,6 +888,114 @@ void main() {
         },
       );
     }
+  });
+
+  // Review F1. "Never stored" ends when the install write lands, whatever session object is
+  // current by then, and it is decided when a write has its turn in the lane.
+  group('a sign-in whose write is still under way', () {
+    test('lands after an update replaced the session, and the update fails: '
+        'a later update is conditional and does not undo a sign-out of '
+        'another tab', () async {
+      final Completer<void> gate = Completer<void>();
+      storageA.writeGate = gate;
+      final Future<void> signingIn = tabA
+          .signInWithEmailAndPassword(email: 'a@x.com', password: 'pw')
+          .then<void>((_) {}, onError: (Object _) {});
+      await _untilWrites(storageA, 1);
+      expect(tabA.uid, 'uid-of-a@x.com');
+      storageA.writeGate = null;
+      storageA.sessionWriteError = StateError('storage busy');
+      await changeNameOf('uid-of-a@x.com', 'Ada');
+      final Future<void> reloading = tabA.reload().then<void>(
+        (_) {},
+        onError: (Object _) {},
+      );
+      for (int i = 0; i < 50; i++) {
+        await pump();
+      }
+      gate.complete();
+      await signingIn;
+      await reloading;
+      await settle();
+      storageA.sessionWriteError = null;
+      // The install landed; the update behind it failed.
+      expect(shared.values[_key], contains('uid-of-a@x.com'));
+      expect(shared.values[_key], isNot(contains('Ada')));
+
+      shared.delivering = false; // tab A does not hear the sign-out
+      shared.values.remove(_key);
+      final int writeIfs = storageA.writeIfs;
+      await changeNameOf('uid-of-a@x.com', 'Ada Lovelace');
+      await tabA.reload().then<void>((_) {}, onError: (Object _) {});
+      await settle();
+      expect(storageA.writeIfs, writeIfs + 1);
+      expect(shared.values[_key], isNull);
+      expect(tabA.currentUser, isNull);
+    });
+
+    test('lands: an update queued behind it is conditional at its turn, and '
+        'takes over the sign-out another tab made meanwhile', () async {
+      final Completer<void> gate = Completer<void>();
+      storageA.writeGate = gate;
+      final Future<void> signingIn = tabA
+          .signInWithEmailAndPassword(email: 'a@x.com', password: 'pw')
+          .then<void>((_) {}, onError: (Object _) {});
+      await _untilWrites(storageA, 1);
+      storageA.writeGate = null;
+      shared.delivering = false;
+      await changeNameOf('uid-of-a@x.com', 'Ada');
+      // The storage is entered by the update only after the install; the sign-out of the other
+      // tab lands in between.
+      final Future<void> reloading = tabA.reload().then<void>(
+        (_) {},
+        onError: (Object _) {},
+      );
+      for (int i = 0; i < 50; i++) {
+        await pump();
+      }
+      expect(storageA.writeIfs, 0, reason: 'the update waits in the lane');
+      // Another tab signs out right after the install has landed, before the update has its turn.
+      storageA.afterWrite = () => shared.values.remove(_key);
+      gate.complete();
+      await signingIn;
+      await reloading;
+      await settle();
+      expect(storageA.writeIfs, 1);
+      expect(shared.values[_key], isNull);
+      expect(tabA.currentUser, isNull);
+    });
+
+    test('fails: an update queued behind it is written without a condition, '
+        'and the user stays signed in', () async {
+      await tabB.signInWithEmailAndPassword(email: 'u@x.com', password: 'pw');
+      await settle();
+      expect(tabA.uid, 'uid-of-u@x.com');
+      shared.delivering = false;
+      final Completer<void> gate = Completer<void>();
+      storageA.writeGate = gate;
+      final Future<void> signingIn = tabA
+          .signInWithEmailAndPassword(email: 'v@x.com', password: 'pw')
+          .then<void>((_) {}, onError: (Object _) {});
+      await _untilWrites(storageA, 1);
+      expect(tabA.uid, 'uid-of-v@x.com');
+      storageA.writeGate = null;
+      await changeNameOf('uid-of-v@x.com', 'Vera');
+      final Future<void> reloading = tabA.reload().then<void>(
+        (_) {},
+        onError: (Object _) {},
+      );
+      for (int i = 0; i < 50; i++) {
+        await pump();
+      }
+      gate.completeError(StateError('storage busy'));
+      await signingIn;
+      await reloading;
+      await settle();
+      expect(storageA.writeIfs, 0, reason: 'a conditional write');
+      expect(tabA.uid, 'uid-of-v@x.com');
+      expect(shared.values[_key], contains('uid-of-v@x.com'));
+      expect(shared.values[_key], contains('Vera'));
+    });
   });
 
   // _adoptStoredSession reads what another tab stored. A local change made while that read is
