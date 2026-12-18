@@ -197,7 +197,9 @@ sign-out made then is kept in `localStorage` under a marker, read from there by 
 moved to IndexedDB later. When it
 picks IndexedDB, a session that an earlier version of the app kept in `localStorage` (with `WebAuthStorage.local`
 and the same prefix) is moved at the first read: written to IndexedDB, read back, and only then deleted from
-`localStorage`. A session IndexedDB already has wins; a `localStorage` copy that differs is deleted. Where the
+`localStorage`. The write looks again inside its transaction and is not made when IndexedDB holds a value by then,
+or the key was marked or the copy changed meanwhile (another tab moved it and the user signed out there): the read
+then answers what is stored now. A session IndexedDB already has wins; a `localStorage` copy that differs is deleted. Where the
 browser has no IndexedDB, each write also leaves the marker in `localStorage` and tries to delete the key from
 IndexedDB; a read with IndexedDB takes the marked state (a sign-out stays one) and keeps a copy that later writes
 update. A sign-out with IndexedDB sets the marker before it deletes, so a page that closes in between does not
@@ -228,9 +230,21 @@ it yet. A sign-in whose first write failed (`session-not-saved`) is the exceptio
 without a look. While another tab keeps IndexedDB busy, an update fails and `getAccessToken` throws the error of
 the storage, with the new token in use; the next refresh stores it. A storage of your own that implements
 `ObservableAuthStorage` must implement `writeIf`. The channel is closed when nobody uses it, at `close()`, and
-while the page is in the back/forward cache. Two tabs where `BestWebAuthStorage` chose differently (one without
+while the page is in the back/forward cache; a write that commits after `pagehide` (a sign-out followed at once by a
+navigation) is announced through a channel opened for that one message. Two tabs where `BestWebAuthStorage` chose differently (one without
 IndexedDB) follow each other through the marker and the `localStorage` copy; the tab without IndexedDB hears the
 other once it has written the copy.
+
+What stays open here:
+
+- A `localStorage` that cannot be read at that moment reads as "not marked": the tab asks IndexedDB, which may still
+  hold the session a marked sign-out replaced, until `localStorage` answers again (an unreadable `localStorage` does
+  not sign the user out).
+- A tab without IndexedDB writes its copy before its marker, so another process can see the new copy under the old
+  marker for a moment; the move to IndexedDB compares both inside its transaction and leaves the marker when either
+  changed.
+- A tab whose first read failed starts signed out and does not tell its listeners of the first change it hears from
+  another tab: it does not sign in by itself, and follows the other tabs from the next change on.
 
 ### Authenticator app second factors (TOTP)
 

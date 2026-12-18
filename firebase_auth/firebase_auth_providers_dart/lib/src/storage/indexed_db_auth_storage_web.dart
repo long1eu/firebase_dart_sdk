@@ -551,17 +551,14 @@ class IndexedDbAuthStorage implements ObservableAuthStorage {
     if (key == probeKey) {
       return;
     }
-    if (_pageHidden) {
-      return;
-    }
     try {
       final JSObject message = JSObject()..['key'] = key.toJS;
       final web.BroadcastChannel? channel = _channel;
       if (channel != null) {
         channel.postMessage(message);
       } else {
-        // Closed meanwhile ([close] was called while the write was under way): a channel for
-        // this one message, so that nothing stays open after the close.
+        // Closed meanwhile ([close] was called, or the page was hidden, while the write was under
+        // way): a channel for this one message, so that nothing stays open afterwards.
         web.BroadcastChannel(_channelName)
           ..postMessage(message)
           ..close();
@@ -1233,7 +1230,10 @@ class _AbortedByBrowser implements Exception {
 /// **Moving from `localStorage`.** When IndexedDB is the choice, a [read] of a key that IndexedDB
 /// does not have moves the session from `localStorage` (where an earlier version of the app kept
 /// it with [WebAuthStorage.local] and [localStoragePrefix]): it is read there, written to
-/// IndexedDB, read back and compared, and only then deleted from `localStorage`.
+/// IndexedDB, read back and compared, and only then deleted from `localStorage`. The write is one
+/// transaction that looks first: it puts only when IndexedDB still has nothing for the key, the
+/// key is not marked and the copy is unchanged, so a tab that moved the copy and signed out
+/// meanwhile is not written over; the key is then read again.
 ///
 /// * IndexedDB already has a session for the key: it wins, and a copy in `localStorage` that
 ///   differs is deleted, unless the marker below says otherwise.
@@ -1746,7 +1746,7 @@ class BestWebAuthStorage implements ObservableAuthStorage {
 
   // ---- With IndexedDB ----
 
-  Future<String?> _readIndexedDb(String key) async {
+  Future<String?> _readIndexedDb(String key, {int moves = 0}) async {
     if (!_localWorks) {
       return _indexedDb.read(key);
     }
@@ -1775,8 +1775,7 @@ class BestWebAuthStorage implements ObservableAuthStorage {
     if (old == null) {
       return null;
     }
-    await _move(key, old);
-    return old;
+    return _move(key, old, moves);
   }
 
   /// The state of a marked key is answered from `localStorage` at once; IndexedDB gets it in the
@@ -1927,10 +1926,52 @@ class BestWebAuthStorage implements ObservableAuthStorage {
     return result;
   }
 
-  /// Writes [old] to IndexedDB, reads it back and compares, then deletes it from `localStorage`.
-  Future<void> _move(String key, String old) async {
-    await _indexedDb.write(key, old);
+  /// Moves the unmarked copy [old] of `localStorage` to IndexedDB, and answers the read of [key].
+  ///
+  /// The put is one `readwrite` transaction that decides after its get, as [_settle] does: [old]
+  /// is put only when IndexedDB still holds nothing, the key is still not marked and the copy is
+  /// still [old], all looked at inside the transaction. So a tab that moved the same copy and
+  /// then signed out (or signed somebody in) between this tab's look and its put is not written
+  /// over: its sign-out has removed the copy or set the marker before the look here, or deletes
+  /// after this transaction. When nothing was put, the key is read again.
+  ///
+  /// Then the value is read back and compared, and only then deleted from `localStorage`.
+  Future<String?> _move(String key, String old, int moves) async {
+    Object? unreadable;
+    final ({String? existing, _Change? change}) step = await _indexedDb
+        ._settleStep(key, (String? existing) {
+          unreadable = null;
+          if (existing != null) {
+            return null;
+          }
+          try {
+            return _local.read(_markerOf(key)) == null &&
+                    _local.read(key) == old
+                ? _Change(old)
+                : null;
+          } on Object catch (e) {
+            // What cannot be looked at is not moved.
+            unreadable = e;
+            return null;
+          }
+        }, (_) {});
+    if (step.change == null) {
+      final Object? error = unreadable;
+      if (error != null) {
+        _onMigrationIssue(key, error);
+        return null;
+      }
+      return _readAgain(key, moves);
+    }
     final String? back = await _indexedDb.read(key);
+    if (_marked(key)) {
+      // Marked since the put: that state is the newer one, and the settle writes it.
+      return _readMarked(key);
+    }
+    if (_readOld(key) != old) {
+      // Another tab has written or signed out since the put; nothing here is this move's any more.
+      return _readAgain(key, moves);
+    }
     if (back != old) {
       try {
         await _indexedDb.write(key, null);
@@ -1947,6 +1988,21 @@ class BestWebAuthStorage implements ObservableAuthStorage {
       );
     }
     _deleteOld(key);
+    return old;
+  }
+
+  /// The read of [key] once more, after a move that another tab overtook; not without end.
+  Future<String?> _readAgain(String key, int moves) {
+    if (moves >= 2) {
+      throw IndexedDbAuthStorageException(
+        operation: IndexedDbOperation.migrate,
+        databaseName: _indexedDb.databaseName,
+        key: key,
+        message:
+            'the key kept changing while its session was moved from localStorage',
+      );
+    }
+    return _readIndexedDb(key, moves: moves + 1);
   }
 
   // ---- Without IndexedDB ----

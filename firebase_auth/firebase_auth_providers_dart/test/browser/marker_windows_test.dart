@@ -14,6 +14,7 @@
 library;
 
 import 'dart:async';
+import 'dart:js_interop';
 
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:test/test.dart';
@@ -259,6 +260,320 @@ void main() {
     );
   }
 
+  // P3, the cut itself (review F2): the sign-out is not awaited. While its delete still waits in
+  // IndexedDB, `localStorage` already says "signed out", and a page loaded then reads that.
+  test('P3 while the IndexedDB delete of a sign-out waits, the marker is set, '
+      'the copy is gone and the next load reads nobody', () async {
+    final String name = _newDatabase();
+    final BestWebAuthStorage fallback = onLocal(name);
+    await fallback.write('k', 'session-1');
+    await fallback.close();
+    final BestWebAuthStorage tab = onIndexedDb(name);
+    expect(await tab.read('k'), 'session-1');
+    await until(
+      () async =>
+          _marker('k') == null && await getRaw(name, 'k') == 'session-1',
+      'the marked session to reach IndexedDB',
+    );
+    expect(_copy('k'), 'session-1');
+
+    final void Function() release = await holdStore(name);
+    bool ended = false;
+    final Future<void> signingOut = tab
+        .write('k', null)
+        .then<void>((_) {}, onError: (Object _) {})
+        .whenComplete(() => ended = true);
+    await pause(100);
+    expect(ended, isFalse, reason: 'the delete did not wait');
+    expect(_marker('k'), isNotNull, reason: 'no marker before the delete');
+    expect(_copy('k'), isNull, reason: 'the copy outlives the sign-out');
+    // The page ends here. IndexedDB still holds the session.
+    expect(await nextLoad(name, limit: _short).read('k'), isNull);
+    expect(ended, isFalse, reason: 'the delete did not wait');
+
+    release();
+    await signingOut;
+    expect(await getRaw(name, 'k'), isNull);
+  });
+
+  // Review F3. A session an earlier version kept in `localStorage` is moved by every tab that
+  // reads it. Between this tab's look (IndexedDB empty, the copy there) and its put, another tab
+  // has moved the same copy and the user has decided there. The put looks again, inside its
+  // transaction.
+  group('F3 the move of a session from localStorage', () {
+    test('does not bring back a session that another tab moved and then '
+        'signed out', () async {
+      final String name = _newDatabase();
+      web.window.localStorage.setItem('${_p}k', 'legacy');
+      final BestWebAuthStorage tabA = onIndexedDb(name);
+      await tabA.kind;
+      final web.IDBDatabase raw = await openRaw(name);
+      addTearDown(() => raw.close());
+      beforeNextReadwrite(name, () {
+        // The other tab: copy removed, marker set, delete made, marker cleared.
+        web.window.localStorage.removeItem('${_p}k');
+        raw
+            .transaction(IndexedDbAuthStorage.objectStoreName.toJS, 'readwrite')
+            .objectStore(IndexedDbAuthStorage.objectStoreName)
+            .delete('k'.toJS);
+      });
+
+      expect(await tabA.read('k'), isNull, reason: 'the session is back');
+      expect(await getRaw(name, 'k'), isNull, reason: 'the session is back');
+      expect(await nextLoad(name).read('k'), isNull);
+    });
+
+    test('does not replace the sign-in a tab without IndexedDB made '
+        'meanwhile', () async {
+      final String name = _newDatabase();
+      web.window.localStorage.setItem('${_p}k', 'legacy');
+      final BestWebAuthStorage tabA = onIndexedDb(name);
+      await tabA.kind;
+      beforeNextReadwrite(name, () {
+        web.window.localStorage.setItem('${_p}k', 'other-user');
+        web.window.localStorage.setItem(
+          '${_p}k$_markerSuffix',
+          'token-of-another-tab',
+        );
+      });
+
+      expect(await tabA.read('k'), 'other-user');
+      expect(_copy('k'), 'other-user', reason: 'the marked copy was removed');
+      await until(
+        () async =>
+            await getRaw(name, 'k') == 'other-user' && _marker('k') == null,
+        'the marked sign-in to reach IndexedDB',
+      );
+      expect(await nextLoad(name).read('k'), 'other-user');
+    });
+
+    // The marker alone: a tab without IndexedDB wrote the same session again. The copy is now
+    // the marked state and must stay; a marker without a copy reads "signed out".
+    test('does not remove a copy that another tab marked meanwhile', () async {
+      final String name = _newDatabase();
+      web.window.localStorage.setItem('${_p}k', 'legacy');
+      final BestWebAuthStorage tabA = onIndexedDb(name);
+      await tabA.kind;
+      beforeNextReadwrite(name, () {
+        web.window.localStorage.setItem(
+          '${_p}k$_markerSuffix',
+          'token-of-another-tab',
+        );
+      });
+
+      expect(await tabA.read('k'), 'legacy');
+      expect(_copy('k'), 'legacy', reason: 'the marked copy was removed');
+      await until(
+        () async => await getRaw(name, 'k') == 'legacy' && _marker('k') == null,
+        'the marked state to reach IndexedDB',
+      );
+      expect(_copy('k'), 'legacy');
+      expect(await nextLoad(name).read('k'), 'legacy');
+    });
+
+    // IndexedDB alone: a tab on a plain IndexedDbAuthStorage, which knows no copy, stored a
+    // session meanwhile.
+    test('does not write over a session stored in IndexedDB '
+        'meanwhile', () async {
+      final String name = _newDatabase();
+      web.window.localStorage.setItem('${_p}k', 'legacy');
+      final BestWebAuthStorage tabA = onIndexedDb(name);
+      await tabA.kind;
+      final web.IDBDatabase raw = await openRaw(name);
+      addTearDown(() => raw.close());
+      beforeNextReadwrite(name, () {
+        raw
+            .transaction(IndexedDbAuthStorage.objectStoreName.toJS, 'readwrite')
+            .objectStore(IndexedDbAuthStorage.objectStoreName)
+            .put('newer'.toJS, 'k'.toJS);
+      });
+
+      expect(await tabA.read('k'), 'newer');
+      expect(await getRaw(name, 'k'), 'newer');
+      expect(await nextLoad(name).read('k'), 'newer');
+    });
+  });
+
+  // The read looks at the marker again after IndexedDB has answered: a reader without a
+  // listener would not hear of a marking made during its read.
+  for (final int wait in <int>[20, 150]) {
+    test('a read that was in flight when another tab marked the key answers '
+        'the marked state (after $wait ms)', () async {
+      final String name = _newDatabase();
+      await putRawString(name, 'k', 'session-1');
+      final BestWebAuthStorage tabA = onIndexedDb(name);
+      await tabA.kind;
+
+      final void Function() release = await holdStore(name);
+      final Future<String?> reading = tabA.read('k');
+      await pause(wait);
+      await onLocal(name).write('k', null); // only marks: its delete waits
+      expect(_marker('k'), isNotNull);
+      release();
+      expect(await reading, isNull, reason: 'the replaced session was read');
+    });
+  }
+
+  // The "marked after" look of `write`, where it changes the outcome: a tab without IndexedDB
+  // signs another user in while the write of the IndexedDB tab is under way, and a copy exists.
+  // The other tab decided later; its copy and its marker are left alone.
+  for (final bool fails in <bool>[false, true]) {
+    test('P1 a fallback sign-in made while an IndexedDB write is in flight is '
+        'not written over (the put ${fails ? 'fails' : 'succeeds'})', () async {
+      final String name = _newDatabase();
+      final BestWebAuthStorage tabB = onLocal(name);
+      await tabB.write('k', 'session-1');
+      final BestWebAuthStorage tabA = onIndexedDb(
+        name,
+        limit: fails ? _short : null,
+      );
+      expect(await tabA.read('k'), 'session-1');
+      await until(
+        () async =>
+            _marker('k') == null && await getRaw(name, 'k') == 'session-1',
+        'the marked session to reach IndexedDB',
+      );
+      expect(_copy('k'), 'session-1');
+
+      final void Function() release = await holdStore(name);
+      final Future<void> inFlight = tabA.write('k', 'session-2');
+      await pause(50);
+      await tabB.write('k', 'other-user');
+      final String? marker = _marker('k');
+      expect(marker, isNotNull);
+      if (fails) {
+        await inFlight; // timed out behind the held store
+        expect(_copy('k'), 'other-user', reason: 'the copy was written over');
+        expect(_marker('k'), marker, reason: 'the marker was replaced');
+        release();
+      } else {
+        release();
+        await inFlight;
+        expect(_copy('k'), 'other-user', reason: 'the copy was written over');
+      }
+      await until(
+        () async =>
+            await getRaw(name, 'k') == 'other-user' && _marker('k') == null,
+        'the sign-in of the other tab to reach IndexedDB',
+        seconds: 5,
+      );
+      expect(_copy('k'), 'other-user');
+      expect(await nextLoad(name).read('k'), 'other-user');
+    });
+  }
+
+  // "Marked before" is looked at when the request has its turn in the queue of the storage, not
+  // when the call arrives. Tab A's call waits behind another call of A (which times out behind
+  // the held store); the other tab marks meanwhile. At its turn the call must not ask IndexedDB.
+  group('a call that waited in the queue while another tab marked the key', () {
+    const Duration limit = Duration(milliseconds: 600);
+
+    Future<
+      ({
+        BestWebAuthStorage tabA,
+        Future<void> queued,
+        void Function() release,
+        String name,
+      })
+    >
+    start() async {
+      final String name = _newDatabase();
+      await putRawString(name, 'k', 'V1');
+      final IndexedDbAuthStorage idbA = plain(name, limit: limit);
+      final BestWebAuthStorage tabA = onIndexedDb(name, indexedDb: idbA);
+      await tabA.kind;
+      final void Function() release = await holdStore(name);
+      final Future<void> queued = idbA
+          .write('other', 'x')
+          .then<void>((_) {}, onError: (Object _) {});
+      await pause(50);
+      return (tabA: tabA, queued: queued, release: release, name: name);
+    }
+
+    test('a write is recorded under the marker', () async {
+      final (
+        :BestWebAuthStorage tabA,
+        :Future<void> queued,
+        :void Function() release,
+        :String name,
+      ) = await start();
+      final Future<void> writing = tabA.write('k', 'V2');
+      await pause(50);
+      await onLocal(name).write('k', null); // marks; its delete waits
+      await queued;
+      final Stopwatch watch = Stopwatch()..start();
+      await writing;
+      expect(
+        watch.elapsed,
+        lessThan(limit ~/ 2),
+        reason: 'IndexedDB was asked although the key was marked',
+      );
+      expect(_copy('k'), 'V2');
+      expect(_marker('k'), isNotNull);
+      release();
+      await until(
+        () async => await getRaw(name, 'k') == 'V2' && _marker('k') == null,
+        'the recorded write to reach IndexedDB',
+        seconds: 5,
+      );
+    });
+
+    test('a conditional write answers from the marked state', () async {
+      final (
+        :BestWebAuthStorage tabA,
+        :Future<void> queued,
+        :void Function() release,
+        :String name,
+      ) = await start();
+      final Future<({bool written, String? existing})> writing = tabA.writeIf(
+        'k',
+        'V2',
+        (String? existing) => existing == 'V1',
+      );
+      // Not unhandled while the test waits for the queue.
+      unawaited(writing.then<void>((_) {}, onError: (Object _) {}));
+      await pause(50);
+      await onLocal(name).write('k', null); // marks; its delete waits
+      await queued;
+      final Stopwatch watch = Stopwatch()..start();
+      expect(await writing, (written: false, existing: null));
+      expect(
+        watch.elapsed,
+        lessThan(limit ~/ 2),
+        reason: 'IndexedDB was asked although the key was marked',
+      );
+      release();
+      await until(
+        () async => await getRaw(name, 'k') == null && _marker('k') == null,
+        'the sign-out to reach IndexedDB',
+        seconds: 5,
+      );
+    });
+  });
+
+  // A settle that fails is made again by itself: no later read, write or message starts it.
+  for (final int wait in <int>[300, 800]) {
+    test('a settle that failed is made again without a new reason '
+        '(held for $wait ms)', () async {
+      final String name = _newDatabase();
+      final BestWebAuthStorage fallback = onLocal(name);
+      await fallback.write('k', 'first');
+      await fallback.close();
+
+      final void Function() release = await holdStore(name);
+      final BestWebAuthStorage tabA = onIndexedDb(name, limit: _short);
+      expect(await tabA.read('k'), 'first');
+      await pause(wait); // the first settle has timed out
+      expect(_marker('k'), isNotNull);
+      release();
+      await until(
+        () async => await getRaw(name, 'k') == 'first' && _marker('k') == null,
+        'the marked state to reach IndexedDB',
+        seconds: 5,
+      );
+    });
+  }
+
   // T8a. Scenario (b), the "before" clause: the key is marked when the update starts. Tab A cannot
   // hear the other tab (no BroadcastChannel while it is made, and the poll is an hour away), so
   // only the look of the conditional write can stop it.
@@ -371,6 +686,71 @@ void main() {
       () async => await getRaw(name, 'k') == 'second' && _marker('k') == null,
       'the second state to be settled',
     );
+  });
+
+  // T8c, each half alone. The token: another tab marks again over the same copy (a second
+  // sign-out, or the same session). The copy: a tab on `localStorage` writes the copy before its
+  // marker, so another process can see the new copy under the old marker.
+  test('T8c a settle does not clear a marker set again over the same '
+      'copy', () async {
+    final String name = _newDatabase();
+    final BestWebAuthStorage fallback = onLocal(name);
+    await fallback.write('k', 'first');
+    await fallback.close();
+    final BestWebAuthStorage tabA = onIndexedDb(name);
+    atNextPut(name, 'k', () {
+      web.window.localStorage.setItem(
+        '${_p}k$_markerSuffix',
+        'token-of-another-tab',
+      );
+    });
+
+    expect(await tabA.read('k'), 'first');
+    await until(
+      () async => await getRaw(name, 'k') == 'first',
+      'the settle to put the first state',
+    );
+    await pause(50);
+    expect(
+      _marker('k'),
+      'token-of-another-tab',
+      reason: 'the settle cleared a marker that was not its own',
+    );
+    // The newer marking is settled in its turn.
+    await until(() => _marker('k') == null, 'the second settle', seconds: 5);
+    expect(_copy('k'), 'first');
+  });
+
+  test('T8c a settle does not clear its marker over a copy that changed '
+      'after its look', () async {
+    final String name = _newDatabase();
+    final BestWebAuthStorage fallback = onLocal(name);
+    await fallback.write('k', 'first');
+    await fallback.close();
+    final String? marker = _marker('k');
+    expect(marker, isNotNull);
+    final BestWebAuthStorage tabA = onIndexedDb(name);
+    atNextPut(name, 'k', () {
+      web.window.localStorage.setItem('${_p}k', 'second');
+    });
+
+    expect(await tabA.read('k'), 'first');
+    await until(
+      () async => await getRaw(name, 'k') == 'first',
+      'the settle to put the first state',
+    );
+    await pause(50);
+    expect(
+      _marker('k'),
+      marker,
+      reason: 'the marker was cleared over a copy the settle did not write',
+    );
+    await until(
+      () async => await getRaw(name, 'k') == 'second' && _marker('k') == null,
+      'the second state to be settled',
+      seconds: 5,
+    );
+    expect(await tabA.read('k'), 'second');
   });
 
   // T8d. The settle reads the marker and the copy inside its transaction. Tab A's sign-in went to
@@ -520,5 +900,33 @@ void main() {
         expect(await nextLoad(name, limit: _short).read('k'), isNull);
       },
     );
+
+    // The same with an older copy in `localStorage` (a tab without IndexedDB wrote once): it must
+    // not stay under the new marker, where it would read as the session.
+    test('(b) a copy that cannot be written does not leave the older copy '
+        'under the new marker', () async {
+      final String name = _newDatabase();
+      final BestWebAuthStorage fallback = onLocal(name);
+      await fallback.write('k', 'older');
+      await fallback.close();
+      final BestWebAuthStorage storage = onIndexedDb(name, limit: _short);
+      expect(await storage.read('k'), 'older');
+      await until(
+        () async => _marker('k') == null && await getRaw(name, 'k') == 'older',
+        'the marked session to reach IndexedDB',
+      );
+      expect(_copy('k'), 'older');
+      setItemThrows((String key) => key == '${_p}k');
+
+      await holdStore(name);
+      await expectLater(
+        storage.write('k', 'V'),
+        throwsA(isA<IndexedDbTimeoutException>()),
+      );
+      expect(_marker('k'), isNotNull, reason: 'no marker');
+      expect(_copy('k'), isNull, reason: 'the older copy is under the marker');
+      await storage.close();
+      expect(await nextLoad(name, limit: _short).read('k'), isNull);
+    });
   });
 }

@@ -133,25 +133,19 @@ class _FlakyLocal extends WebAuthStorage {
   }
 }
 
-/// An IndexedDB storage whose read after a write returns another value once, as if another context
-/// had written in between.
+/// An IndexedDB storage whose first read that finds a value returns another value once, as if
+/// another context had written in between. (The move looks, puts in one transaction of its own,
+/// and reads back: the read back is that first read.)
 class _OverwrittenIndexedDb extends IndexedDbAuthStorage {
   _OverwrittenIndexedDb(String databaseName)
     : super(databaseName: databaseName);
 
-  bool _written = false;
   bool _lied = false;
-
-  @override
-  Future<void> write(String key, String? value) {
-    _written = value != null;
-    return super.write(key, value);
-  }
 
   @override
   Future<String?> read(String key) async {
     final String? stored = await super.read(key);
-    if (_written && !_lied) {
+    if (stored != null && !_lied) {
       _lied = true;
       return 'written by someone else';
     }

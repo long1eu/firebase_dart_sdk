@@ -520,6 +520,63 @@ window.other.onmessage = () => window.others++;
       expect(open(), 1, reason: 'only the watcher opens its channel again');
     });
 
+    // T5 (c) from the sender's side: at the moment a message is posted, the transaction that
+    // wrote has completed. A receiver cannot tell (it gets the message a task later).
+    test('T5 every announcement is posted after the commit of its write, '
+        'conditional write and delete', () async {
+      final String name = _newDatabase();
+      final _CountingIndexedDb storage = indexedDb(name);
+      await storage.read('k');
+      final List<int> posts = recordPosts(name, _channelName(name));
+      await storage.write('k', 'v1');
+      expect(posts, <int>[0], reason: 'a write posted before its commit');
+      await storage.writeIf('k', 'v2', (String? existing) => existing == 'v1');
+      expect(posts, <int>[0, 0], reason: 'a writeIf posted before its commit');
+      await storage.write('k', null);
+      expect(posts, <int>[
+        0,
+        0,
+        0,
+      ], reason: 'a delete posted before its commit');
+    });
+
+    // Review F4. A sign-out followed at once by a navigation commits after pagehide.
+    test('a write that commits after pagehide is still announced, and no '
+        'channel stays open', () async {
+      final String name = _newDatabase();
+      final ({Map<String, int> opened, Map<String, int> closed}) channels =
+          countChannels();
+      int open() =>
+          (channels.opened[_channelName(name)] ?? 0) -
+          (channels.closed[_channelName(name)] ?? 0);
+      final _CountingIndexedDb writer = indexedDb(name);
+      await writer.write('k', 'v0');
+      await _aWhile();
+      final List<String> heard = <String>[];
+      final web.BroadcastChannel otherTab = web.BroadcastChannel(
+        _channelName(name),
+      );
+      addTearDown(() => otherTab.close());
+      otherTab.onmessage = ((web.MessageEvent event) {
+        heard.add(((event.data! as JSObject)['key']! as JSString).toDart);
+      }).toJS;
+
+      final void Function() release = await holdStore(name);
+      final Future<void> signingOut = writer.write('k', null);
+      await pause(50);
+      web.window.dispatchEvent(web.PageTransitionEvent('pagehide'));
+      addTearDown(
+        () => web.window.dispatchEvent(web.PageTransitionEvent('pageshow')),
+      );
+      release();
+      await signingOut;
+      expect(await getRaw(name, 'k'), isNull);
+      await _until(() => heard.isNotEmpty, 'the announcement of the delete');
+      await _aWhile();
+      expect(heard, <String>['k']);
+      expect(open(), 1, reason: 'only the listener of this test is open');
+    });
+
     // T22 (a). The change is in the queue of the browser behind a held store when the reader is
     // triggered; its read fails, and nothing triggers it again.
     for (final int wait in <int>[300, 700]) {

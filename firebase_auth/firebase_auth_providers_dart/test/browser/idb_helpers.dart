@@ -493,3 +493,66 @@ void Function() transactionsThrow(String databaseName, String errorName) =>
   };
   return function () { proto.transaction = original; };
 })''');
+
+/// Runs [body] synchronously right before the next `readwrite` transaction on [databaseName] is
+/// made: after the looks that came before it, as another tab's process could run at that moment.
+/// A transaction that [body] makes itself is queued by the browser ahead of that one.
+void beforeNextReadwrite(String databaseName, void Function() body) {
+  final String hook = _hook((() => body()).toJS);
+  patch('''
+(function () {
+  const proto = IDBDatabase.prototype;
+  const original = proto.transaction;
+  let done = false;
+  proto.transaction = function (...args) {
+    if (!done && this.name === '$databaseName' && args[1] === 'readwrite') {
+      done = true;
+      globalThis.$hook();
+    }
+    return original.apply(this, args);
+  };
+  return function () { proto.transaction = original; delete globalThis.$hook; };
+})''');
+}
+
+/// For every message posted on the channel [channelName] from now on: the number of `readwrite`
+/// transactions on [databaseName] that had neither completed nor aborted at that moment
+/// (observation only). The listeners are added when a transaction is made, so they run before
+/// the handlers of the code under test.
+List<int> recordPosts(String databaseName, String channelName) {
+  final List<int> posts = <int>[];
+  final String hook = _hook(
+    ((JSNumber open) {
+      posts.add(open.toDartInt);
+    }).toJS,
+  );
+  patch('''
+(function () {
+  const db = IDBDatabase.prototype;
+  const transaction = db.transaction;
+  const channel = BroadcastChannel.prototype;
+  const post = channel.postMessage;
+  let open = 0;
+  db.transaction = function (...args) {
+    const made = transaction.apply(this, args);
+    if (this.name === '$databaseName' && made.mode === 'readwrite') {
+      open++;
+      let ended = false;
+      const end = function () { if (!ended) { ended = true; open--; } };
+      made.addEventListener('complete', end);
+      made.addEventListener('abort', end);
+    }
+    return made;
+  };
+  channel.postMessage = function (...args) {
+    if (this.name === '$channelName') { globalThis.$hook(open); }
+    return post.apply(this, args);
+  };
+  return function () {
+    db.transaction = transaction;
+    channel.postMessage = post;
+    delete globalThis.$hook;
+  };
+})''');
+  return posts;
+}
