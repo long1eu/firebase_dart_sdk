@@ -82,10 +82,6 @@ class IndexedDbAuthStorage implements ObservableAuthStorage {
   @visibleForTesting
   bool get isPolling => throw UnsupportedError('No browser');
 
-  /// The number of reads started so far for [changes], for tests.
-  @visibleForTesting
-  int get syncReadCount => throw UnsupportedError('No browser');
-
   /// Ends the streams of [changes] and closes the connection to the database.
   Future<void> close() => throw UnsupportedError('No browser');
 }
@@ -145,3 +141,8 @@ class BestWebAuthStorage implements ObservableAuthStorage {
   /// Ends the streams of [changes] and closes the IndexedDB connection.
   Future<void> close() => throw UnsupportedError('No browser');
 }
+
+/// The number of reads [storage] started so far for [IndexedDbAuthStorage.changes]. Internal, for
+/// tests.
+int indexedDbSyncReadCount(IndexedDbAuthStorage storage) =>
+    throw UnsupportedError('No browser');

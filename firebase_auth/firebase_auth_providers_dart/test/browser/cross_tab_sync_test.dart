@@ -17,6 +17,9 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
+import 'package:firebase_auth_providers_dart/src/storage/indexed_db_auth_storage_stub.dart'
+    if (dart.library.js_interop) 'package:firebase_auth_providers_dart/src/storage/indexed_db_auth_storage_web.dart'
+    show indexedDbSyncReadCount;
 import 'package:test/test.dart';
 import 'package:web/web.dart' as web;
 
@@ -274,17 +277,17 @@ void main() {
     test('nothing is read after dispose and after close', () async {
       await signInBoth('a@x.com');
       await tabA.dispose();
-      final int reads = storageA.syncReadCount;
+      final int reads = indexedDbSyncReadCount(storageA);
       await tabB.signOut();
       await _aWhile();
-      expect(storageA.syncReadCount, reads);
+      expect(indexedDbSyncReadCount(storageA), reads);
 
       await storageB.close();
-      final int readsB = storageB.syncReadCount;
+      final int readsB = indexedDbSyncReadCount(storageB);
       _post(storageB.databaseName, _keyMessage(_key));
       web.window.dispatchEvent(web.Event('focus'));
       await _aWhile();
-      expect(storageB.syncReadCount, readsB);
+      expect(indexedDbSyncReadCount(storageB), readsB);
     });
 
     // T22 (b). Tab A hears the sign-out (the storage's own read succeeds), then its read of the
@@ -352,11 +355,11 @@ void main() {
       b.changes('k').listen((_) {});
       await b.write('k', 'v0');
       await _aWhile();
-      final int reads = b.syncReadCount;
+      final int reads = indexedDbSyncReadCount(b);
       visibilityIs('hidden');
       web.document.dispatchEvent(web.Event('visibilitychange'));
       await _aWhile();
-      expect(b.syncReadCount, reads);
+      expect(indexedDbSyncReadCount(b), reads);
     });
 
     // T4.
@@ -367,7 +370,7 @@ void main() {
       b.changes('k').listen((_) {});
       await b.write('k', 'v0');
       await _aWhile();
-      final int reads = b.syncReadCount;
+      final int reads = indexedDbSyncReadCount(b);
       final web.BroadcastChannel channel = web.BroadcastChannel(
         _channelName(name),
       );
@@ -376,16 +379,16 @@ void main() {
         channel.postMessage(_keyMessage('k'));
       }
       await _aWhile();
-      expect(b.syncReadCount, inInclusiveRange(reads + 1, reads + 2));
+      expect(indexedDbSyncReadCount(b), inInclusiveRange(reads + 1, reads + 2));
 
-      final int after = b.syncReadCount;
+      final int after = indexedDbSyncReadCount(b);
       channel.postMessage(_keyMessage('other'));
       // What is not a message of this library is ignored as well.
       channel.postMessage('k'.toJS);
       channel.postMessage(null);
       channel.postMessage(JSObject()..['key'] = 7.toJS);
       await _aWhile();
-      expect(b.syncReadCount, after);
+      expect(indexedDbSyncReadCount(b), after);
     });
 
     // T5: a real second browsing context, in plain JS.
@@ -505,18 +508,18 @@ window.other.onmessage = () => window.others++;
 
       web.window.dispatchEvent(web.PageTransitionEvent('pagehide'));
       expect(open(), 0, reason: 'a channel was left open at pagehide');
-      final int reads = watcher.syncReadCount;
+      final int reads = indexedDbSyncReadCount(watcher);
       await putRaw(name, 'k', 'v1'.toJS);
       _post(name, _keyMessage('k'));
       web.window.dispatchEvent(web.Event('focus'));
       await _aWhile();
-      expect(watcher.syncReadCount, reads);
+      expect(indexedDbSyncReadCount(watcher), reads);
       expect(events, 1);
       expect(watcher.isPolling, isFalse);
 
       web.window.dispatchEvent(web.PageTransitionEvent('pageshow'));
       await _until(() => events == 2, 'the change made while hidden');
-      expect(watcher.syncReadCount, reads + 1);
+      expect(indexedDbSyncReadCount(watcher), reads + 1);
       expect(open(), 1, reason: 'only the watcher opens its channel again');
     });
 
@@ -591,7 +594,7 @@ window.other.onmessage = () => window.others++;
         b.changes('k').listen((_) => events++);
         await b.write('k', 'v0');
         await _aWhile();
-        final int reads = b.syncReadCount;
+        final int reads = indexedDbSyncReadCount(b);
 
         final void Function() release = await holdStore(name);
         final Future<void> queued = putRaw(name, 'k', 'v1'.toJS);
@@ -601,12 +604,12 @@ window.other.onmessage = () => window.others++;
         release();
         await queued;
         await _until(() => events == 1, 'the change to be found by a retry');
-        expect(b.syncReadCount, greaterThanOrEqualTo(reads + 2));
+        expect(indexedDbSyncReadCount(b), greaterThanOrEqualTo(reads + 2));
         // The retry ends with the first read that succeeds.
         await pause(700);
-        final int settled = b.syncReadCount;
+        final int settled = indexedDbSyncReadCount(b);
         await pause(700);
-        expect(b.syncReadCount, settled);
+        expect(indexedDbSyncReadCount(b), settled);
       });
     }
 
@@ -669,16 +672,16 @@ window.other.onmessage = () => window.others++;
         await first.cancel();
         await other.write('k', 'v3');
         await _until(
-          () => storage.syncReadCount > 0,
+          () => indexedDbSyncReadCount(storage) > 0,
           'a read for the listener that is left',
         );
         await _aWhile();
         await second.cancel();
-        final int reads = storage.syncReadCount;
+        final int reads = indexedDbSyncReadCount(storage);
         await other.write('k', 'v4');
         web.window.dispatchEvent(web.Event('focus'));
         await _aWhile();
-        expect(storage.syncReadCount, reads);
+        expect(indexedDbSyncReadCount(storage), reads);
         expect(storage.isPolling, isFalse);
         expect(storage.pollCount, 0);
       },
