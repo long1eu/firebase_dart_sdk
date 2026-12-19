@@ -121,7 +121,8 @@ export 'src/storage/file_auth_storage_stub.dart'
     if (dart.library.io) 'src/storage/file_auth_storage_io.dart'
     hide fileAuthStorageId;
 export 'src/storage/indexed_db_auth_storage_stub.dart'
-    if (dart.library.js_interop) 'src/storage/indexed_db_auth_storage_web.dart';
+    if (dart.library.js_interop) 'src/storage/indexed_db_auth_storage_web.dart'
+    hide indexedDbSyncReadCount;
 export 'src/storage/indexed_db_types.dart';
 export 'src/storage/web_auth_storage_stub.dart'
     if (dart.library.js_interop) 'src/storage/web_auth_storage_web.dart';

@@ -436,11 +436,6 @@ class IndexedDbAuthStorage implements ObservableAuthStorage {
   @visibleForTesting
   bool get isPolling => _pollTimer != null;
 
-  /// The number of reads of the watched keys started so far for [changes] (after a message, a
-  /// catch-up event, a poll or a failed read), for tests.
-  @visibleForTesting
-  int get syncReadCount => _syncReads;
-
   /// Ends the streams of [changes], closes the channel and stops the timers at once, then closes
   /// the connection once the calls made before have finished. A later [read] or [write] opens it
   /// again, and a later listen to [changes] hears again. Never fails.
@@ -2074,3 +2069,8 @@ class _Settled extends _Change {
 
   final String marker;
 }
+
+/// The number of reads of the watched keys [storage] started so far for
+/// [IndexedDbAuthStorage.changes] (after a message, a catch-up event, a poll or a failed read).
+/// Internal, for tests: hidden from the package exports.
+int indexedDbSyncReadCount(IndexedDbAuthStorage storage) => storage._syncReads;
