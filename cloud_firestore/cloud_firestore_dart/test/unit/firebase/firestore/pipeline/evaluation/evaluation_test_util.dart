@@ -423,6 +423,10 @@ Field field(String name) => Field.of(name);
 Expression error([String message = '']) =>
     FunctionExpression('divide', <Object?>[Constant(1), Constant(0)]);
 
+/// An expression that is an error because an argument has the wrong type
+/// (not a failure of the function, as [error] is).
+Expression typeError() => _fn('add', <Object?>[Constant(1), Constant('a')]);
+
 Expression array([
   Object? a = _none,
   Object? b = _none,

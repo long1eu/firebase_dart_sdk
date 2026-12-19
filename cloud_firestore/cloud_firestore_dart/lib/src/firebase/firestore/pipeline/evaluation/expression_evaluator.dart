@@ -238,7 +238,7 @@ class _Scope {
         for (final pb.Value element in expression.arrayValue.values) {
           final EvaluateResult result = eval(element);
           if (result.isError) {
-            return EvaluateResult.error;
+            return result;
           }
           elements.add(result.value ?? NullValue.nullValue());
         }
@@ -327,8 +327,20 @@ class _Call {
 // ---- helpers shared by the function implementations ----
 
 const EvaluateResult _error = EvaluateResult.error;
+const EvaluateResult _failure = EvaluateResult.failure;
 const EvaluateResult _unset = EvaluateResult.unset;
 final EvaluateResult _null = EvaluateResult.nullValue;
+
+/// The first error among the arguments [results] (the one a call passes
+/// on), or null when none is an error.
+EvaluateResult? _firstError(Iterable<EvaluateResult> results) {
+  for (final EvaluateResult result in results) {
+    if (result.isError) {
+      return result;
+    }
+  }
+  return null;
+}
 
 EvaluateResult _bool(bool value) =>
     value ? EvaluateResult.trueValue : EvaluateResult.falseValue;
@@ -351,10 +363,13 @@ EvaluateResult _list(List<FieldValue> value) =>
 bool _isNull(FieldValue? value) => value == null || value is NullValue;
 
 /// The rule most functions follow ("mirroring" in the Android sources): the
-/// arguments are all evaluated; an error in any of them is an error; then an
-/// argument of the wrong type is an error; then a null (or missing) argument
-/// makes the result null; only then [body] sees the values. (The predicates
-/// of strings and arrays follow [_predicate] instead.)
+/// arguments are all evaluated; from the first argument on, an error is
+/// passed on and an argument of the wrong type is an error (emulator
+/// v1.23.0: `add(divide(1, 0), 'a')` is the failure of the division,
+/// `add('a', divide(1, 0))` a type error); then a null (or missing) argument
+/// makes the result null; only then [body] sees the values, and an error it
+/// raises is a [EvaluateResult.failure]. (The predicates of strings and
+/// arrays follow [_predicate] instead.)
 ///
 /// [types] has a check for each argument (the last one is used for the
 /// remaining arguments); a null check accepts every value.
@@ -372,12 +387,10 @@ EvaluateResult _strict(
   final List<EvaluateResult> results = call.evalAll();
   bool hasNull = false;
   final List<FieldValue> values = <FieldValue>[];
-  for (final EvaluateResult result in results) {
-    if (result.isError) {
-      return _error;
-    }
-  }
   for (int i = 0; i < results.length; i++) {
+    if (results[i].isError) {
+      return results[i];
+    }
     final FieldValue? value = results[i].value;
     if (_isNull(value)) {
       hasNull = true;
@@ -396,7 +409,7 @@ EvaluateResult _strict(
   try {
     return body(values);
   } on _EvaluationError {
-    return _error;
+    return _failure;
   }
 }
 
@@ -414,8 +427,9 @@ EvaluateResult _predicate(
     return _error;
   }
   final List<EvaluateResult> results = call.evalAll();
-  if (results.any((EvaluateResult r) => r.isError)) {
-    return _error;
+  final EvaluateResult? error = _firstError(results);
+  if (error != null) {
+    return error;
   }
   if (results.any((EvaluateResult r) => _isNull(r.value))) {
     return _null;
@@ -431,11 +445,12 @@ EvaluateResult _predicate(
   try {
     return body(values);
   } on _EvaluationError {
-    return _error;
+    return _failure;
   }
 }
 
-/// Thrown inside a function body to make the result an error.
+/// Thrown inside a function body to make the result a
+/// [EvaluateResult.failure].
 class _EvaluationError implements Exception {
   const _EvaluationError();
 }
@@ -466,12 +481,12 @@ EvaluateResult _isError(_Call call) => _bool(call.arg(0).isError);
 
 EvaluateResult _exists(_Call call) {
   final EvaluateResult result = call.arg(0);
-  return result.isError ? _error : _bool(!result.isUnset);
+  return result.isError ? result : _bool(!result.isUnset);
 }
 
 EvaluateResult _isAbsent(_Call call) {
   final EvaluateResult result = call.arg(0);
-  return result.isError ? _error : _bool(result.isUnset);
+  return result.isError ? result : _bool(result.isUnset);
 }
 
 EvaluateResult _ifError(_Call call) {
@@ -552,7 +567,7 @@ const Set<String> _typeNames = <String>{
 EvaluateResult _type(_Call call) {
   final EvaluateResult result = call.arg(0);
   if (result.isError) {
-    return _error;
+    return result;
   }
   final FieldValue? value = result.value;
   return value == null ? _null : _string(_typeName(value));
@@ -565,7 +580,7 @@ EvaluateResult _isType(_Call call) {
   }
   final EvaluateResult result = call.arg(0);
   if (result.isError) {
-    return _error;
+    return result;
   }
   final FieldValue? value = result.value;
   if (value == null) {
@@ -580,7 +595,7 @@ EvaluateResult _array(_Call call) {
   final List<FieldValue> elements = <FieldValue>[];
   for (final EvaluateResult result in call.evalAll()) {
     if (result.isError) {
-      return _error;
+      return result;
     }
     elements.add(result.value ?? NullValue.nullValue());
   }
@@ -597,7 +612,7 @@ EvaluateResult _map(_Call call) {
     final EvaluateResult key = call.arg(i);
     final EvaluateResult value = call.arg(i + 1);
     if (key.isError || value.isError) {
-      return _error;
+      return key.isError ? key : value;
     }
     final FieldValue? keyValue = key.value;
     // It is against the contract of map() to have a key more than once.

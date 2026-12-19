@@ -48,7 +48,7 @@ _Function _comparison(bool Function(EvaluateResult, EvaluateResult) test) {
     final EvaluateResult left = call.arg(0);
     final EvaluateResult right = call.arg(1);
     if (left.isError || right.isError) {
-      return _error;
+      return left.isError ? left : right;
     }
     return _bool(test(left, right));
   };
@@ -70,7 +70,7 @@ _Function _equalAny({required bool negate}) {
     final EvaluateResult value = call.arg(0);
     final EvaluateResult list = call.arg(1);
     if (value.isError || list.isError) {
-      return _error;
+      return value.isError ? value : list;
     }
     final FieldValue? listValue = list.value;
     if (_isNull(listValue)) {
@@ -88,17 +88,25 @@ _Function _equalAny({required bool negate}) {
 
 // ---- logic ----
 
-/// `and` and `or`: the arguments are evaluated from left to right until one
-/// decides the result ([decisive]); an error or a value that is not a
-/// boolean before that is an error; a null among the others makes the result
-/// null.
+/// `and`, `or` and `nor`: the arguments are evaluated from left to right
+/// until one decides the result ([decisive]). An error that is not a
+/// [EvaluateResult.failure], or a value that is not a boolean, before that
+/// is an error; a failure is skipped, but is the result when no argument
+/// decides; otherwise a null among the arguments makes the result null
+/// (emulator v1.23.0: `or(divide(1, 0), true)` is true, `or(add(1, 'a'),
+/// true)` and `nor(divide(1, 0), 7, true)` are errors).
 _Function _logical({required bool decisive, bool negate = false}) {
   return (_Call call) {
     bool hasNull = false;
+    EvaluateResult? failure;
     for (int i = 0; i < call.length; i++) {
       final EvaluateResult result = call.arg(i);
       if (result.isError) {
-        return _error;
+        if (!result.isFailure) {
+          return result;
+        }
+        failure = result;
+        continue;
       }
       final FieldValue? value = result.value;
       if (_isNull(value)) {
@@ -110,6 +118,9 @@ _Function _logical({required bool decisive, bool negate = false}) {
       } else {
         return _error;
       }
+    }
+    if (failure != null) {
+      return failure;
     }
     return hasNull ? _null : _bool(!decisive != negate);
   };
@@ -137,7 +148,7 @@ EvaluateResult _conditional(_Call call) {
   }
   final EvaluateResult condition = call.arg(0);
   if (condition.isError) {
-    return _error;
+    return condition;
   }
   final FieldValue? value = condition.value;
   if (_isNull(value)) {
@@ -156,7 +167,7 @@ EvaluateResult _switchOn(_Call call) {
   for (int i = 0; i < pairs; i++) {
     final EvaluateResult condition = call.arg(2 * i);
     if (condition.isError) {
-      return _error;
+      return condition;
     }
     final FieldValue? value = condition.value;
     if (value is BoolValue && value.value) {
@@ -199,8 +210,9 @@ _Function _extremum({required bool maximum}) {
       return _error;
     }
     final List<EvaluateResult> results = call.evalAll();
-    if (results.any((EvaluateResult r) => r.isError)) {
-      return _error;
+    final EvaluateResult? error = _firstError(results);
+    if (error != null) {
+      return error;
     }
     if (results.length == 1) {
       final FieldValue? array = results[0].value;

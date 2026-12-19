@@ -38,7 +38,11 @@ void main() {
   final nullExpr = nullBoolean();
   final unsetExpr = unsetBoolean();
   final stringExpr = stringBoolean();
-  final errorExpr = error("error.field").equal(constant("random"));
+  // The expectations are Android's: an error before a deciding argument is
+  // an error. The emulator (v1.23.0) agrees for a type error, but lets a
+  // deciding argument win over a failure such as the division by zero of
+  // error() (`and(divide(1, 0), false)` is false).
+  final errorExpr = typeError().equal(constant("random"));
   final errorDoc = doc("coll/docError", 1, <String, Object?>{
     "error": 123,
   }); // "error.field" will be UNSET

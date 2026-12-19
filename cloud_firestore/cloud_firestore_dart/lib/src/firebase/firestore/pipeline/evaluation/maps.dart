@@ -27,7 +27,7 @@ EvaluateResult _getField(_Call call) {
   final EvaluateResult map = call.arg(0);
   final EvaluateResult key = call.arg(1);
   if (map.isError || key.isError) {
-    return _error;
+    return map.isError ? map : key;
   }
   final FieldValue? keyValue = key.value;
   if (_isNull(keyValue)) {
@@ -102,7 +102,7 @@ EvaluateResult _mapSet(_Call call) {
   }
   final EvaluateResult mapResult = call.arg(0);
   if (mapResult.isError) {
-    return _error;
+    return mapResult;
   }
   final FieldValue? map = mapResult.value;
   if (map is! ObjectValue) {
@@ -113,7 +113,7 @@ EvaluateResult _mapSet(_Call call) {
     final EvaluateResult keyResult = call.arg(i);
     final EvaluateResult valueResult = call.arg(i + 1);
     if (keyResult.isError || valueResult.isError) {
-      return _error;
+      return keyResult.isError ? keyResult : valueResult;
     }
     final FieldValue? key = keyResult.value;
     if (_isNull(key)) {
