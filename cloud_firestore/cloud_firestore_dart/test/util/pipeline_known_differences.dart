@@ -21,12 +21,6 @@ String? knownDifference(
         'emulator returns them as its hash map has them, the evaluator '
         'sorted';
   }
-  if (local == 'error' && _decidedOverDivisionByZero(expression, remote)) {
-    return 'emulator v1.23.0: in and/or/nor a deciding constant (false for '
-        'and, true for or and nor) wins over a division by zero in another '
-        'argument, but not over a type error; the evaluator has one kind of '
-        'error and returns it';
-  }
   return null;
 }
 
@@ -59,57 +53,6 @@ final RegExp _splitOfConcat = RegExp(
   r'split\(.*\b(string_concat|concat|join)\(',
 );
 
-/// Whether [expression] is `and`, `or` or `nor` (at the top) with a direct
-/// argument that divides by the constant zero and a direct argument that is
-/// the constant deciding it, and [remote] is the decided result.
-bool _decidedOverDivisionByZero(String expression, String remote) {
-  final Match? call = _logicalCall.matchAsPrefix(expression);
-  if (call == null) {
-    return false;
-  }
-  final String name = call[1]!;
-  final List<String>? args = _topLevelArguments(
-    expression.substring(call.end, expression.length - 1),
-  );
-  if (args == null) {
-    return false;
-  }
-  final bool deciding = name != 'and';
-  final bool result = name == 'or';
-  return remote == 'Bool($result)' &&
-      args.contains('Constant($deciding)') &&
-      args.any(_divisionByZero.hasMatch);
-}
-
-/// The arguments of a call, split at the commas outside parentheses and
-/// brackets; null if they do not balance or the call does not end there.
-List<String>? _topLevelArguments(String text) {
-  final List<String> args = <String>[];
-  int depth = 0;
-  int start = 0;
-  for (int i = 0; i < text.length; i++) {
-    final String c = text[i];
-    if (c == '(' || c == '[' || c == '{') {
-      depth++;
-    } else if (c == ')' || c == ']' || c == '}') {
-      if (--depth < 0) {
-        return null;
-      }
-    } else if (c == ',' && depth == 0) {
-      args.add(text.substring(start, i).trim());
-      start = i + 1;
-    }
-  }
-  if (depth != 0) {
-    return null;
-  }
-  return args..add(text.substring(start).trim());
-}
-
-final RegExp _logicalCall = RegExp(r'(and|or|nor)\((?=.*\)$)');
-final RegExp _divisionByZero = RegExp(
-  r'^divide\((Constant\(-?\d+(\.\d+)?\)), Constant\(0(\.0)?\)\)$',
-);
 final RegExp _mapParts = RegExp(r'map_(keys|values|entries)\(');
 
 /// A difference between the local pipeline executor and the emulator for a

@@ -194,7 +194,7 @@ _Function _trim({required bool left, required bool right}) {
     (List<FieldValue> v) {
       final FieldValue value = v[0];
       if (v.length == 2 && v[1].runtimeType != value.runtimeType) {
-        throw const _EvaluationError();
+        return _error;
       }
       if (value is StringValue) {
         if (v.length == 1) {
@@ -247,7 +247,7 @@ EvaluateResult _substring(_Call call) => _strict(
   max: 3,
   (List<FieldValue> v) {
     if (!_isStringOrBytes(v[0])) {
-      throw const _EvaluationError();
+      return _error;
     }
     final List<int> units = v[0] is StringValue
         ? _runes(_text(v[0]))
@@ -282,8 +282,9 @@ EvaluateResult _mismatchedTypesAreErrors(
   // The typed check happens before the null check: concat('a', 1, null) is
   // an error, not null.
   final List<EvaluateResult> results = call.evalAll();
-  if (results.any((EvaluateResult r) => r.isError)) {
-    return _error;
+  final EvaluateResult? error = _firstError(results);
+  if (error != null) {
+    return error;
   }
   Type? type;
   bool hasNull = false;
@@ -581,7 +582,8 @@ int _indexOf(List<int> units, List<int> search, [int from = 0]) {
   );
 }
 
-/// Arguments that are all strings or all bytes.
+/// Arguments that are all strings or all bytes: a mix of the two is a type
+/// error.
 EvaluateResult _sameKind(
   _Call call,
   int count,
@@ -591,7 +593,7 @@ EvaluateResult _sameKind(
   List<bool Function(FieldValue)?>.filled(count, _isStringOrBytes),
   (List<FieldValue> v) {
     if (v.any((FieldValue e) => e.runtimeType != v[0].runtimeType)) {
-      throw const _EvaluationError();
+      return _error;
     }
     return body(v);
   },

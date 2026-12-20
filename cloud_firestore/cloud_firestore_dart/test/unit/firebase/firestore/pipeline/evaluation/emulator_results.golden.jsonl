@@ -663,6 +663,76 @@
 {"expression":"nor(Constant(false), divide(Constant(1), Constant(0)))","result":"ERROR"}
 {"expression":"nor(divide(Constant(1), Constant(0)), Constant(true))","result":"CAA="}
 {"expression":"nor(Constant(true), divide(Constant(1), Constant(0)))","result":"CAA="}
+{"expression":"and(Field(i), Constant(false))","result":"ERROR"}
+{"expression":"and(Field(i), Constant(true))","result":"ERROR"}
+{"expression":"and(regex_find_all(Field(s), Constant(())), Constant(false))","result":"ERROR"}
+{"expression":"and(regex_find_all(Field(s), Constant(())), Constant(true))","result":"ERROR"}
+{"expression":"and(regex_find_all(Field(s), Constant(()), Constant(false))","result":"CAA="}
+{"expression":"and(regex_find_all(Field(s), Constant(()), Constant(true))","result":"ERROR"}
+{"expression":"and(Constant(true), regex_find_all(Field(s), Constant(()))","result":"ERROR"}
+{"expression":"and(Constant(false), regex_find_all(Field(s), Constant(()))","result":"CAA="}
+{"expression":"and(regex_find_all(Field(s), Constant(()), Field(i), Constant(true))","result":"ERROR"}
+{"expression":"and(regex_find_all(Field(s), Constant(()), Field(i), Constant(false))","result":"ERROR"}
+{"expression":"and(Field(n), regex_find_all(Field(s), Constant(()), Constant(true))","result":"ERROR"}
+{"expression":"and(Field(n), regex_find_all(Field(s), Constant(()), Constant(false))","result":"CAA="}
+{"expression":"or(Field(i), Constant(false))","result":"ERROR"}
+{"expression":"or(Field(i), Constant(true))","result":"ERROR"}
+{"expression":"or(regex_find_all(Field(s), Constant(())), Constant(false))","result":"ERROR"}
+{"expression":"or(regex_find_all(Field(s), Constant(())), Constant(true))","result":"ERROR"}
+{"expression":"or(regex_find_all(Field(s), Constant(()), Constant(false))","result":"ERROR"}
+{"expression":"or(regex_find_all(Field(s), Constant(()), Constant(true))","result":"CAE="}
+{"expression":"or(Constant(true), regex_find_all(Field(s), Constant(()))","result":"CAE="}
+{"expression":"or(Constant(false), regex_find_all(Field(s), Constant(()))","result":"ERROR"}
+{"expression":"or(regex_find_all(Field(s), Constant(()), Field(i), Constant(true))","result":"ERROR"}
+{"expression":"or(regex_find_all(Field(s), Constant(()), Field(i), Constant(false))","result":"ERROR"}
+{"expression":"or(Field(n), regex_find_all(Field(s), Constant(()), Constant(true))","result":"CAE="}
+{"expression":"or(Field(n), regex_find_all(Field(s), Constant(()), Constant(false))","result":"ERROR"}
+{"expression":"nor(Field(i), Constant(false))","result":"ERROR"}
+{"expression":"nor(Field(i), Constant(true))","result":"ERROR"}
+{"expression":"nor(regex_find_all(Field(s), Constant(())), Constant(false))","result":"ERROR"}
+{"expression":"nor(regex_find_all(Field(s), Constant(())), Constant(true))","result":"ERROR"}
+{"expression":"nor(regex_find_all(Field(s), Constant(()), Constant(false))","result":"ERROR"}
+{"expression":"nor(regex_find_all(Field(s), Constant(()), Constant(true))","result":"CAA="}
+{"expression":"nor(Constant(true), regex_find_all(Field(s), Constant(()))","result":"CAA="}
+{"expression":"nor(Constant(false), regex_find_all(Field(s), Constant(()))","result":"ERROR"}
+{"expression":"nor(regex_find_all(Field(s), Constant(()), Field(i), Constant(true))","result":"ERROR"}
+{"expression":"nor(regex_find_all(Field(s), Constant(()), Field(i), Constant(false))","result":"ERROR"}
+{"expression":"nor(Field(n), regex_find_all(Field(s), Constant(()), Constant(true))","result":"CAA="}
+{"expression":"nor(Field(n), regex_find_all(Field(s), Constant(()), Constant(false))","result":"ERROR"}
+{"expression":"or(add(Field(big), Constant(1)), Constant(true))","result":"CAE="}
+{"expression":"or(sqrt(Constant(-1)), Constant(true))","result":"CAE="}
+{"expression":"or(ln(Constant(0)), Constant(true))","result":"CAE="}
+{"expression":"or(mod(Field(i), Constant(0)), Constant(true))","result":"CAE="}
+{"expression":"or(string_repeat(Field(s), Constant(-1)), Constant(true))","result":"CAE="}
+{"expression":"or(regex_find_all(Field(s), Constant((h)(.))), Constant(true))","result":"CAE="}
+{"expression":"or(cosine_distance(Field(v), Constant(VectorValue([1.0, 2.0]))), Constant(true))","result":"CAE="}
+{"expression":"or(join(Field(arr), Constant(,)), Constant(true))","result":"CAE="}
+{"expression":"or(add(divide(Constant(1), Constant(0)), Constant(1)), Constant(true))","result":"CAE="}
+{"expression":"or(not(divide(Constant(1), Constant(0))), Constant(true))","result":"CAE="}
+{"expression":"or(starts_with(regex_find_all(Field(s), Constant(()), Constant(a)), Constant(true))","result":"CAE="}
+{"expression":"or(conditional(Constant(true), divide(Constant(1), Constant(0)), Constant(1)), Constant(true))","result":"CAE="}
+{"expression":"or(array_length(regex_find_all(Field(s), Constant(())), Constant(true))","result":"CAE="}
+{"expression":"or(maximum(Field(n), regex_find_all(Field(s), Constant(())), Constant(true))","result":"CAE="}
+{"expression":"or(minimum(Constant(1), regex_find_all(Field(s), Constant(())), Constant(true))","result":"CAE="}
+{"expression":"or(maximum(regex_find_all(Field(s), Constant(()), add(Field(i), Field(s))), Constant(true))","result":"CAE="}
+{"expression":"or(maximum(add(Field(i), Field(s)), regex_find_all(Field(s), Constant(())), Constant(true))","result":"ERROR"}
+{"expression":"or(add(divide(Constant(1), Constant(0)), Field(s)), Constant(true))","result":"CAE="}
+{"expression":"or(add(Field(s), divide(Constant(1), Constant(0))), Constant(true))","result":"ERROR"}
+{"expression":"or(split(Field(s), Field(b)), Constant(true))","result":"ERROR"}
+{"expression":"or(string_replace_all(Field(s), Field(b), Constant(x)), Constant(true))","result":"ERROR"}
+{"expression":"or(string_index_of(Field(b), Field(s)), Constant(true))","result":"ERROR"}
+{"expression":"or(sqrt(Field(d128)), Constant(true))","result":"ERROR"}
+{"expression":"or(trunc(Field(d128), Constant(1)), Constant(true))","result":"CAE="}
+{"expression":"or(trim(Field(s), Field(b)), Constant(true))","result":"ERROR"}
+{"expression":"or(substring(Field(i), Constant(0), Constant(1)), Constant(true))","result":"ERROR"}
+{"expression":"or(substring(Field(s), Constant(0), Constant(-1)), Constant(true))","result":"CAE="}
+{"expression":"or(array_slice(Field(nums), Constant(0), Constant(-1)), Constant(true))","result":"CAE="}
+{"expression":"or(array_first_n(Field(nums), Constant(-1)), Constant(true))","result":"CAE="}
+{"expression":"or(maximum_n(Field(nums), Constant(-1)), Constant(true))","result":"CAE="}
+{"expression":"or(like(Field(s), Constant(%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%x)), Constant(true))","result":"CAE="}
+{"expression":"regex_find_all(Field(s), Constant(()))","result":"SjwKA4oBAAoDigEACgOKAQAKA4oBAAoDigEACgOKAQAKA4oBAAoDigEACgOKAQAKA4oBAAoDigEACgOKAQA="}
+{"expression":"maximum(Constant(1), add(Field(i), Field(s)))","result":"ERROR"}
+{"expression":"nor(maximum(Constant(null), get_field(Constant(GeoPoint { latitude=-66.554, longitude=3.761 }), Constant(b)), log10(Field(n)), regex_find_all(Field(s), Constant(())), equal(Field(n), Constant(null)))","result":"CAA="}
 {"expression":"not(Field(n))","result":"WAA="}
 {"expression":"not(Field(i))","result":"ERROR"}
 {"expression":"not(Field(missing))","result":"WAA="}

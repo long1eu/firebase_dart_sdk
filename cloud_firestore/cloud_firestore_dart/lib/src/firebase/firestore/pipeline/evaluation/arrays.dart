@@ -24,8 +24,9 @@ EvaluateResult _onArray(
     }
   }
   final List<EvaluateResult> results = call.evalAll();
-  if (results.any((EvaluateResult r) => r.isError)) {
-    return _error;
+  final EvaluateResult? error = _firstError(results);
+  if (error != null) {
+    return error;
   }
   final FieldValue? array = results[0].value;
   if (array != null && array is! NullValue && array is! ArrayValue) {
@@ -37,7 +38,7 @@ EvaluateResult _onArray(
   try {
     return body(_elements(array!), results.sublist(1));
   } on _EvaluationError {
-    return _error;
+    return _failure;
   }
 }
 
@@ -54,8 +55,9 @@ EvaluateResult _arrayContains(_Call call) {
     return _error;
   }
   final List<EvaluateResult> results = call.evalAll();
-  if (results.any((EvaluateResult r) => r.isError)) {
-    return _error;
+  final EvaluateResult? error = _firstError(results);
+  if (error != null) {
+    return error;
   }
   final FieldValue? array = results[0].value;
   if (_isNull(array)) {
@@ -250,7 +252,7 @@ EvaluateResult _arrayFilter(_Call call) {
   }
   final EvaluateResult arrayResult = call.arg(0);
   if (arrayResult.isError) {
-    return _error;
+    return arrayResult;
   }
   final FieldValue? array = arrayResult.value;
   if (_isNull(array)) {
@@ -264,7 +266,7 @@ EvaluateResult _arrayFilter(_Call call) {
         .withVariables(<String, EvaluateResult>{alias: EvaluateValue(element)})
         .eval(call.args[2]);
     if (keep.isError) {
-      return _error;
+      return keep;
     }
     final FieldValue? value = keep.value;
     if (value is BoolValue) {
@@ -290,7 +292,7 @@ EvaluateResult _arrayTransform(_Call call) {
   }
   final EvaluateResult arrayResult = call.arg(0);
   if (arrayResult.isError) {
-    return _error;
+    return arrayResult;
   }
   final FieldValue? array = arrayResult.value;
   if (_isNull(array)) {
@@ -307,7 +309,7 @@ EvaluateResult _arrayTransform(_Call call) {
         })
         .eval(call.args.last);
     if (element.isError) {
-      return _error;
+      return element;
     }
     result.add(element.value ?? NullValue.nullValue());
   }
@@ -327,7 +329,7 @@ EvaluateResult _arraySum(_Call call) {
   }
   final EvaluateResult result = call.arg(0);
   if (result.isError) {
-    return _error;
+    return result;
   }
   final FieldValue? array = result.value;
   if (_isNull(array)) {

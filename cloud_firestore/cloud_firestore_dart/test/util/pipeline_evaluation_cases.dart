@@ -74,6 +74,10 @@ List<Expression> curatedCases() {
   final Expression big = field('big');
   final Expression min = field('min');
   final Expression err = i.add(s);
+  // An empty group: an array of empty strings.
+  final Expression groups = _f('regex_find_all', <Object?>[s, '()']);
+  // A pattern that is not valid: a failure.
+  final Expression badRegex = _f('regex_find_all', <Object?>[s, '(']);
 
   final List<Expression> cases = <Expression>[
     // Fields.
@@ -195,6 +199,70 @@ List<Expression> curatedCases() {
         <Object?>[true, constant(1).divide(0)],
       ])
         _f(name, args),
+    // A failure (an error of a function given arguments of the right types)
+    // and a type error or a value that is not a boolean next to a deciding
+    // argument, directly or passed on by another function.
+    for (final String name in <String>['and', 'or', 'nor'])
+      for (final List<Object?> args in <List<Object?>>[
+        <Object?>[i, false], <Object?>[i, true], <Object?>[groups, false],
+        <Object?>[groups, true], <Object?>[badRegex, false], //
+        <Object?>[badRegex, true], <Object?>[true, badRegex],
+        <Object?>[false, badRegex], <Object?>[badRegex, i, true],
+        <Object?>[badRegex, i, false], <Object?>[n, badRegex, true],
+        <Object?>[n, badRegex, false],
+      ])
+        _f(name, args),
+    for (final Expression failure in <Expression>[
+      big.add(1),
+      _f('sqrt', <Object?>[-1]),
+      _f('ln', <Object?>[0]),
+      i.mod(0),
+      _f('string_repeat', <Object?>[s, -1]),
+      _f('regex_find_all', <Object?>[s, '(h)(.)']),
+      _f('cosine_distance', <Object?>[
+        v,
+        VectorValue(<double>[1, 2]),
+      ]),
+      _f('join', <Object?>[arr, ',']),
+      constant(1).divide(0).add(1),
+      _f('not', <Object?>[constant(1).divide(0)]),
+      _f('starts_with', <Object?>[badRegex, 'a']),
+      _f('conditional', <Object?>[true, constant(1).divide(0), 1]),
+      _f('array_length', <Object?>[badRegex]),
+      _f('maximum', <Object?>[n, badRegex]),
+      _f('minimum', <Object?>[1, badRegex]),
+      _f('maximum', <Object?>[badRegex, err]),
+      _f('maximum', <Object?>[err, badRegex]),
+      _f('add', <Object?>[constant(1).divide(0), s]),
+      _f('add', <Object?>[s, constant(1).divide(0)]),
+      _f('split', <Object?>[s, b]),
+      _f('string_replace_all', <Object?>[s, b, 'x']),
+      _f('string_index_of', <Object?>[b, s]),
+      _f('sqrt', <Object?>[d128]),
+      _f('trunc', <Object?>[d128, 1]),
+      _f('trim', <Object?>[s, b]),
+      _f('substring', <Object?>[i, 0, 1]),
+      _f('substring', <Object?>[s, 0, -1]),
+      _f('array_slice', <Object?>[nums, 0, -1]),
+      _f('array_first_n', <Object?>[nums, -1]),
+      _f('maximum_n', <Object?>[nums, -1]),
+      _f('like', <Object?>[
+        s,
+        '%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%x',
+      ]),
+    ])
+      _f('or', <Object?>[failure, true]),
+    groups, _f('maximum', <Object?>[1, err]),
+    // Nightly seed 20506602.
+    _f('nor', <Object?>[
+      _f('maximum', <Object?>[
+        null,
+        _f('get_field', <Object?>[const GeoPoint(-66.554, 3.761), 'b']),
+        _f('log10', <Object?>[n]),
+        badRegex,
+      ]),
+      _f('equal', <Object?>[n, null]),
+    ]),
     _f('not', <Object?>[n]), _f('not', <Object?>[i]), _f('not', <Object?>[x]),
     _f('not', <Object?>[true]),
     _f('conditional', <Object?>[n, 1, 2]),

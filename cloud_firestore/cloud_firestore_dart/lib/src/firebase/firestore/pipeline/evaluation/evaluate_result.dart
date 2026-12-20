@@ -18,8 +18,15 @@ sealed class EvaluateResult {
   /// field that does not exist.
   static const EvaluateResult unset = EvaluateUnset._();
 
-  /// The result of an expression that failed.
+  /// The result of an expression that failed: an argument of the wrong
+  /// type, a call that is not valid, or an error passed on from an argument.
   static const EvaluateResult error = EvaluateError._();
+
+  /// The error of a function that failed computing its value from arguments
+  /// of the right types: a division by zero, an overflow, an invalid regular
+  /// expression. `and`, `or` and `nor` skip it when another argument decides
+  /// their result; any other function passes it on.
+  static const EvaluateResult failure = EvaluateError._(failure: true);
 
   /// The null value.
   static final EvaluateResult nullValue = EvaluateValue(NullValue.nullValue());
@@ -36,6 +43,9 @@ sealed class EvaluateResult {
   /// false; => Whether evaluating failed; only an error result overrides this, so a value or an unset result is not
   /// one.
   bool get isError => false;
+
+  /// Whether this is a [failure].
+  bool get isFailure => false;
 
   /// false; => Whether the expression has no value; this differs from an error and from null.
   bool get isUnset => false;
@@ -83,11 +93,17 @@ final class EvaluateUnset extends EvaluateResult {
 
 /// See [EvaluateResult.error].
 final class EvaluateError extends EvaluateResult {
-  const EvaluateError._();
+  const EvaluateError._({this.failure = false});
+
+  /// See [isFailure].
+  final bool failure;
 
   @override
   bool get isError => true;
 
   @override
-  String toString() => 'error';
+  bool get isFailure => failure;
+
+  @override
+  String toString() => failure ? 'failure' : 'error';
 }
