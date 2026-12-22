@@ -126,6 +126,35 @@ void main() {
     expect(partial.usageMetadata?.totalTokenCount, 10);
   });
 
+  // firebase-js-sdk #10399.
+  test('usage counts of earlier events are kept', () async {
+    final AiTestEnv env = AiTestEnv();
+    env.server.enqueue(
+      sseBody(<Object?>[
+        <String, Object?>{
+          'usageMetadata': <String, Object?>{
+            'promptTokenCount': 4,
+            'thoughtsTokenCount': 7,
+          },
+        },
+        <String, Object?>{
+          'usageMetadata': <String, Object?>{
+            'promptTokenCount': 5,
+            'totalTokenCount': 12,
+          },
+        },
+        generateResponseJson(text: 'a')..remove('usageMetadata'),
+        errorEnvelopeJson(500, status: 'INTERNAL', message: 'late failure'),
+      ]),
+    );
+    final GenerativeModel model = env.googleAI().generativeModel(model: 'ok');
+    final _Drained failed = await _drain(model.generateContentStream(_prompt));
+    final UsageMetadata? usage = failed.exception.response?.usageMetadata;
+    expect(usage?.promptTokenCount, 5);
+    expect(usage?.thoughtsTokenCount, 7);
+    expect(usage?.totalTokenCount, 12);
+  });
+
   test(
     'an error event ends the stream with its envelope and aborts the request',
     () {

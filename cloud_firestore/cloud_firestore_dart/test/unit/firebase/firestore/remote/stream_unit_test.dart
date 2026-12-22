@@ -259,6 +259,39 @@ void main() {
       expect(change.snapshotVersion, util.version(5000000));
     });
 
+    // firebase-android-sdk #8760.
+    test('responses this version does not know are skipped', () async {
+      await stream.start();
+      // Encoded, as they arrive: TargetChange.target_change_type (field 1) is 99, with a read time and no target
+      // ids, which would be a global snapshot if the type were NO_CHANGE.
+      final proto.TargetChange unknownType = proto.TargetChange(
+        readTime: proto.Timestamp(seconds: Int64(5)),
+      )..unknownFields.mergeVarintField(1, Int64(99));
+      final proto.ListenResponse unknownResponse = proto.ListenResponse()
+        ..unknownFields.mergeVarintField(99, Int64(1));
+      for (final proto.ListenResponse response in <proto.ListenResponse>[
+        proto.ListenResponse(targetChange: unknownType),
+        unknownResponse,
+        proto.ListenResponse(),
+      ]) {
+        client.listenResponses
+            .add(proto.ListenResponse.fromBuffer(response.writeToBuffer()));
+      }
+      await pump();
+      expect(events.whereType<OnWatchChange>(), isEmpty);
+      expect(stream.isOpen, isTrue);
+
+      // The stream goes on: the next response is delivered.
+      client.listenResponses.add(proto.ListenResponse(
+        targetChange: proto.TargetChange(
+          readTime: proto.Timestamp(seconds: Int64(6)),
+        ),
+      ));
+      await pump();
+      final OnWatchChange change = events.whereType<OnWatchChange>().single;
+      expect(change.snapshotVersion, util.version(6000000));
+    });
+
     test('stop closes the stream without a CloseEvent error', () async {
       await stream.start();
       await stream.stop();

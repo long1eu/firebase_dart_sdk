@@ -55,16 +55,16 @@ forever.
 
 ### Row 3. The aggregate keeps usage; every event is emitted
 
-**Decision.** The internal aggregate of a stream keeps the last `usageMetadata`, and every event that decodes is
-emitted.
+**Decision.** The internal aggregate of a stream merges the `usageMetadata` of the events field by field, the later
+event winning, and every event that decodes is emitted.
 
-**Why.** JS's aggregate has no `usageMetadata` (`JS/requests/stream-reader.ts:239-241`), and its stream hides
-usage-only events (`:164-172`), which hides the final usage event.
+**Why.** The merge is what JS does since firebase-js-sdk #10399 (its aggregate had no `usageMetadata` before). JS's
+stream hides usage-only events (`JS/requests/stream-reader.ts:164-172`), which hides the final usage event.
 
 **Rejected.** JS's filtering.
 
 **Pinned by.** `stream_test.dart`, tests "every event emitted, in order, also usage-only and
-promptFeedback-only events" and "usage of the last event"; `backend_mapping_test.dart`, group
+promptFeedback-only events", "usage of the last event" and "usage counts of earlier events are kept"; `backend_mapping_test.dart`, group
 "promptFeedback and usageMetadata".
 
 ### Row 4. One history rule for unary and stream sends

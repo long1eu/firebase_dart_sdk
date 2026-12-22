@@ -248,7 +248,7 @@ being ignored.
 
 ## Search and window functions
 
-Full-text search is beta upstream; window functions are GA in the JS SDK, while Pipelines as a whole stay a preview
+Full-text search and window functions are GA in the JS and Android SDKs, while Pipelines as a whole stay a preview
 here. Both are encoded as the JS SDK encodes them (a ranking function takes the frame of the `WindowSpec`; only an
 aggregate has its own with `over`, and a range frame's `unit` is a string):
 `search(documentMatches('...'), sort: [score().descending()])`, and

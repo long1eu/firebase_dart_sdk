@@ -1402,12 +1402,19 @@ class RemoteSerializer {
   // Watch changes
 
   /// Decodes a listen response into the matching watch change (target change, document change, document delete,
-  /// document remove or existence filter); throws [ArgumentError] for an unknown kind.
-  WatchChange decodeWatchChange(proto.ListenResponse protoChange) {
+  /// document remove or existence filter).
+  ///
+  /// Returns null for a response this version does not know, for example one the backend added later: no known
+  /// response type is set, or the target change type is unknown (see [hasUnknownTargetChangeType]). The caller skips
+  /// it, as protobuf skips unknown fields (firebase-android-sdk #8760).
+  WatchChange? decodeWatchChange(proto.ListenResponse protoChange) {
     final WatchChange watchChange;
 
     if (protoChange.hasTargetChange()) {
       final proto.TargetChange targetChange = protoChange.targetChange;
+      if (hasUnknownTargetChangeType(targetChange)) {
+        return null;
+      }
       WatchTargetChangeType changeType;
       GrpcError? cause;
       switch (targetChange.targetChangeType) {
@@ -1428,7 +1435,7 @@ class RemoteSerializer {
           changeType = WatchTargetChangeType.reset;
           break;
         default:
-          throw ArgumentError('Unknown target change type');
+          return null;
       }
       watchChange = WatchChangeWatchTargetChange(
         changeType,
@@ -1487,11 +1494,30 @@ class RemoteSerializer {
       final int targetId = protoFilter.targetId;
       watchChange = WatchChangeExistenceFilterWatchChange(targetId, filter);
     } else {
-      throw ArgumentError('Unknown change type set');
+      return null;
     }
 
     return watchChange;
   }
+
+  /// The field number of `target_change_type` in `google.firestore.v1.TargetChange`.
+  static const int _targetChangeTypeField = 1;
+
+  /// Whether the type of [targetChange] is a value this version does not know.
+  ///
+  /// The protobuf runtime keeps such a value in the unknown fields and leaves the field unset, so it reads as
+  /// `NO_CHANGE`: without this check an unknown change could count as a consistent snapshot. JSON decoding drops the
+  /// value, so the WebChannel transport records it with [markUnknownTargetChangeType].
+  static bool hasUnknownTargetChangeType(proto.TargetChange targetChange) =>
+      targetChange.unknownFields.hasField(_targetChangeTypeField);
+
+  /// Records in [targetChange] that its type was a value this version does not know, as decoding the binary format
+  /// does. The value itself is not kept.
+  static void markUnknownTargetChangeType(proto.TargetChange targetChange) =>
+      targetChange.unknownFields.mergeVarintField(
+        _targetChangeTypeField,
+        Int64(-1),
+      );
 
   /// Returns the snapshot version of a listen response, or [SnapshotVersion.none] unless it is a global target change
   /// (one without target ids) carrying a read time, which marks a consistent snapshot of the whole stream.

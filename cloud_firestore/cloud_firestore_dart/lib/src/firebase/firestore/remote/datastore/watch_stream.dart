@@ -82,10 +82,19 @@ class WatchStream
   @override
   void _onData(proto.ListenResponse response) {
     super._onData(response);
-    // A successful response means the stream is healthy
+    // A successful response means the stream is healthy, also one that is skipped below.
     _backoff.reset();
 
-    final WatchChange watchChange = _serializer.decodeWatchChange(response);
+    final WatchChange? watchChange = _serializer.decodeWatchChange(response);
+    if (watchChange == null) {
+      // Nor is a snapshot version read from it: its meaning is unknown.
+      Log.w(
+        '$runtimeType',
+        '($hashCode) Ignoring a listen response this version does not know '
+            '(${response.hasTargetChange() ? 'target change type' : 'response type'}).',
+      );
+      return;
+    }
     final SnapshotVersion snapshotVersion = _serializer
         .decodeVersionFromListenResponse(response);
 

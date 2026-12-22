@@ -23,8 +23,9 @@ const List<String> _lastValueFields = <String>[
 /// - parts are concatenated in order; a text part with empty text and no `thoughtSignature` is
 ///   skipped, and adjacent text parts are not merged;
 /// - the role is the first non-null one seen, else `model`;
-/// - `promptFeedback` and `usageMetadata` are each the last non-null one, and `modelVersion` the
-///   last one that is text.
+/// - `promptFeedback` is the last non-null one, and `modelVersion` the last one that is text;
+/// - `usageMetadata` is merged field by field, the later chunk winning: a count that only an
+///   earlier chunk carried is kept (firebase-js-sdk #10399).
 ///
 /// The result's `raw` is the last chunk's top-level map with those four entries replaced, so the
 /// unknown fields of earlier chunks are not kept.
@@ -49,7 +50,12 @@ GenerateContentResponse aggregateResponses(
       }
     }
     promptFeedback = raw['promptFeedback'] ?? promptFeedback;
-    usageMetadata = raw['usageMetadata'] ?? usageMetadata;
+    usageMetadata = switch ((usageMetadata, raw['usageMetadata'])) {
+      (final Object? earlier, null) => earlier,
+      (final Map<String, Object?> earlier, final Map<String, Object?> later) =>
+        <String, Object?>{...earlier, ...later},
+      (_, final Object later) => later,
+    };
     if (raw['modelVersion'] case final String version) {
       modelVersion = version;
     }

@@ -766,7 +766,7 @@ void main() {
           proto.ListenResponse(
             targetChange: proto.TargetChange(targetIds: <int>[1, 4]),
           ),
-        );
+        )!;
         expect(actual, expected);
       });
 
@@ -787,7 +787,7 @@ void main() {
               cause: proto.Status(code: 1, message: 'message'),
             ),
           ),
-        );
+        )!;
         expect(actual, expected);
       });
     });
