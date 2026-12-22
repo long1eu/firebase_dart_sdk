@@ -526,7 +526,7 @@ void main() {
         generate: (Gen gen) => gen.hostileListenResponse(),
         parse: pb.ListenResponse.fromBuffer,
         check: (pb.ListenResponse message) {
-          final WatchChange? change = acceptOrReject(() {
+          final WatchChange? change = acceptOrReject<WatchChange?>(() {
             remote.decodeVersionFromListenResponse(message);
             return remote.decodeWatchChange(message);
           }, () => '$message');

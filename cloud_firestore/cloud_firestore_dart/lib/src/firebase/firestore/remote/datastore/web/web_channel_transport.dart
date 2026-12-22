@@ -15,6 +15,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/web
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/web/web_channel.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/web/web_http_client.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/web/write_send_ahead.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/remote/remote_serializer.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/util/grpc_status.dart';
 import 'package:cloud_firestore_dart/src/proto/google/firestore/v1/index.dart'
     as proto;
@@ -361,8 +362,18 @@ class WebChannelTransport implements FirestoreTransport {
       }
     }
     _restoreNullValues(json);
-    return rpc.newResponse()
+    final Res response = rpc.newResponse()
       ..mergeFromProto3Json(json, ignoreUnknownFields: true);
+    if (response is proto.ListenResponse && json is Map) {
+      final Object? targetChange = json['targetChange'];
+      // The decoder drops an enum value it does not know, which then reads as NO_CHANGE.
+      if (targetChange is Map &&
+          targetChange['targetChangeType'] != null &&
+          !response.targetChange.hasTargetChangeType()) {
+        RemoteSerializer.markUnknownTargetChangeType(response.targetChange);
+      }
+    }
+    return response;
   }
 
   /// Proto3 JSON writes the null of a Firestore value as `{"nullValue":

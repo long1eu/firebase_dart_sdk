@@ -15,6 +15,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/web
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/web/rpc_error.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/web/web_channel_transport.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/util/grpc_status.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/remote/remote_serializer.dart';
 import 'package:cloud_firestore_dart/src/proto/google/firestore/v1/index.dart'
     as proto;
 import 'package:fixnum/fixnum.dart';
@@ -584,6 +585,41 @@ void main() {
           change.targetChangeType, proto.TargetChange_TargetChangeType.REMOVE);
       expect(change.cause.code, 3);
       expect(change.cause.message, startsWith('Document parent name'));
+      await call.cancel();
+      await requests.close();
+    });
+
+    // The JSON decoder drops an enum value it does not know, which would read as NO_CHANGE.
+    test('Listen: a target change type this version does not know is marked',
+        () async {
+      final StreamController<proto.ListenRequest> requests =
+          StreamController<proto.ListenRequest>();
+      final List<proto.ListenResponse> responses = <proto.ListenResponse>[];
+      final ResponseStream<proto.ListenResponse> call =
+          transport.startCall(FirestoreRpc.listen, requests.stream);
+      call.listen(responses.add);
+
+      requests.add(proto.ListenRequest()
+        ..database = database
+        ..addTarget = (proto.Target()..targetId = 2));
+      (await http.next()).respond(200,
+          body: '52\n[[0,["c","4ApGpUebBDNnT9YbQeHo6g==","",8,12,30000]]]');
+      final FakeRequest back = await http.next();
+      back.stream(200);
+      back.add(chunk(
+          '[[1,[{"targetChange":{"targetChangeType":"PAUSED","readTime":"2026-12-22T00:00:00Z"}}]],'
+          '[2,[{"targetChange":{"targetChangeType":99}}]],'
+          '[3,[{"somethingNew":{"a":1}}]],'
+          '[4,[{"targetChange":{"targetChangeType":"NO_CHANGE"}}]],'
+          '[5,[{"targetChange":{"readTime":"2026-12-22T00:00:00Z"}}]]]'));
+      await pump();
+
+      final RemoteSerializer serializer =
+          RemoteSerializer(DatabaseId.forProject('p'));
+      expect(
+          responses.map((proto.ListenResponse response) =>
+              serializer.decodeWatchChange(response) == null),
+          <bool>[true, true, true, false, false]);
       await call.cancel();
       await requests.close();
     });

@@ -6,6 +6,9 @@
   `AggregateFunction.over(frame)` stays for an aggregate with a frame of its own (its result has no second `over`).
   The documentation and the error of the offline evaluator no longer say that window functions are Beta or that the
   Enterprise emulator rejects them; it runs them since 1.23.0. Pipelines stay a preview.
+- Listen responses this version does not know (a response type or a target change type the backend added later) are
+  skipped with a warning, as in the Android SDK (firebase-android-sdk #8760). An unknown response type was an uncaught
+  error, and an unknown target change type was read as `NO_CHANGE`, so it could count as a consistent snapshot.
 
 ## 0.4.3
 
