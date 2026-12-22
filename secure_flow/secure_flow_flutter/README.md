@@ -33,7 +33,7 @@ missing on. With the Xcode used to test this package, apps themselves need iOS 1
 ```yaml
 dependencies:
   crypto: ^3.0.3                       # the SHA-256 of the raw nonce
-  firebase_auth_providers_dart: ^0.7.0 # the Firebase sign-in
+  firebase_auth_providers_dart: ^0.8.0 # the Firebase sign-in
   secure_flow: ^0.5.0                  # OAuthFlow
   secure_flow_flutter: ^0.1.0
 ```

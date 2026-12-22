@@ -1,4 +1,4 @@
-## Unreleased
+## 0.6.0
 
 - The web storage follows `firebase_auth_providers_dart` (see that package's changelog): with the
   default `BestWebAuthStorage` a busy IndexedDB at start no longer moves the app to `localStorage`,

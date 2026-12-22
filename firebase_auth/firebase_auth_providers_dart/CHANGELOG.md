@@ -1,4 +1,4 @@
-## Unreleased
+## 0.8.0
 
 - Security: on the web, an update of the signed-in user's session (a rotated refresh token, changed
   user data) is stored only over a stored session of the same user, and the look and the write are

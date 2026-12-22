@@ -84,7 +84,7 @@ packages:
       path: "../../../firebase_auth/firebase_auth_providers_dart"
       relative: true
     source: path
-    version: "0.7.0"
+    version: "0.8.0"
   firebase_core_platform_interface:
     dependency: transitive
     description:
@@ -244,7 +244,7 @@ packages:
       path: ".."
       relative: true
     source: path
-    version: "0.1.0-dev.1"
+    version: "0.1.0"
   secure_flow_flutter_facebook:
     dependency: "direct main"
     description:

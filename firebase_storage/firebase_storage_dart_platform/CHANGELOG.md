@@ -1,4 +1,4 @@
-## Unreleased
+## 0.3.5
 
 - Security: two FlutterFire apps whose names differ only in leading or trailing white space ("x" and " x") are
   refused with a `StateError` while both exist (#485). `firebase_app_dart` keeps a name without that white space, so
