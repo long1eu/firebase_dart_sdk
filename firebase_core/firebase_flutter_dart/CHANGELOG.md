@@ -1,3 +1,11 @@
+## Unreleased
+
+- The package compiles for the web. It always imported the SQLite cache of the Realtime Database, which needs
+  `dart:ffi`, so no version before this one did.
+- On the web the session is kept in IndexedDB, else `localStorage`, else memory (`BestWebAuthStorage`), as in
+  `firebase_auth_dart_platform`. The code for the web that never compiled chose the secure storage plugin, which is
+  not recommended there. When the stored session cannot be read, the app starts signed out.
+
 ## 0.2.2
 
 - No change in the API. Requires firebase_auth_providers_dart ^0.8.0, which has security fixes for

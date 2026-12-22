@@ -91,7 +91,11 @@ Then:
 - When a desktop app is asked to quit, the Firestore instances are terminated and the databases
   closed, so the SQLite files are closed cleanly. `firebase.close()` does the same earlier.
 
-On the web there is no cache directory: both caches are in memory.
+On the web there is no cache directory: both caches are in memory. A browser has no secure store
+either: the session is kept in IndexedDB, else `localStorage`, else memory (`BestWebAuthStorage` of
+`firebase_auth_providers_dart`), where every script of the page can read it. When the stored session
+cannot be read (another tab holds IndexedDB), the app starts signed out; call `firebase.auth.restore()`
+to try again.
 
 ## `FlutterPlatformDependencies`
 
