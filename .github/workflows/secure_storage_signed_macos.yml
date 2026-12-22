@@ -39,10 +39,13 @@ on:
 # Granted to the one job below only.
 permissions: {}
 
-# One signed run at a time; a newer one waits instead of cancelling the one with the keychain.
+# One signed run at a time, the newest: a newer run cancels the older one. A run waiting for its
+# approval holds the group too, so without this a run that is never approved blocks every later one.
+# A run cancelled while it has the key still runs the `if: always()` step that deletes the keychains,
+# and its runner is a hosted one, discarded after the job.
 concurrency:
   group: secure-storage-signed-macos
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   APP_IDENTIFIER: dev.upcode.firebaseAuthSecureStorageExample
