@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.4
 
 - The response a chat or a failed stream puts together from its events merges their `usageMetadata` field by field, as
   the JS SDK does (firebase-js-sdk #10399): a count that only an earlier event carried is no longer lost.

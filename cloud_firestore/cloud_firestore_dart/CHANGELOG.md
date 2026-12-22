@@ -1,4 +1,4 @@
-## Unreleased
+## 0.4.4
 
 - Pipelines (breaking, preview): `WindowFunction.over` is removed, and `WindowFrame.range` takes `unit` as a
   `String` only (no `Expression`), as the JS SDK did when window functions went GA (firebase-js-sdk c892af168).
