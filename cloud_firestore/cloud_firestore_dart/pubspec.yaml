@@ -68,7 +68,7 @@ dev_dependencies:
   firebase_app_check_dart: ^0.3.0
   # Only for test/integration_auth. Local development resolves it from
   # ../../firebase_auth/firebase_auth_providers_dart through pubspec_overrides.yaml.
-  firebase_auth_providers_dart: ^0.7.0
+  firebase_auth_providers_dart: ^0.8.0
   # Only for the Storage snippets of the READMEs and guides (test/readme). Local development
   # resolves it from ../../firebase_storage/firebase_storage_dart through pubspec_overrides.yaml.
   firebase_storage_dart: ^0.4.0

@@ -48,7 +48,7 @@ dev_dependencies:
   # through pubspec_overrides.yaml.
   cloud_firestore_dart_flutterfire: ^0.2.0
   firebase_app_check: ^0.5.2
-  firebase_auth_dart_platform: ^0.5.0
+  firebase_auth_dart_platform: ^0.6.0
   flutter_test:
     sdk: flutter
   # The fake Data Connect server of test/generated_code_test.dart. The

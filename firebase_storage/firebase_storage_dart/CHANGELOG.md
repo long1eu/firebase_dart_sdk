@@ -1,4 +1,4 @@
-## Unreleased
+## 0.4.2
 
 - A resumable upload whose status query confirms more bytes than before starts its retry wait,
   `StorageRetryPolicy.upload` time and `uploadChunk` time over, as after a successful chunk and as iOS. Before,

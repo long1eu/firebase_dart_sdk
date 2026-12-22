@@ -1,3 +1,8 @@
+## 0.1.2
+
+- No change in the API. Requires firebase_auth_dart_platform ^0.6.0, which no longer serves an app
+  with the user of an earlier app of the same name.
+
 ## 0.1.1
 
 - No change in the API. Requires firebase_auth_dart_platform ^0.5.0.

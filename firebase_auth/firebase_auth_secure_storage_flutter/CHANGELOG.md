@@ -1,3 +1,8 @@
+## 0.1.8
+
+- No change in the API. Requires firebase_auth_providers_dart 0.8.x, which has security fixes for
+  the storage of the session on the web.
+
 ## 0.1.7
 
 - No change in the API. Requires firebase_auth_providers_dart 0.7.x.
