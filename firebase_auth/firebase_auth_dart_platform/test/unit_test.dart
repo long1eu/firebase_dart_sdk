@@ -1113,6 +1113,46 @@ void main() {
       );
     });
 
+    test('useAuthEmulator keeps the scheme of the host', () async {
+      for (final (String host, String origin) in <(String, String)>[
+        ('https://localhost', 'https://localhost:9099'),
+        ('https://localhost/', 'https://localhost:9099'),
+        ('HTTPS://localhost:1', 'https://localhost:9099'),
+        ('http://127.0.0.1', 'http://127.0.0.1:9099'),
+        ('https://[::1]', 'https://[::1]:9099'),
+        ('::1', 'http://[::1]:9099'),
+      ]) {
+        backend.requests.clear();
+        final FirebaseAuth auth = await newAuth();
+        await auth.useAuthEmulator(host, 9099);
+        await auth.signInAnonymously();
+        expect(
+          backend.requests.first.url.toString(),
+          startsWith('$origin/identitytoolkit.googleapis.com/'),
+          reason: host,
+        );
+      }
+    });
+
+    test('useAuthEmulator refuses a URL that is more than an origin', () async {
+      for (final String host in <String>[
+        'https://user:secret@localhost',
+        'https://localhost/auth',
+        'https://localhost?a=b',
+        'https://localhost#a',
+        'https://',
+        'ftp://localhost',
+      ]) {
+        final FirebaseAuth auth = await newAuth();
+        await expectLater(
+          auth.useAuthEmulator(host, 9099),
+          throwsAuthCode('argument-error'),
+          reason: host,
+        );
+      }
+      expect(backend.requests, isEmpty);
+    });
+
     group('useAuthEmulator and the stored session', () {
       String keyOf(String name) =>
           'firebase_auth_providers_dart:${_options.apiKey}:$name';
@@ -1180,7 +1220,7 @@ void main() {
       test('a bad host is argument-error', () async {
         final FirebaseAuth auth = await newAuth();
         await expectLater(
-          auth.useAuthEmulator('http://127.0.0.1', 9099),
+          auth.useAuthEmulator('127.0.0.1/auth', 9099),
           throwsAuthCode('argument-error'),
         );
       });
