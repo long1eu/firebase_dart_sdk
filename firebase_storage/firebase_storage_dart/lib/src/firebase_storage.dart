@@ -262,6 +262,7 @@ class FirebaseStorage {
   /// The reference of a `gs://bucket/path` URL, a download URL (`https://firebasestorage.googleapis.com/v0/b/...`,
   /// or the emulator's `http://<emulatorHost>/v0/b/...`) or a Cloud Storage URL
   /// (`https://storage.googleapis.com/bucket/path`). The bucket of the URL is kept, even when it is not [bucket].
+  /// For an emulator on a loopback host, `localhost`, `127.0.0.1` and `[::1]` with its port are the same host.
   ///
   /// The path of an HTTP URL is percent-decoded and its query (a download token) is dropped; the path of a
   /// `gs://` URL is taken as it is. Throws a `FirebaseStorageException` (`invalid-url`) for anything else.

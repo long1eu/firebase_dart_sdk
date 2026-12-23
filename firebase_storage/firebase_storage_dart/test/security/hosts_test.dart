@@ -76,6 +76,22 @@ void main() {
     );
   });
 
+  test(
+    'a loopback alias in a URL does not move requests off emulatorHost',
+    () async {
+      final FirebaseStorage storage = securityStorage(
+        securityApp(),
+        client,
+        emulatorHost: 'localhost:9199',
+      );
+      addTearDown(storage.close);
+      await storage
+          .refFromUrl('http://127.0.0.1:9199/v0/b/b/o/x')
+          .getMetadata();
+      expect(client.sent.single.url.authority, 'localhost:9199');
+    },
+  );
+
   group('production requests', () {
     test(
       'go over https to firebasestorage.googleapis.com with the tokens',

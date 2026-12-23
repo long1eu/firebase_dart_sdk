@@ -1,3 +1,5 @@
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show EmulatorHost;
 import 'package:meta/meta.dart';
 
 import 'errors.dart';
@@ -15,7 +17,10 @@ final class Location {
 
   /// Parses a `gs://`, Firebase Storage REST (`https://<host>/v0/b/<bucket>/o/<path>`) or Cloud Storage
   /// (`https://storage.googleapis.com/<bucket>/<path>`) URL, where `<host>` is [host] (the production host or
-  /// the `host:port` of the emulator), like `Location.makeFromUrl` of the JS SDK.
+  /// the `host:port` of the emulator), like `Location.makeFromUrl` of the JS SDK. When the emulator is on a
+  /// loopback host, a URL with another name of the loopback interface and the same port is one of the emulator
+  /// too (`127.0.0.1:9199` for `localhost:9199`). The host of [url] is only compared, never kept: requests go to
+  /// the configured host.
   ///
   /// The path of a `gs://` URL is taken as it is (one trailing slash removed); the path of an HTTP URL is
   /// percent-decoded, and its query and fragment are ignored. Throws a `FirebaseStorageException`
@@ -29,9 +34,10 @@ final class Location {
       }
       return Location(_checkBucket(gs.group(1)!, url), path);
     }
+    final String urlHost = _loopbackAliasIn(url, host) ?? host;
     for (final RegExp regExp in <RegExp>[
-      _firebaseRegExp(host),
-      _cloudStorageRegExp(host),
+      _firebaseRegExp(urlHost),
+      _cloudStorageRegExp(urlHost),
     ]) {
       final RegExpMatch? match = regExp.firstMatch(url);
       if (match != null) {
@@ -112,6 +118,30 @@ final class Location {
     '^gs://$_bucketDomain(/(.*))?\$',
     caseSensitive: false,
   );
+
+  static final RegExp _authorityRegExp = RegExp(
+    '^https?://([^/?#]+)/',
+    caseSensitive: false,
+  );
+
+  /// The `host:port` of [url] when it and [host] are both loopback hosts with the same port, else null.
+  static String? _loopbackAliasIn(String url, String host) {
+    final String? authority = _authorityRegExp.firstMatch(url)?.group(1);
+    if (authority == null || host == defaultHost) {
+      return null;
+    }
+    try {
+      final EmulatorHost emulator = EmulatorHost.parse(host);
+      final EmulatorHost other = EmulatorHost.parse(authority);
+      return emulator.isLoopback &&
+              other.isLoopback &&
+              emulator.port == other.port
+          ? authority
+          : null;
+    } on ArgumentError {
+      return null;
+    }
+  }
 
   static RegExp _firebaseRegExp(String host) => RegExp(
     '^https?://${RegExp.escape(host)}/v[A-Za-z0-9_]+/b/$_bucketDomain'
