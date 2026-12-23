@@ -99,6 +99,44 @@ void main() {
       );
     });
 
+    test('a loopback emulator is matched by every loopback name', () {
+      for (final String host in <String>[
+        'localhost:9199',
+        '127.0.0.1:9199',
+        '[::1]:9199',
+      ]) {
+        for (final String name in <String>['localhost', '127.0.0.1', '[::1]']) {
+          final String url =
+              'http://$name:9199/v0/b/b/o/a%2Fb.txt?alt=media&token=t';
+          expect(
+            Location.fromUrl(url, host),
+            const Location('b', 'a/b.txt'),
+            reason: '$url on $host',
+          );
+        }
+      }
+    });
+
+    test('another port or host is not the loopback emulator', () {
+      for (final (String url, String host) in <(String, String)>[
+        ('http://127.0.0.1:9198/v0/b/b/o/a', 'localhost:9199'),
+        ('http://127.0.0.1/v0/b/b/o/a', 'localhost:9199'),
+        ('http://192.168.1.5:9199/v0/b/b/o/a', 'localhost:9199'),
+        ('http://evil.example:9199/v0/b/b/o/a', 'localhost:9199'),
+        ('http://localhost.evil.example:9199/v0/b/b/o/a', 'localhost:9199'),
+        ('http://localhost@evil.example:9199/v0/b/b/o/a', 'localhost:9199'),
+        ('http://user@127.0.0.1:9199/v0/b/b/o/a', 'localhost:9199'),
+        ('http://localhost:9199/v0/b/b/o/a', '192.168.1.5:9199'),
+        ('http://localhost:9199/v0/b/b/o/a', defaultHost),
+      ]) {
+        expect(
+          () => Location.fromUrl(url, host),
+          throwsStorageCode('invalid-url'),
+          reason: '$url on $host',
+        );
+      }
+    });
+
     test('rejects other urls with invalid-url', () {
       for (final String url in <String>[
         'https://example.com/b/o/a',

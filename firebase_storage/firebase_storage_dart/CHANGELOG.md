@@ -1,3 +1,9 @@
+## Unreleased
+
+- `refFromUrl` accepts a URL of a loopback emulator under each name of the loopback interface with the same port:
+  `http://127.0.0.1:9199/v0/b/...` with `emulatorHost: 'localhost:9199'`. Before, it was `invalid-url`. Other hosts
+  are still refused, and requests go to `emulatorHost` as before.
+
 ## 0.4.2
 
 - A resumable upload whose status query confirms more bytes than before starts its retry wait,

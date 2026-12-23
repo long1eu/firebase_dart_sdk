@@ -522,8 +522,30 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   Future<void> setLanguageCode(String? languageCode) =>
       client.setLanguageCode(languageCode);
 
+  /// What the client takes for the emulator at [host] and [port]. A [host] that
+  /// starts with `http://` or `https://` keeps the scheme and takes [port], as
+  /// in `firebase_auth_web`; one with user info, a path, a query or a fragment
+  /// is passed on as it is, and the client refuses it.
+  static String _emulatorAddress(String host, int port) {
+    final Uri? url = Uri.tryParse(host);
+    if (url != null && (url.isScheme('http') || url.isScheme('https'))) {
+      if (url.userInfo.isNotEmpty ||
+          (url.path.isNotEmpty && url.path != '/') ||
+          url.hasQuery ||
+          url.hasFragment) {
+        return host;
+      }
+      final String name = url.host.contains(':') ? '[${url.host}]' : url.host;
+      return '${url.scheme}://$name:$port';
+    }
+    return host.contains(':') && !host.startsWith('[')
+        ? '[$host]:$port'
+        : '$host:$port';
+  }
+
   /// Call it first, before anything else is done with the instance, as the
-  /// documentation of `firebase_auth` says. The client throws
+  /// documentation of `firebase_auth` says. [host] may start with `http://` or
+  /// `https://` (an emulator behind an HTTPS proxy). The client throws
   /// `emulator-config-failed` once the instance was used (a request, a
   /// sign-out, a change of the persistence), and for a restored session of the
   /// real service that refreshes at once that can be right after the first
@@ -534,11 +556,8 @@ class DartFirebaseAuth extends FirebaseAuthPlatform {
   /// the app signed out, as at start). A bad host is `argument-error`.
   @override
   Future<void> useAuthEmulator(String host, int port) => guard(this, () async {
-    final String authority = host.contains(':') && !host.startsWith('[')
-        ? '[$host]:$port'
-        : '$host:$port';
     final dart_auth.FirebaseAuth userAuth = client;
-    userAuth.useAuthEmulator(authority);
+    userAuth.useAuthEmulator(_emulatorAddress(host, port));
     try {
       await userAuth.authStateReady();
     } on Object catch (_) {

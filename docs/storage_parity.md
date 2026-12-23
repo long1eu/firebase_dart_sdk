@@ -50,7 +50,7 @@ Where the C++ wrapper on mobile delegates to the native SDK, the behaviour of th
 |---|---|---|---|---|---|---|
 | Root reference | `ref(storage)` | `getReference()` | `reference()` | `GetReference()` | `ref()` | |
 | Reference by path | `ref(storage, 'a/b')` | `getReference(path)` | `reference(withPath:)` | `GetReference(path)` | `ref(path)` | |
-| Reference from URL | `ref(storage, 'gs://…' or 'https://…')` (location.ts) | `getReferenceFromUrl(url)` | `reference(forURL:)`, `reference(for: URL)` | `GetReferenceFromUrl(url)` | `refFromUrl` | JS accepts gs://, firebasestorage `/v0/b/<bucket>/o/<path>` and storage.googleapis.com / storage.cloud.google.com. A different bucket gives `bucketMismatch` on iOS, an error on C++, accepted on JS and Android. Dart follows JS. |
+| Reference from URL | `ref(storage, 'gs://…' or 'https://…')` (location.ts) | `getReferenceFromUrl(url)` | `reference(forURL:)`, `reference(for: URL)` | `GetReferenceFromUrl(url)` | `refFromUrl` | JS accepts gs://, firebasestorage `/v0/b/<bucket>/o/<path>` and storage.googleapis.com / storage.cloud.google.com. A different bucket gives `bucketMismatch` on iOS, an error on C++, accepted on JS and Android. Dart follows JS. One difference: for an emulator on a loopback host, Dart accepts each loopback name with the same port (`127.0.0.1` for `localhost`); FlutterFire accepts any host (#18989). |
 | Reference from another reference | `ref(ref, path)` | `child` | `child` | `Child` | `child` | |
 | `child(path)` normalises slashes | yes (`child()` path.ts) | yes (`Slashes.normalizeSlashes`, A:internal/Slashes.java) | yes (`StoragePath`) | yes | yes | |
 | `parent` | `ref.parent` (null at root) | `getParent()` | `parent()` | `GetParent()` | yes | |

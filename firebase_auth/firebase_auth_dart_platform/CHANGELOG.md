@@ -1,3 +1,9 @@
+## Unreleased
+
+- `useAuthEmulator` keeps the scheme of a host that starts with `http://` or `https://`, as `firebase_auth_web` does:
+  `useAuthEmulator('https://my-proxy.example', 443)` for an emulator behind an HTTPS proxy. Before, it failed with
+  `argument-error`. A host with user info, a path, a query or a fragment still does.
+
 ## 0.6.0
 
 - The web storage follows `firebase_auth_providers_dart` (see that package's changelog): with the

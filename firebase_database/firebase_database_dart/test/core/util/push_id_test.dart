@@ -1,13 +1,9 @@
-// Push ids of lib/src/core/util/push_id.dart; successor/predecessor port JS test/pushid.test.ts.
+// Push ids of lib/src/core/util/push_id.dart.
 import 'dart:math';
 
 import 'package:firebase_database_dart/src/core/util/key_order.dart';
-import 'package:firebase_database_dart/src/core/util/numbers.dart';
 import 'package:firebase_database_dart/src/core/util/push_id.dart';
 import 'package:test/test.dart';
-
-const String minPushChar = '-';
-const String maxPushChar = 'z';
 
 final class _FixedRandom implements Random {
   _FixedRandom(this.value);
@@ -95,47 +91,6 @@ void main() {
         random: _FixedRandom(0),
       );
       expect(generator.next, throwsStateError);
-    });
-  });
-
-  group('predecessor', () {
-    test('special values', () {
-      expect(predecessor(minPushChar), '$int32Max');
-      expect(predecessor('$int32Min'), minName);
-    });
-
-    test('basic', () {
-      expect(
-        predecessor('abc'),
-        'abb${maxPushChar * (maxKeyLength - 'abc'.length)}',
-      );
-      expect(predecessor('abc$minPushChar'), 'abc');
-    });
-
-    test('integer keys', () {
-      expect(predecessor('5'), '4');
-      expect(predecessor('0'), '-1');
-    });
-  });
-
-  group('successor', () {
-    test('special values', () {
-      expect(successor('$int32Max'), minPushChar);
-      expect(successor(maxPushChar * maxKeyLength), maxName);
-    });
-
-    test('basic', () {
-      expect(successor('abc'), 'abc$minPushChar');
-      expect(
-        successor('abc${maxPushChar * (maxKeyLength - 'abc'.length)}'),
-        'abd',
-      );
-      expect(successor('abc$minPushChar'), 'abc${minPushChar * 2}');
-    });
-
-    test('integer keys', () {
-      expect(successor('5'), '6');
-      expect(successor('-1'), '0');
     });
   });
 }

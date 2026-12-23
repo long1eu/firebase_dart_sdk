@@ -207,6 +207,38 @@ void main() {
       );
     });
 
+    test(
+      'key index: exclusive bounds with keys outside the push id alphabet',
+      () {
+        // Android 52b63b0e3 fixed these: its bounds were neighbours of the key among push id characters.
+        final QueryParams byKey = def.orderBy(keyIndex);
+        final Map<String, Object?> odd = <String, Object?>{
+          ' ': 0,
+          'a': 1,
+          'a ': 2,
+          'a b': 3,
+          'a~': 4,
+          'a\u00e9': 5,
+          'b': 6,
+        };
+        expect(
+          full(
+            RangedFilter(byKey.startAfter(n('a')).endBefore(n('b'))),
+            odd,
+          ).node,
+          n(<String, Object?>{'a ': 2, 'a b': 3, 'a~': 4, 'a\u00e9': 5}),
+        );
+        expect(
+          full(RangedFilter(byKey.endBefore(n(' '))), odd).node,
+          n(<String, Object?>{}),
+        );
+        expect(
+          full(RangedFilter(byKey.startAfter(n('a\u00e9'))), odd).node,
+          n(<String, Object?>{'b': 6}),
+        );
+      },
+    );
+
     test('priority index: startAt, endAt and startAfter', () {
       final Map<String, Object?> withPriorities = <String, Object?>{
         'a': <String, Object?>{'.value': 1, '.priority': 1},
