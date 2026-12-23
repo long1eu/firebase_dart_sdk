@@ -1212,7 +1212,8 @@ jobs:
         with:
           channel: stable
           flutter-version: 3.44.9
-          cache: true
+          # Keep this off: the self-hosted Mac has its own pub cache, which must not be uploaded.
+          cache: false
       - name: Analyze the example
         working-directory: secure_flow/secure_flow_flutter/example
         run: |
