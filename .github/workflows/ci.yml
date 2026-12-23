@@ -2300,6 +2300,18 @@ jobs:
             echo "::error::The Chrome tests of firebase_auth_dart_platform did not pass, or were skipped."
             exit 1
           fi
+      - name: Test firebase_flutter_dart in a browser (Chrome)
+        # That it compiles for the web (its SQLite caches need dart:ffi), and what initialize sets up
+        # there. The VM run above skips this file. No server is reached.
+        working-directory: firebase_core/firebase_flutter_dart
+        run: |
+          set -o pipefail
+          flutter test --platform chrome --reporter expanded test/web/initialize_web_test.dart \
+            2>&1 | tee "$RUNNER_TEMP/flutter_dart_web.log"
+          if ! grep -Eq '^[0-9:]+ \+[1-9][0-9]*: All tests passed!$' "$RUNNER_TEMP/flutter_dart_web.log"; then
+            echo "::error::The Chrome tests of firebase_flutter_dart did not pass, or were skipped."
+            exit 1
+          fi
       - name: Test the identity of an app and the rule of the token provider on the cores of the web (Chrome)
         # #485: the identity both the Auth package and the FlutterFire bridge take from
         # _flutterfire_app_binding, and the bridge's rule that a provider has the identity of the

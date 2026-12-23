@@ -5,12 +5,14 @@ import 'package:cloud_firestore_dart_sqlite/cloud_firestore_dart_sqlite.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_app_identity/firebase_app_identity.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
-import 'package:firebase_auth_secure_storage_flutter/firebase_auth_secure_storage_flutter.dart';
 import 'package:firebase_database_dart/firebase_database_dart.dart';
-import 'package:firebase_database_dart_sqlite/firebase_database_dart_sqlite.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'auth_setup.dart';
+// firebase_database_dart_sqlite needs dart:ffi, which a browser does not have.
+import 'database_persistence_stub.dart'
+    if (dart.library.io) 'database_persistence_io.dart';
 import 'flutter_platform_dependencies.dart';
 
 /// A [FirebaseApp] set up for a Flutter app, with its Auth instance, and the Firestore and
@@ -26,7 +28,12 @@ import 'flutter_platform_dependencies.dart';
 /// }
 /// ```
 class FirebaseFlutter {
-  FirebaseFlutter._(this.app, this.auth, this.dependencies, this.cacheDirectory);
+  FirebaseFlutter._(
+    this.app,
+    this.auth,
+    this.dependencies,
+    this.cacheDirectory,
+  );
 
   /// Sets up the app in one call:
   ///
@@ -41,8 +48,11 @@ class FirebaseFlutter {
   ///    dismissed, no Keychain entitlement on macOS, no interactive logon on Windows), the session
   ///    is kept in memory only and the user signs in again at the next start; it is never written
   ///    to a plain file. On Linux the probe waits for the keyring gate of
-  ///    `firebase_auth_secure_storage_flutter`, so an open keyring prompt does not freeze the app. [authEmulatorHost] (`host:port`) sends
-  ///    Auth to the emulator;
+  ///    `firebase_auth_secure_storage_flutter`, so an open keyring prompt does not freeze the app.
+  ///    A browser has no secure store: on the web the session is kept in IndexedDB, else
+  ///    `localStorage`, else memory (`BestWebAuthStorage`), without a probe. When the stored session
+  ///    cannot be read, the app starts signed out and `auth.restore()` can be called later.
+  ///    [authEmulatorHost] (`host:port`) sends Auth to the emulator;
   /// 4. finds the application support directory, where [firestore] and [database] keep their
   ///    SQLite caches (none on the web: memory caches there).
   ///
@@ -64,7 +74,7 @@ class FirebaseFlutter {
       dependencies: deps,
     );
     try {
-      final FirebaseAuth auth = await _createAuth(app, authEmulatorHost);
+      final FirebaseAuth auth = await createAuth(app, authEmulatorHost);
       final String? directory = kIsWeb
           ? null
           : (await getApplicationSupportDirectory()).path;
@@ -83,57 +93,6 @@ class FirebaseFlutter {
       }
       rethrow;
     }
-  }
-
-  /// Creates the Auth instance of [app] (its token provider) on [_secureOrMemoryStorage].
-  static Future<FirebaseAuth> _createAuth(
-    FirebaseApp app,
-    String? emulatorHost,
-  ) async {
-    try {
-      return await FirebaseAuth.forApp(
-        app,
-        storage: await _secureOrMemoryStorage(),
-        emulatorHost: emulatorHost,
-      );
-    } on SecureAuthStorageException catch (e) {
-      // A stored session that cannot be read now (for example a locked iOS device). forApp has
-      // made a signed-out instance on the secure store the token provider; it is used as it is,
-      // and `restore()` can be called on it later.
-      debugPrint('firebase_flutter_dart: the stored session was not read: $e');
-      return app.authProvider as FirebaseAuth;
-    }
-  }
-
-  /// The secure store when a write, read and delete of a test entry there work; memory when a
-  /// step fails because the store is unavailable. Any other failure (for example a locked iOS
-  /// device) keeps the secure store: when the restore then fails, the app starts signed out.
-  static Future<AuthStorage> _secureOrMemoryStorage() async {
-    const String probeKey = '.probe';
-    const String probeValue = 'probe';
-    final SecureAuthStorage secure = SecureAuthStorage();
-    try {
-      await secure.write(probeKey, probeValue);
-      final String? back = await secure.read(probeKey);
-      await secure.write(probeKey, null);
-      if (back == probeValue) {
-        return secure;
-      }
-      debugPrint(
-        'firebase_flutter_dart: the secure store did not read back its test entry; the Auth '
-        'session is kept in memory only',
-      );
-    } on SecureAuthStorageException catch (e) {
-      if (!e.isUnavailable) {
-        debugPrint('firebase_flutter_dart: the secure store probe failed: $e');
-        return secure;
-      }
-      debugPrint(
-        'firebase_flutter_dart: the secure store is unavailable, the Auth session is kept in '
-        'memory only: $e',
-      );
-    }
-    return InMemoryAuthStorage();
   }
 
   /// The app.
@@ -191,7 +150,7 @@ class FirebaseFlutter {
     final String? directory = cacheDirectory;
     final DatabasePersistence? persistence = directory == null
         ? null
-        : sqlitePersistence('$directory/firebase_database');
+        : databasePersistence('$directory/firebase_database');
     final FirebaseDatabase database =
         emulatorHost == null && emulatorPort == null
         ? FirebaseDatabase(
