@@ -14,8 +14,9 @@
     either, it now throws a `SecureAuthStorageException` for `delete`.
   - A move reads the entry once before it writes the session: one more read of the store, only with `migrateFrom`
     and only when the old storage holds a session. Without `migrateFrom` nothing changes.
-  - Not covered: a process that ends between the failed delete and the write of the entry; and a `*` entry left
-    behind by a later sign-out that deleted the copy, which deletes the next session that comes to the old storage.
+  - Not covered: a process that ends between the failed delete and the write of the entry; and a `*` entry with no
+    copy behind it (a later sign-out deleted the copy, or there was none and the read and the delete both failed).
+    The next session that comes to the old storage is then deleted, or held back for good if it cannot be deleted.
 
 ## 0.1.8
 
