@@ -250,6 +250,11 @@ print(chat.history.length); // 4
   a blocking finish reason. A reply that ends with `MAX_TOKENS` or `OTHER` is appended. Each successful turn adds
   exactly two entries. The rule is the same for `sendMessage` and `sendMessageStream`; for a stream it is applied to
   the aggregate of all chunks once the stream ended without error.
+- **A cut reply.** The server ends every reply with a finish reason. A stream that ends without error although no
+  chunk gave the first candidate a `finishReason` was closed part way, and the text so far is not the whole answer;
+  no error is raised for it. `sendMessageStream` then leaves the history unchanged, so the next send does not hand
+  the model half an answer as its own: the message is not stored either, send it again to ask again. A reply that
+  calls a function is stored also without a finish reason, so that the call can be answered.
 - **A message** has role `user` (null counts as `user`) and at least one part. It holds either only function-response
   parts or none.
 - **Sends are serialized.** A send starts after the previous one finished, whether it completed, failed, was cancelled

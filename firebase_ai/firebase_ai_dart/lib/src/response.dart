@@ -349,6 +349,11 @@ final class Candidate {
   final Content content;
 
   /// Why generation stopped, when it did.
+  ///
+  /// In a stream, only the last chunk that has this candidate carries it; the chunks before it
+  /// have null. A stream that ends without error and without any chunk carrying one was cut:
+  /// what arrived is not the whole answer, and no error says so. A unary response always arrived
+  /// whole. A chat does not store a reply cut this way (`ChatSession.sendMessageStream`).
   final FinishReason? finishReason;
 
   /// The server's explanation of [finishReason].

@@ -188,7 +188,7 @@ void main() {
           server: FakeServer(
             answer: sseBody(<Object?>[
               generateResponseJson(text: 'Hi '),
-              generateResponseJson(text: 'Ada.'),
+              generateResponseJson(text: 'Ada.', finishReason: 'STOP'),
             ]),
           ),
         );
@@ -388,7 +388,9 @@ void main() {
       final AiTestEnv env = AiTestEnv(
         server: FakeServer.answering(<ScriptedAnswer>[
           sseBody(<Object?>[_callReply('now', <String, Object?>{})]),
-          sseBody(<Object?>[generateResponseJson(text: 'Noon.')]),
+          sseBody(<Object?>[
+            generateResponseJson(text: 'Noon.', finishReason: 'STOP'),
+          ]),
         ]),
       );
       final ChatSession chat = env

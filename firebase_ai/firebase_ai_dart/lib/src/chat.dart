@@ -32,7 +32,9 @@ import 'package:firebase_ai_dart/src/validation.dart';
 /// **History.** The message and the reply are appended together, and only when the reply's first
 /// candidate has at least one part and no blocking finish reason (replies ending in `MAX_TOKENS` or
 /// `OTHER` are appended). After an exception, a cancel, a timeout, a blocked prompt or a blocked
-/// candidate, the history is unchanged. The history lives in memory only, and the client keeps
+/// candidate, the history is unchanged. So it is after a [sendMessageStream] whose stream ended
+/// without error but without a finish reason, unless the reply calls a function: that reply was
+/// cut (see [sendMessageStream]). The history lives in memory only, and the client keeps
 /// every turn: each turn resends the whole history, so long chats grow in cost; start a new chat
 /// from a trimmed or summarized [history] when it grows.
 ///
@@ -129,6 +131,16 @@ final class ChatSession {
   /// [StateError], because it would send the message again. The history is updated from the
   /// aggregate of the chunks once the stream ended without error. The rest is as for
   /// `GenerativeModel.generateContentStream`.
+  ///
+  /// **A cut reply.** The server ends a reply with a finish reason, on the last chunk that has a
+  /// candidate (a chunk with only `usageMetadata` may follow it). A stream that ends without
+  /// error although no chunk carried one was closed part way, by the server or by something in
+  /// between: the text so far is not the whole reply. No error is raised for it, as in the
+  /// official SDKs. The chat stores nothing of such a turn, neither [message] nor the reply, so
+  /// the next send does not give the model half an answer as its own; send the message again to
+  /// ask again. A reply that calls a function is stored also without a finish reason, so that the
+  /// call can be answered. To tell a cut reply from a whole one, keep the last chunk whose first
+  /// candidate has a `finishReason`: there is none when the reply was cut.
   Stream<GenerateContentResponse> sendMessageStream(
     Content message, {
     Duration? timeout,
@@ -493,7 +505,9 @@ final class _ChatStream {
       return;
     }
     try {
-      if (response != null) {
+      // A reply the stream ended in the middle of is not stored: the next send would give it to
+      // the model as its own finished answer.
+      if (response != null && !isCutStreamReply(response)) {
         _chat._appendTurn(_turn, response);
       }
     } finally {

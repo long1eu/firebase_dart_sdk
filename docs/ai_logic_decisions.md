@@ -70,7 +70,8 @@ promptFeedback-only events", "usage of the last event" and "usage counts of earl
 ### Row 4. One history rule for unary and stream sends
 
 **Decision.** A chat appends the message and the reply together, only when the first candidate has parts and no
-blocking finish reason. The same rule holds for `sendMessage` and `sendMessageStream`.
+blocking finish reason. The same rule holds for `sendMessage` and `sendMessageStream`. Row 36 adds one case for a
+stream only: a reply that was cut.
 
 **Why.** JS's unary send appends the user message even when no candidate came back
 (`JS/methods/chat-session-base.ts:173,217`). JS also appends blocked candidates, against its own documentation
@@ -497,6 +498,28 @@ throw fails the whole answer; the request is what bills the video, and it is sen
 **Rejected.** JS's response-side `unsupported` on the Developer API; protobuf strings in the API.
 
 **Pinned by.** `speech_video_version_test.dart`, group "videoMetadata".
+
+### Row 36. A reply cut at the end of a stream is not stored in the history
+
+**Decision.** A stream that ends without error, although no event gave the first candidate a finish reason, raises no
+error: `generateContentStream` and `sendMessageStream` end normally, and `finishReason == null` on the last response
+that has a candidate is the documented sign that the answer was cut. A chat stores nothing of such a turn, neither the
+message nor the reply (nor the calls and results of automatic functions before it), exactly as for the other replies
+row 4 does not store. A reply that holds a function call is stored also without a finish reason, and automatic
+functions still run for it. A usage-only event after the finish reason changes nothing: the aggregate keeps the last
+finish reason seen. A unary `sendMessage` reply without a finish reason is stored as before: its body arrived whole.
+
+**Why.** The server ends every answer with a finish reason. A connection, a proxy or the server itself can close a
+200 stream between two events; the SSE reader then sees a clean end. Stored, the half answer went back to the model
+with the next message as the model's own finished reply, and the app could not tell. Dropping the message with the
+reply keeps the roles alternating and follows row 4; sending the message again asks again.
+
+**Rejected.** An error at the end of such a stream: the official SDKs raise none, and an app that works today against
+a server or a proxy that leaves the finish reason out would start to fail after its chunks were shown. Storing the
+message alone: two `user` entries in a row at the next send. Not storing a function call without a finish reason:
+the function response of the next send would have no call before it, and tool use would break.
+
+**Pinned by.** `chat_cut_reply_test.dart`.
 
 ## Choices against Android and iOS that are not departures
 

@@ -1,3 +1,17 @@
+## Unreleased
+
+- Fixed: `ChatSession.sendMessageStream` stored a reply that was cut. A stream the server, or something in between,
+  closed between two events ends without error; the chat stored the half answer and sent it back to the model with
+  the next message. When the stream ends and the first candidate got no `finishReason`, the chat now stores nothing
+  of that turn, neither the message nor the reply; send the message again to ask again. A reply that calls a
+  function is stored as before, also without a finish reason, and automatic functions still run. `sendMessage`
+  (not streamed) is unchanged.
+- No error is raised for such a stream, as in the official SDKs. The documentation of `Candidate.finishReason`,
+  `generateContentStream` and `sendMessageStream` now says that a stream which ended with `finishReason == null`
+  was cut.
+- A test double that streams a text reply into a chat without a `finishReason` on its last event must add one
+  (`"finishReason": "STOP"`), or the turn is not stored.
+
 ## 0.1.4
 
 - The response a chat or a failed stream puts together from its events merges their `usageMetadata` field by field, as

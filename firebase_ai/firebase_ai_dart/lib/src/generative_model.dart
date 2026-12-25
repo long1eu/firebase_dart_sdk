@@ -79,6 +79,12 @@ final class GenerativeModel {
   /// for the model's `streamIdleTimeout` (or [timeout]); a keep-alive comment does not count as an
   /// event.
   ///
+  /// A stream that the server, or something in between, closes between two events ends without
+  /// error, as in the official SDKs. The sign of it is that no chunk had a `finishReason` on its
+  /// first candidate: the answer was cut, and the text so far is not all of it. The server puts
+  /// the finish reason on the last chunk that has a candidate; a chunk with only `usageMetadata`
+  /// may follow.
+  ///
   /// The arguments are checked before this method returns, as for [generateContent], and their
   /// errors are thrown synchronously as [ArgumentError]s: they are programmer errors, not failures
   /// of the call. Every failure of the call itself is an error event of the stream.

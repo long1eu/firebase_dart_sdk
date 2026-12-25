@@ -372,6 +372,17 @@ bool canAppendTurn(GenerateContentResponse response) {
       !isBlockingFinishReason(first.finishReason);
 }
 
+/// Whether [aggregate], the reply a stream's chunks add up to, was cut: the stream ended without
+/// error, and its first candidate has no finish reason and asks for no function. The server ends
+/// every answer with a finish reason, so a stream that closed without one stopped part way. A reply
+/// with function calls is not counted: the app, or the chat, must be able to answer it.
+bool isCutStreamReply(GenerateContentResponse aggregate) =>
+    aggregate.candidates.isNotEmpty &&
+    aggregate.candidates.first.finishReason == null &&
+    !aggregate.candidates.first.content.parts.any(
+      (Part part) => part is FunctionCall,
+    );
+
 void _checkSafetySettings(
   List<SafetySetting> settings, {
   required bool developerApi,

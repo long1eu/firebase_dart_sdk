@@ -162,17 +162,20 @@ void main() {
     test(
       'a stream: each chunk has its own, the aggregate the last one',
       () async {
-        Map<String, Object?> chunk(String text, String? version) =>
-            <String, Object?>{
-              ...generateResponseJson(text: text),
-              'modelVersion': ?version,
-            };
+        Map<String, Object?> chunk(
+          String text,
+          String? version, {
+          String? finishReason,
+        }) => <String, Object?>{
+          ...generateResponseJson(text: text, finishReason: finishReason),
+          'modelVersion': ?version,
+        };
         final AiTestEnv env = AiTestEnv(
           server: _server(
             events: <Object?>[
               chunk('a', 'gemini-2.5-flash'),
               chunk('b', 'gemini-2.5-flash-002'),
-              chunk('c', null),
+              chunk('c', null, finishReason: 'STOP'),
             ],
           ),
         );

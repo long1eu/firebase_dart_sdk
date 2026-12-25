@@ -199,6 +199,9 @@ print(chat.history.length); // 4: two entries per successful turn
   parts and does not end with a blocking finish reason. After an exception, a cancel, a timeout, a blocked prompt,
   an empty candidate or a blocking finish reason, the history is unchanged. Replies that end with `MAX_TOKENS` or
   `OTHER` are added. This is one rule for `sendMessage` and `sendMessageStream`.
+- **A cut reply.** A stream that ends without error but whose first candidate never got a `finishReason` was closed
+  part way: the text is not the whole answer. No error is raised. `sendMessageStream` then leaves the history
+  unchanged (the message is not stored either; send it again to ask again), unless the reply calls a function.
 - **Sends are serialized.** A send starts only after the previous one finished. `sendMessageStream` takes its
   place in the queue when the stream is listened to; a stream that is never listened to blocks nothing and starts no timer.
   Unlike the stream of `generateContentStream`, it is single-subscription: a second listen throws `StateError`,
