@@ -94,3 +94,43 @@ void deleteSqliteDatabaseFiles(String path, {bool verified = true}) {
     );
   }
 }
+
+/// One name for the database file at [path], whatever way it is spelled: `dir/./cache.db`, a directory reached
+/// through a symbolic link, a link to the file and, where the file system ignores letter case, another case all
+/// give the name of `dir/cache.db`. Two clients work on the same file when their keys are equal.
+///
+/// The file is resolved when it exists, and otherwise its directory (a database that was not created yet). Null
+/// when neither can be resolved: the caller then knows nothing about who else uses the file. A name that is not a
+/// path of a file (the empty name, `:memory:`, a `file:` URI) is its own key.
+String? sqliteDatabaseFileKey(String path) {
+  if (path.isEmpty || path == ':memory:' || path.startsWith('file:')) {
+    return path;
+  }
+  try {
+    return File(path).resolveSymbolicLinksSync();
+  } on FileSystemException {
+    // Not there (yet), or not reachable.
+  }
+  try {
+    final File file = File(path).absolute;
+    final String directory = file.parent.resolveSymbolicLinksSync();
+    final String name = file.uri.pathSegments.lastWhere(
+      (String segment) => segment.isNotEmpty,
+    );
+    return '$directory${Platform.pathSeparator}$name';
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Whether [a] and [b] are the same file now (also through a hard link). False when one of them can not be read.
+bool isSameSqliteDatabaseFile(String a, String b) {
+  if (a == b) {
+    return true;
+  }
+  try {
+    return FileSystemEntity.identicalSync(a, b);
+  } on FileSystemException {
+    return false;
+  }
+}

@@ -125,12 +125,37 @@ class SQLitePersistence extends Persistence {
   /// Called (once) when this client notices that another client cleared the cache. The client terminates.
   void Function()? databaseClearedListener;
 
-  /// The persistences of this isolate that have a database file open, by path. A client that clears a cache in place
+  /// The persistences of this isolate that have a database file open, by the one name of the file
+  /// ([sqliteDatabaseFileKey]: two spellings of a path are one file). A client that clears a cache in place
   /// tells the others of its isolate at once (as IndexedDB tells the other connections of a deleted database with a
   /// `versionchange` event); clients in other isolates or processes notice the new epoch at their next transaction or
   /// metadata refresh.
   static final Map<String, Set<SQLitePersistence>> _openInIsolate =
       <String, Set<SQLitePersistence>>{};
+
+  /// The key this persistence is in [_openInIsolate] under, from when it opened the file. It is released under the
+  /// same key, whatever became of the file or of a link on the way to it since.
+  String? _openKey;
+
+  /// Whether another persistence of this isolate has the file at [path] open: by the key it registered, by the path
+  /// its database gave, or because both paths are one file now.
+  bool _isOpenElsewhereInIsolate(String path, String key) {
+    for (final MapEntry<String, Set<SQLitePersistence>> entry
+        in _openInIsolate.entries) {
+      for (final SQLitePersistence other in entry.value) {
+        if (identical(other, this)) {
+          continue;
+        }
+        final String? otherPath = other._databasePath;
+        if (entry.key == key ||
+            otherPath == path ||
+            (otherPath != null && isSameSqliteDatabaseFile(otherPath, path))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
 
   /// Marks the cache as cleared by another client and calls [databaseClearedListener] (once).
   void _onClearedByOtherClient() {
@@ -355,13 +380,16 @@ class SQLitePersistence extends Persistence {
         },
       );
       _databasePath = _db.path;
-      (_openInIsolate[_db.path] ??= <SQLitePersistence>{}).add(this);
+      // The file exists now, so the key is the resolved file. A name that can not be resolved is its own key.
+      final String openKey = sqliteDatabaseFileKey(_db.path) ?? _db.path;
+      _openKey = openKey;
+      (_openInIsolate[openKey] ??= <SQLitePersistence>{}).add(this);
       try {
         await _startOpened();
       } catch (_) {
         // Nothing else would close the handle: [shutdown] requires a started persistence.
         started = false;
-        _openInIsolate[_db.path]?.remove(this);
+        _openInIsolate[openKey]?.remove(this);
         try {
           _db.close();
         } catch (e) {
@@ -378,7 +406,9 @@ class SQLitePersistence extends Persistence {
   Future<void> _startOpened() async {
     // A persistence that is started again already holds the lock of its file (from [_lock]): the semaphores are
     // not reentrant, taking it twice would wait forever.
-    final Semaphore file = GlobalSemaphore('sqlite-file:${_db.path}');
+    final Semaphore file = GlobalSemaphore(
+      'sqlite-file:${_openKey ?? _db.path}',
+    );
     if (!identical(file, _fileSemaphore)) {
       await file.acquire();
       _fileSemaphore?.release();
@@ -528,7 +558,7 @@ class SQLitePersistence extends Persistence {
       hardAssert(started, 'SQLitePersistence shutdown without start!');
 
       started = false;
-      _openInIsolate[_db.path]?.remove(this);
+      _openInIsolate[_openKey ?? _db.path]?.remove(this);
       // Release the lease now, so that another client takes over at its next refresh instead of when the lease
       // expires.
       try {
@@ -670,11 +700,10 @@ class SQLitePersistence extends Persistence {
           if (!_isDamagedFileError(e)) {
             rethrow;
           }
-          if (_openInIsolate[path]?.any(
-                (SQLitePersistence other) => !identical(other, this),
-              ) ??
-              false) {
-            // Another client of this isolate works on the file (it opened it before the damage).
+          // Another client of this isolate works on the file (it opened it before the damage), however this one
+          // spells the path. A path that can not be resolved says nothing about who uses the file: not deleted.
+          final String? key = sqliteDatabaseFileKey(path);
+          if (key == null || _isOpenElsewhereInIsolate(path, key)) {
             rethrow;
           }
           Log.w(
@@ -763,7 +792,11 @@ class SQLitePersistence extends Persistence {
         cleared = true;
         final String? path = _databasePath;
         for (final SQLitePersistence other
-            in _openInIsolate[path]?.toList() ?? const <SQLitePersistence>[]) {
+            in _openInIsolate[path == null
+                        ? null
+                        : sqliteDatabaseFileKey(path) ?? path]
+                    ?.toList() ??
+                const <SQLitePersistence>[]) {
           if (!identical(other, this)) {
             other._onClearedByOtherClient();
           }

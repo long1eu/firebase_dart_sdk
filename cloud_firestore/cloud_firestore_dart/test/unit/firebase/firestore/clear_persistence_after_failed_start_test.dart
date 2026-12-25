@@ -299,6 +299,103 @@ void main() {
       },
     );
 
+    // The same file under another spelling of its path: the client that runs on it must still be seen.
+    for (final (String what, String Function(String dir) spell, String? skip)
+        in <(String, String Function(String), String?)>[
+          ('a path with ./ in it', (String dir) => '$dir/./cache.db', null),
+          (
+            'a directory reached through a symbolic link',
+            (String dir) {
+              Link('$dir/link').createSync(dir);
+              return '$dir/link/cache.db';
+            },
+            Platform.isWindows ? 'needs symbolic links' : null,
+          ),
+          (
+            'another letter case on a file system that ignores it',
+            (String dir) => '$dir/CACHE.DB',
+            Platform.isMacOS ? null : 'macOS only',
+          ),
+        ]) {
+      test(
+        'a damaged file that another client of this isolate has open under $what is left alone',
+        () async {
+          final String path = '${directory.path}/cache.db';
+          final SQLitePersistence running = await persistenceAt(path);
+          await running.start();
+          addTearDown(() async {
+            if (running.started) {
+              await running.shutdown();
+            }
+          });
+          final String other = spell(directory.path);
+          if (!File(other).existsSync()) {
+            markTestSkipped('this file system does not ignore letter case');
+            return;
+          }
+
+          const String refused = 'SqliteException(26): file is not a database';
+          final SQLitePersistence late = await persistenceAt(
+            other,
+            afterConfigure: () => refused,
+          );
+          await expectLater(late.start(), throwsA(refused));
+          await expectLater(late.clearPersistence(), throwsA(refused));
+          expect(File(path).existsSync(), isTrue);
+          expect(await running.getPageCount(), greaterThan(0));
+
+          // Control: the running client was released under the key it registered, so once it is gone the file is
+          // nobody's and is deleted.
+          await running.shutdown();
+          damage(path);
+          await late.clearPersistence();
+          expect(File(path).existsSync(), isFalse);
+        },
+        skip: skip,
+      );
+    }
+
+    test(
+      'two clients that opened one file under two spellings: clearing tells the other one',
+      () async {
+        final String path = '${directory.path}/cache.db';
+        final SQLitePersistence running = await persistenceAt(path);
+        await running.start();
+        addTearDown(running.shutdown);
+        bool told = false;
+        running.databaseClearedListener = () => told = true;
+
+        final SQLitePersistence second = await persistenceAt(
+          '${directory.path}/./cache.db',
+        );
+        await second.start();
+        await second.shutdown();
+        await second.clearPersistence();
+        expect(told, isTrue);
+        expect(File(path).existsSync(), isTrue);
+      },
+    );
+
+    test(
+      'control: a file whose directory was moved away is not deleted, and clearing fails',
+      () async {
+        final Directory inner = Directory('${directory.path}/inner')
+          ..createSync();
+        final String path = '${inner.path}/cache.db';
+        const String refused = 'SqliteException(26): file is not a database';
+        final SQLitePersistence late = await persistenceAt(
+          path,
+          afterConfigure: () {
+            inner.renameSync('${directory.path}/moved');
+            return refused;
+          },
+        );
+        await expectLater(late.start(), throwsA(refused));
+        await expectLater(late.clearPersistence(), throwsA(anything));
+        expect(File('${directory.path}/moved/cache.db').existsSync(), isTrue);
+      },
+    );
+
     test(
       'a client that failed to start does not count as a client that has the file open',
       () async {
