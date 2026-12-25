@@ -243,7 +243,7 @@ sign-out deletes both), and a last check that no entry written by the run is lef
 
 The workflow `.github/workflows/secure_storage_signed_macos.yml` runs them on a GitHub-hosted macOS runner (all six
 passed on its first run), on a push to main that touches this package (`example/` included) or the workflow, and by
-hand. Never on a pull request. Its job uses the `signing` environment, which only accepts main and waits for the owner's approval. It has no secrets
+hand. Never on a pull request. Its job uses the `signing` environment, which only accepts main. No run waits for an approval. It has no secrets
 and no notarization credentials, and it uploads nothing: no artifact, no build output, no keychain.
 
 * Google Cloud is reached by Workload Identity Federation: `google-github-actions/auth` exchanges the job's GitHub
@@ -254,7 +254,7 @@ and no notarization credentials, and it uploads nothing: no artifact, no build o
   runs only on the Macs registered in it, and each hosted runner is a new Mac; a Developer ID profile runs on any
   Mac. match does not encrypt a Google Cloud Storage backend (no `MATCH_PASSWORD`), and in readonly mode it never
   signs in to App Store Connect. The certificate's private key exists only in that private bucket, which only this
-  job reads, without a key: from main, in the `signing` environment, after the owner's approval.
+  job reads, without a key: from main, in the `signing` environment.
 * The dependencies are resolved before the key is fetched: `flutter pub get --enforce-lockfile` fails if
   `pubspec.lock` would change, and the `pod install` of a configuration-only build must leave `Podfile.lock` as
   committed. The test run then uses `--no-pub`. The build hooks of the dependencies (and the CocoaPods and Xcode build

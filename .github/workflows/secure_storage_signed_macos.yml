@@ -26,8 +26,8 @@ name: Secure storage (signed macOS)
 # Nothing is uploaded: no artifact, no build output, no keychain. Nothing signed leaves the runner.
 #
 # Only pushes to main and runs by hand: never pull requests, whose code would run with access to
-# the signing material. The `signing` environment needs the owner's approval and accepts main
-# only. tool/README.md ("CI") and the package README ("Signed integration tests") describe the job.
+# the signing material. The `signing` environment accepts main only and asks for no approval: what
+# is on main can use the key, so review a change before it gets there. tool/README.md ("CI") and the package README ("Signed integration tests") describe the job.
 on:
   push:
     branches: [main]
@@ -39,8 +39,7 @@ on:
 # Granted to the one job below only.
 permissions: {}
 
-# One signed run at a time, the newest: a newer run cancels the older one. A run waiting for its
-# approval holds the group too, so without this a run that is never approved blocks every later one.
+# One signed run at a time, the newest: a newer run cancels the older one.
 # A run cancelled while it has the key still runs the `if: always()` step that deletes the keychains,
 # and its runner is a hosted one, discarded after the job.
 concurrency:

@@ -849,7 +849,7 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     `firebase_auth_secure_storage_flutter/example` (`flutter test integration_test -d macos`) against the real
     data-protection keychain, in the example app signed with a Developer ID certificate and profile (a development
     profile would run only on registered Macs, and each hosted runner is a new one). The job uses the `signing`
-    environment (main only, the owner approves each run). It authenticates to Google Cloud by Workload Identity
+    environment (main only, no approval). It authenticates to Google Cloud by Workload Identity
     Federation (`google-github-actions/auth`, a service account that can only read `gs://flutter-sdk-match`), resolves
     the dependencies from the lock files first (`flutter pub get --enforce-lockfile`, and `pod install` must leave
     `Podfile.lock` unchanged), then fetches the certificate and the profile
