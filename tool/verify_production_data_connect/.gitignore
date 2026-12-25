@@ -1,0 +1,4 @@
+# The generator's output of the fixture (outputDir in connector.yaml); the kit does not use it.
+/.generated/
+# The Firebase CLI's schema files for editors.
+.dataconnect/

@@ -16,7 +16,7 @@ result, so it could not be tested here. `QueryRef.subscribe()` exists and emits 
 ([below](#subscribe)), and there is an optional cache of query results ([below](#the-cache)) that shares entities
 between results when a response names them. The client was written against the emulator and the SDK sources; it has not run against a
 production project yet. A [production kit](../../tool/verify_production_data_connect/README.md) that runs checks
-against your own project, with the owner's approval, is planned; its program is not written yet.
+against your own project, with the owner's approval, exists; it has run against the emulator only.
 
 ## What you add
 

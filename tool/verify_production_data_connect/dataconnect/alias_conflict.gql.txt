@@ -1,0 +1,11 @@
+# NOT DEPLOYED (the name does not end in .gql). It shows that one alias cannot stand for two scalars of
+# one type in a connector with clientCache. Copied into kit-cache/ as alias.gql, the compiler refuses it:
+#
+#   Field Inconsistency: "KitBook.label" has multiple definitions ("genre", "title"). Consider use a
+#   different alias for a different value to avoid inconsistent behaviors in SQL Connect SDK Cache.
+#
+# In kit-plain/ it compiles. When a deploy does accept it in kit-cache, the kit's alias item (P12-H)
+# stops being SKIPPED and tests what the cache does with it.
+query AliasGenre($id: UUID!) @auth(level: USER) {
+  book: kitBook(first: { where: { id: { eq: $id }, owner: { eq_expr: "auth.uid" } } }) { id label: genre }
+}

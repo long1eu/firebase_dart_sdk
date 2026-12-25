@@ -1,0 +1,12 @@
+# The query BookById of kit-cache, unchanged (a test of the kit compares them).
+query BookById($id: UUID!) @auth(level: USER) {
+  book: kitBook(first: { where: { _and: [{ id: { eq: $id } }, { _or: [{ owner: { eq_expr: "auth.uid" } }, { sharedWith: { eq_expr: "auth.uid" } }] }] } }) {
+    id
+    title
+    genre
+    pages
+    price
+    author { id name rating big }
+    editor { id name }
+  }
+}

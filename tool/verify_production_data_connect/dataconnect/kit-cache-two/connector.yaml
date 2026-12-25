@@ -1,0 +1,9 @@
+# A second connector WITH clientCache and one query of kit-cache: is the entity id of a row the same
+# in two connectors?
+connectorId: "kit-cache-two"
+generate:
+  dartSdk:
+    outputDir: "../../.generated/kit-cache-two"
+    package: "kit_cache_two"
+    clientCache:
+      maxAge: "1h"

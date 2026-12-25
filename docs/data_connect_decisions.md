@@ -390,7 +390,7 @@ Implemented in: `cache/query_cache.dart`, `cache/memory_cache_store.dart`; the S
 into a message or log. The repository's shared rule for product clients is "no secret in a URL"; this is the one place the package departs from it.
 
 **Why.** JS sends it this way (`JS/util/url.ts:67-75`), and a header that JS does not send may fail the browser's CORS
-preflight. The key is dropped or moved to `X-Goog-Api-Key` if stage A of the production kit (not written yet) shows that
+preflight. The key is dropped or moved to `X-Goog-Api-Key` if stage A of the production kit shows that
 the service accepts that (fact P4).
 
 **Pinned by.** `metadata_test.dart`: "the REST URL carries the key as its only query parameter", "no API key on gRPC";
@@ -450,7 +450,7 @@ Each row gives the reason against every candidate not chosen.
 ## Facts still to be measured
 
 Only the maintainer runs these, against a real project, with the owner's word (the
-[production kit](../tool/verify_production_data_connect/README.md), not written yet). None of them gates the first release except
+[production kit](../tool/verify_production_data_connect/README.md), which has run against the emulator only). None of them gates the first release except
 as noted.
 
 | # | Fact | Stage | Blocks |

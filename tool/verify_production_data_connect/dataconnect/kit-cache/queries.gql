@@ -1,0 +1,107 @@
+# The same file is in kit-cache and kit-plain (a test of the kit compares them).
+# Every operation needs a signed-in user and reads only rows of that user, or shared with that user.
+
+# One object, a relation, a relation that is null, and numbers.
+query BookById($id: UUID!) @auth(level: USER) {
+  book: kitBook(first: { where: { _and: [{ id: { eq: $id } }, { _or: [{ owner: { eq_expr: "auth.uid" } }, { sharedWith: { eq_expr: "auth.uid" } }] }] } }) {
+    id
+    title
+    genre
+    pages
+    price
+    author { id name rating big }
+    editor { id name }
+  }
+}
+
+# Another part of the same object: no title.
+query BookParts($id: UUID!) @auth(level: USER) {
+  book: kitBook(first: { where: { id: { eq: $id }, owner: { eq_expr: "auth.uid" } } }) {
+    id
+    pages
+    author { id nickname }
+  }
+}
+
+# A list of objects with a relation, in two orders.
+query BooksByTitle($runId: String!) @auth(level: USER) {
+  books: kitBooks(where: { runId: { eq: $runId }, owner: { eq_expr: "auth.uid" } }, orderBy: [{ title: ASC }]) {
+    id
+    title
+    author { id name }
+  }
+}
+
+query BooksByTitleDown($runId: String!) @auth(level: USER) {
+  books: kitBooks(where: { runId: { eq: $runId }, owner: { eq_expr: "auth.uid" } }, orderBy: [{ title: DESC }]) {
+    id
+    title
+    author { id name }
+  }
+}
+
+# A list inside an object, and objects inside that list; an author without books gives an empty list.
+query AuthorsWithBooks($runId: String!) @auth(level: USER) {
+  authors: kitAuthors(where: { runId: { eq: $runId }, owner: { eq_expr: "auth.uid" } }, orderBy: [{ name: ASC }]) {
+    id
+    name
+    nickname
+    books: kitBooks_on_author(orderBy: [{ title: ASC }]) {
+      id
+      title
+      editor { id name }
+    }
+  }
+}
+
+# An empty list and a null object at the root: the kit passes a run and an id that do not exist.
+query Nothing($runId: String!, $id: UUID!) @auth(level: USER) {
+  books: kitBooks(where: { runId: { eq: $runId }, owner: { eq_expr: "auth.uid" } }) { id title }
+  book: kitBook(first: { where: { id: { eq: $id }, owner: { eq_expr: "auth.uid" } } }) { id title }
+}
+
+# A row of each table with the same primary key: are entity ids unique across types?
+query Twins($id: UUID!) @auth(level: USER) {
+  book: kitBook(first: { where: { id: { eq: $id }, owner: { eq_expr: "auth.uid" } } }) { id title }
+  author: kitAuthor(first: { where: { id: { eq: $id }, owner: { eq_expr: "auth.uid" } } }) { id name }
+}
+
+# A scalar under an alias. A second query with the same alias for ANOTHER scalar of KitBook is refused
+# by the compiler in a connector with clientCache; see ../alias_conflict.gql.txt.
+query AliasTitle($id: UUID!) @auth(level: USER) {
+  book: kitBook(first: { where: { id: { eq: $id }, owner: { eq_expr: "auth.uid" } } }) { id label: title }
+}
+
+# Objects that are not rows.
+query BookCount($runId: String!) @auth(level: USER) {
+  totals: kitBooks(where: { runId: { eq: $runId }, owner: { eq_expr: "auth.uid" } }) { _count }
+}
+
+# Inline lists inside an entity (aggregates have no entity id), with one shape and different values: a
+# relation whose argument is a variable, and one alias for two sums. The compiler accepts both.
+query CountTitled($id: UUID!, $title: String!) @auth(level: USER) {
+  author: kitAuthor(first: { where: { id: { eq: $id }, owner: { eq_expr: "auth.uid" } } }) {
+    id
+    counted: kitBooks_on_author(where: { title: { eq: $title } }) { _count }
+  }
+}
+
+query SumPages($id: UUID!) @auth(level: USER) {
+  author: kitAuthor(first: { where: { id: { eq: $id }, owner: { eq_expr: "auth.uid" } } }) {
+    id
+    sums: kitBooks_on_author { total: pages_sum }
+  }
+}
+
+query SumPrice($id: UUID!) @auth(level: USER) {
+  author: kitAuthor(first: { where: { id: { eq: $id }, owner: { eq_expr: "auth.uid" } } }) {
+    id
+    sums: kitBooks_on_author { total: price_sum }
+  }
+}
+
+# What a run left; the kit asks it after its clean-up.
+query RunRows($runId: String!) @auth(level: USER) {
+  books: kitBooks(where: { runId: { eq: $runId }, owner: { eq_expr: "auth.uid" } }) { id }
+  authors: kitAuthors(where: { runId: { eq: $runId }, owner: { eq_expr: "auth.uid" } }) { id }
+}

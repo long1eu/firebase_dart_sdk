@@ -8,8 +8,8 @@ without Flutter.
 
 Status: on pub.dev. The client was built against the emulator and the official SDKs'
 source; it has not run against a production service yet. The production verification kit
-(`tool/verify_production_data_connect/`) will check a real project, only after the owner's approval; its program,
-`tool/verify_production.dart`, is not written yet.
+(`tool/verify_production_data_connect/`) checks a real project, only after the owner's approval; it has run against
+the emulator only.
 
 Not built: server-pushed (realtime) subscriptions. There is an optional cache of query results
 ([The cache](#the-cache)), which shares entities between results when a response names them. See [Limits](#limits).
@@ -303,7 +303,7 @@ call retried after `unauthenticated` can take up to twice that.
   `generated_main.dart` (generated code on the VM; it needs a connector named `probe-connector` in a service named
   `probe-service`, which this repository does not ship, so against the fixture of `tool/data_connect_emulator/` it
   answers `not-found`).
-- The production kit (not written yet; the plan is in its README): [tool/verify_production_data_connect](../../tool/verify_production_data_connect/README.md).
+- The production kit (run against the emulator only so far): [tool/verify_production_data_connect](../../tool/verify_production_data_connect/README.md).
 
 This package is not affiliated with, endorsed by or supported by Google LLC or Firebase. "Firebase" is a trademark
 of Google LLC.

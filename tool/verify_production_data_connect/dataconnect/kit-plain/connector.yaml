@@ -1,0 +1,6 @@
+# The same operations as kit-cache, WITHOUT clientCache: the only difference between the two.
+connectorId: "kit-plain"
+generate:
+  dartSdk:
+    outputDir: "../../.generated/kit-plain"
+    package: "kit_plain"

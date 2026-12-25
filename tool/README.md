@@ -370,6 +370,9 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
   (project `demo-test`) through the Firebase CLI, with its own pid file and log. One port serves REST, gRPC (plaintext
   only) and WebSocket. The script returns only when a REST `executeQuery` of `ListItems` answers 200 (the port answers a
   few seconds earlier, before the connector is served), and fails after 120 s.
+  - `DATA_CONNECT_FIXTURE` (another fixture directory), `DATA_CONNECT_READY` (`location/service/connector/query` of it)
+    and `DATA_CONNECT_READY_VARIABLES` (that query's variables) serve another fixture; the README of
+    `verify_production_data_connect` has the values for its own. They are asked as a made-up signed-in user.
   - Four ports, all checked free before the start: the emulator (port), the hub (port + 100, `DATA_CONNECT_HUB_PORT`),
     logging (port + 200, `DATA_CONNECT_LOGGING_PORT`) and the embedded PGLite database (port + 300,
     `DATA_CONNECT_POSTGRES_PORT`, written as `emulators.dataconnect.postgresPort`; the CLI's own is 5432). The UI is
@@ -539,10 +542,11 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     over the whole tree, then `dart test -p chrome -c <compiler> -t emulator --reporter expanded`; the second run fails
     the script when its output shows a skip. It stops the emulator and removes the file at the end, also after a
     failure.
-  - `verify_production_data_connect/run.sh` will run
-    `firebase_data_connect/firebase_data_connect_dart/tool/verify_production.dart` (not written yet), the stage A and
-    stage B checks of the Data Connect client against a real project; it needs `--yes` and the owner's approval, and its
-    README lists the arguments and what each stage deletes.
+  - `verify_production_data_connect/run.sh` runs
+    `firebase_data_connect/firebase_data_connect_dart/tool/verify_production.dart`, the stage A and stage B
+    checks of the Data Connect client: against a private emulator with `--emulator=127.0.0.1:<port>`, or against a real
+    project, which needs `--yes` and the owner's approval. Its README lists the arguments, the fixture to deploy
+    (`dataconnect/` beside it) and how to delete everything afterwards.
   - Why private: the emulator (v1.22.0) keeps the socket of an aborted WebChannel back-channel request when the session
     was not terminated. Measured on a fresh emulator with 20 sessions each: handshake only, handshake + terminate, a
     long poll that completes, an aborted back channel followed by terminate, and terminate while the back channel is

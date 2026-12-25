@@ -22,13 +22,20 @@
 #                  <repo>/.emulator/node_modules/.bin/firebase (in a git worktree also the
 #                  one of the main checkout), and `firebase` on the PATH)
 #
+#   DATA_CONNECT_FIXTURE  the absolute path of another fixture directory (the one with dataconnect.yaml);
+#                  the production kit's is tool/verify_production_data_connect/dataconnect
+#   DATA_CONNECT_READY    location/service/connector/query of that fixture, asked (as the made-up user
+#                  "ready", with an unsigned token only an emulator accepts) until it answers 200
+#   DATA_CONNECT_READY_VARIABLES  the JSON object of that query's variables (default: none)
+#
 # The Data Connect emulator binary (dataconnect-emulator-* in ~/.cache/firebase/emulators) must
 # already be downloaded; the script refuses to start otherwise, so that nothing is fetched.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 EMU="${EMULATOR_DIR:-$ROOT/.emulator}"
-FIXTURE="$ROOT/tool/data_connect_emulator/dataconnect"
+FIXTURE="${DATA_CONNECT_FIXTURE:-$ROOT/tool/data_connect_emulator/dataconnect}"
+READY="${DATA_CONNECT_READY:-us-central1/test-service/test-connector/ListItems}"
 PORT="${1:-9499}"
 HUB_PORT="${DATA_CONNECT_HUB_PORT:-}"
 LOGGING_PORT="${DATA_CONNECT_LOGGING_PORT:-}"
@@ -142,13 +149,17 @@ JSON
 echo $! >"$PID"
 # The port answers before the connector is served (503 or not-found for a few seconds), so ready
 # means a real query of the fixture returns 200.
-RESOURCE="projects/demo-test/locations/us-central1/services/test-service/connectors/test-connector"
-BODY="{\"name\": \"$RESOURCE\", \"operationName\": \"ListItems\"}"
+IFS=/ read -r READY_LOCATION READY_SERVICE READY_CONNECTOR READY_QUERY <<<"$READY"
+RESOURCE="projects/demo-test/locations/$READY_LOCATION/services/$READY_SERVICE/connectors/$READY_CONNECTOR"
+BODY="{\"name\": \"$RESOURCE\", \"operationName\": \"$READY_QUERY\"${DATA_CONNECT_READY_VARIABLES:+, \"variables\": $DATA_CONNECT_READY_VARIABLES}}"
+# {"alg":"none","typ":"JWT"}.{"sub":"ready","user_id":"ready"}. without a signature.
+READY_TOKEN="eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJyZWFkeSIsInVzZXJfaWQiOiJyZWFkeSJ9."
 ready() {
   # The body is built beforehand and the code goes to a variable: bash 3.2 (macOS) brace-expands a
   # `{a, b}` inside "$(...)" inside `[ ]`, runs curl twice and fails with `[: too many arguments`.
   local code
   code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+    ${DATA_CONNECT_FIXTURE:+-H "X-Firebase-Auth-Token: $READY_TOKEN"} \
     -d "$BODY" "http://127.0.0.1:$PORT/v1/$RESOURCE:executeQuery")"
   [ "$code" = 200 ]
 }
@@ -163,7 +174,7 @@ for _ in $(seq 1 120); do
   sleep 1
 done
 ready || {
-  echo "Timed out after 120 s waiting for ListItems to answer 200 on the Data Connect emulator, see $LOG"
+  echo "Timed out after 120 s waiting for $READY_QUERY to answer on the Data Connect emulator, see $LOG"
   exit 1
 }
 echo "Data Connect emulator up on 127.0.0.1:$PORT, hub $HUB_PORT, logging $LOGGING_PORT, PGLite $POSTGRES_PORT (pid $(cat "$PID"), log $LOG)"
