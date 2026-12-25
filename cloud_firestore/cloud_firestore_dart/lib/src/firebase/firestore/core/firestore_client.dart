@@ -295,7 +295,6 @@ class FirestoreClient implements RemoteStoreCallback {
             _ => false,
           },
         );
-        client._initSucceeded = true;
         initialization.complete();
       } catch (error, stackTrace) {
         initialization.completeError(error, stackTrace);
@@ -318,14 +317,23 @@ class FirestoreClient implements RemoteStoreCallback {
   /// (a write in its own auth listener), runs as [user]. The JS, Android and iOS SDKs queue the change in their token
   /// listener in the same way.
   ///
+  /// **One order for all changes.** Every change, before and after the initialization, is a task of the queue that
+  /// is queued here, and joins the retryable operations only when its turn comes
+  /// (`RetryableOperationQueue.runOnQueue`). So:
+  /// - the changes are applied in the order they were announced: their tasks run in that order, and each is added
+  ///   behind the earlier ones that are still waiting for the persistence;
+  /// - a change is never applied before its turn. A retryable operation that is on the list is run by whichever
+  ///   attempt comes first, also one that was queued for another operation or by a retry timer. A change that was put
+  ///   on the list when it was announced could so be applied ahead of a write that was requested before it;
+  /// - after the last change the engine works for the user the provider shows.
+  ///
   /// The change is a retryable operation (the JS credential providers call `enqueueRetryable`): it is retried while
   /// the persistence fails, and the changes that follow it wait for it. An error that is not recoverable fails the
   /// queue, which reports it.
   ///
-  /// While the client initializes there are no stores to hand the change to: it is queued behind the initialization
-  /// (the first task of the queue), ahead of what is requested after the event, and joins the retryable operations
-  /// when its turn comes. After an initialization that failed it does nothing, and neither does a change that comes,
-  /// or whose turn comes, after [shutdown] was called.
+  /// While the client initializes the task waits behind the initialization (the first task of the queue). After an
+  /// initialization that failed it does nothing, and neither does a change that comes, or whose turn comes, after
+  /// [shutdown] was called.
   void _queueCredentialChange(User user) {
     if (_isShutdown) {
       return;
@@ -338,10 +346,6 @@ class FirestoreClient implements RemoteStoreCallback {
       await syncEngine.switchUserOnQueue(user);
     }
 
-    if (_initSucceeded) {
-      remoteStore.enqueueRetryable(change).ignore();
-      return;
-    }
     _queue.run<void>(() async {
       try {
         await _initialized;
@@ -354,9 +358,6 @@ class FirestoreClient implements RemoteStoreCallback {
       await remoteStore.runRetryableOnQueue(change);
     }).ignore();
   }
-
-  /// Whether the initialization completed without an error. Set on the queue, by the initialization itself.
-  bool _initSucceeded = false;
 
   /// PORTING NOTE: the Android SDK runs every client operation, and every callback of the remote store, on a single
   /// worker queue, so an operation always observes the effects of the operations that were requested before it. This
