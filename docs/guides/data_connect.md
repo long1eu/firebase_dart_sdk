@@ -226,6 +226,10 @@ try {
 `DataConnect.executeQuery` takes `fetchPolicy` too. Only a successful result without GraphQL errors is stored;
 errors and mutation results never are.
 
+One successful result is returned and not stored: that of a query which was still running when the instance sent a
+mutation, or when a later request brought one of the same rows (screens that load in parallel). An older cached result
+of the query stays, if there is one; otherwise `cacheOnly` throws `cacheMiss` until the query has run again.
+
 **Fresh** means: this instance fetched the result at most `maxAge` ago, and since then it sent no mutation and the
 Auth provider announced no new token. The consequences:
 
