@@ -40,6 +40,13 @@ class _SignInException implements Exception {
   String toString() => message;
 }
 
+/// The session was ended or replaced (a sign-out, a disconnect, another
+/// sign-in) while a request for it was running. Its answer was not stored.
+class _SessionChangedException extends _SignInException {
+  const _SessionChangedException()
+      : super('The session changed while the request was running.');
+}
+
 /// The shape of an OAuth `error` code (RFC 6749, section 5.2), with a length
 /// limit. Nothing in it needs escaping in HTML.
 final RegExp _errorCodePattern = RegExp(r'^[A-Za-z0-9_.\-]{1,64}$');
