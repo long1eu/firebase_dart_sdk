@@ -138,7 +138,9 @@ sequenceDiagram
   streams deliver. One case remains: a listener of the low-level `onTokenChanged` stream that was
   registered before the Firestore instance was first used runs before Firestore's own, and what
   it requests from Firestore inside the event is still queued for the previous user. Listen to
-  `authStateChanges()` instead, or register after the first use of Firestore. The listeners hear about a change in the
+  `authStateChanges()` instead, or register after the first use of Firestore. A persistent cache that
+  fails for a moment (a busy or full disk) is another case: until Firestore has retried and switched,
+  a new write is still taken as the previous user's. The listeners hear about a change in the
   step in which `currentUser` changes, before the session is written to the storage or deleted
   from it: a sign-in is visible before its future completes, and `await signOut()` before telling
   the user it is done. When the storage fails to write the session, the sign-in throws a

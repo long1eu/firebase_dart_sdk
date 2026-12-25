@@ -10,9 +10,10 @@
   (`AuthTokenProvider.onTokenChanged`), as the JS, Android and iOS SDKs do, and during the initialization directly
   behind it. What was requested before the event stays the earlier user's. Not covered: a listener of
   `onTokenChanged` that was registered before the Firestore instance was first used runs before Firestore's own, and
-  what it requests inside the event is queued for the previous user (listen to `authStateChanges()` instead); and,
+  what it requests inside the event is queued for the previous user (listen to `authStateChanges()` instead);
   with the official `firebase_auth` plugin behind `cloud_firestore_dart_flutterfire`, a listener the plugin's event
-  reaches before the bridge (see that package).
+  reaches before the bridge (see that package); and, as before, a persistent cache that fails for a moment (a busy
+  or full disk): until the client has retried and switched, a new write is still taken as the previous user's.
 
 ## 0.4.4
 
