@@ -1153,6 +1153,11 @@ class FirebaseAuth implements AuthTokenProvider {
   /// [tokenChangedPlaceholder]: the ID token is not there yet), [idTokenChanges] and [authStateChanges] do, in
   /// that order and before the future of this call completes. Throws whatever the `read` of the storage throws.
   ///
+  /// Calling it while a user is signed in is not a way to pick up a change another tab made: the storage is read,
+  /// and what is read is not adopted. The changes of other tabs arrive by themselves where the storage reports them
+  /// (an [ObservableAuthStorage]); one that arrives at the very moment of such a call can be missed, until the next
+  /// change or a reload.
+  ///
   /// A stored session carries the backend that issued it: the real service, or the origin of an Auth emulator
   /// (stored format version 3; a session stored before has none and is one of the real service). Only a session
   /// of the backend this instance talks to is loaded. Any other is ignored like a value this class did not write:

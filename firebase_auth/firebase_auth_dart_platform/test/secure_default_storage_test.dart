@@ -355,7 +355,15 @@ void main() {
       expect(await storage.read(_key), _session);
       expect(store.valueOf(_key), _session);
       // Read back and compared before the file lost it.
-      expect(store.calls, <String>[..._probeCalls, 'read', 'write', 'read']);
+      // The read between them asks whether the key was signed out while the
+      // file could not delete it.
+      expect(store.calls, <String>[
+        ..._probeCalls,
+        'read',
+        'read',
+        'write',
+        'read',
+      ]);
       expect(File(sessionFile).existsSync(), isFalse);
     });
 
@@ -413,6 +421,26 @@ void main() {
       expect(store.valueOf(_key), isNull);
       expect(_filesContaining(dir, _token), isEmpty);
       expect(File(marker).existsSync(), isFalse);
+    }, skip: noReadOnly);
+
+    test('a session file and a marker that cannot be written: a sign-out is '
+        'not undone at the next start', () async {
+      await seedFile(_key, _tokenSession);
+      // Neither the session file nor the marker next to it can be replaced
+      // or deleted.
+      readOnly(File(sessionFile).parent.path);
+      SecureDefaultStorage start() => secureDefaultStorage(sessionFile);
+      final SecureDefaultStorage storage = start();
+
+      expect(await storage.read(_key), _tokenSession);
+      await storage.write(_key, null);
+      expect(store.valueOf(_key), isNull);
+      expect(await fileValue(_key), _tokenSession);
+      expect(File('$sessionFile.secure').existsSync(), isFalse);
+
+      expect(await start().read(_key), isNull);
+      expect(store.valueOf(_key), isNull);
+      expect(printed.join(), isNot(contains(_key)));
     }, skip: noReadOnly);
 
     test('a marker that cannot be read: nothing moves out of the old file, '
@@ -650,11 +678,14 @@ void main() {
       expect(windows.dat.values.single, _session);
       expect(File(sessionFile).existsSync(), isFalse);
       // Probe: write (delete legacy), read (delete legacy), delete (delete
-      // legacy); the session: read (legacy read, delete), move (write,
-      // delete), read back (delete).
+      // legacy); the session: read (legacy read, delete), the entry of a
+      // sign-out (legacy read, delete), move (write, delete), read back
+      // (delete).
       expect(store.calls, <String>[
         'delete',
         'delete',
+        'delete',
+        'read',
         'delete',
         'read',
         'delete',

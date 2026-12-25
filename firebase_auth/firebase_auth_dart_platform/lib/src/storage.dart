@@ -336,7 +336,12 @@ class FallbackStorage implements AuthStorage {
     _writes++;
     try {
       await _persistent.write(key, value);
-    } on Exception catch (e) {
+    } on Object catch (e) {
+      // Not `on Exception`: what a browser throws (a full or refused
+      // storage) is a JS object, neither an Exception nor an Error.
+      if (e is Error) {
+        rethrow;
+      }
       _persistentFailed = true;
       _memory.write(key, value);
       final AuthStorage persistent = _persistent;
@@ -374,13 +379,17 @@ class FallbackStorage implements AuthStorage {
   }
 
   /// Deletes from [_persistent] the session a write that stayed in memory made
-  /// older. Returns whether the storage deleted it; never throws an
-  /// [Exception]: the sign-in must not fail.
+  /// older. Returns whether the storage deleted it; throws only an
+  /// [Error]: the sign-in must not fail.
   Future<bool> _deleteOlder(String key) async {
     _writes++;
     try {
       await _persistent.write(key, null);
-    } on Exception {
+    } on Object catch (e) {
+      // As in [_writePersistent]: a browser's error is no Exception.
+      if (e is Error) {
+        rethrow;
+      }
       _held.remove(key);
       return false;
     }

@@ -246,6 +246,11 @@ What stays open here:
   changed.
 - A tab whose first read failed starts signed out and does not tell its listeners of the first change it hears from
   another tab: it does not sign in by itself, and follows the other tabs from the next change on.
+- A sign-out made while IndexedDB does not answer is recorded only by the marker until the delete is done. An app
+  that clears `localStorage` after `signOut()` removes that record: the page then deletes the session from IndexedDB
+  as soon as IndexedDB answers, but only when it had read that session before, and only while it stays open. When
+  the page closes first, the next load restores the signed-out user. Call `localStorage.clear()` before `signOut()`,
+  not after.
 
 ### Authenticator app second factors (TOTP)
 

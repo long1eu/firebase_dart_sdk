@@ -1,3 +1,23 @@
+## Unreleased
+
+- Security: with `migrateFrom`, a sign-out whose delete in the old storage failed (a session file in a read-only
+  directory) is no longer undone at the next start. Before, the sign-out completed, the failure went only to
+  `onMigrationIssue`, and the next read moved the old copy back as the session. Now such a sign-out writes an entry
+  `firebase_auth_secure_storage.signed-out:<SHA-256 of the storage key>` to the secure store, whose value is the
+  SHA-256 of the copy the old storage still holds (no secret). A copy the entry names is not moved: the read returns
+  null and tries the delete again, and removes the entry when that delete succeeds. Any other copy is a later
+  session: it is moved as usual and the entry is removed. A sign-in never removes the entry.
+  - No entry is written when the old storage holds nothing for the key. When the copy can be neither deleted nor
+    read, the entry is `*` and holds back any copy, until a read can read the copy (the entry then names it) or
+    delete it.
+  - The sign-out still completes and still reports `MigrationStep.deleteOld`. When the entry cannot be written
+    either, it now throws a `SecureAuthStorageException` for `delete`.
+  - A move reads the entry once before it writes the session: one more read of the store, only with `migrateFrom`
+    and only when the old storage holds a session. Without `migrateFrom` nothing changes.
+  - Not covered: a process that ends between the failed delete and the write of the entry; and a `*` entry with no
+    copy behind it (a later sign-out deleted the copy, or there was none and the read and the delete both failed).
+    The next session that comes to the old storage is then deleted, or held back for good if it cannot be deleted.
+
 ## 0.1.8
 
 - No change in the API. Requires firebase_auth_providers_dart 0.8.x, which has security fixes for

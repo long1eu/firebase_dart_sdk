@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart';
 import 'package:firebase_auth_secure_storage_dart/firebase_auth_secure_storage_dart.dart';
 import 'package:secure_flow_store/secure_flow_store.dart'
@@ -13,6 +15,13 @@ const String _key = 'firebase_auth_providers_dart:api-key';
 const String _session = '{"version":2,"refreshToken":"secret-refresh-token"}';
 const String _ns = 'test-ns';
 const String _account = '$_ns/$_key';
+// The entry of a sign-out whose delete in the old storage failed.
+final String _signedOut =
+    'firebase_auth_secure_storage.signed-out:'
+    '${sha256.convert(utf8.encode(_account))}';
+
+// What that entry says about the copy the old storage holds.
+String _markOf(String copy) => sha256.convert(utf8.encode(copy)).toString();
 
 const SecretStoreError _storeDown = SecretStoreError(
   function: 'dlopen',
@@ -358,6 +367,7 @@ void main() {
       expect(await storage(migrate: true).read(_key), _session);
       expect(store.calls, <String>[
         'read $_account',
+        'read $_signedOut',
         'write $_account',
         'read $_account',
       ]);
@@ -425,7 +435,8 @@ void main() {
       int reads = 0;
       store.readFilter = (String? stored) {
         reads++;
-        if (reads == 2) {
+        // The session, the entry of a sign-out, the read-back.
+        if (reads == 3) {
           throw _perValue;
         }
         return stored;
@@ -433,6 +444,8 @@ void main() {
       final Object error = await _errorOf(storage(migrate: true).read(_key));
       expect(error, isA<SecureAuthStorageException>());
       expect(old.values[_key], _session);
+      expect(store.calls.last, 'read $_account');
+      expect(store.calls, hasLength(4));
     });
 
     test('the old storage cannot be read: null, reported', () async {
@@ -483,6 +496,345 @@ void main() {
       old.writeFailure = const FileSystemException('read-only');
       await storage(migrate: true).write(_key, null);
       expect(issues.single.step, MigrationStep.deleteOld);
+    });
+
+    group('a sign-out whose old delete failed', () {
+      // The session moved, the old copy stayed, and the user signed out.
+      Future<void> signedOutWithACopyLeft() async {
+        old.values[_key] = _session;
+        old.writeFailure = const FileSystemException('read-only');
+        final SecureAuthStorage s = storage(migrate: true);
+        expect(await s.read(_key), _session);
+        await s.write(_key, null);
+        expect(old.values[_key], _session);
+        issues.clear();
+        old.calls.clear();
+        store.calls.clear();
+      }
+
+      test('the next start does not move the old copy back', () async {
+        await signedOutWithACopyLeft();
+        expect(await storage(migrate: true).read(_key), isNull);
+        expect(store.secrets.containsKey(_account), isFalse);
+        expect(store.calls, <String>['read $_account', 'read $_signedOut']);
+        // The delete is tried again, and reported again.
+        expect(old.calls, <String>['read $_key', 'write $_key null']);
+        expect(issues.single.step, MigrationStep.deleteOld);
+        // And at every later start.
+        expect(await storage(migrate: true).read(_key), isNull);
+        expect(store.secrets.containsKey(_account), isFalse);
+      });
+
+      test('the entry: no slash, no secret, pinned', () async {
+        await signedOutWithACopyLeft();
+        expect(store.secrets, <String, String>{_signedOut: _markOf(_session)});
+        expect(
+          _signedOut,
+          'firebase_auth_secure_storage.signed-out:'
+          '50e6ae9c85a1c0db3383f7efdd907c8b85f4c2a07a3d40a0ebb8b8134b2da666',
+        );
+        expect(_signedOut, isNot(contains('/')));
+        expect(_signedOut, isNot(contains(_key)));
+      });
+
+      test('the entry is removed once the old delete has succeeded', () async {
+        await signedOutWithACopyLeft();
+        old.writeFailure = null;
+        expect(await storage(migrate: true).read(_key), isNull);
+        expect(old.values, isEmpty);
+        expect(store.secrets, isEmpty);
+        expect(issues, isEmpty);
+        expect(store.calls, <String>[
+          'read $_account',
+          'read $_signedOut',
+          'delete $_signedOut',
+        ]);
+      });
+
+      test('the entry that cannot be removed does not fail the read', () async {
+        await signedOutWithACopyLeft();
+        old.writeFailure = null;
+        store.failures['delete'] = _perValue;
+        expect(await storage(migrate: true).read(_key), isNull);
+        expect(old.values, isEmpty);
+      });
+
+      test('the entry cannot be read: thrown, nothing moved', () async {
+        await signedOutWithACopyLeft();
+        int reads = 0;
+        store.readFilter = (String? stored) {
+          reads++;
+          if (reads == 2) {
+            throw _perValue;
+          }
+          return stored;
+        };
+        final Object error = await _errorOf(storage(migrate: true).read(_key));
+        expect((error as SecureAuthStorageException).operation, 'read');
+        expect(store.secrets.containsKey(_account), isFalse);
+        expect(old.calls, <String>['read $_key']);
+      });
+
+      test('a sign-in does not remove the entry', () async {
+        await signedOutWithACopyLeft();
+        final SecureAuthStorage s = storage(migrate: true);
+        await s.write(_key, 'new session');
+        expect(store.secrets[_signedOut], _markOf(_session));
+        expect(await s.read(_key), 'new session');
+        expect(store.secrets[_signedOut], _markOf(_session));
+        // A sign-out that stopped after the delete in the store (a crash):
+        // the entry of the first sign-out still holds the old copy back.
+        store.secrets.remove(_account);
+        expect(await storage(migrate: true).read(_key), isNull);
+        expect(store.secrets.containsKey(_account), isFalse);
+      });
+
+      test('a sign-in and another sign-out: still signed out', () async {
+        await signedOutWithACopyLeft();
+        final SecureAuthStorage s = storage(migrate: true);
+        await s.write(_key, 'new session');
+        await s.write(_key, null);
+        expect(store.secrets, <String, String>{_signedOut: _markOf(_session)});
+        expect(await storage(migrate: true).read(_key), isNull);
+      });
+
+      test('the entry cannot be written: the sign-out throws', () async {
+        old.values[_key] = _session;
+        old.writeFailure = const FileSystemException('read-only');
+        store.failures['write'] = _perValue;
+        final Object error = await _errorOf(
+          storage(migrate: true).write(_key, null),
+        );
+        expect(error, isA<SecureAuthStorageException>());
+        expect((error as SecureAuthStorageException).operation, 'delete');
+        expect(error.isUnavailable, isFalse);
+        expect('$error', isNot(contains('secret-refresh-token')));
+        expect(issues.single.step, MigrationStep.deleteOld);
+      });
+
+      test('the store delete fails too: that error, entry written', () async {
+        store.secrets[_account] = _session;
+        old.values[_key] = 'old session';
+        old.writeFailure = const FileSystemException('read-only');
+        store.failures['delete'] = _perValue;
+        final Object error = await _errorOf(
+          storage(migrate: true).write(_key, null),
+        );
+        expect((error as SecureAuthStorageException).operation, 'delete');
+        expect(error.cause, _perValue);
+        expect(store.secrets[_signedOut], _markOf('old session'));
+      });
+
+      test('the store delete and the entry fail: the delete error', () async {
+        old.writeFailure = const FileSystemException('read-only');
+        store.failures['delete'] = _perValue;
+        store.failures['write'] = _storeDown;
+        final Object error = await _errorOf(
+          storage(migrate: true).write(_key, null),
+        );
+        expect((error as SecureAuthStorageException).cause, _perValue);
+      });
+
+      test(
+        'no entry when the old delete works, or without migrateFrom',
+        () async {
+          old.values[_key] = _session;
+          final SecureAuthStorage s = storage(migrate: true);
+          expect(await s.read(_key), _session);
+          await s.write(_key, null);
+          expect(await s.read(_key), isNull);
+          expect(store.calls.where((String c) => c.endsWith(_signedOut)), [
+            'read $_signedOut',
+          ]);
+          expect(store.secrets, isEmpty);
+
+          store.calls.clear();
+          old.values[_key] = _session;
+          final SecureAuthStorage plain = storage();
+          expect(await plain.read(_key), isNull);
+          await plain.write(_key, _session);
+          await plain.write(_key, null);
+          expect(store.calls, <String>[
+            'read $_account',
+            'write $_account',
+            'delete $_account',
+          ]);
+        },
+      );
+
+      test('an entry without migrateFrom is not looked at', () async {
+        store.secrets[_signedOut] = 'signed-out';
+        final SecureAuthStorage plain = storage();
+        await plain.write(_key, _session);
+        expect(await plain.read(_key), _session);
+        expect(store.calls, <String>['write $_account', 'read $_account']);
+      });
+
+      test('the entry does not hold the copy', () async {
+        await signedOutWithACopyLeft();
+        expect(store.secrets[_signedOut], hasLength(64));
+        expect(store.secrets[_signedOut], isNot(contains('secret')));
+      });
+
+      test('a later sign-out deleted the copy: a session that comes to the '
+          'old storage afterwards is moved', () async {
+        await signedOutWithACopyLeft();
+        old.writeFailure = null;
+        final SecureAuthStorage s = storage(migrate: true);
+        await s.write(_key, 'session Y');
+        await s.write(_key, null);
+        expect(old.values, isEmpty);
+        // A version that keeps the session in the old storage signs in.
+        old.values[_key] = 'session Z';
+        store.calls.clear();
+        expect(await storage(migrate: true).read(_key), 'session Z');
+        expect(store.secrets, <String, String>{_account: 'session Z'});
+        expect(old.values, isEmpty);
+        expect(store.calls, <String>[
+          'read $_account',
+          'read $_signedOut',
+          'write $_account',
+          'read $_account',
+          'delete $_signedOut',
+        ]);
+      });
+
+      test('the old storage fails a delete of a key it does not hold: no '
+          'entry, and a later session is moved', () async {
+        old.writeFailure = const FileSystemException('read-only');
+        await storage(migrate: true).write(_key, null);
+        expect(issues.single.step, MigrationStep.deleteOld);
+        expect(store.secrets, isEmpty);
+        expect(store.calls, <String>['delete $_account']);
+        old.writeFailure = null;
+        old.values[_key] = 'session Z';
+        expect(await storage(migrate: true).read(_key), 'session Z');
+      });
+
+      test('the entry outlived its copy (the process ended before it was '
+          'removed): a later session is moved', () async {
+        await signedOutWithACopyLeft();
+        old.writeFailure = null;
+        store.failures['delete'] = _perValue;
+        expect(await storage(migrate: true).read(_key), isNull);
+        store.failures.clear();
+        expect(old.values, isEmpty);
+        expect(store.secrets, <String, String>{_signedOut: _markOf(_session)});
+
+        old.values[_key] = 'session Z';
+        expect(await storage(migrate: true).read(_key), 'session Z');
+        expect(store.secrets, <String, String>{_account: 'session Z'});
+      });
+
+      test('another session in the old storage is moved, the signed-out one '
+          'put back is not', () async {
+        await signedOutWithACopyLeft();
+        old.values[_key] = 'session Z';
+        expect(await storage(migrate: true).read(_key), 'session Z');
+        // The old delete still fails: the copy stays, with no entry.
+        expect(store.secrets, <String, String>{_account: 'session Z'});
+        expect(issues.single.step, MigrationStep.deleteOld);
+
+        store.secrets.clear();
+        issues.clear();
+        await signedOutWithACopyLeft();
+        expect(await storage(migrate: true).read(_key), isNull);
+        expect(await storage(migrate: true).read(_key), isNull);
+      });
+
+      test(
+        'a stale entry that cannot be removed does not fail the move',
+        () async {
+          await signedOutWithACopyLeft();
+          old.values[_key] = 'session Z';
+          store.failures['delete'] = _perValue;
+          expect(await storage(migrate: true).read(_key), 'session Z');
+          expect(store.secrets[_account], 'session Z');
+        },
+      );
+
+      test('the copy can be neither deleted nor read at the sign-out: no copy '
+          'comes back, until one is deleted', () async {
+        old.values[_key] = _session;
+        old.writeFailure = const FileSystemException('read-only');
+        old.readFailure = const FileSystemException('unreadable');
+        await storage(migrate: true).write(_key, null);
+        expect(store.secrets, <String, String>{_signedOut: '*'});
+        expect(issues.single.step, MigrationStep.deleteOld);
+
+        // Readable again, still not deletable: held back, and from now on
+        // the entry is about this copy.
+        old.readFailure = null;
+        expect(await storage(migrate: true).read(_key), isNull);
+        expect(store.secrets, <String, String>{_signedOut: _markOf(_session)});
+        expect(await storage(migrate: true).read(_key), isNull);
+
+        // Deletable: the copy and the entry go.
+        old.writeFailure = null;
+        expect(await storage(migrate: true).read(_key), isNull);
+        expect(old.values, isEmpty);
+        expect(store.secrets, isEmpty);
+      });
+
+      test('an entry for any copy is removed with the copy', () async {
+        old.values[_key] = _session;
+        store.secrets[_signedOut] = '*';
+        expect(await storage(migrate: true).read(_key), isNull);
+        expect(old.values, isEmpty);
+        expect(store.secrets, isEmpty);
+      });
+
+      test('an entry for any copy that cannot be narrowed stays', () async {
+        old.values[_key] = _session;
+        old.writeFailure = const FileSystemException('read-only');
+        store.secrets[_signedOut] = '*';
+        store.failures['write'] = _perValue;
+        expect(await storage(migrate: true).read(_key), isNull);
+        expect(store.secrets, <String, String>{_signedOut: '*'});
+      });
+
+      test('each key has its own entry', () async {
+        await signedOutWithACopyLeft();
+        old.values['other'] = 'other session';
+        expect(await storage(migrate: true).read('other'), 'other session');
+      });
+
+      test(
+        'a FileAuthStorage in a directory that is read-only',
+        () async {
+          final Directory dir = await Directory.systemTemp.createTemp(
+            'ssd_readonly',
+          );
+          addTearDown(() {
+            Process.runSync('chmod', <String>['-R', '700', dir.path]);
+            dir.deleteSync(recursive: true);
+          });
+          final String path = '${dir.path}/old/session.json';
+          await FileAuthStorage(path).write(_key, _session);
+          await FileAuthStorage(path).write('other', 'other session');
+          Process.runSync('chmod', <String>['500', '${dir.path}/old']);
+          SecureAuthStorage start() => SecureAuthStorage(
+            namespace: _ns,
+            store: store,
+            migrateFrom: FileAuthStorage(path),
+            onMigrationIssue: issues.add,
+          );
+
+          final SecureAuthStorage first = start();
+          expect(await first.read(_key), _session);
+          await first.write(_key, null);
+          expect(await start().read(_key), isNull);
+          expect(File(path).readAsStringSync(), contains(_key));
+
+          // The directory can be written again: the copy goes.
+          Process.runSync('chmod', <String>['700', '${dir.path}/old']);
+          expect(await start().read(_key), isNull);
+          expect(File(path).readAsStringSync(), isNot(contains(_key)));
+          expect(store.secrets, isEmpty);
+          expect(await start().read('other'), 'other session');
+        },
+        skip: Platform.isWindows ? 'needs chmod' : null,
+      );
     });
 
     test('a write queued behind a move is not overwritten by it', () async {

@@ -134,6 +134,158 @@ void main() {
     expect(root.listSync().map((FileSystemEntity e) => e.path), <String>[path]);
   });
 
+  group(
+    'staging directories left by a killed process',
+    () {
+      // A staging directory as a write leaves it when the process is killed
+      // before the rename, with the session in it, last changed [age] ago.
+      Directory plant(String name, {Duration age = const Duration(hours: 2)}) {
+        final Directory staging = Directory('${root.path}/$name')..createSync();
+        File(
+          '${staging.path}/session.json',
+        ).writeAsStringSync('{"k":"secret"}');
+        _backdate(staging.path, age);
+        return staging;
+      }
+
+      test('an old one of this file is deleted by the next write', () async {
+        final Directory left = plant('.session.json.4242_9f3a01bc.d');
+        await FileAuthStorage('${root.path}/session.json').write('k', 'v');
+        expect(left.existsSync(), isFalse);
+        expect(root.listSync().map((FileSystemEntity e) => e.path), <String>[
+          '${root.path}/session.json',
+        ]);
+      });
+
+      test('and by a sign-out, also when there is no session file', () async {
+        final Directory left = plant('.session.json.4242_9f3a01bc.d');
+        final FileAuthStorage storage = FileAuthStorage(
+          '${root.path}/session.json',
+        );
+        await storage.write('k', null);
+        expect(left.existsSync(), isFalse);
+
+        // With a session file, which the sign-out deletes.
+        await storage.write('k', 'v');
+        final Directory again = plant('.session.json.7_0.d');
+        await storage.write('k', null);
+        expect(again.existsSync(), isFalse);
+        expect(root.listSync(), isEmpty);
+      });
+
+      test('a fresh one is left: another process may be writing', () async {
+        final Directory fresh = plant(
+          '.session.json.4242_9f3a01bc.d',
+          age: const Duration(minutes: 30),
+        );
+        final FileAuthStorage storage = FileAuthStorage(
+          '${root.path}/session.json',
+        );
+        await storage.write('k', 'v');
+        await storage.write('k', null);
+        expect(fresh.existsSync(), isTrue);
+        expect(File('${fresh.path}/session.json').existsSync(), isTrue);
+      });
+
+      test('other names are left, however old', () async {
+        final List<Directory> others = <Directory>[
+          // The staging directories of other session files.
+          plant('.session.json.bak.4242_9f3a01bc.d'),
+          plant('.other.json.4242_9f3a01bc.d'),
+          plant('.xsession.json.4242_9f3a01bc.d'),
+          plant('.sessionXjson.4242_9f3a01bc.d'),
+          // Not the name of a staging directory.
+          plant('.session.json.d'),
+          plant('.session.json.4242.d'),
+          plant('.session.json.4242_.d'),
+          plant('.session.json._9f3a01bc.d'),
+          plant('.session.json.4242_9f3a01bcd.d'),
+          plant('.session.json.4242_9F3A01BC.d'),
+          plant('.session.json.4242_xyz.d'),
+          plant('.session.json.4242_9f3a01bc.dd'),
+          plant('.session.json.4242_9f3a01bc.d.old'),
+          plant('session.json.4242_9f3a01bc.d'),
+          plant('x.session.json.4242_9f3a01bc.d'),
+          plant('.session.json.backup'),
+        ];
+        // A file with the name of a staging directory.
+        final File file = File('${root.path}/.session.json.1_a.d')
+          ..writeAsStringSync('kept');
+        _backdate(file.path, const Duration(hours: 2));
+        final FileAuthStorage storage = FileAuthStorage(
+          '${root.path}/session.json',
+        );
+        await storage.write('k', 'v');
+        await storage.write('k', null);
+        for (final Directory other in others) {
+          expect(other.existsSync(), isTrue, reason: other.path);
+          expect(File('${other.path}/session.json').existsSync(), isTrue);
+        }
+        expect(file.readAsStringSync(), 'kept');
+      });
+
+      test('only next to the session file', () async {
+        final Directory sub = Directory('${root.path}/sub')..createSync();
+        final Directory inSub = Directory('${sub.path}/.session.json.1_a.d')
+          ..createSync();
+        _backdate(inSub.path, const Duration(hours: 2));
+        await FileAuthStorage('${root.path}/session.json').write('k', 'v');
+        expect(inSub.existsSync(), isTrue);
+        await FileAuthStorage('${sub.path}/session.json').write('k', 'v');
+        expect(inSub.existsSync(), isFalse);
+      });
+
+      test('a link with the name of a staging directory is not followed, and '
+          'neither is a link inside one', () async {
+        final Directory outside = Directory('${root.path}/outside')
+          ..createSync();
+        final File precious = File('${outside.path}/precious')
+          ..writeAsStringSync('kept');
+        final Directory home = Directory('${root.path}/home')..createSync();
+        // A link to a directory, itself old.
+        final Link link = Link('${home.path}/.session.json.4242_9f3a01bc.d')
+          ..createSync(outside.path);
+        Process.runSync('touch', <String>[
+          '-h',
+          '-t',
+          _stamp(const Duration(hours: 2)),
+          link.path,
+        ]);
+        _backdate(outside.path, const Duration(hours: 2));
+        // An old staging directory with a link in it.
+        final Directory left = Directory('${home.path}/.session.json.1_a.d')
+          ..createSync();
+        Link('${left.path}/session.json').createSync(precious.path);
+        Link('${left.path}/dir').createSync(outside.path);
+        _backdate(left.path, const Duration(hours: 2));
+
+        await FileAuthStorage('${home.path}/session.json').write('k', 'v');
+        expect(left.existsSync(), isFalse);
+        expect(link.existsSync(), isTrue);
+        expect(precious.readAsStringSync(), 'kept');
+      });
+
+      test(
+        'a directory that cannot be listed does not fail the write',
+        () async {
+          final Directory home = Directory('${root.path}/home')..createSync();
+          final FileAuthStorage storage = FileAuthStorage(
+            '${home.path}/session.json',
+          );
+          await storage.write('k', 'v');
+          // Entered and written, not listed.
+          Process.runSync('chmod', <String>['300', home.path]);
+          addTearDown(
+            () => Process.runSync('chmod', <String>['700', home.path]),
+          );
+          await storage.write('k', 'w');
+          expect(await storage.read('k'), 'w');
+        },
+      );
+    },
+    skip: Platform.isWindows ? 'needs touch and chmod' : null,
+  );
+
   test('a file that is not JSON counts as empty and is replaced', () async {
     final String path = '${root.path}/s.json';
     File(path).writeAsStringSync('not json');
@@ -171,5 +323,24 @@ bool _fresh(Directory directory) {
     return directory.listSync().isEmpty;
   } on FileSystemException {
     return true;
+  }
+}
+
+/// `touch -t` stamp of [age] ago.
+String _stamp(Duration age) {
+  final DateTime t = DateTime.now().subtract(age);
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${t.year}${two(t.month)}${two(t.day)}${two(t.hour)}${two(t.minute)}';
+}
+
+/// Sets the modification time of [path] to [age] ago.
+void _backdate(String path, Duration age) {
+  final ProcessResult result = Process.runSync('touch', <String>[
+    '-t',
+    _stamp(age),
+    path,
+  ]);
+  if (result.exitCode != 0) {
+    throw StateError('touch failed: ${result.stderr}');
   }
 }

@@ -241,6 +241,166 @@ void main() {
     });
   }
 
+  group('T25 the marker of a sign-out whose delete failed is lost (the app '
+      'clears localStorage)', () {
+    /// What `localStorage.clear()` does to this storage.
+    void clearLocalStorage() {
+      for (final String key in ownKeys(_p)) {
+        web.window.localStorage.removeItem(key);
+      }
+    }
+
+    /// Time for a settle that is tried again: until a `readwrite` transaction is made after
+    /// [from] in [modes], or a few seconds have passed.
+    Future<void> nextSettle(List<String> modes, int from) async {
+      final DateTime end = DateTime.now().add(const Duration(seconds: 4));
+      while (!modes.skip(from).contains('readwrite') &&
+          DateTime.now().isBefore(end)) {
+        await pause(10);
+      }
+      await pause(200);
+    }
+
+    test('the session is still deleted once IndexedDB answers, and the next '
+        'load is signed out', () async {
+      final String name = _newDatabase();
+      final BestWebAuthStorage storage = load(name);
+      final FirebaseAuth tab = client(storage);
+      await tab.restore();
+      await tab.signInWithEmailAndPassword(email: 'u@x.com', password: 'pw');
+      expect(await getRaw(name, _key), isNotNull);
+
+      final void Function() release = await holdStore(name);
+      await tab.signOut();
+      expect(_marker(_key), isNotNull);
+      clearLocalStorage();
+      release();
+
+      await until(
+        () async => await getRaw(name, _key) == null,
+        'the session to be deleted from IndexedDB',
+        seconds: 10,
+      );
+      expect(ownKeys(_p), isEmpty);
+      await closeTab(tab, storage);
+      final FirebaseAuth reloaded = client(load(name));
+      await reloaded.restore();
+      expect(reloaded.currentUser, isNull, reason: 'the session is back');
+    });
+
+    test('a read before the delete is done answers "signed out"', () async {
+      final String name = _newDatabase();
+      final BestWebAuthStorage storage = load(name);
+      final FirebaseAuth tab = client(storage);
+      await tab.restore();
+      await tab.signInWithEmailAndPassword(email: 'u@x.com', password: 'pw');
+
+      final void Function() lift = requestsThrow(name, <String>[
+        'delete',
+      ], 'UnknownError');
+      await tab.signOut();
+      expect(_marker(_key), isNotNull);
+      clearLocalStorage();
+      expect(await getRaw(name, _key), isNotNull);
+      expect(await storage.read(_key), isNull);
+      final ({bool written, String? existing}) update = await storage.writeIf(
+        _key,
+        'an update',
+        (String? existing) => existing != null,
+      );
+      expect(update, (written: false, existing: null));
+
+      lift();
+      await until(
+        () async => await getRaw(name, _key) == null,
+        'the session to be deleted from IndexedDB',
+        seconds: 10,
+      );
+      expect(await storage.read(_key), isNull);
+      expect(ownKeys(_p), isEmpty);
+    });
+
+    test('a sign-in of this tab made after it is not deleted', () async {
+      final String name = _newDatabase();
+      final BestWebAuthStorage storage = load(name);
+      final FirebaseAuth tab = client(storage);
+      await tab.restore();
+      await tab.signInWithEmailAndPassword(email: 'u@x.com', password: 'pw');
+
+      final void Function() lift = requestsThrow(name, <String>[
+        'delete',
+      ], 'UnknownError');
+      await tab.signOut();
+      expect(_marker(_key), isNotNull);
+      clearLocalStorage();
+      final List<String> modes = recordTransactions(name);
+      await tab.signInWithEmailAndPassword(email: 'v@x.com', password: 'pw');
+      final int from = modes.length;
+      expect(await getRaw(name, _key), contains('uid-of-v@x.com'));
+      lift();
+      await nextSettle(modes, from);
+
+      expect(await getRaw(name, _key), contains('uid-of-v@x.com'));
+      expect(await storage.read(_key), contains('uid-of-v@x.com'));
+      await closeTab(tab, storage);
+      final FirebaseAuth reloaded = client(load(name));
+      await reloaded.restore();
+      expect(reloaded.uid, 'uid-of-v@x.com');
+    });
+
+    test('the same session written again by this tab is not deleted', () async {
+      final String name = _newDatabase();
+      final BestWebAuthStorage storage = load(name);
+      await storage.write(_key, 'session 1');
+
+      final void Function() lift = requestsThrow(name, <String>[
+        'delete',
+      ], 'UnknownError');
+      await storage.write(_key, null);
+      expect(_marker(_key), isNotNull);
+      clearLocalStorage();
+      final List<String> modes = recordTransactions(name);
+      await storage.write(_key, 'session 1');
+      final int from = modes.length;
+      lift();
+      await nextSettle(modes, from);
+
+      expect(await getRaw(name, _key), 'session 1');
+      expect(await storage.read(_key), 'session 1');
+    });
+
+    test('a sign-in of another tab made after it is not deleted', () async {
+      final String name = _newDatabase();
+      final String elsewhere = _newDatabase();
+      await seed(elsewhere, 'v@x.com');
+      final String newer = (await getRaw(elsewhere, _key))!;
+      final BestWebAuthStorage storage = load(name);
+      final FirebaseAuth tab = client(storage);
+      await tab.restore();
+      await tab.signInWithEmailAndPassword(email: 'u@x.com', password: 'pw');
+
+      final void Function() lift = requestsThrow(name, <String>[
+        'delete',
+      ], 'UnknownError');
+      await tab.signOut();
+      expect(_marker(_key), isNotNull);
+      clearLocalStorage();
+      // The other tab finds no marker, and writes to IndexedDB.
+      final List<String> modes = recordTransactions(name);
+      await putRawString(name, _key, newer);
+      final int from = modes.length;
+      lift();
+      await nextSettle(modes, from);
+
+      expect(await getRaw(name, _key), newer);
+      expect(await storage.read(_key), newer);
+      await closeTab(tab, storage);
+      final FirebaseAuth reloaded = client(load(name));
+      await reloaded.restore();
+      expect(reloaded.uid, 'uid-of-v@x.com');
+    });
+  });
+
   group('T21 a probe that fails with', () {
     for (final (String what, void Function() Function(String name) inject)
         in <(String, void Function() Function(String))>[
