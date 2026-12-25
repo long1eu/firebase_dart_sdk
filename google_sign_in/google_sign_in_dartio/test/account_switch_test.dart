@@ -423,6 +423,94 @@ void main() {
     }, () => none);
   });
 
+  group('an ID token and an access token of different accounts', () {
+    test('from a sign-in are refused and nothing is stored', () {
+      final MockClient backend = _backend(
+        (_) => _json(<String, Object>{
+          ..._tokensOf('B'),
+          'id_token': jwt(<String, Object?>{'sub': 'sub-A'}),
+        }),
+      );
+      return http.runWithClient(() async {
+        final SignInHarness harness = await SignInHarness.register(
+          exchangeEndpoint: exchangeEndpoint,
+        );
+
+        final Future<GoogleSignInUserData?> signIn = harness.plugin.signIn();
+        final Future<void> refused = expectLater(
+          signIn,
+          throwsA(isA<PlatformException>()),
+        );
+        await browserGet(
+          SignInHarness.codeResponseUri(await harness.nextAuthUri()),
+        );
+
+        await refused;
+        expect(harness.store.values, isEmpty);
+      }, () => backend);
+    });
+
+    test('from a refresh are not stored: the session is dropped', () {
+      // The access token is A's, as the stored session; the ID token is B's.
+      final String idTokenOfB = jwt(<String, Object?>{'sub': 'sub-B'});
+      final MockClient backend = _backend(
+        (_) => _json(<String, Object>{
+          ..._tokensOf('A', refreshToken: false),
+          'id_token': idTokenOfB,
+        }),
+      );
+      return http.runWithClient(() async {
+        final MapStore store = _storedSession('A');
+        final SignInHarness harness = await SignInHarness.register(
+          store: store,
+          exchangeEndpoint: exchangeEndpoint,
+        );
+
+        await expectLater(
+          harness.plugin.signInSilently(),
+          throwsA(isA<PlatformException>()),
+        );
+
+        expect(store.values.values, isNot(contains(idTokenOfB)));
+        expect(store.values[key('refreshToken')], isNull);
+        expect(store.values[key('expiresAt')], isNull);
+      }, () => backend);
+    });
+
+    test('in a session stored without a profile are dropped when the profile '
+        'is fetched', () {
+      final MockClient google = MockClient((http.Request request) async {
+        expect(isUserinfo(request), isTrue);
+        return userinfoOf(request);
+      });
+      return http.runWithClient(() async {
+        // Tokens without a profile: the ID token is A's, the access token B's.
+        final MapStore store = MapStore()
+          ..values.addAll(<String, String>{
+            key('idToken'): jwt(<String, Object?>{'sub': 'sub-A'}),
+            key('accessToken'): 'AT_B',
+            key('scope'): 'openid email',
+            key('expiresAt'): DateTime.now()
+                .add(const Duration(hours: 1))
+                .toIso8601String(),
+          });
+        final SignInHarness harness = await SignInHarness.register(
+          store: store,
+        );
+
+        await expectLater(
+          harness.plugin.signIn(),
+          throwsA(isA<PlatformException>()),
+        );
+
+        expect(store.values[key('accessToken')], isNull);
+        expect(store.values[key('idToken')], isNull);
+        expect(store.values[key('email')], isNull);
+        expect(await harness.plugin.isSignedIn(), isFalse);
+      }, () => google);
+    });
+  });
+
   group('what a failure passes on', () {
     test('a failed userinfo request: the status, not the body', () {
       final MockClient backend = _backend(
