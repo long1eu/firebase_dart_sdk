@@ -33,6 +33,10 @@ const SecretStoreError _perValue = SecretStoreError(
   message: 'interaction not allowed',
 );
 
+/// Root ignores the mode of a directory: the Linux container of the nightly run is root.
+bool _isRoot() =>
+    (Process.runSync('id', <String>['-u']).stdout as String).trim() == '0';
+
 void main() {
   late FakeSecretStore store;
   late FakeOldStorage old;
@@ -833,7 +837,11 @@ void main() {
           expect(store.secrets, isEmpty);
           expect(await start().read('other'), 'other session');
         },
-        skip: Platform.isWindows ? 'needs chmod' : null,
+        skip: Platform.isWindows
+            ? 'needs chmod'
+            : _isRoot()
+            ? 'root deletes from a 0500 directory'
+            : null,
       );
     });
 

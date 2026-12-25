@@ -138,6 +138,8 @@ links in the directory are left alone.
   the result is stored whole. A mutation does not update a cached result, it only ends its freshness. A file of an
   earlier schema (before the entities) is deleted at open.
 - **Writes block.** `package:sqlite3` is synchronous: a large result is written on the isolate that received it.
+  While another process or isolate holds the lock of the file, a read or write waits up to 250 ms and an open up to
+  2 seconds. After an open that failed, the `DataConnect` instance works without a cache.
 - **Several instances or processes on one directory** work for one user: each statement is a transaction of
   SQLite, and a result another instance stored is readable and never fresh. There is no owner of a file. Two
   different users at once are not supported (see above); on macOS and Linux the instance whose file was deleted

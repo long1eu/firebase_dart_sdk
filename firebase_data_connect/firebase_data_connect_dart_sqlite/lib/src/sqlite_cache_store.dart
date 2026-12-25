@@ -14,6 +14,13 @@ const int minimumSqliteVersionNumber = 3024000;
 /// How long a statement waits for the lock of another connection before it fails.
 const int busyTimeoutMs = 250;
 
+/// How long an open waits for the lock of another connection before it fails.
+///
+/// Longer than [busyTimeoutMs]: a client whose cache could not be opened has none until it is
+/// made again, while a read or write that fails is only lost. Another process holds the lock
+/// for longer than a statement when it creates the file on a slow disk.
+const int openBusyTimeoutMs = 2000;
+
 /// `PRAGMA application_id` of a cache file: "FDCQ".
 const int cacheApplicationId = 0x46444351;
 
@@ -273,7 +280,7 @@ final class SqliteCacheStore implements CacheStore {
   /// The check and the first tables are one write transaction: a second process that opens the
   /// same new file waits and then finds a complete one.
   static bool _setUp(sqlite.Database db) {
-    db.execute('PRAGMA busy_timeout = $busyTimeoutMs');
+    db.execute('PRAGMA busy_timeout = $openBusyTimeoutMs');
     db.execute('BEGIN IMMEDIATE');
     try {
       final int applicationId =
@@ -339,7 +346,10 @@ final class SqliteCacheStore implements CacheStore {
     }
     _useWriteAheadLog(db);
     // A cache may lose its last writes in a power failure.
-    db.execute('PRAGMA synchronous = NORMAL');
+    db
+      ..execute('PRAGMA synchronous = NORMAL')
+      // Open: from here a statement blocks the isolate for a short time only.
+      ..execute('PRAGMA busy_timeout = $busyTimeoutMs');
     return true;
   }
 }
