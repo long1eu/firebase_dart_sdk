@@ -225,7 +225,8 @@ final class SubscriptionHub {
   /// response changed an entity it contains. [read] returns null when the entry is another one
   /// now, or for another user; nothing is given then. Nor to a group whose data [forget] dropped
   /// until its next [publish]: the identity it was shown to may not be the caller of now (a
-  /// provider without a user that got a token is not "nobody").
+  /// provider without a user that got a token is not "nobody"). Nor when the data is what the
+  /// group showed last.
   void refreshFromCache(
     Set<String> keys,
     CacheHit? Function(String operationId, int sequence) read,
@@ -242,6 +243,11 @@ final class SubscriptionHub {
       }
       final CacheHit? hit = read(entry.key, sequence);
       if (hit == null || hit.uid != _uid() || group.lastUid != hit.uid) {
+        continue;
+      }
+      if (jsonEquals(hit.data, group.lastData)) {
+        // The other response wrote the values this group shows already, or fields it does not
+        // read.
         continue;
       }
       group

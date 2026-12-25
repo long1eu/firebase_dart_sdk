@@ -1,8 +1,8 @@
 ## Unreleased
 
-- Schema 2: a file also holds the entities its results share (`entities` with the write id of each entity's last
+- Schema 2: a file also holds the plain scalars of the entities its results share (`entities` with the write id of each entity's last
   writer, and `result_entities`); an entity goes with the last result that refers to it, and the size bound counts
-  each entity once. A file of schema 1, or of schema 2 whose tables or columns differ, is deleted and started empty;
+  each entity once. A file of schema 1 (0.1.0), or of schema 2 whose tables, columns or `shape` differ, is deleted and started empty;
   a locked file is refused and kept.
 - Requires the next firebase_data_connect_dart release (the entity cache's store interface).
 - Fixed: opening a file that another process or isolate kept locked for more than 250 ms (while it created the file

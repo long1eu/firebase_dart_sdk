@@ -117,8 +117,8 @@ abstract interface class CacheStore {
 /// The cached results of one identity, opened by [CacheStore.open], and the entities they
 /// contain.
 ///
-/// It has no method that names a user: what it holds is one identity's. An entity is the fields
-/// of one object of the service, stored under a key (the SHA-256 of its id) as a JSON object; an
+/// It has no method that names a user: what it holds is one identity's. An entity is the plain
+/// scalars (texts, numbers, bools and nulls) of one object of the service, stored under a key (the SHA-256 of its id) as a JSON object; an
 /// entry refers to the entities it was written with, and an entity no entry refers to is removed.
 abstract interface class CachePartition {
   /// The entry stored under [key], or null.
@@ -190,10 +190,11 @@ final class CacheEntry {
     this.refsJson,
   });
 
-  /// The `data` of the response as JSON text; with [refsJson], without its entities.
+  /// The `data` of the response as JSON text; with [refsJson], with null for each value that is
+  /// stored in an entity.
   final String dataJson;
 
-  /// Where the entities go back into [dataJson], as JSON text written by the client; null for a
+  /// Which objects of [dataJson] are entities, as JSON text written by the client; null for a
   /// result stored whole.
   final String? refsJson;
 

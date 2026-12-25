@@ -2,8 +2,8 @@
 /// store here, real SQLite files in `package:firebase_data_connect_dart_sqlite`.
 ///
 /// The responses carry entity metadata built by hand in the shape the upstream SDKs read
-/// (`extensions.dataConnect[]` with `path`, `entityId`, `entityIds`); nobody has measured it
-/// from production (P12), and the emulator sends none.
+/// (`extensions.dataConnect[]` with `path`, `entityId`, `entityIds`), which is the shape the
+/// production kit measured (P12). What two queries may share is in `entity_values_suite.dart`.
 library;
 
 import 'dart:async';
@@ -494,9 +494,8 @@ void entitySuite(String storeName, StoreHarness Function() newHarness) {
       });
     }
 
-    // F2 of the review: what a result received is checked at every depth on a rebuild.
-    test('a result whose entity now holds another selection of an inline '
-        'object is a miss, and its entry is removed', () async {
+    test('two selections of an inline object of one entity: each result '
+        'keeps its own', () async {
       final DataConnect dc = client(appWith(IdentityAuth('A')));
       const List<EntityIdsAtPath> ids = <EntityIdsAtPath>[
         EntityIdsAtPath(<Object>['movie'], entityId: 'ENTITY-MOVIE-1'),
@@ -516,7 +515,12 @@ void entitySuite(String storeName, StoreHarness Function() newHarness) {
         }, ids);
       await fetch(dc, 'Views');
       await fetch(dc, 'Likes');
-      expect(await cached(dc, 'Views'), isNull);
+      expect(await cached(dc, 'Views'), <String, Object?>{
+        'movie': <String, Object?>{
+          'id': 'm1',
+          'stats': <String, Object?>{'views': 10},
+        },
+      });
       expect(await cached(dc, 'Likes'), <String, Object?>{
         'movie': <String, Object?>{
           'id': 'm1',
@@ -554,7 +558,7 @@ void entitySuite(String storeName, StoreHarness Function() newHarness) {
       }
     });
 
-    // R1 of the re-check: an entity under an inline list of an entity stays inline.
+    // R1 of the re-check: an inline list belongs to its result, so its rows keep their places.
     test('a row of an inline list of an entity never pairs with an entity of '
         'another response', () async {
       final DataConnect dc = client(appWith(IdentityAuth('A')));
@@ -610,8 +614,8 @@ void entitySuite(String storeName, StoreHarness Function() newHarness) {
       await fetch(dc, 'Roles');
       expect(
         await cached(dc, 'Credits'),
-        isNull,
-        reason: 'a miss, never {role: actor, person: Scott}',
+        credits,
+        reason: 'never {role: actor, person: Scott}',
       );
     });
 

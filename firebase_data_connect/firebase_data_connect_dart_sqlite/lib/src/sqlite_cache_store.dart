@@ -29,6 +29,11 @@ const int cacheApplicationId = 0x46444351;
 /// (docs/data_connect_entity_cache.md, section 6).
 const int cacheSchemaVersion = 2;
 
+/// `meta.shape`: what the texts of a file hold. The entities hold plain scalars only. A file of
+/// the unpublished shape before it, `entities`, also held lists and objects in them, which could
+/// be those of another query; it is deleted and started empty.
+const String _shape = 'shared-scalars';
+
 /// A [CacheStore] in SQLite files of one directory, one file per scope and user.
 ///
 /// The rules of a file, all checked at every [open]:
@@ -329,9 +334,7 @@ final class SqliteCacheStore implements CacheStore {
             'CREATE INDEX result_entities_by_entity '
             'ON result_entities (entity_hash)',
           )
-          ..execute(
-            "INSERT INTO meta (key, value) VALUES ('shape', 'entities')",
-          )
+          ..execute("INSERT INTO meta (key, value) VALUES ('shape', '$_shape')")
           ..execute('PRAGMA user_version = $cacheSchemaVersion');
       } else if (applicationId != cacheApplicationId ||
           userVersion != cacheSchemaVersion ||
@@ -370,7 +373,7 @@ const Map<String, Set<String>> _columns = <String, Set<String>>{
 };
 
 /// Whether [db], which says it is a cache of this version, has exactly the columns of its four
-/// tables and `meta.shape = 'entities'`. A file without them is deleted like one of another
+/// tables and `meta.shape` is [_shape]. A file without them is deleted like one of another
 /// version; so is one whose tables cannot be read as these (SQLITE_ERROR).
 bool _hasShape(sqlite.Database db) {
   try {
@@ -389,7 +392,7 @@ bool _hasShape(sqlite.Database db) {
     final sqlite.ResultSet shape = db.select(
       "SELECT value FROM meta WHERE key = 'shape'",
     );
-    return shape.length == 1 && shape.first.columnAt(0) == 'entities';
+    return shape.length == 1 && shape.first.columnAt(0) == _shape;
   } on sqlite.SqliteException catch (e) {
     if (e.resultCode == sqlite.SqlError.SQLITE_ERROR) {
       return false;

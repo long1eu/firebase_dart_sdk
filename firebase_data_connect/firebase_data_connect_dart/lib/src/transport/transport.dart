@@ -160,7 +160,7 @@ final class WireResponse extends WireResult {
   final List<GraphqlError> errors;
 
   /// The entries of `extensions.dataConnect` that name an entity id, in the order sent; empty
-  /// when the response has none (the emulator sends none).
+  /// when the response has none (a connector without `clientCache`).
   final List<EntityIdsAtPath> entityIds;
 
   /// True when `extensions.dataConnect` was there but not of the expected shape. The response is

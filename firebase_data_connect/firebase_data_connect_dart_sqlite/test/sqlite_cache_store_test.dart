@@ -480,6 +480,8 @@ void main() {
       'DROP TABLE result_entities',
       'DROP TABLE entities',
       "UPDATE meta SET value = 'results' WHERE key = 'shape'",
+      // The unpublished shape before this one: its entities could hold another query's lists.
+      "UPDATE meta SET value = 'entities' WHERE key = 'shape'",
       'DROP TABLE meta',
       // T2 and T3 of the final re-check: every column is checked.
       'ALTER TABLE entities DROP COLUMN write_id',

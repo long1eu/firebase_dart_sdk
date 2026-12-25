@@ -266,8 +266,7 @@ Map<String, String> _placedIds(List<Object?> refs) {
     final Object? list = ref['l'];
     if (list is List<Object?>) {
       for (int i = 0; i < list.length; i++) {
-        ids[jsonEncode(<Object?>[...path, i])] =
-            (list[i]! as Map<String, Object?>)['e']! as String;
+        ids[jsonEncode(<Object?>[...path, i])] = list[i]! as String;
       }
     } else {
       ids[jsonEncode(path)] = ref['e']! as String;

@@ -52,7 +52,7 @@ typedef CacheHit = ({
 });
 
 /// The query cache of one `DataConnect` instance: results by `operationId`, for one identity at
-/// a time; whole, or with their entities cut out and shared when the response names them
+/// a time; whole, or with the plain scalars of their entities cut out and shared when the response names them
 /// (docs/data_connect_entity_cache.md).
 ///
 /// An identity is the scope of the instance, the Auth provider object of the app and the id of
@@ -416,7 +416,7 @@ final class QueryCache {
 
   /// Stores [data], which arrived at [fetchTime] for a request that started with [captured] as
   /// the current partition in [startGeneration], as request number [sequence], with the
-  /// entities that [entityIds] name cut out (docs/data_connect_entity_cache.md).
+  /// plain scalars of the entities that [entityIds] name cut out (docs/data_connect_entity_cache.md).
   ///
   /// Nothing is stored when [captured] is no longer the current partition: the caller calls
   /// [partitionFor] with the caller of now first, so a changed identity has replaced it. Nor
