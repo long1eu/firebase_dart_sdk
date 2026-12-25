@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.1
 
 - **A stored state that cannot be read keeps the client off** (decided 2026-12-25). The read is tried once more at
   the start. When it fails again, nothing is collected, sent or saved over the unread state, which may hold an

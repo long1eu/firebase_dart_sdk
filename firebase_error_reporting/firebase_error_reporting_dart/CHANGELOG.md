@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.7
 
 - **A saved state that cannot be read keeps the reporter off** (decided 2026-12-25). Before, a failed load started
   empty with the default (on), and the next save wrote over a saved opt-out.

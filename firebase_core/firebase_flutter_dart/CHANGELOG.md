@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.3
 
 - The package compiles for the web. It always imported the SQLite cache of the Realtime Database, which needs
   `dart:ffi`, so no version before this one did.

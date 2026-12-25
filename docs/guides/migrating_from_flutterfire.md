@@ -89,7 +89,7 @@ listeners or pending writes ([Several clients on one cache](multiple_clients.md)
 
 ```yaml
 dependencies:
-  cloud_firestore_dart: ^0.4.5
+  cloud_firestore_dart: ^0.4.6
   firebase_app_dart: ^0.3.1
   firebase_auth_providers_dart: ^0.8.1 # only for signed-in users or server credentials
 ```

@@ -2,7 +2,7 @@ name: firebase_analytics_dart
 description: >-
   Unofficial pure-Dart client of Google Analytics for Firebase over the GA4
   Measurement Protocol, for desktop apps, command-line tools and servers.
-version: 0.2.0
+version: 0.2.1
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_analytics/firebase_analytics_dart
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues
