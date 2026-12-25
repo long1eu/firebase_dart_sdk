@@ -1048,5 +1048,100 @@ void main() {
         }
       }
     });
+
+    group('an error of a request with a token is otherwise as the backend '
+        'gave it', () {
+      /// The error of a `createUserWithEmailAndPassword` that the backend answers with [answer],
+      /// under [state].
+      Future<FirebaseAuthException> errorOf(
+        Map<String, Object?> Function(Map<String, Object?> body) answer, {
+        required String state,
+      }) async {
+        backend
+          ..on('recaptchaConfig', (_) => _config(email: state))
+          ..on(
+            'accounts:signUp',
+            (Map<String, Object?> body) => jsonResponse(answer(body), 400),
+          );
+        final FirebaseAuth auth = backend.create(
+          recaptchaEnterprise: _Tokens().source(),
+        );
+        await auth.initializeRecaptchaConfig();
+        try {
+          await auth.createUserWithEmailAndPassword(
+            email: 'a@b.c',
+            password: 'pw',
+          );
+        } on FirebaseAuthException catch (e) {
+          return e;
+        }
+        fail('no error');
+      }
+
+      Map<String, Object?> exists(Map<String, Object?> body) =>
+          <String, Object?>{
+            'error': <String, Object?>{'code': 400, 'message': 'EMAIL_EXISTS'},
+            'email': 'a@b.c',
+          };
+
+      Map<String, Object?> digits(Map<String, Object?> body) =>
+          <String, Object?>{
+            'error': <String, Object?>{
+              'code': 400,
+              'message': 'QUOTA_EXCEEDED : Request 1234567890 was refused.',
+            },
+          };
+
+      for (final String state in <String>['OFF', 'ENFORCE']) {
+        final String sent = state == 'OFF' ? 'without' : 'with';
+        test('$sent a token: the server response is kept', () async {
+          final FirebaseAuthException e = await errorOf(exists, state: state);
+          expect(
+            backend.bodiesOf('accounts:signUp').single['captchaResponse'],
+            state == 'OFF' ? isNull : 'enterprise-1',
+          );
+          expect(e.code, 'email-already-in-use');
+          expect(e.email, 'a@b.c');
+          expect(e.serverResponse, isNotNull);
+          expect(e.serverResponse!['email'], 'a@b.c');
+        });
+
+        test('$sent a token: a long number in the message is kept', () async {
+          final FirebaseAuthException e = await errorOf(digits, state: state);
+          expect(e.message, 'Request 1234567890 was refused.');
+        });
+      }
+
+      test('a server response that repeats the token is dropped', () async {
+        final FirebaseAuthException e = await errorOf(
+          (Map<String, Object?> body) => <String, Object?>{
+            ...exists(body),
+            'echo': <Object?>[
+              <String, Object?>{'sent': 'token=${body['captchaResponse']}'},
+            ],
+          },
+          state: 'ENFORCE',
+        );
+        expect(e.code, 'email-already-in-use');
+        expect(e.email, 'a@b.c');
+        expect(e.serverResponse, isNull);
+      });
+
+      test('the token is cut from a message that keeps its long '
+          'number', () async {
+        final FirebaseAuthException e = await errorOf(
+          (Map<String, Object?> body) => <String, Object?>{
+            'error': <String, Object?>{
+              'code': 400,
+              'message':
+                  'INVALID_RECAPTCHA_TOKEN : ${body['captchaResponse']} of '
+                  'request 1234567890',
+            },
+          },
+          state: 'ENFORCE',
+        );
+        expect(e.message, '<redacted> of request 1234567890');
+      });
+    });
   });
 }

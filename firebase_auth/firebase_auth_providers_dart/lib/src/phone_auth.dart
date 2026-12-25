@@ -256,6 +256,57 @@ FirebaseAuthException redactPhoneSecrets(
   );
 }
 
+/// [error] without [token], the reCAPTCHA token of an email and password request, and otherwise as
+/// it is: the same class, [FirebaseAuthException.serverResponse] and digits. Those requests carry
+/// no phone number, so nothing shaped like one is cut ([redactPhoneSecrets] does that).
+///
+/// The token is replaced by `<redacted>` in the message and the server code, where it stands as a
+/// whole token and is six characters or longer, as in [redactPhoneSecrets]. A server response that
+/// repeats it anywhere is dropped. An error that does not hold the token is returned as it is; so
+/// is a [FirebaseAuthMultiFactorException]. Any other subclass goes through [redactPhoneSecrets].
+/// Not exported.
+FirebaseAuthException redactRecaptchaToken(
+  FirebaseAuthException error,
+  String token,
+) {
+  if (error.runtimeType != FirebaseAuthException) {
+    return redactPhoneSecrets(error, <String>[token]);
+  }
+  if (token.length < _shortestSecret) {
+    return error;
+  }
+  final RegExp whole = RegExp(
+    '(?<![\\p{L}\\p{N}])${RegExp.escape(token)}(?![\\p{L}\\p{N}])',
+    unicode: true,
+  );
+  bool holds(Object? value) => switch (value) {
+    final String text => text.contains(token),
+    final Map<Object?, Object?> map =>
+      map.keys.any(holds) || map.values.any(holds),
+    final Iterable<Object?> list => list.any(holds),
+    _ => false,
+  };
+  final String message = error.message.replaceAll(whole, _redacted);
+  final String? serverCode = error.serverCode?.replaceAll(whole, _redacted);
+  final bool repeated = holds(error.serverResponse);
+  if (message == error.message && serverCode == error.serverCode && !repeated) {
+    return error;
+  }
+  return FirebaseAuthException(
+    code: error.code,
+    message: message,
+    serverCode: serverCode,
+    httpStatus: error.httpStatus,
+    email: error.email,
+    phoneNumber: error.phoneNumber,
+    tenantId: error.tenantId,
+    credential: error.credential,
+    serverResponse: repeated ? null : error.serverResponse,
+    cause: error.cause,
+    appName: error.appName,
+  );
+}
+
 /// [text] with every run of seven digits or more replaced by `<redacted>`, except the spans of
 /// [_leftAlone]: those are swapped for a stand-in that ends a run (a letter code between two
 /// [_kept] marks), and put back afterwards.

@@ -1,5 +1,10 @@
 ## Unreleased
 
+- Fixed: an error of an email and password request sent with a reCAPTCHA Enterprise token (a sign-in, a sign-up,
+  an email action under a protected provider) lost its `serverResponse`, and every run of seven digits or more
+  in its message was replaced by `<redacted>`, as for a phone request. Only the token is removed now: from the
+  message and the server code, and a `serverResponse` that repeats the token is dropped whole. An error that does
+  not hold the token is thrown as the backend gave it.
 - Fixed: a phone sign-in (`signInWithCredential` and the other calls that take a phone credential) and an SMS
   second factor (`resolveSignInWithPhone`) whose session the storage refused to write threw a plain
   `FirebaseAuthException` with the code `session-not-saved`. They now throw the
