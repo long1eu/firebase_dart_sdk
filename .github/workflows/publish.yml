@@ -78,7 +78,8 @@ jobs:
           persist-credentials: false
 
       # Before anything of the tagged commit runs: a tag on a commit that is not on main (a branch
-      # that was never reviewed or merged) stops here. The round script pushes every tag at a commit
+      # that was never reviewed or merged) stops here. This catches a mistake, not an attack: a tag
+      # runs the publish.yml of its own commit, so who may push tags (the tag ruleset) is the gate. The round script pushes every tag at a commit
       # of origin/main, so a round never meets this. `fetch-depth: 0` above fetched every branch.
       - name: Check the tag is on main
         env:
@@ -97,10 +98,12 @@ jobs:
           echo "$TAG points at $commit, which is on origin/main ($main)"
 
       # setup-dart directly, not ./.github/actions/dart: that action restores a pub cache which any
-      # job of ci.yml on main can save, and this workflow publishes. Nothing here is cached.
+      # job of ci.yml on main can save, and this workflow publishes. `cache: false` in every setup-dart
+      # step here: the action caches the Dart SDK itself by default.
       - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: stable
+          cache: false
 
       - name: Check the tag against the last release
         env:
@@ -206,6 +209,7 @@ jobs:
         uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: stable
+          cache: false
 
       - name: Set up Flutter
         if: steps.package.outputs.flutter == 'true'
@@ -244,6 +248,7 @@ jobs:
         uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: stable
+          cache: false
 
       - name: Publish
         working-directory: ${{ steps.package.outputs.dir }}

@@ -836,8 +836,8 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     (whole history and tags, no environment, no token) first fails a tag whose commit is not on `origin/main` (the
     round only tags commits of main), then runs `dart tool/release_plan/bin/release_plan.dart --check-tag
     <tag>` and fails a tag whose version is not the pubspec version or whose package has nothing to release since its
-    version on pub.dev. Neither job uses `.github/actions/dart`: they call `dart-lang/setup-dart` directly and restore
-    no cache, because a cache can be saved by any job of `ci.yml` on main and the publish job holds the token; no
+    version on pub.dev. Neither job uses `.github/actions/dart`: they call `dart-lang/setup-dart` directly, with
+    `cache: false` (the action caches the Dart SDK by default), and restore no cache, because a cache can be saved by any job of `ci.yml` on main and the publish job holds the token; no
     checkout keeps the job's GitHub credentials (`persist-credentials: false`, in `release.yml` too). Only then does the job `publish` start: in the `pub.dev` environment, which only `*-v*` tags
     can use and which asks for no approval (pushing the tag is the gate: only admins may, see "Owner setup, once" under
     `release_round.dart`), it checks the version and the `## <version>` heading again, runs the dry run and publishes

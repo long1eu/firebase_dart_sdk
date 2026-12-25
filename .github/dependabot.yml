@@ -45,13 +45,14 @@ updates:
       interval: weekly
       day: monday
     groups:
-      # The two actions that run next to a credential, in a pull request of their own, so that their
+      # The actions that run next to a credential, in a pull request of their own, so that their
       # updates are read on their own and not among the others: google-github-actions/auth exchanges
-      # the job's OpenID Connect token for Google credentials, and subosito/flutter-action installs
-      # the Flutter that publish.yml publishes with. A dependency goes to the first group it matches.
+      # the job's OpenID Connect token for Google credentials, dart-lang/setup-dart gets the token for
+      # pub.dev, and it and subosito/flutter-action install the SDKs that publish.yml publishes with. A dependency goes to the first group it matches.
       credential-actions:
         patterns:
           - google-github-actions/auth
+          - dart-lang/setup-dart
           - subosito/flutter-action
       github-actions:
         patterns:
