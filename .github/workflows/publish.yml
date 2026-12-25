@@ -42,7 +42,11 @@ name: Publish to pub.dev
 # the version in the package's pubspec.yaml, or when nothing the package publishes changed since its
 # latest version on pub.dev (CHANGELOG.md and the version line alone are not a change). So a tag for
 # an unchanged package stops there, before the publish job. To see which packages
-# have changes, run `dart tool/release_plan/bin/release_plan.dart` (tool/README.md).
+# have changes, run `dart tool/release_plan/bin/release_plan.dart` (tool/README.md). The same job
+# first refuses a tag whose commit is not on origin/main.
+#
+# Neither job restores a cache (no ./.github/actions/dart): a cache can be written by other
+# workflows, and the publish job holds the token.
 #
 # The repository-wide tag `v<version>` publishes nothing: `release.yml` only validates it.
 on:
@@ -73,7 +77,28 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: ./.github/actions/dart
+      # Before anything of the tagged commit runs: a tag on a commit that is not on main (a branch
+      # that was never reviewed or merged) stops here. The round script pushes every tag at a commit
+      # of origin/main, so a round never meets this. `fetch-depth: 0` above fetched every branch.
+      - name: Check the tag is on main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          commit="$(git rev-parse --verify 'HEAD^{commit}')"
+          if ! main="$(git rev-parse --verify --quiet 'refs/remotes/origin/main^{commit}')"; then
+            echo "::error::origin/main was not fetched, so the tag $TAG cannot be checked against it"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$commit" "$main"; then
+            echo "::error::The tag $TAG points at $commit, which is not on origin/main. Only a commit of main is published: merge it, then tag the commit of main."
+            exit 1
+          fi
+          echo "$TAG points at $commit, which is on origin/main ($main)"
+
+      # setup-dart directly, not ./.github/actions/dart: that action restores a pub cache which any
+      # job of ci.yml on main can save, and this workflow publishes. Nothing here is cached.
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: stable
 
@@ -95,6 +120,10 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # No later step talks to GitHub: git only compares the working tree (`git status`,
+          # `git diff`), and pub.dev is reached with the OpenID Connect token.
+          persist-credentials: false
 
       - name: Find the package of the tag
         id: package
@@ -168,9 +197,13 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Publishing $name $version from $dir (Flutter package: $flutter)"
 
+      # setup-dart directly, with no pub cache: this job holds `id-token: write`, and the cache of
+      # ./.github/actions/dart can be saved by any job of ci.yml on main, so a poisoned package there
+      # would run here (`pub get` and `pub publish` run hooks and build the package). Every
+      # dependency is downloaded from pub.dev in this job.
       - name: Set up Dart
         if: steps.package.outputs.flutter == 'false'
-        uses: ./.github/actions/dart
+        uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: stable
 
@@ -179,6 +212,8 @@ jobs:
         uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
+          # Keep the cache off (the action's default), for the reason above.
+          cache: false
 
       - name: Dry run
         working-directory: ${{ steps.package.outputs.dir }}

@@ -91,7 +91,7 @@ Behaviour is ported in Dart, not copied. Where the port deliberately differs fro
   once, and pushes the tags `<package>-v<version>` one at a time at that one commit, each after the one before it is on
   pub.dev. It stops at the first failure and says how to resume (tool/README.md). `publish.yml` runs release_plan's
   `--check-tag` on every tag and stops one whose package has nothing to release (`CHANGELOG.md` and the version line
-  alone are not a change). A package that is not on pub.dev yet is published by hand the first time.
+  alone are not a change); it also stops a tag whose commit is not on `origin/main`. A package that is not on pub.dev yet is published by hand the first time.
 - Each package has a `CHANGELOG.md` with a heading for every version.
 - Versions follow [semantic versioning](https://semver.org/) as pub applies it before
   1.0: while the version is 0.x, a breaking change increments the minor version (0.1.x to

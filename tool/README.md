@@ -614,7 +614,7 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
   `permissions: contents: read` (the path filter adds `pull-requests: read`; the signed macOS job has `contents: read`
   and `id-token: write` only), and no workflow uses a secret. Two composite actions do the common setup:
   `.github/actions/dart` (the Dart SDK and a cache of `~/.pub-cache` keyed on the SDK and every
-  `pubspec.yaml`/`pubspec.lock`) and `.github/actions/emulators` (Java 21, Node 22, the Firebase CLI, and the Firestore
+  `pubspec.yaml`/`pubspec.lock`; not used by `publish.yml`, which restores no cache) and `.github/actions/emulators` (Java 21, Node 22, the Firebase CLI, and the Firestore
   emulator JAR cached per version of the CLI). Validate changes with
   `docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7` (`.github/actionlint.yaml` declares the runner
   label).
@@ -833,9 +833,12 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     VM and browser tests of `firebase_auth_providers_dart`, and
     `test/integration_auth`). Each job uploads its logs when it fails.
   - `workflows/publish.yml`, on a tag `<package>-v<version>`: publishes that one package to pub.dev. The job `check`
-    (whole history and tags, no environment, no token) runs `dart tool/release_plan/bin/release_plan.dart --check-tag
+    (whole history and tags, no environment, no token) first fails a tag whose commit is not on `origin/main` (the
+    round only tags commits of main), then runs `dart tool/release_plan/bin/release_plan.dart --check-tag
     <tag>` and fails a tag whose version is not the pubspec version or whose package has nothing to release since its
-    version on pub.dev. Only then does the job `publish` start: in the `pub.dev` environment, which only `*-v*` tags
+    version on pub.dev. Neither job uses `.github/actions/dart`: they call `dart-lang/setup-dart` directly and restore
+    no cache, because a cache can be saved by any job of `ci.yml` on main and the publish job holds the token; no
+    checkout keeps the job's GitHub credentials (`persist-credentials: false`, in `release.yml` too). Only then does the job `publish` start: in the `pub.dev` environment, which only `*-v*` tags
     can use and which asks for no approval (pushing the tag is the gate: only admins may, see "Owner setup, once" under
     `release_round.dart`), it checks the version and the `## <version>` heading again, runs the dry run and publishes
     with the OpenID Connect token that pub.dev trusts (no stored secret).
