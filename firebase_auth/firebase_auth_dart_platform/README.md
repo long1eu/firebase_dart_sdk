@@ -23,7 +23,7 @@ registers itself, in place of FlutterFire's native plugin. On Android, iOS and t
 dependencies:
   firebase_auth: ^7.0.1
   firebase_core: ^5.1.0
-  firebase_auth_dart_platform: ^0.3.0
+  firebase_auth_dart_platform: ^0.6.1
 ```
 
 **On Linux** nothing else is needed: Flutter calls `FirebaseAuthDart.registerWith()` before `main()`. Pass the

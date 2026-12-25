@@ -1,4 +1,4 @@
-## Unreleased
+## 0.3.4
 
 - Security: a session could mix two Google accounts. The tokens of a sign-in were stored before
   the profile was fetched, so a failed userinfo request left the new account's tokens next to the

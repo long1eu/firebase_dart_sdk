@@ -1,4 +1,4 @@
-## Unreleased
+## 0.4.5
 
 - Security: `terminate()` then `clearPersistence()` no longer completes normally with the cache left in place when
   the cache had failed to open. The call returned without deleting anything, so the documents and pending writes of

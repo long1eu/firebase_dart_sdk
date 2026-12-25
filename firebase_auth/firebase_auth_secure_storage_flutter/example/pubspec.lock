@@ -7,7 +7,7 @@ packages:
       path: "../../../firebase_core/_firebase_transport_dart"
       relative: true
     source: path
-    version: "0.1.5"
+    version: "0.1.6"
   args:
     dependency: transitive
     description:
@@ -117,14 +117,14 @@ packages:
       path: "../../firebase_auth_providers_dart"
       relative: true
     source: path
-    version: "0.8.0"
+    version: "0.8.1"
   firebase_auth_secure_storage_flutter:
     dependency: "direct main"
     description:
       path: ".."
       relative: true
     source: path
-    version: "0.1.8"
+    version: "0.1.9"
   flutter:
     dependency: "direct main"
     description: flutter

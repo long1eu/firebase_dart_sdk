@@ -1,10 +1,11 @@
-## Unreleased
+## 0.2.1
 
 - Documentation: a write issued in a listener of the plugin's `authStateChanges()`, `idTokenChanges()` or
   `userChanges()` can still be queued for the previous user, when the event reaches the listener before the
   plugin's `idTokenChanges()` event reaches the provider (the auth-state event came first, or the listener was
   registered before the provider). `await FlutterFireBridge.waitForCurrentUser()` at the start of such a listener;
   waiting for `authStateChanges()` is not enough. No change of behaviour in this package.
+- Requires `cloud_firestore_dart` 0.4.5, which has the fix for requests made in an auth listener.
 
 ## 0.2.0
 

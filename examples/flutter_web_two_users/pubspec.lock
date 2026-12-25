@@ -7,7 +7,7 @@ packages:
       path: "../../firebase_core/_firebase_transport_dart"
       relative: true
     source: path
-    version: "0.1.5"
+    version: "0.1.6"
   _firebase_transport_grpc_dart:
     dependency: "direct overridden"
     description:
@@ -45,7 +45,7 @@ packages:
       path: "../../cloud_firestore/cloud_firestore_dart"
       relative: true
     source: path
-    version: "0.4.4"
+    version: "0.4.5"
   cloud_firestore_dart_sqlite:
     dependency: "direct main"
     description:
@@ -106,7 +106,7 @@ packages:
       path: "../../firebase_auth/firebase_auth_providers_dart"
       relative: true
     source: path
-    version: "0.8.0"
+    version: "0.8.1"
   fixnum:
     dependency: transitive
     description:

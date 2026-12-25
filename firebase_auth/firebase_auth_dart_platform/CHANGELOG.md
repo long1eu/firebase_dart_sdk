@@ -1,4 +1,4 @@
-## Unreleased
+## 0.6.1
 
 - Security, through `firebase_auth_secure_storage_flutter`: a sign-out is no longer undone at the next start when
   neither the old session file nor the marker of the secure store can be written (both in a read-only directory).

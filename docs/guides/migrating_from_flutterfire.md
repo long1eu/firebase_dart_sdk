@@ -89,9 +89,9 @@ listeners or pending writes ([Several clients on one cache](multiple_clients.md)
 
 ```yaml
 dependencies:
-  cloud_firestore_dart: ^0.3.4
-  firebase_app_dart: ^0.2.4
-  firebase_auth_providers_dart: ^0.4.4 # only for signed-in users or server credentials
+  cloud_firestore_dart: ^0.4.5
+  firebase_app_dart: ^0.3.1
+  firebase_auth_providers_dart: ^0.8.1 # only for signed-in users or server credentials
 ```
 
 There is no plugin to register, no `flutterfire configure` step, and nothing to add to the

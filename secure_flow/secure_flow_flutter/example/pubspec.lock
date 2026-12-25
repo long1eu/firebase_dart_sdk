@@ -7,7 +7,7 @@ packages:
       path: "../../../firebase_core/_firebase_transport_dart"
       relative: true
     source: path
-    version: "0.1.5"
+    version: "0.1.6"
   async:
     dependency: transitive
     description:
@@ -84,7 +84,7 @@ packages:
       path: "../../../firebase_auth/firebase_auth_providers_dart"
       relative: true
     source: path
-    version: "0.8.0"
+    version: "0.8.1"
   firebase_core_platform_interface:
     dependency: transitive
     description:

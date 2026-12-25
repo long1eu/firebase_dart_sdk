@@ -34,7 +34,7 @@ code, for apps that already leave FlutterFire, and for the web.
 dependencies:
   firebase_core: ^5.1.0
   firebase_database: ^13.1.0
-  firebase_database_dart_platform: ^0.1.3
+  firebase_database_dart_platform: ^0.2.5
 ```
 
 The adapter lists `implements: firebase_database` with the plugin class `FirebaseDatabaseDart` for `linux`,

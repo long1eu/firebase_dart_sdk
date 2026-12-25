@@ -51,8 +51,8 @@ After:
 environment:
   sdk: ^3.8.0
 dependencies:
-  cloud_firestore_dart: ^0.3.4
-  firebase_app_dart: ^0.2.4
+  cloud_firestore_dart: ^0.4.5
+  firebase_app_dart: ^0.3.1
 ```
 
 Imports, before:

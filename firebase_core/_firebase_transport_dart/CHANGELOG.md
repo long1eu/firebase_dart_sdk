@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.6
 
 - Security: the VM WebSocket connector refuses a fragmented message whose frame claims close to 2^63 bytes. The
   lengths of the frames of one message were added before the comparison with the limit, so a frame claiming 2^63-1
