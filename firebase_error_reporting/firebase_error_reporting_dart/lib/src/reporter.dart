@@ -258,9 +258,7 @@ class ErrorReporter {
     }
     _user = state.user;
     _enabledSetting = state.collectionEnabled;
-    for (int index = 0; index < state.queue.length; index++) {
-      _queue.add(_Queued(state.queue[index], authUidAt(state, index)));
-    }
+    _restoreQueue(state);
     _loaded = true;
     if (!isCollectionEnabled && _queue.isNotEmpty) {
       // Collection was turned off with events still saved: remove them from the store too.
@@ -270,6 +268,14 @@ class ErrorReporter {
     _trimQueue();
     if (_queue.isNotEmpty) {
       _schedule(Duration.zero);
+    }
+  }
+
+  /// Queues the events of [state], each with the user it was recorded for: without that user, the relay
+  /// transport could not tell whose ID token may go with it.
+  void _restoreQueue(ErrorReportingState state) {
+    for (int index = 0; index < state.queue.length; index++) {
+      _queue.add(_Queued(state.queue[index], authUidAt(state, index)));
     }
   }
 
@@ -385,7 +391,7 @@ class ErrorReporter {
           _user = saved.user;
         }
         if (enabled) {
-          _queue.addAll(saved.queue);
+          _restoreQueue(saved);
           _trimQueue();
         }
       }

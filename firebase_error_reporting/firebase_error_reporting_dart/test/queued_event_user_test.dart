@@ -79,8 +79,15 @@ class _SignInRelay {
 class _TextStore implements ErrorReportingStore {
   String? text;
 
+  /// How many of the next loads throw.
+  int failingLoads = 0;
+
   @override
   Future<ErrorReportingState> load() async {
+    if (failingLoads > 0) {
+      failingLoads--;
+      throw StateError('busy');
+    }
     final String? saved = text;
     return saved == null
         ? ErrorReportingState.empty
@@ -488,6 +495,36 @@ void main() {
       expect(server.requests[0].headers.keys, isNot(contains('authorization')));
       expect(_header(server.requests[1]), contains('new'));
       expect(_authorization(server.requests[1]), 'Bearer token-of-uid-a-1');
+    });
+
+    test('a queue read back by setCollectionEnabled, after loads that failed, '
+        'keeps the user of each event', () async {
+      final _TextStore store = _TextStore();
+      auth.user = 'uid-a';
+      final ErrorReporter first = reporterOn(
+        MockClient((_) async => http.Response('down', 503)),
+        store: store,
+      );
+      await first.recordError(StateError('of a'), appStack);
+      await first.close();
+      expect(store.text, contains('"authUid":"uid-a"'));
+
+      auth.user = 'uid-b';
+      store.failingLoads = 2;
+      final Server server = Server();
+      final ErrorReporter second = reporterOn(server.client, store: store);
+      await second.ready;
+      expect(second.isCollectionEnabled, isFalse);
+      await second.setCollectionEnabled(true);
+      expect(store.text, contains('"authUid":"uid-a"'));
+      await second.recordError(StateError('of b'), appStack);
+      await second.flush();
+
+      expect(server.requests, hasLength(2));
+      expect(_header(server.requests[0]), contains('of a'));
+      expect(_authorization(server.requests[0]), isNull);
+      expect(_header(server.requests[1]), contains('of b'));
+      expect(_authorization(server.requests[1]), 'Bearer token-of-uid-b-1');
     });
 
     test('the state keeps the user of each event through its JSON, and a '
