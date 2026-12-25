@@ -5,6 +5,13 @@
   the file), and nothing removed it, not even a sign-out. Every write and sign-out now deletes those of its own
   file that are older than one hour. Only real directories with exactly that name are deleted, never a link and
   never the directories of another file; a failure is ignored and tried again at the next write.
+- Documentation of `FileAuthStorage`, no change of behaviour:
+  - Two processes that share one file are not ordered, and a write by one can bring back a session the other has
+    just signed out. Use one file per program.
+  - The path should not be a symbolic link: a write replaces the link, a sign-out removes it, and the target keeps
+    the session it held.
+  - Only the directory of the file gets mode 0700 when this class creates it. The parents created on the way get
+    the default mode of the process; the documentation said they got 0700 too.
 
 ## 0.8.0
 

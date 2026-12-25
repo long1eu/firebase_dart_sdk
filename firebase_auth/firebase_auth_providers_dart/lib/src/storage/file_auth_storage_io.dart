@@ -10,7 +10,14 @@ import '../auth_storage.dart';
 /// The file holds a JSON object of the stored values, one per key, so several `FirebaseAuth` instances (apps,
 /// projects) can share it. It is written atomically: a new file is written in a new staging directory next to it
 /// and renamed over the old one. The writes of all the objects over one file (by its absolute path) in the process
-/// run one after the other; two processes writing one file are not ordered.
+/// run one after the other.
+///
+/// **One file per program.** Two processes that share one file are not ordered: each write reads the whole file and
+/// writes it back, so a write by one process can undo a write by the other, and can bring back a session that the
+/// other has just signed out.
+///
+/// **Not a symbolic link.** [path] should be a file, not a link to one: a write replaces the link with a new file,
+/// and a sign-out that empties the file removes the link. The target is left as it was, with the session it held.
 ///
 /// A process killed during a write leaves its staging directory (`.<name>.<pid>_<random>.d`) behind, with the
 /// session in it. Every write and sign-out of the same file deletes those that are older than an hour; until then
@@ -19,9 +26,10 @@ import '../auth_storage.dart';
 /// * Linux and macOS: the staging directory gets mode 0700 before the file is created in it, so no other user can
 ///   open the file while it is written, not even for a moment; the file gets mode 0600 (`chmod`, run as a process,
 ///   because `dart:io` cannot set permissions). Both modes are checked before anything is written: when they are
-///   not owner-only (for example `chmod` is missing), [write] throws a [FileSystemException] and stores nothing. A
-///   directory on the way to the file that this class creates gets 0700; an existing one is neither changed nor
-///   checked. Put the file in a directory of the user that other users cannot write to (for example
+///   not owner-only (for example `chmod` is missing), [write] throws a [FileSystemException] and stores nothing.
+///   When the directory of the file does not exist, this class creates it and gives it 0700; the parents it
+///   creates on the way get the default mode of the process (its umask), and an existing directory is neither
+///   changed nor checked. Put the file in a directory of the user that other users cannot write to (for example
 ///   `~/.config/<app>/`).
 /// * Windows: files have no POSIX mode; a new file inherits the access control list of its directory. A directory
 ///   in the user's profile (`%APPDATA%\<app>` or `%LOCALAPPDATA%\<app>`) is readable by the user, administrators
