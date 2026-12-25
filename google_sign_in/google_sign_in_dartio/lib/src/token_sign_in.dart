@@ -61,13 +61,25 @@ Future<Map<String, dynamic>> _tokenSignIn({
   );
 }
 
+/// The two values of `iss` in a Google ID token.
+const Set<String> _googleIssuers = <String>{
+  'https://accounts.google.com',
+  'accounts.google.com',
+};
+
 /// Checks the parameters the browser handed over: an access token and an ID
 /// token whose claims say it answers this sign-in.
 ///
-/// `iss`, `aud`, `exp` and `nonce` are compared (and `azp`, `iat` and `sub`,
-/// by the same validator). The signature is **not** verified: the token came
-/// through the browser, so these checks reject a token of another sign-in or
-/// another app, not one that was made up by whoever saw the request.
+/// Compared: `iss` (Google), `aud` and, when present, `azp` (this client),
+/// `nonce` (this sign-in) and a non-empty `sub`.
+///
+/// Not compared: `exp` and `iat`. The token arrives seconds after Google
+/// issued it, so a refusal could only come from a wrong clock on this
+/// machine, and it would lock such a user out. Without a signature check the
+/// times prove nothing either; the nonce is what ties the token to this
+/// sign-in. For the same reason the signature is **not** verified here: these
+/// checks reject a token of another sign-in or another app, not one that was
+/// made up by whoever saw the request.
 Future<Map<String, dynamic>> _validateTokenResponse(
   Map<String, String> response, {
   required String clientId,
@@ -87,18 +99,45 @@ Future<Map<String, dynamic>> _validateTokenResponse(
         'Invalid response from server (no idToken transmitted).');
   }
 
-  final Checked<ValidatedIdToken> checked = validateSignInIdToken(
-    await const DirectIdTokenClaims().claimsOf(idToken),
-    mode: IdTokenExchangeMode.direct,
+  final String? refusal = _idTokenRefusal(
+    unverifiedJwtClaims(idToken),
     clientId: clientId,
     nonce: nonce,
-    now: DateTime.now(),
   );
-  final IdTokenFailure? failure = checked.failure;
-  if (failure != null) {
-    throw _SignInException('Invalid response from server '
-        '(ID token refused: ${failure.reason.name}).');
+  if (refusal != null) {
+    throw _SignInException(
+        'Invalid response from server (ID token refused: $refusal).');
   }
 
   return response;
+}
+
+/// Which claim of [claims] does not match this sign-in, or null when all do.
+String? _idTokenRefusal(
+  Map<String, Object?>? claims, {
+  required String clientId,
+  required String nonce,
+}) {
+  if (claims == null) {
+    return 'unreadable';
+  }
+  if (!_googleIssuers.contains(claims['iss'])) {
+    return 'issuer';
+  }
+  // A string only: Google issues a single audience.
+  if (claims['aud'] != clientId) {
+    return 'audience';
+  }
+  if (claims.containsKey('azp') && claims['azp'] != clientId) {
+    return 'authorizedParty';
+  }
+  final Object? claimedNonce = claims['nonce'];
+  if (claimedNonce is! String || !constantTimeEquals(claimedNonce, nonce)) {
+    return 'nonce';
+  }
+  final Object? subject = claims['sub'];
+  if (subject is! String || subject.isEmpty) {
+    return 'subject';
+  }
+  return null;
 }

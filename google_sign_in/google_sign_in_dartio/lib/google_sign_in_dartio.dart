@@ -16,14 +16,6 @@ import 'package:secure_flow/crypto.dart'
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'src/id_token_validator.dart'
-    show
-        Checked,
-        DirectIdTokenClaims,
-        IdTokenExchangeMode,
-        IdTokenFailure,
-        ValidatedIdToken,
-        validateSignInIdToken;
 import 'src/sign_in_timeout.dart';
 
 part 'src/code_exchange_sign_in.dart';
