@@ -5,6 +5,9 @@
   each entity once. A file of schema 1, or of schema 2 whose tables or columns differ, is deleted and started empty;
   a locked file is refused and kept.
 - Requires the next firebase_data_connect_dart release (the entity cache's store interface).
+- Fixed: opening a file that another process or isolate kept locked for more than 250 ms (while it created the file
+  on a slow disk, for example) failed, and the `DataConnect` instance then had no cache for as long as it lived. An
+  open now waits up to 2 seconds, and blocks its isolate for that time. Reads and writes still wait 250 ms.
 
 ## 0.1.0
 

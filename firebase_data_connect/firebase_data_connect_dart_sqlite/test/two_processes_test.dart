@@ -56,6 +56,30 @@ List<String> _writeMany(
   return failures;
 }
 
+/// Holds the write lock of the file at [path] for [ms] milliseconds, and says so to [held] first.
+void _holdLock(String path, int ms, SendPort held) {
+  final sqlite.Database db = sqlite.sqlite3.open(path);
+  db.execute('BEGIN IMMEDIATE');
+  held.send(null);
+  sleep(Duration(milliseconds: ms));
+  db.execute('ROLLBACK');
+  // ignore: deprecated_member_use
+  db.dispose();
+}
+
+/// Holds the lock of the file at [path] in another isolate. Completes once it is held, with the
+/// end of the hold.
+Future<({Future<void> released})> _hold(String path, int ms) async {
+  final ReceivePort held = ReceivePort();
+  final Future<void> released = _holdInIsolate(path, ms, held.sendPort);
+  await Future.any(<Future<void>>[held.first, released]);
+  return (released: released);
+}
+
+// A function of its own: the closure sent to the isolate captures these arguments only.
+Future<void> _holdInIsolate(String path, int ms, SendPort held) =>
+    Isolate.run(() => _holdLock(path, ms, held));
+
 Future<void> _otherProcess(List<String> arguments) async {
   final ProcessResult result = await Process.run(
     Platform.resolvedExecutable,
@@ -120,6 +144,48 @@ void main() {
           fresh.dispose();
         }
       }
+    });
+  });
+
+  group('a file whose lock another isolate holds', () {
+    late String path;
+
+    CachePartition open() => sqliteCacheStore(
+      harness.directory,
+    ).open(scopeKey: keyOf('1'), userKey: null, maxSizeBytes: _mib);
+
+    setUp(() {
+      expect(_writeMany(harness.directory, null, 'aa', 1), isEmpty);
+      path = harness.pathOf(
+        harness.names().firstWhere((String name) => name.endsWith('.sqlite')),
+      );
+    });
+
+    test(
+      'for longer than a statement waits is opened, with its rows',
+      () async {
+        final Future<void> released = (await _hold(path, 700)).released;
+        final CachePartition partition = open();
+        addTearDown(partition.close);
+        expect(partition.read(_key('aa', 0))!.dataJson, '{"by":"aa","i":0}');
+        await released;
+      },
+    );
+
+    test('is not waited for that long by a write', () async {
+      final CachePartition partition = open();
+      addTearDown(partition.close);
+      final Future<void> released = (await _hold(path, 1500)).released;
+      final Stopwatch waited = Stopwatch()..start();
+      expect(
+        () => partition.write(
+          _key('bb', 0),
+          const CacheEntry(dataJson: '{}', fetchedAtMs: 1, writeId: 'bb'),
+        ),
+        throwsA(isA<CacheStoreException>()),
+      );
+      expect(waited.elapsedMilliseconds, lessThan(1200));
+      await released;
     });
   });
 
