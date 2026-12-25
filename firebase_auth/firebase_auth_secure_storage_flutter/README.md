@@ -160,12 +160,22 @@ secure store, read back and compared, and only then deleted from `migrateFrom` (
 with its last key). A key the secure store already has is read from there only. A sign-out (a write of null) deletes
 the key from `migrateFrom` too, so that a session the move never reached cannot come back at a later start.
 
+When `migrateFrom` cannot delete the key at a sign-out (a read-only directory), the sign-out still completes, and an
+entry in the secure store says that the key was signed out:
+`firebase_auth_secure_storage.signed-out:<SHA-256 of the storage key>`, with the value `signed-out`. It holds no
+secret, and it has no `/`, so it is never the key of a session. While it is there, a session that `migrateFrom` still
+holds is not moved back: the read returns null and tries the delete again. The entry is removed when that delete
+succeeds, never by a sign-in, and it is neither read nor written without `migrateFrom`. A move reads it once, before
+the session is written.
+
 | Failure | Result |
 | --- | --- |
 | The secure store fails (write or read-back) | `SecureAuthStorageException` is thrown; `migrateFrom` is unchanged, and the next read tries again |
 | The value read back differs | the copy in the secure store is deleted, `migrateFrom` is unchanged, `SecureAuthStorageMigrationException` is thrown (its `cleanupError` says if the delete failed) |
 | `migrateFrom` cannot be read | the read returns null (the user signs in again); `onMigrationIssue` gets `MigrationStep.readOld` |
 | `migrateFrom` cannot delete the key | the read returns the value; `onMigrationIssue` gets `MigrationStep.deleteOld`: a plaintext copy remains, and it is not retried |
+| `migrateFrom` cannot delete the key at a sign-out | the sign-out completes; `onMigrationIssue` gets `MigrationStep.deleteOld`, and the entry above keeps the copy from being moved back |
+| ... and the entry cannot be written either | the sign-out throws a `SecureAuthStorageException` for `delete`; the copy comes back as the session at the next start |
 | Nothing in either storage | null; nothing is written |
 
 The operations of one `SecureAuthStorage` run one at a time, so a move cannot overwrite a session written after it

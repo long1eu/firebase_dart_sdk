@@ -188,12 +188,22 @@ With `migrateFrom`, a read of a key that the secure store does not have moves it
 A sign-out (a write of null) deletes the key from `migrateFrom` too, so that a session the move never reached cannot
 come back at a later start. Nothing is read from a storage that was not passed.
 
+When `migrateFrom` cannot delete the key at a sign-out (a read-only directory), the sign-out still completes, and an
+entry in the secure store says that the key was signed out:
+`firebase_auth_secure_storage.signed-out:<SHA-256 of the storage key>`, with the value `signed-out`. It holds no
+secret, and it has no `/`, so it is never the key of a session. While it is there, a session that `migrateFrom` still
+holds is not moved back: the read returns null and tries the delete again. The entry is removed when that delete
+succeeds, never by a sign-in, and it is neither read nor written without `migrateFrom`. A move reads it once, before
+the session is written.
+
 | Failure | Result |
 | --- | --- |
 | the secure store fails during the move | the `SecureAuthStorageException` is thrown; `migrateFrom` is unchanged |
 | the value read back differs | the copy in the secure store is deleted, `migrateFrom` is unchanged, and a `SecureAuthStorageMigrationException` is thrown |
 | `migrateFrom` cannot be read | the read returns null (the user signs in again); `onMigrationIssue` gets `MigrationStep.readOld` |
 | `migrateFrom` cannot delete the key | the read returns the value; `onMigrationIssue` gets `MigrationStep.deleteOld` (a copy remains there) |
+| `migrateFrom` cannot delete the key at a sign-out | the sign-out completes; `onMigrationIssue` gets `MigrationStep.deleteOld`, and the entry above keeps the copy from being moved back |
+| ... and the entry cannot be written either | the sign-out throws a `SecureAuthStorageException` for `delete`; the copy comes back as the session at the next start |
 
 The operations of one instance run one at a time, in order, so a move cannot overwrite a session written after it
 started.

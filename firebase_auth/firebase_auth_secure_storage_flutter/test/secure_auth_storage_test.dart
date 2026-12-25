@@ -3,9 +3,11 @@
 // and errors come back as the PlatformExceptions the native plugins send.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:isolate' show RemoteError;
 
+import 'package:crypto/crypto.dart';
 import 'package:firebase_auth_providers_dart/firebase_auth_providers_dart.dart'
     show AuthStorage, InMemoryAuthStorage;
 import 'package:firebase_auth_secure_storage_flutter/firebase_auth_secure_storage_flutter.dart';
@@ -122,6 +124,15 @@ const String _key = 'firebase_auth_providers_dart:api-key:[DEFAULT]';
 const String _session = '{"version":2,"refreshToken":"r"}';
 // The default namespace under flutter_test, whose platform is Android.
 const String _stored = 'firebase_auth_secure_storage:sandbox/$_key';
+// The entry of a sign-out whose delete in the old storage failed.
+final String _signedOut =
+    'firebase_auth_secure_storage.signed-out:'
+    '${sha256.convert(utf8.encode(_stored))}';
+
+List<String?> _keysOf(FakeSecureStore store) => <String?>[
+  for (final MethodCall c in store.calls)
+    (c.arguments as Map<Object?, Object?>)['key'] as String?,
+];
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -937,7 +948,8 @@ void main() {
       expect(await s.read(_key), _session);
       expect(store.values, <String, String>{_stored: _session});
       expect(old.peek(_key), isNull);
-      expect(store.methods, <String>['read', 'write', 'read']);
+      expect(store.methods, <String>['read', 'read', 'write', 'read']);
+      expect(_keysOf(store), <String>[_stored, _signedOut, _stored, _stored]);
       expect(old.calls, <String>['read $_key', 'write $_key null']);
       expect(issues, isEmpty);
     });
@@ -1010,7 +1022,8 @@ void main() {
       var reads = 0;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(_channel, (MethodCall call) {
-            if (call.method == 'read' && ++reads == 2) {
+            // The session, the entry of a sign-out, the read-back.
+            if (call.method == 'read' && ++reads == 3) {
               throw PlatformException(code: 'x');
             }
             return store.handle(call);
@@ -1018,6 +1031,7 @@ void main() {
       final Object error = await _errorOf(s.read(_key));
       expect(error, isA<SecureAuthStorageException>());
       expect(old.peek(_key), _session);
+      expect(store.methods, <String>['read', 'read', 'write']);
     });
 
     test('the old storage cannot be read: null, reported', () async {
@@ -1073,6 +1087,183 @@ void main() {
       old.writeFailure = const FormatException('read-only');
       await storage(migrateFrom: old).write(_key, null);
       expect(issues.single.step, MigrationStep.deleteOld);
+    });
+
+    group('a sign-out whose old delete failed', () {
+      // The session moved, the old copy stayed, and the user signed out.
+      Future<RecordingStorage> signedOutWithACopyLeft() async {
+        final RecordingStorage old = RecordingStorage()..seed(_key, _session);
+        old.writeFailure = const FormatException('read-only');
+        final SecureAuthStorage s = storage(migrateFrom: old);
+        expect(await s.read(_key), _session);
+        await s.write(_key, null);
+        expect(old.peek(_key), _session);
+        issues.clear();
+        old.calls.clear();
+        store.calls.clear();
+        return old;
+      }
+
+      test('the next start does not move the old copy back', () async {
+        final RecordingStorage old = await signedOutWithACopyLeft();
+        expect(await storage(migrateFrom: old).read(_key), isNull);
+        expect(store.values.containsKey(_stored), isFalse);
+        expect(store.methods, <String>['read', 'read']);
+        expect(_keysOf(store), <String>[_stored, _signedOut]);
+        // The delete is tried again, and reported again.
+        expect(old.calls, <String>['read $_key', 'write $_key null']);
+        expect(issues.single.step, MigrationStep.deleteOld);
+        // And at every later start.
+        expect(await storage(migrateFrom: old).read(_key), isNull);
+        expect(store.values.containsKey(_stored), isFalse);
+      });
+
+      test('the entry: no slash, no secret, pinned', () async {
+        await signedOutWithACopyLeft();
+        expect(store.values, <String, String>{_signedOut: 'signed-out'});
+        expect(
+          _signedOut,
+          'firebase_auth_secure_storage.signed-out:'
+          'e47d86ae32a317a0a88c1f00f22b7c76f7b089685ecd813cd38cb76ea1460b3e',
+        );
+        expect(_signedOut, isNot(contains('/')));
+        expect(_signedOut, isNot(contains(_key)));
+      });
+
+      test('the entry is removed once the old delete has succeeded', () async {
+        final RecordingStorage old = await signedOutWithACopyLeft();
+        old.writeFailure = null;
+        expect(await storage(migrateFrom: old).read(_key), isNull);
+        expect(old.peek(_key), isNull);
+        expect(store.values, isEmpty);
+        expect(issues, isEmpty);
+        expect(store.methods, <String>['read', 'read', 'delete']);
+        expect(_keysOf(store), <String>[_stored, _signedOut, _signedOut]);
+      });
+
+      test('the entry that cannot be removed does not fail the read', () async {
+        final RecordingStorage old = await signedOutWithACopyLeft();
+        old.writeFailure = null;
+        store.failures['delete'] = PlatformException(code: 'x');
+        expect(await storage(migrateFrom: old).read(_key), isNull);
+        expect(old.peek(_key), isNull);
+      });
+
+      test('the entry cannot be read: thrown, nothing moved', () async {
+        final RecordingStorage old = await signedOutWithACopyLeft();
+        var reads = 0;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(_channel, (MethodCall call) {
+              if (call.method == 'read' && ++reads == 2) {
+                throw PlatformException(code: 'x');
+              }
+              return store.handle(call);
+            });
+        final Object error = await _errorOf(
+          storage(migrateFrom: old).read(_key),
+        );
+        expect((error as SecureAuthStorageException).operation, 'read');
+        expect(store.values.containsKey(_stored), isFalse);
+        expect(old.calls, <String>['read $_key']);
+      });
+
+      test('a sign-in does not remove the entry', () async {
+        final RecordingStorage old = await signedOutWithACopyLeft();
+        final SecureAuthStorage s = storage(migrateFrom: old);
+        await s.write(_key, 'new session');
+        expect(store.values[_signedOut], 'signed-out');
+        expect(await s.read(_key), 'new session');
+        expect(store.values[_signedOut], 'signed-out');
+        // A sign-out that stopped after the delete in the store (a crash):
+        // the entry of the first sign-out still holds the old copy back.
+        store.values.remove(_stored);
+        expect(await storage(migrateFrom: old).read(_key), isNull);
+        expect(store.values.containsKey(_stored), isFalse);
+      });
+
+      test('a sign-in and another sign-out: still signed out', () async {
+        final RecordingStorage old = await signedOutWithACopyLeft();
+        final SecureAuthStorage s = storage(migrateFrom: old);
+        await s.write(_key, 'new session');
+        await s.write(_key, null);
+        expect(store.values, <String, String>{_signedOut: 'signed-out'});
+        expect(await storage(migrateFrom: old).read(_key), isNull);
+      });
+
+      test('the entry cannot be written: the sign-out throws', () async {
+        final RecordingStorage old = RecordingStorage()..seed(_key, _session);
+        old.writeFailure = const FormatException('read-only');
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(_channel, (MethodCall call) {
+              if (call.method == 'write') {
+                throw PlatformException(code: 'x');
+              }
+              return store.handle(call);
+            });
+        final Object error = await _errorOf(
+          storage(migrateFrom: old).write(_key, null),
+        );
+        expect(error, isA<SecureAuthStorageException>());
+        expect((error as SecureAuthStorageException).operation, 'delete');
+        expect(error.isUnavailable, isFalse);
+        expect(issues.single.step, MigrationStep.deleteOld);
+      });
+
+      test('the store delete fails too: that error, entry written', () async {
+        final RecordingStorage old = RecordingStorage()..seed(_key, _session);
+        old.writeFailure = const FormatException('read-only');
+        store.values[_stored] = _session;
+        store.failures['delete'] = PlatformException(code: 'first');
+        final Object error = await _errorOf(
+          storage(migrateFrom: old).write(_key, null),
+        );
+        expect((error as SecureAuthStorageException).operation, 'delete');
+        expect(error.code, 'first');
+        expect(store.values[_signedOut], 'signed-out');
+      });
+
+      test('the store delete and the entry fail: the delete error', () async {
+        final RecordingStorage old = RecordingStorage();
+        old.writeFailure = const FormatException('read-only');
+        store.failures['delete'] = PlatformException(code: 'first');
+        store.failures['write'] = PlatformException(code: 'second');
+        final Object error = await _errorOf(
+          storage(migrateFrom: old).write(_key, null),
+        );
+        expect((error as SecureAuthStorageException).code, 'first');
+      });
+
+      test(
+        'no entry when the old delete works, or without migrateFrom',
+        () async {
+          final RecordingStorage old = RecordingStorage()..seed(_key, _session);
+          final SecureAuthStorage s = storage(migrateFrom: old);
+          expect(await s.read(_key), _session);
+          await s.write(_key, null);
+          expect(await s.read(_key), isNull);
+          expect(
+            _keysOf(store).where((String? key) => key == _signedOut),
+            hasLength(1),
+          );
+          expect(store.values, isEmpty);
+
+          store.calls.clear();
+          store.values[_signedOut] = 'signed-out';
+          final SecureAuthStorage plain = storage();
+          expect(await plain.read(_key), isNull);
+          await plain.write(_key, _session);
+          await plain.write(_key, null);
+          expect(_keysOf(store), <String>[_stored, _stored, _stored]);
+        },
+      );
+
+      test('each key has its own entry', () async {
+        final RecordingStorage old = await signedOutWithACopyLeft();
+        old.writeFailure = null;
+        old.seed('other', 'other session');
+        expect(await storage(migrateFrom: old).read('other'), 'other session');
+        expect(store.values[_signedOut], 'signed-out');
+      });
     });
 
     test('a write queued behind a move is not overwritten by it', () async {
