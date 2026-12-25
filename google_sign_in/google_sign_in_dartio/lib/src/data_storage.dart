@@ -98,22 +98,97 @@ class DataStorage {
   }
 
   /// Convenience method to update all fields persisted by this object
+  ///
+  /// It merges [result] into the stored values, whoever they belong to. The
+  /// plugin uses [saveSession], which knows the user of [result].
   void saveResult(Map<String, dynamic> result) {
-    refreshToken = result['refresh_token'] ?? refreshToken;
-    idToken = result['id_token'] ?? idToken;
-    accessToken = result['access_token'] ?? accessToken;
-    scopes = <String>{...scopes, ...result['scope'].split(' ')}.toList();
-    expiresAt = DateTime.now()
-        .add(Duration(seconds: int.parse('${result['expires_in']}')));
+    _saveSession(result, null, replace: false);
   }
+
+  /// Saves the token answer [result] together with [profile], the userinfo
+  /// answer that was fetched with the access token of [result].
+  ///
+  /// With [replace] nothing of the stored session survives: the tokens, the
+  /// scopes and the profile are those of [result] and [profile] only. That is
+  /// the rule for a sign-in as another user than the stored one. Without it
+  /// (the same user signed in again, or a refresh) a refresh token or an ID
+  /// token that [result] does not carry is kept and the scopes are merged.
+  ///
+  /// Everything is read and checked before the first write, so an answer that
+  /// cannot be used changes nothing.
+  void saveSession(
+    Map<String, dynamic> result,
+    Map<String, dynamic> profile, {
+    required bool replace,
+  }) {
+    _saveSession(result, profile, replace: replace);
+  }
+
+  void _saveSession(
+    Map<String, dynamic> result,
+    Map<String, dynamic>? profile, {
+    required bool replace,
+  }) {
+    final String? newRefreshToken = _tokenOrNull(result['refresh_token']);
+    final String? newIdToken = _tokenOrNull(result['id_token']);
+    final String? newAccessToken = _tokenOrNull(result['access_token']);
+    final Object? scope = result['scope'];
+    final List<String> newScopes = <String>{
+      if (!replace) ...scopes,
+      if (scope is String)
+        ...scope.split(' ').where((String value) => value.isNotEmpty),
+    }.toList();
+    final DateTime newExpiresAt = DateTime.now()
+        .add(Duration(seconds: int.parse('${result['expires_in']}')));
+    final Object? subject = profile?['sub'];
+    if (profile != null && (subject is! String || subject.isEmpty)) {
+      throw const FormatException('The userinfo answer has no user id.');
+    }
+
+    // The order matters when a write fails or the process ends in the middle.
+    // A stored session is usable through its expiry time or its refresh
+    // token. The expiry time goes first and comes back last, and before a
+    // value of another user is written, the refresh token and everything else
+    // of the old user is gone. What is found afterwards is then either a
+    // session that needs a new sign-in or the values of one user.
+    _setValue(_kExpirationAtKey, null);
+    if (replace) {
+      _setValue(_kRefreshTokenKey, null);
+      _setValue(_kIdTokenKey, null);
+      _setValue(_kAccessTokenKey, null);
+      _setValue(_kScopeKey, null);
+      _setValue(_kNameKey, null);
+      _setValue(_kEmailKey, null);
+      _setValue(_kPictureKey, null);
+    }
+    if (profile != null) {
+      saveUserProfile(profile);
+    }
+    if (newIdToken != null) {
+      idToken = newIdToken;
+    }
+    if (newAccessToken != null) {
+      accessToken = newAccessToken;
+    }
+    scopes = newScopes;
+    if (newRefreshToken != null) {
+      refreshToken = newRefreshToken;
+    }
+    expiresAt = newExpiresAt;
+  }
+
+  static String? _tokenOrNull(Object? value) =>
+      value is String && value.isNotEmpty ? value : null;
 
   /// Saves the fields of the userinfo endpoint's [result].
   void saveUserProfile(Map<String, dynamic> result) {
-    _setValue(_kIdKey, result['sub']);
-    _setValue(_kNameKey, result['name']);
-    _setValue(_kEmailKey, result['email']);
-    _setValue(_kPictureKey, result['picture']);
+    _setValue(_kIdKey, _stringOrNull(result['sub']));
+    _setValue(_kNameKey, _stringOrNull(result['name']));
+    _setValue(_kEmailKey, _stringOrNull(result['email']));
+    _setValue(_kPictureKey, _stringOrNull(result['picture']));
   }
+
+  static String? _stringOrNull(Object? value) => value is String ? value : null;
 
   /// Convenience method to clear all entries of this [_clientId].
   ///
@@ -138,13 +213,22 @@ class DataStorage {
     _store.clearAll();
   }
 
-  /// Retrieve information about this signed in user based on the id_token.
+  /// Retrieve information about this signed in user.
+  ///
+  /// Null when no token is stored or the profile (the id and the email of the
+  /// user) is not: a session without an ID token still has its user.
   platform.GoogleSignInUserData? get userData {
-    if (idToken != null) {
+    final String? id = this.id;
+    final String? email = _store.get(_getKey(_kEmailKey));
+    if (id == null || email == null) {
+      return null;
+    }
+
+    if (idToken != null || accessToken != null) {
       return platform.GoogleSignInUserData(
-        id: _store.get(_getKey(_kIdKey))!,
+        id: id,
         displayName: _store.get(_getKey(_kNameKey)),
-        email: _store.get(_getKey(_kEmailKey))!,
+        email: email,
         photoUrl: _store.get(_getKey(_kPictureKey)),
         idToken: idToken,
       );
