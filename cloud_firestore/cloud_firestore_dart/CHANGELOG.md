@@ -1,3 +1,19 @@
+## Unreleased
+
+- Security: a write, a batch, a listener or `waitForPendingWrites()` issued in an app's own auth listener, in the
+  turn of the auth event, no longer runs as the previous user. The client queued the change of user one or two
+  microtasks after the event, behind what a listener of `authStateChanges()`, `idTokenChanges()` or `userChanges()`
+  had already requested: online the write went out with the previous user's token (from nobody to a user, the
+  profile document of a first sign-in went out without one), or it stayed in the previous user's queue, to be sent
+  when that user signed in again, with a future that never completed. The same held for a request made while the
+  client was still initializing. The change is now queued inside the event of the auth provider
+  (`AuthTokenProvider.onTokenChanged`), as the JS, Android and iOS SDKs do, and during the initialization directly
+  behind it. What was requested before the event stays the earlier user's. Not covered: a listener of
+  `onTokenChanged` that was registered before the Firestore instance was first used runs before Firestore's own, and
+  what it requests inside the event is queued for the previous user (listen to `authStateChanges()` instead); and,
+  with the official `firebase_auth` plugin behind `cloud_firestore_dart_flutterfire`, a listener the plugin's event
+  reaches before the bridge (see that package).
+
 ## 0.4.4
 
 - Pipelines (breaking, preview): `WindowFunction.over` is removed, and `WindowFrame.range` takes `unit` as a
