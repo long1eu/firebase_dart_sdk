@@ -1,3 +1,32 @@
+## Unreleased
+
+- Security: a session could mix two Google accounts. The tokens of a sign-in were stored before
+  the profile was fetched, so a failed userinfo request left the new account's tokens next to the
+  profile of the account before, and the next `signIn` returned that pair. A token answer without a
+  refresh token or an ID token kept those of the account before, and its scopes were merged into
+  the new account's. Now the profile is fetched with the new access token first and nothing is
+  stored when the sign-in fails; a sign-in as another account replaces the stored tokens, scopes
+  and profile; a refresh that answers for another account ends the session; and the values are
+  written in an order that leaves one account's session, or none, when a write fails. A session
+  stored with the profile of one account and the ID token of another is dropped at `init`.
+- Security: `requestScopes` and the sign-in `getTokens` starts to recover no longer accept another
+  account chosen in the browser: nothing is stored, `requestScopes` returns `false` and `getTokens`
+  fails with `user_recoverable_auth`.
+- Security: a request to the local sign-in listener without the right `state` no longer ends the
+  sign-in. It is answered with a 400 and the listener keeps waiting; any page open in the browser
+  could send one. The first request with the right `state` ends the sign-in, also when it carries
+  an `error` or no code; a second one is refused.
+- Fix: the listener is closed on every way out, also after the timeout. With a fixed `port` the
+  sign-in after a timed-out one failed with "address already in use".
+- Security: without an `exchangeEndpoint`, the ID token the browser hands over is accepted only
+  when its `iss`, `aud`, `exp` and `nonce` claims match the sign-in (the nonce was sent but never
+  compared). The signature is still not verified.
+- Security: a failed code exchange, refresh or userinfo request no longer puts the body of the
+  answer into the exception or the page in the browser. The message carries the `error` code of a
+  400, 401 or 403 answer with an error JSON, or the status of the userinfo answer, and the page is
+  plain text, HTML-escaped.
+- `signIn` returns the user also when the token answer has no ID token (`idToken` is then null).
+
 ## 0.3.3
 
 - No change in the API. Requires secure_flow ^0.5.0.
