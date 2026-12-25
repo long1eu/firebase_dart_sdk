@@ -1,8 +1,9 @@
-## Unreleased
+## 0.3.3
 
 - Documentation: with `FlutterFireBridge.useAuthForAdapters()`, the README told apps to wait for
   `authStateChanges()` before a write that must belong to a new user. That is not enough (the plugin's auth-state
   event can come before the bridge has seen its ID-token event): `await FlutterFireBridge.waitForCurrentUser()`.
+- Requires `cloud_firestore_dart` 0.4.5, which has the fix for requests made in an auth listener.
 
 ## 0.3.2
 

@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.9
 
 - Security: with `migrateFrom`, a sign-out whose delete in the old storage failed (a session file in a read-only
   directory) is no longer undone at the next start. Before, the sign-out completed, the failure went only to

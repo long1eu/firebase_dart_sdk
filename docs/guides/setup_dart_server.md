@@ -10,9 +10,9 @@ Use another guide when the program is a Flutter app:
 
 ```yaml
 dependencies:
-  cloud_firestore_dart: ^0.3.4
-  firebase_app_dart: ^0.2.4
-  firebase_auth_providers_dart: ^0.4.4
+  cloud_firestore_dart: ^0.4.5
+  firebase_app_dart: ^0.3.1
+  firebase_auth_providers_dart: ^0.8.1
 ```
 
 or `dart pub add cloud_firestore_dart firebase_app_dart firebase_auth_providers_dart`. The third package holds the

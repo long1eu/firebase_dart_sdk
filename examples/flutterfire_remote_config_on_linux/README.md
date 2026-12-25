@@ -34,7 +34,7 @@ The app on Linux a few seconds after the template was changed on the server: the
 dependencies:
   firebase_core: ^5.1.0
   firebase_remote_config: ^7.1.0
-  firebase_remote_config_dart_platform: ^0.1.0   # registers itself on Linux
+  firebase_remote_config_dart_platform: ^0.2.4   # registers itself on Linux
 ```
 
 In this repository `pubspec.yaml` also takes the adapter and the packages under it from the source tree with

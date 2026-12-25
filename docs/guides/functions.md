@@ -15,7 +15,7 @@ tokens is not measured. Treat those parts as unverified.
 
 ```yaml
 dependencies:
-  firebase_app_dart: ^0.2.3
+  firebase_app_dart: ^0.3.1
   cloud_functions_dart: ^0.1.0
 ```
 

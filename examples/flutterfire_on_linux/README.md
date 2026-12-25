@@ -33,7 +33,7 @@ The app on Linux with the network switched off: three items were added while off
 ```yaml
 dependencies:
   cloud_firestore: ^7.1.0
-  cloud_firestore_dart_platform: ^0.1.4   # registers itself on Linux
+  cloud_firestore_dart_platform: ^0.3.3   # registers itself on Linux
   cloud_firestore_dart_sqlite: ^0.1.4     # only for the disk cache
   firebase_core: ^5.1.0
   path_provider: ^2.1.6                   # only for the disk cache directory

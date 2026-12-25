@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.6
 
 - Fixed: through a relay, a report that was still queued when another user signed in (the send delay, an outage, a
   restart with a store) went with the new user's ID token, so a relay that sets the user from the verified token

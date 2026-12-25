@@ -1,4 +1,4 @@
-## Unreleased
+## 0.8.1
 
 - Fixed: an error of an email and password request sent with a reCAPTCHA Enterprise token (a sign-in, a sign-up,
   an email action under a protected provider) lost its `serverResponse`, and every run of seven digits or more

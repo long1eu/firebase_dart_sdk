@@ -22,7 +22,7 @@ helpers, and a FlutterFire adapter. Live is planned for 0.2.0.
 ```yaml
 dependencies:
   firebase_ai_dart: ^0.1.0
-  firebase_app_dart: ^0.2.4
+  firebase_app_dart: ^0.3.1
 ```
 
 `firebase_ai_dart` also depends on `_firebase_transport_dart`, an internal package of this repository (the token

@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.5
 
 - Fixed: `ChatSession.sendMessageStream` stored a reply that was cut. A stream the server, or something in between,
   closed between two events ends without error; the chat stored the half answer and sent it back to the model with

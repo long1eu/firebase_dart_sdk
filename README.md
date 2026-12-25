@@ -63,7 +63,7 @@ dependencies:
   cloud_firestore: ^7.1.0
   cloud_firestore_dart_platform: ^0.3.0   # registers itself on Linux
   firebase_auth: ^7.1.0
-  firebase_auth_dart_platform: ^0.3.2
+  firebase_auth_dart_platform: ^0.6.1
 ```
 
 `firebase_core` has no Linux implementation either; the adapters install a small pure-Dart one when none is present.
