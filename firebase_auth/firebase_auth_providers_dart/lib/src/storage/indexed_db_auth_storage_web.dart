@@ -1264,6 +1264,15 @@ class _AbortedByBrowser implements Exception {
 /// decision was made later. [writeIf] (an update) is evaluated on the marked state when the key
 /// is marked, and is never moved to the marker when IndexedDB fails: it throws.
 ///
+/// **A marker that is lost.** Until its delete is done, a sign-out is recorded only by the marker,
+/// and an app that clears `localStorage` removes it. This object remembers the sessions that such
+/// a sign-out ended (the value it last saw in IndexedDB, and the copy), for as long as it lives:
+/// when it finds the key unmarked, it deletes the key from IndexedDB only while one of them is
+/// still there, and reads "signed out" until then. Anything else there is a newer sign-in, and
+/// stays. A page that closes before that, or that never read the session from IndexedDB, leaves
+/// it there, and the next load restores the user: clear `localStorage` before the sign-out, not
+/// after.
+///
 /// When `localStorage` cannot be read for a marked key, the read throws an
 /// [IndexedDbAuthStorageException] with [IndexedDbOperation.migrate] and changes nothing.
 ///
@@ -1363,6 +1372,12 @@ class BestWebAuthStorage implements ObservableAuthStorage {
   /// The marker of each key that this object set itself, or whose state it gave to a caller or
   /// announced to the listeners of [changes].
   final Map<String, String> _seenMarkers = <String, String>{};
+
+  /// What a sign-out whose delete failed left in IndexedDB, as far as this object knew: the
+  /// sessions it ended, by key. Its marker can be lost (the app clears `localStorage`); then
+  /// IndexedDB is deleted from only while it holds one of these. Kept until a settle has
+  /// succeeded. A set is replaced, never changed.
+  final Map<String, Set<String>> _signedOut = <String, Set<String>>{};
 
   /// The keys whose settle is under way, and the timers and waits of those that are tried again.
   final Set<String> _settling = <String>{};
@@ -1698,17 +1713,25 @@ class BestWebAuthStorage implements ObservableAuthStorage {
   /// set its marker before the look (it is read here), or makes its delete after this
   /// transaction (the delete lands last).
   ///
+  /// Not marked, and a sign-out of this object still owes its delete (the marker was lost): the
+  /// key is deleted when it holds a session that sign-out ended, and left alone when it holds
+  /// anything else, which is a newer sign-in.
+  ///
   /// Whether the key needs no further settle.
   Future<bool> _settle(String key) async {
     bool unreadable = false;
     bool superseded = false;
+    Set<String>? signedOut;
     await _indexedDb._settleStep(
       key,
       (String? existing) {
         unreadable = false;
+        signedOut = _signedOut[key];
         final String? marker = _markerValue(key);
         if (marker == null) {
-          return null;
+          return existing != null && (signedOut?.contains(existing) ?? false)
+              ? _Change(null)
+              : null;
         }
         final String? copy;
         try {
@@ -1736,7 +1759,31 @@ class BestWebAuthStorage implements ObservableAuthStorage {
       // Another tab marked the key during the transaction: its state is written next.
       _noticeMarker(key);
     }
-    return !unreadable && !superseded;
+    if (unreadable || superseded) {
+      return false;
+    }
+    if (!identical(_signedOut[key], signedOut)) {
+      // A sign-out failed after the look: once more.
+      return false;
+    }
+    _signedOut.remove(key);
+    return true;
+  }
+
+  /// Whether [value] is a session that a sign-out of this object ended and has yet to delete
+  /// from IndexedDB.
+  bool _endedBySignOut(String key, String? value) =>
+      value != null && (_signedOut[key]?.contains(value) ?? false);
+
+  /// This object writes [value]: it is not deleted for a sign-out made before.
+  void _keep(String key, String value) {
+    final Set<String>? signedOut = _signedOut[key];
+    if (signedOut != null && signedOut.contains(value)) {
+      _signedOut[key] = <String>{
+        for (final String ended in signedOut)
+          if (ended != value) ended,
+      };
+    }
   }
 
   // ---- With IndexedDB ----
@@ -1752,6 +1799,11 @@ class BestWebAuthStorage implements ObservableAuthStorage {
     if (_marked(key)) {
       // Marked during the read: a reader without a listener would not hear of it otherwise.
       return _readMarked(key);
+    }
+    if (_endedBySignOut(key, stored)) {
+      // The marker of that sign-out is gone, and its delete is still owed.
+      _settleSoon(key);
+      return null;
     }
     if (stored != null) {
       final String? copy = _readOld(key);
@@ -1785,6 +1837,11 @@ class BestWebAuthStorage implements ObservableAuthStorage {
   /// the delete in IndexedDB. From the marker on, every reader in every tab reads "signed out",
   /// whether IndexedDB answers or not, also when the page ends now.
   Future<void> _signOutIndexedDb(String key) async {
+    // What this sign-out ends, as far as this object knows.
+    final Set<String> ended = <String>{
+      if (_indexedDb._known[key] case final String known) known,
+      if (_readOld(key) case final String copy) copy,
+    };
     bool copyGone = true;
     try {
       _local.write(key, null);
@@ -1825,7 +1882,9 @@ class BestWebAuthStorage implements ObservableAuthStorage {
       return;
     }
     if (failure != null) {
-      // The marker is the record; IndexedDB is asked again later.
+      // The marker is the record; IndexedDB is asked again later. Should the marker be lost,
+      // the delete is still made while IndexedDB holds what was ended here.
+      _signedOut[key] = <String>{...?_signedOut[key], ...ended};
       _settleSoon(key);
       return;
     }
@@ -1840,6 +1899,7 @@ class BestWebAuthStorage implements ObservableAuthStorage {
 
   /// A write of a session.
   Future<void> _writeIndexedDb(String key, String value) async {
+    _keep(key, value);
     bool put = false;
     Object? failure;
     StackTrace? failedAt;
@@ -1891,9 +1951,18 @@ class BestWebAuthStorage implements ObservableAuthStorage {
     String value,
     bool Function(String? existing) replaces,
   ) async {
+    _keep(key, value);
+    // A session that a sign-out still has to delete counts as none.
+    final Set<String> ended = _signedOut[key] ?? const <String>{};
     // A failure is thrown: an update is never moved to the marker.
     final ({bool written, String? existing})? result = await _indexedDb
-        ._writeIfUnless(key, value, replaces, () => _marked(key));
+        ._writeIfUnless(
+          key,
+          value,
+          (String? existing) =>
+              replaces(ended.contains(existing) ? null : existing),
+          () => _marked(key),
+        );
     if (result == null || _marked(key)) {
       // Marked before, or while IndexedDB was asked: the marked state decides. When that is "not
       // written", the settle replaces what was just put.
@@ -1917,6 +1986,12 @@ class BestWebAuthStorage implements ObservableAuthStorage {
     }
     if (result.written && _readOld(key) != null) {
       _writeOld(key, value);
+    }
+    if (ended.contains(result.existing)) {
+      if (!result.written) {
+        _settleSoon(key);
+      }
+      return (written: result.written, existing: null);
     }
     return result;
   }

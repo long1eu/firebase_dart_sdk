@@ -12,6 +12,12 @@
     the session it held.
   - Only the directory of the file gets mode 0700 when this class creates it. The parents created on the way get
     the default mode of the process; the documentation said they got 0700 too.
+- Fixed: with `BestWebAuthStorage`, a `signOut()` made while IndexedDB did not answer was lost when the app then
+  cleared `localStorage` (the marker that recorded it went too): the session stayed in IndexedDB and the next load
+  restored the user. The page now remembers which session the sign-out ended, deletes it once IndexedDB answers,
+  and reads "signed out" until then. A session written after the sign-out, by this tab or another, is left alone.
+  Not covered: a page that closes right after `localStorage.clear()`, or that had never read the session from
+  IndexedDB. Clear `localStorage` before `signOut()`, not after.
 
 ## 0.8.0
 
