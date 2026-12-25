@@ -9,7 +9,6 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/auth/user.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/util/redact_tokens.dart';
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_app_dart/internal.dart';
-import 'package:rxdart/rxdart.dart';
 
 /// [FirebaseAuthCredentialsProvider] uses Firebase Auth via [FirebaseApp] to
 /// get an auth token.
@@ -23,8 +22,8 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
     this.authProvider, {
     this.tokenTimeout = defaultTokenTimeout,
   }) {
-    _onUserChange = BehaviorSubject<User>.seeded(
-      getUser(),
+    _published = getUser();
+    _userChanges = StreamController<User>.broadcast(
       // A listener that comes back after the last one left must get updates
       // again, so tracking restarts on listen.
       onListen: _subscribeToTokenChanges,
@@ -35,6 +34,11 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
       // there, before the app's own code runs (the JS, Android and iOS SDKs queue the change in their token
       // listener). With an asynchronous subject the switch was queued a microtask or two later, behind a write
       // that a listener of the app issued for the new user in the turn of the event.
+      //
+      // A plain controller, and the first user of a listener handed over in [onChange]: a seeded `BehaviorSubject`
+      // delivers its seed a microtask after the listener subscribed, and keeps every event that comes before that
+      // microtask behind it. A change in the step that created the client reached the client a microtask late, behind
+      // what the app requested after the event.
       sync: true,
     );
     // Like Java's addIdTokenListener: get notified of sign-in, sign-out and
@@ -59,7 +63,7 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
       _wasUnsubscribed = false;
       _tokenCounter++;
       scheduleMicrotask(() {
-        if (!_onUserChange.isClosed) {
+        if (!_userChanges.isClosed) {
           _publish(getUser());
         }
       });
@@ -83,9 +87,12 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
     pending?.complete();
   }
 
-  /// Stream that will receive credential changes (sign-in / sign-out, token
-  /// changes).
-  late final BehaviorSubject<User> _onUserChange;
+  /// The credential changes (sign-in / sign-out, token changes), delivered inside [_publish]. Without the first user
+  /// of a listener: see [onChange].
+  late final StreamController<User> _userChanges;
+
+  /// The user published last; at first the user the provider showed when this was created.
+  late User _published;
 
   StreamSubscription<AuthTokenChange>? _tokenSubscription;
   bool _wasUnsubscribed = false;
@@ -146,11 +153,12 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
     try {
       while (_toPublish.isNotEmpty) {
         final User next = _toPublish.removeAt(0);
-        if (_onUserChange.isClosed) {
+        if (_userChanges.isClosed) {
           continue;
         }
         try {
-          _onUserChange.add(next);
+          _published = next;
+          _userChanges.add(next);
         } catch (error, stackTrace) {
           // Not expected: what a listener throws goes to its zone, and what the error handler of that zone throws to
           // the zone around it. Should `add` throw all the same, the users still to publish are published (the client
@@ -188,7 +196,7 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
   /// A provider that names no user (a null uid throughout) is never compared.
   @override
   Future<String?> get token async {
-    final String? requestUid = _onUserChange.value.uid;
+    final String? requestUid = _published.uid;
     while (true) {
       final bool doForceRefresh = _forceRefresh;
       _forceRefresh = false;
@@ -236,11 +244,11 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
 
   /// Whether both the provider and the user last published still show the user [uid].
   bool _isUserOf(String? uid) =>
-      authProvider.uid == uid && _onUserChange.value.uid == uid;
+      authProvider.uid == uid && _published.uid == uid;
 
   /// Publishes the provider's user when it was not announced, then fails the request.
   Future<Never> _failForAnotherUser() async {
-    if (authProvider.uid != _onUserChange.value.uid) {
+    if (authProvider.uid != _published.uid) {
       await _publishUnannouncedUser();
     }
     Log.d(
@@ -292,7 +300,7 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
 
   void _publishCurrentUser() {
     final User user = getUser();
-    if (user != _onUserChange.value && !_onUserChange.isClosed) {
+    if (user != _published && !_userChanges.isClosed) {
       _tokenCounter++;
       _publish(user);
     }
@@ -318,6 +326,31 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
     return uid != null ? User(uid) : User.unauthenticated;
   }
 
+  /// A listener first gets the user published last when it subscribed, then every user published after that.
+  ///
+  /// The first user comes a microtask after the subscription, never inside `listen`, so the listener is set up when
+  /// it runs. A user that is published before that microtask (an auth event in the synchronous step that created
+  /// the client) is delivered inside its event like every other, with the first user right ahead of it: the client
+  /// still gets its first user once and first, and queues the change inside the event.
   @override
-  Stream<User> get onChange => _onUserChange;
+  Stream<User> get onChange =>
+      Stream<User>.multi((MultiStreamController<User> listener) {
+        final User first = _published;
+        bool firstDelivered = false;
+        void deliverFirst() {
+          if (!firstDelivered) {
+            firstDelivered = true;
+            listener.addSync(first);
+          }
+        }
+
+        final StreamSubscription<User> changes = _userChanges.stream.listen((
+          User user,
+        ) {
+          deliverFirst();
+          listener.addSync(user);
+        }, onDone: listener.closeSync);
+        listener.onCancel = changes.cancel;
+        scheduleMicrotask(deliverFirst);
+      }, isBroadcast: true);
 }

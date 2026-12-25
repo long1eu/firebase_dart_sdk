@@ -24,6 +24,11 @@
 - Fixed: an operation requested after a user change, in the same step as `terminate()`, fails with the usual
   "The client has already been terminated" instead of running as the previous user (the change itself is dropped
   by the termination).
+- Fixed: a change of users in the synchronous step in which the instance is first used (the app writes, the auth
+  provider announces another user, the app writes again, with nothing awaited in between) reached the client a
+  microtask late. What the app requested after the event in that step was queued ahead of the change and stored in
+  the previous user's queue, where it stayed unsent until that user came back. The credentials provider now
+  delivers such a change inside the event like every other, with the first user right ahead of it.
 
 ## 0.4.5
 
