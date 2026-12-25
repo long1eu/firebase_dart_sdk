@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:_firebase_transport_dart/_firebase_transport_dart.dart'
+    show isLoopbackHost;
 import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:googleapis_auth/googleapis_auth.dart' as gapi;
 import 'package:http/http.dart' as http;
@@ -93,11 +95,14 @@ class OAuthTokenProvider implements AuthTokenProvider {
   /// (a `Map`), or the content itself (a `String`).
   ///
   /// The key never leaves the process: it signs a short-lived assertion (RS256) that is exchanged for an access
-  /// token at Google's token endpoint ([tokenUri] replaces the endpoint, for tests). [scopes] defaults to
-  /// [datastoreScopes]. [httpClient] is used for the token requests and is not closed by the provider; without it
-  /// a client is created per request.
+  /// token at Google's token endpoint. [scopes] defaults to [datastoreScopes]. [httpClient] is used for the token
+  /// requests and is not closed by the provider; without it a client is created per request.
   ///
-  /// Throws an [ArgumentError] if [json] is not a service account key.
+  /// [tokenUri] replaces the endpoint, for tests: the assertion is sent to it, and its audience is always Google's
+  /// endpoint, so whoever receives it can exchange it there for an access token of the service account. It must
+  /// be an `https` URL, or an `http` URL of this machine (`localhost`, `127.0.0.1`, `[::1]`).
+  ///
+  /// Throws an [ArgumentError] if [json] is not a service account key or [tokenUri] is neither of the two.
   factory OAuthTokenProvider.serviceAccount(
     Object json, {
     List<String> scopes = datastoreScopes,
@@ -107,6 +112,16 @@ class OAuthTokenProvider implements AuthTokenProvider {
     Uri? tokenUri,
   }) {
     final Uri endpoint = tokenUri ?? googleTokenUri;
+    if (endpoint.host.isEmpty ||
+        !(endpoint.isScheme('https') ||
+            (endpoint.isScheme('http') && isLoopbackHost(endpoint.host)))) {
+      // The URL is not repeated: it may hold user info or a secret in its query.
+      throw ArgumentError(
+        'must be an https URL, or an http URL of a loopback host (localhost, 127.0.0.1, [::1]): the signed '
+            'assertion is sent to it',
+        'tokenUri',
+      );
+    }
     final gapi.ServiceAccountCredentials credentials;
     try {
       credentials = gapi.ServiceAccountCredentials.fromJson(json);
@@ -194,12 +209,9 @@ class OAuthTokenProvider implements AuthTokenProvider {
     if (response.statusCode == 200 &&
         body is Map<String, Object?> &&
         body['access_token'] is String) {
-      final Object? expiresIn = body['expires_in'];
       return OAuthAccessToken(
         body['access_token']! as String,
-        issuedAt.add(
-          Duration(seconds: expiresIn is num ? expiresIn.toInt() : 3600),
-        ),
+        issuedAt.add(_lifetime(body['expires_in'])),
       );
     }
     // For example {"error": "invalid_grant", "error_description": "Invalid JWT Signature."}.
@@ -215,6 +227,19 @@ class OAuthTokenProvider implements AuthTokenProvider {
       serverCode: error is String ? error : null,
       httpStatus: response.statusCode,
     );
+  }
+
+  /// The lifetime a token response gives in `expires_in`: its seconds when it is a number in (0, 24 h], and one
+  /// hour when it is missing, not a number, not finite (`1e999` decodes to infinity) or outside that range. The
+  /// same rule as the ID tokens of [FirebaseAuth].
+  static Duration _lifetime(Object? expiresIn) {
+    if (expiresIn is! num ||
+        !expiresIn.isFinite ||
+        expiresIn <= 0 ||
+        expiresIn > const Duration(hours: 24).inSeconds) {
+      return const Duration(hours: 1);
+    }
+    return Duration(seconds: expiresIn.toInt());
   }
 
   /// The scopes Firestore needs: `https://www.googleapis.com/auth/datastore`, the default of the factories.

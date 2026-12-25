@@ -285,6 +285,71 @@ void main() {
     }
   });
 
+  // A database URL may hold a password (user info) or a legacy database
+  // secret (`?auth=`), and so may what is pasted as the emulator host; errors
+  // reach logs. One case per error of `DatabaseTarget.resolve`.
+  group('no error repeats the URL or the emulator host', () {
+    const secret = 'hunter2-secret';
+
+    Matcher doesNotRepeat(String text) => isA<FirebaseDatabaseException>()
+        .having((e) => e.message, 'message', isNot(contains(text)))
+        .having((e) => '$e', 'toString()', isNot(contains(text)));
+
+    for (final url in [
+      'ftp://admin:$secret@my-db.firebaseio.com',
+      'https://admin:$secret@my-db.firebaseio.com /',
+      'https://admin:$secret@my-db.firebaseio.com/child',
+      'http://admin:$secret@localhost:9000',
+      'https://my-db.firebaseio.com?ns=&auth=$secret',
+      'https://admin:$secret@db.example.com',
+      'https://admin:$secret@my-db.firebaseio.com',
+      'https://my-db.firebaseio.com:8443?auth=$secret',
+      'https://$secret.example.com',
+    ]) {
+      test('the database URL ${show(url)}', () {
+        final service = DatabaseService(client: FakeHttp().client);
+        addTearDown(service.delete);
+        expect(
+          () => service.database(url: url),
+          throwsA(
+            allOf(
+              isDatabaseException(DatabaseErrorCode.invalidArgument, 'URL'),
+              doesNotRepeat(secret),
+            ),
+          ),
+        );
+      });
+    }
+
+    for (final host in [
+      'admin:$secret@localhost:9000',
+      'localhost:9000?auth=$secret',
+      '$secret:99999',
+    ]) {
+      test('the emulator host ${show(host)}', () {
+        final service = DatabaseService(
+          client: FakeHttp().client,
+          databaseURL: testDatabaseUrl,
+          emulatorHost: host,
+          emulatorHttpClient: FakeHttp().client,
+        );
+        addTearDown(service.delete);
+        expect(
+          service.database,
+          throwsA(
+            allOf(
+              isDatabaseException(
+                DatabaseErrorCode.invalidArgument,
+                'FIREBASE_DATABASE_EMULATOR_HOST',
+              ),
+              doesNotRepeat(secret),
+            ),
+          ),
+        );
+      });
+    }
+  });
+
   group('redirects of a production database', () {
     /// Runs one request whose first answer is a redirect to [location];
     /// returns the client and the outcome.

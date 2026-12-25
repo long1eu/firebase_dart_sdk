@@ -83,6 +83,10 @@ final class DatabaseTarget {
   /// [isRealtimeDatabaseUri], because the authenticated client sends the
   /// access token to it. Anything else is `invalid-argument`, before any
   /// request.
+  ///
+  /// No error repeats [url] or [emulatorHost]: either may hold a password
+  /// (user info) or a legacy database secret (`?auth=`), and error messages
+  /// reach logs. The same rule as the `EmulatorHost` of the client SDKs.
   factory DatabaseTarget.resolve(String? url, {String? emulatorHost}) {
     if (url == null || url.isEmpty) {
       throw FirebaseDatabaseException(
@@ -96,7 +100,9 @@ final class DatabaseTarget {
         uri.host.isEmpty) {
       throw FirebaseDatabaseException(
         DatabaseErrorCode.invalidArgument,
-        'Invalid Firebase Database URL: "$url".',
+        'Invalid Firebase Database URL (not repeated here, it may hold a '
+        'secret): it must be an http or https URL with a host, without '
+        'spaces, control characters or a backslash.',
       );
     }
     if (uri.path.isNotEmpty && uri.path != '/') {
@@ -114,8 +120,9 @@ final class DatabaseTarget {
       if (port == null || port < 1 || port > 65535) {
         throw FirebaseDatabaseException(
           DatabaseErrorCode.invalidArgument,
-          'Invalid FIREBASE_DATABASE_EMULATOR_HOST: "$emulatorHost". '
-          'It must follow format "host:port".',
+          'Invalid FIREBASE_DATABASE_EMULATOR_HOST (not repeated here, it '
+          'may hold a secret). It must follow format "host:port", with a '
+          'port from 1 to 65535.',
         );
       }
       return DatabaseTarget._(
@@ -128,8 +135,9 @@ final class DatabaseTarget {
       if (nsParameter == null || nsParameter.isEmpty) {
         throw FirebaseDatabaseException(
           DatabaseErrorCode.invalidArgument,
-          'Invalid Firebase Database URL: "$url". An emulator URL must name '
-          'its namespace with the "ns" query parameter.',
+          'Invalid Firebase Database URL (not repeated here, it may hold a '
+          'secret): an http URL, or one with an "ns" query parameter, is an '
+          'emulator URL and must name its namespace with a non-empty "ns".',
         );
       }
       return DatabaseTarget._(
@@ -141,8 +149,8 @@ final class DatabaseTarget {
     if (!isRealtimeDatabaseUri(uri)) {
       throw FirebaseDatabaseException(
         DatabaseErrorCode.invalidArgument,
-        'Invalid Firebase Database URL: "$url". It must be '
-        'https://<namespace>.firebaseio.com or '
+        'Invalid Firebase Database URL (not repeated here, it may hold a '
+        'secret). It must be https://<namespace>.firebaseio.com or '
         'https://<namespace>.<region>.firebasedatabase.app, with no user '
         'info and no port (the access token is sent to it).',
       );
@@ -189,7 +197,13 @@ class DatabaseHttpClient {
     required this.hasAuthOverride,
     required this.authOverride,
     this.requestTimeout = const Duration(seconds: 60),
+    this.maxResponseBytes = defaultMaxResponseBytes,
   });
+
+  /// 256 MiB: Realtime Database serves at most 256 MB in one response
+  /// (https://firebase.google.com/docs/database/usage/limits), so no read the
+  /// service answers is refused.
+  static const defaultMaxResponseBytes = 256 * 1024 * 1024;
 
   /// The authenticated client (production) or the plain client the emulator
   /// requests go through with `Authorization: Bearer owner`.
@@ -207,6 +221,10 @@ class DatabaseHttpClient {
   /// How long a request may make no progress (no response headers, then no
   /// body bytes) before it is aborted.
   final Duration requestTimeout;
+
+  /// The most bytes of one response body that [send] reads, and the most a
+  /// gzip body may inflate to; a larger one is `too-big`.
+  final int maxResponseBytes;
 
   /// The URL of `<path>.json` (or of [suffix] after the path) with [query].
   ///
@@ -259,9 +277,10 @@ class DatabaseHttpClient {
         headers: headers,
         abortTrigger: abort.future,
       ).timeout(requestTimeout);
-      final bytes = await ByteStream(
+      final bytes = await _readBounded(
         response.stream.timeout(requestTimeout),
-      ).toBytes();
+        onTooBig: abort.complete,
+      );
       return (
         status: response.statusCode,
         body: _decodeBody(bytes),
@@ -364,12 +383,56 @@ class DatabaseHttpClient {
         next.port == origin.port;
   }
 
+  /// The bytes of [body], at most [maxResponseBytes] of them. A longer body
+  /// is `too-big`: [onTooBig] aborts the request and the rest is not read.
+  Future<Uint8List> _readBounded(
+    Stream<List<int>> body, {
+    required void Function() onTooBig,
+  }) async {
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in body) {
+      if (chunk.length > maxResponseBytes - bytes.length) {
+        onTooBig();
+        throw _tooBig('is');
+      }
+      bytes.add(chunk);
+    }
+    return bytes.takeBytes();
+  }
+
+  FirebaseDatabaseException _tooBig(String verb) => FirebaseDatabaseException(
+    DatabaseErrorCode.tooBig,
+    'The response body $verb larger than $maxResponseBytes bytes and was '
+    'not read to the end. Read a smaller part of the data: a child path, '
+    'or a query with a limit or a range.',
+  );
+
+  /// [bytes] inflated, at most [maxResponseBytes] of them: a few kilobytes
+  /// of gzip can inflate to gigabytes. The input is fed in pieces and the
+  /// output counted as it is produced, so the inflation stops just past the
+  /// limit.
+  Uint8List _inflateBounded(List<int> bytes) {
+    final out = _BoundedBytesSink(maxResponseBytes);
+    final input = gzip.decoder.startChunkedConversion(out);
+    try {
+      const piece = 64 * 1024;
+      for (var start = 0; start < bytes.length; start += piece) {
+        final end = min(start + piece, bytes.length);
+        input.addSlice(bytes, start, end, false);
+      }
+      input.close();
+    } on _TooManyBytes {
+      throw _tooBig('inflates to');
+    }
+    return out.takeBytes();
+  }
+
   /// The body as text, inflating it when it is still gzip (a pooled HTTP/2
   /// client passes gzip bytes through; see Remote Config's `_decodeBody`).
   String _decodeBody(List<int> bytes) {
     final isGzip = bytes.length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b;
     try {
-      return utf8.decode(isGzip ? gzip.decode(bytes) : bytes);
+      return utf8.decode(isGzip ? _inflateBounded(bytes) : bytes);
     } on FormatException {
       throw FirebaseDatabaseException(
         DatabaseErrorCode.unknownError,
@@ -378,4 +441,28 @@ class DatabaseHttpClient {
       );
     }
   }
+}
+
+/// Thrown by [_BoundedBytesSink] past its limit.
+final class _TooManyBytes implements Exception {
+  const _TooManyBytes();
+}
+
+/// Collects bytes up to [_max]; one more throws [_TooManyBytes].
+final class _BoundedBytesSink extends ByteConversionSinkBase {
+  _BoundedBytesSink(this._max);
+
+  final int _max;
+  final _bytes = BytesBuilder(copy: false);
+
+  @override
+  void add(List<int> chunk) {
+    if (chunk.length > _max - _bytes.length) throw const _TooManyBytes();
+    _bytes.add(chunk);
+  }
+
+  @override
+  void close() {}
+
+  Uint8List takeBytes() => _bytes.takeBytes();
 }

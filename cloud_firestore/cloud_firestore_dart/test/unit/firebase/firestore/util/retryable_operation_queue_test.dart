@@ -39,6 +39,97 @@ void main() {
     expect(scheduler.getTask(TaskId.asyncQueueRetry), isNull);
   });
 
+  group('runOnQueue', () {
+    test('runs the operation in the place of its caller on the queue, ahead '
+        'of what was requested after the caller', () async {
+      final List<String> log = <String>[];
+      final Future<void> caller = serial.run<void>(() async {
+        await pumpEventQueue(times: 3);
+        await queue.runOnQueue(() async => log.add('retryable'));
+        log.add('caller done');
+      });
+      unawaited(serial.run<void>(() async => log.add('later')));
+      await caller;
+      await pumpEventQueue();
+      expect(log, <String>['retryable', 'caller done', 'later']);
+      expect(queue.hasPendingOperations, isFalse);
+    });
+
+    test('runs behind the operations that are pending, in order', () async {
+      final List<String> log = <String>[];
+      await serial.run<void>(() async {
+        // Their attempts are behind this operation on the queue.
+        unawaited(queue.enqueue(() async => log.add('a')));
+        unawaited(queue.enqueue(() async => log.add('b')));
+        await queue.runOnQueue(() async => log.add('c'));
+        log.add('caller done');
+      });
+      await pumpEventQueue();
+      expect(log, <String>['a', 'b', 'c', 'caller done']);
+      expect(queue.hasPendingOperations, isFalse);
+    });
+
+    test('waits behind an operation that fails with a recoverable error, and '
+        'is retried with it', () async {
+      bool failing = true;
+      final List<String> log = <String>[];
+      await queue.enqueue(() async {
+        log.add('a');
+        if (failing) {
+          throw TransientDatabaseException('busy');
+        }
+      });
+      await pumpEventQueue();
+      await serial.run<void>(() => queue.runOnQueue(() async => log.add('b')));
+      expect(log, isNot(contains('b')));
+      expect(queue.hasPendingOperations, isTrue);
+
+      failing = false;
+      await runRetry();
+      await pumpEventQueue();
+      expect(log.last, 'b');
+      expect(log.where((String e) => e == 'b'), hasLength(1));
+      expect(queue.hasPendingOperations, isFalse);
+    });
+
+    test('its own recoverable failure is retried; another error is thrown '
+        'to the caller', () async {
+      bool failing = true;
+      final List<String> log = <String>[];
+      await serial.run<void>(
+        () => queue.runOnQueue(() async {
+          log.add('a');
+          if (failing) {
+            throw TransientDatabaseException('busy');
+          }
+        }),
+      );
+      expect(queue.hasPendingOperations, isTrue);
+      failing = false;
+      await runRetry();
+      await pumpEventQueue();
+      expect(queue.hasPendingOperations, isFalse);
+      expect(log.length, greaterThan(1));
+
+      Object? thrown;
+      final SerialQueue other = SerialQueue();
+      final RetryableOperationQueue otherQueue = RetryableOperationQueue(
+        scheduler,
+        other,
+      );
+      addTearDown(otherQueue.stop);
+      await other.run<void>(() async {
+        try {
+          await otherQueue.runOnQueue(() async => throw StateError('no'));
+        } on Object catch (error) {
+          thrown = error;
+        }
+      });
+      expect(thrown, isStateError);
+      expect(otherQueue.hasPendingOperations, isFalse);
+    });
+  });
+
   test('retries a recoverable failure and keeps the order', () async {
     bool failing = true;
     final List<String> log = <String>[];

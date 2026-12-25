@@ -14,8 +14,9 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show IOException, gzip;
+import 'dart:io' show BytesBuilder, IOException, gzip;
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
 import 'package:http/http.dart';
@@ -135,6 +136,7 @@ class DatabaseService {
             hasAuthOverride: _hasAuthOverride,
             authOverride: _authOverride,
             requestTimeout: _streamTiming.requestTimeout,
+            maxResponseBytes: _streamTiming.maxResponseBytes,
           ),
         ),
       );

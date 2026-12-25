@@ -123,6 +123,7 @@ Nothing about the project is in the files; everything comes from the environment
 | `GOOGLE_APPLICATION_CREDENTIALS` | A service account key file, if you use one (see below). |
 | `TASKS_COLLECTION` | The collection (default `tasks`). |
 | `PORT` | The HTTP port (default `8000`; Cloud Run sets it). |
+| `HOST` | The address to listen on (default `127.0.0.1`, this machine only; every interface on Cloud Run, which sets `K_SERVICE`). In any other container set `0.0.0.0`. **The API has no sign-in**: whoever reaches this address can read and write. |
 
 ```sh
 unset FIRESTORE_EMULATOR_HOST
@@ -133,7 +134,7 @@ FIREBASE_PROJECT_ID=<your project> dart run bin/server.dart
 The requests carry Application Default Credentials (on Cloud Run, the service account of the
 service). **These credentials bypass Firestore security rules**: access is decided by IAM (the
 `Cloud Datastore User` role). Add your own authentication in front of the API before you expose
-it. Do not commit key files.
+it, that is, before you set `HOST` or deploy it. Do not commit key files.
 
 This program has been run against the emulator only, not against a real project. The
 credential path it uses is the one of `firebase_auth_providers_dart`, whose own status is in
@@ -147,7 +148,7 @@ no file in memory:
 | Route | What it does |
 | --- | --- |
 | `PUT /files/<path>` | Streams the request body into a resumable upload (`startStreamUpload`); the `Content-Type` header becomes the content type of the object. `201` with the path, size and content type; `411` without a `Content-Length`. |
-| `GET /files/<path>` | Streams the object to the response (`openRead`). `Range: bytes=a-b`, `bytes=a-` and `bytes=-n` give `206` with the matching `Content-Range`. `404` for a missing object. |
+| `GET /files/<path>` | Streams the object to the response (`openRead`). `Range: bytes=a-b`, `bytes=a-` and `bytes=-n` give `206` with the matching `Content-Range`. Sent as an attachment, so a browser saves it. `404` for a missing object. |
 | `DELETE /files/<path>` | Deletes it; `204`. |
 | `GET /healthz` | `ok` |
 
@@ -185,7 +186,8 @@ curl -X DELETE localhost:8001/files/demo/big.bin
 The environment is read by `lib/storage_from_env.dart`: `FIREBASE_STORAGE_EMULATOR_HOST` for the
 emulator (project `demo-test`, bucket `<project>.appspot.com`, or `STORAGE_BUCKET`), otherwise
 `FIREBASE_PROJECT_ID` and Application Default Credentials, which bypass the Storage security
-rules. Add authentication in front of the API before you expose it. Run against the emulator only.
+rules. `HOST` works as [above](#point-it-at-a-real-project), and this API has no sign-in either: add
+authentication in front of it before you set `HOST` or deploy it. Run against the emulator only.
 
 The test runs the API in-process against the Storage emulator and is skipped without it:
 

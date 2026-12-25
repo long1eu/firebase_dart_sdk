@@ -31,6 +31,11 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
       // Like Java's removeChangeListener: stop receiving auth changes once the
       // (only) listener is gone.
       onCancel: _unsubscribeFromTokenChanges,
+      // Synchronous: the client hears of a new user inside the event of the auth provider and queues the switch
+      // there, before the app's own code runs (the JS, Android and iOS SDKs queue the change in their token
+      // listener). With an asynchronous subject the switch was queued a microtask or two later, behind a write
+      // that a listener of the app issued for the new user in the turn of the event.
+      sync: true,
     );
     // Like Java's addIdTokenListener: get notified of sign-in, sign-out and
     // token changes from now on, even before somebody listens to [onChange].
@@ -55,7 +60,7 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
       _tokenCounter++;
       scheduleMicrotask(() {
         if (!_onUserChange.isClosed) {
-          _onUserChange.add(getUser());
+          _publish(getUser());
         }
       });
     }
@@ -111,9 +116,55 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
 
   /// The listener registered with FirebaseApp; used to stop receiving auth
   /// changes once changeListener is removed.
+  ///
+  /// The user is published on [onChange] before this returns: the provider's event and the client's switch are one
+  /// step. What remains outside of it is a listener of the provider's `onTokenChanged` that was registered before
+  /// this one: it runs first, and what it requests from Firestore inside the event is still queued for the earlier
+  /// user.
   void tokenObserver(AuthTokenChange tokenResult) {
     _tokenCounter++;
-    _onUserChange.add(getUser());
+    _publish(getUser());
+  }
+
+  /// The users to publish that were handed over while [_publish] was delivering one.
+  final List<User> _toPublish = <User>[];
+  bool _publishing = false;
+
+  /// Publishes [user] on [onChange]. The listeners run inside this call, since the subject is synchronous. A
+  /// listener that causes another publication (it signs out, or asks for a token while the provider shows another
+  /// user) does not fire the subject from inside its own event, which a synchronous broadcast controller refuses
+  /// with a `StateError`: that user is published when the event that is being delivered returns, in order and still
+  /// in the same synchronous run. What a listener throws goes to its zone, not to the caller.
+  void _publish(User user) {
+    _toPublish.add(user);
+    if (_publishing) {
+      return;
+    }
+    _publishing = true;
+    Object? failure;
+    StackTrace? failureStack;
+    try {
+      while (_toPublish.isNotEmpty) {
+        final User next = _toPublish.removeAt(0);
+        if (_onUserChange.isClosed) {
+          continue;
+        }
+        try {
+          _onUserChange.add(next);
+        } catch (error, stackTrace) {
+          // Not expected: what a listener throws goes to its zone, and what the error handler of that zone throws to
+          // the zone around it. Should `add` throw all the same, the users still to publish are published (the client
+          // must end on the last one), and the first such error is thrown once they are.
+          failure ??= error;
+          failureStack ??= stackTrace;
+        }
+      }
+    } finally {
+      _publishing = false;
+    }
+    if (failure != null) {
+      Error.throwWithStackTrace(failure, failureStack!);
+    }
   }
 
   /// Fetches the token for the request's user: the user last published on [onChange] at the moment this getter is
@@ -243,7 +294,7 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
     final User user = getUser();
     if (user != _onUserChange.value && !_onUserChange.isClosed) {
       _tokenCounter++;
-      _onUserChange.add(user);
+      _publish(user);
     }
   }
 

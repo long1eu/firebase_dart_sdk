@@ -17,9 +17,6 @@ Future<Map<String, dynamic>> _tokenSignIn({
   String? uid,
   int? port,
 }) async {
-  final Completer<Map<String, dynamic>> completer =
-      Completer<Map<String, dynamic>>();
-
   final String state = _generateSecureRandomString();
   final String nonce = _generateSecureRandomString();
   final String codeVerifier = _generateSecureRandomString();
@@ -29,20 +26,6 @@ Future<Map<String, dynamic>> _tokenSignIn({
   final InternetAddress address = InternetAddress.loopbackIPv4;
   final HttpServer server = await HttpServer.bind(address, port ?? 0);
   port = port ?? server.port;
-  server.listen((HttpRequest request) async {
-    final Uri uri = request.requestedUri;
-
-    if (uri.path == '/') {
-      return _sendData(request, _verifyFragmentHtml);
-    } else if (uri.path == '/response') {
-      await _validateTokenResponse(request, state)
-          .then(completer.complete)
-          .catchError(completer.completeError)
-          .whenComplete(server.close);
-    } else {
-      return _sendData(request, _imageData, 'image/png; base64');
-    }
-  });
 
   final Map<String, String> queryParameters = <String, String>{
     'client_id': clientId,
@@ -67,32 +50,94 @@ Future<Map<String, dynamic>> _tokenSignIn({
   final Uri authenticationUri =
       Uri.https('accounts.google.com', '/o/oauth2/v2/auth', queryParameters);
 
-  presenter(authenticationUri);
-  return completer.future.timeout(const Duration(minutes: 1));
+  return _awaitAuthResponse(
+    server: server,
+    state: state,
+    landingHtml: _verifyFragmentHtml,
+    timeout: signInTimeoutOverride ?? const Duration(minutes: 1),
+    present: () => presenter(authenticationUri),
+    accept: (Map<String, String> response) =>
+        _validateTokenResponse(response, clientId: clientId, nonce: nonce),
+  );
 }
 
-Future<Map<String, String>> _validateTokenResponse(
-    HttpRequest request, String state) async {
-  final Map<String, String> authResponse = request.requestedUri.queryParameters;
-  final String? returnedState = authResponse['state'];
-  final String? accessToken = authResponse['access_token'];
-  final String? idToken = authResponse['id_token'];
+/// The two values of `iss` in a Google ID token.
+const Set<String> _googleIssuers = <String>{
+  'https://accounts.google.com',
+  'accounts.google.com',
+};
 
-  String? message;
-  if (state != returnedState) {
-    message = 'Invalid response from server (state did not match).';
-  }
-  if (accessToken == null || accessToken.isEmpty) {
-    message = 'Invalid response from server (no accessToken transmitted).';
-  }
-  if (idToken == null || idToken.isEmpty) {
-    message = 'Invalid response from server (no idToken transmitted).';
+/// Checks the parameters the browser handed over: an access token and an ID
+/// token whose claims say it answers this sign-in.
+///
+/// Compared: `iss` (Google), `aud` and, when present, `azp` (this client),
+/// `nonce` (this sign-in) and a non-empty `sub`.
+///
+/// Not compared: `exp` and `iat`. The token arrives seconds after Google
+/// issued it, so a refusal could only come from a wrong clock on this
+/// machine, and it would lock such a user out. Without a signature check the
+/// times prove nothing either; the nonce is what ties the token to this
+/// sign-in. For the same reason the signature is **not** verified here: these
+/// checks reject a token of another sign-in or another app, not one that was
+/// made up by whoever saw the request.
+Future<Map<String, dynamic>> _validateTokenResponse(
+  Map<String, String> response, {
+  required String clientId,
+  required String nonce,
+}) async {
+  final String? error = response['error'];
+  final String? accessToken = response['access_token'];
+  final String? idToken = response['id_token'];
+
+  if (error != null) {
+    throw _SignInException(_authorizationErrorMessage(error));
+  } else if (accessToken == null || accessToken.isEmpty) {
+    throw const _SignInException(
+        'Invalid response from server (no accessToken transmitted).');
+  } else if (idToken == null || idToken.isEmpty) {
+    throw const _SignInException(
+        'Invalid response from server (no idToken transmitted).');
   }
 
-  if (message != null) {
-    return _sendErrorAndThrow(request, message);
-  } else {
-    await _sendData(request, _successHtml);
-    return authResponse;
+  final String? refusal = _idTokenRefusal(
+    unverifiedJwtClaims(idToken),
+    clientId: clientId,
+    nonce: nonce,
+  );
+  if (refusal != null) {
+    throw _SignInException(
+        'Invalid response from server (ID token refused: $refusal).');
   }
+
+  return response;
+}
+
+/// Which claim of [claims] does not match this sign-in, or null when all do.
+String? _idTokenRefusal(
+  Map<String, Object?>? claims, {
+  required String clientId,
+  required String nonce,
+}) {
+  if (claims == null) {
+    return 'unreadable';
+  }
+  if (!_googleIssuers.contains(claims['iss'])) {
+    return 'issuer';
+  }
+  // A string only: Google issues a single audience.
+  if (claims['aud'] != clientId) {
+    return 'audience';
+  }
+  if (claims.containsKey('azp') && claims['azp'] != clientId) {
+    return 'authorizedParty';
+  }
+  final Object? claimedNonce = claims['nonce'];
+  if (claimedNonce is! String || !constantTimeEquals(claimedNonce, nonce)) {
+    return 'nonce';
+  }
+  final Object? subject = claims['sub'];
+  if (subject is! String || subject.isEmpty) {
+    return 'subject';
+  }
+  return null;
 }

@@ -93,7 +93,26 @@ The package trusts the TLS connection to your endpoint and to Google. Do not ins
 not even for another host: it removes that check for the sign-in as well.
 
 Without an `exchangeEndpoint` the package gets the tokens straight from the browser, and the
-user signs in again when the access token expires.
+user signs in again when the access token expires. The package accepts the ID token of such a
+sign-in only when its `iss`, `aud` and `nonce` claims match the sign-in. It does not compare the
+token's times with the clock of the machine, which may be wrong, and it does not verify the
+signature of an ID token, with or without an `exchangeEndpoint`: a server that trusts the token
+must verify both.
+
+A failed sign-in or refresh reports a message the package wrote, with the `error` code of the
+answer at most; the body of an answer is never part of the exception or of the page shown in the
+browser.
+
+One stored session belongs to one Google account. A sign-in as another account replaces the
+stored tokens, scopes and profile; a refresh that answers for another account ends the session;
+and when the user picks another account in the browser during `requestScopes` or while
+`getTokens` recovers, nothing is stored (`requestScopes` returns `false`, `getTokens` fails with
+`user_recoverable_auth`).
+
+`signOut`, `disconnect` and a completed sign-in win over a request that is still running. A
+refresh or a sign-in that they overtake stores nothing and fails: `signIn`, `requestScopes` and
+`getTokens` with `failed_to_recover_auth`, `signInSilently` with `sign_in_failed`; `isSignedIn`
+answers for the session that is there afterwards.
 
 #### NOTE:
 If you use this only for FirebaseAuth you don't need the code exchange since the token must be valid only when you

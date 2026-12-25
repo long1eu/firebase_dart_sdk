@@ -151,8 +151,18 @@ provider, so pass the same `tokenProviderFor` to each of them, or to none: a pac
 application set up itself with its own token provider keeps it.
 
 The official plugin reports a new user a moment after `signInWith...()` completes. With `useAuthForAdapters`, when
-a write right after a sign-in must belong to the new user, wait for `authStateChanges()` to report that user first.
-`firebase_auth_dart_platform` has no such gap.
+a write right after a sign-in must belong to the new user, `await FlutterFireBridge.waitForCurrentUser()` first: it
+completes once Firestore works for the user `FirebaseAuth.currentUser` returns. Do the same at the start of a
+listener of the plugin's `authStateChanges()`, `idTokenChanges()` or `userChanges()` that writes for the user of the
+event. Waiting for `authStateChanges()` alone is not enough: the bridge follows `idTokenChanges()`, and the plugin's
+auth-state event can reach the app before its ID-token event reaches the bridge, so the write would still be queued
+for the previous user (or for nobody). `waitForCurrentUser()` throws a `StateError` until a Firestore or Storage
+request of the app has made the provider, and when the Realtime Database package was the first product used on the
+app.
+
+`firebase_auth_dart_platform` has no such gap: a sign-in completes after Firestore has queued the switch, and a
+write issued in a listener of `authStateChanges()`, `idTokenChanges()` or `userChanges()` belongs to the user of the
+event.
 
 The package does not depend on `firebase_auth`. A provider written by hand, for example the pure-Dart
 `FirebaseAuth` of [`firebase_auth_providers_dart`](https://pub.dev/packages/firebase_auth_providers_dart)

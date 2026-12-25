@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:firebase_storage_dart/firebase_storage_dart.dart';
 import 'package:server_shelf/file_api.dart';
+import 'package:server_shelf/listen_address.dart';
 import 'package:server_shelf/storage_from_env.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
@@ -17,10 +18,15 @@ Future<void> main() async {
     const Pipeline()
         .addMiddleware(logRequests())
         .addHandler(FileApi(storage).handler),
-    InternetAddress.anyIPv4,
+    listenAddress(),
     port,
   );
-  print('Listening on http://localhost:${server.port}');
+  final Uri url = Uri(
+    scheme: 'http',
+    host: server.address.address,
+    port: server.port,
+  );
+  print('Listening on $url');
 
   final Completer<void> stop = Completer<void>();
   void onSignal(ProcessSignal signal) {

@@ -9,11 +9,27 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cloud_functions/src/apple_serve.dart';
 import 'package:test/test.dart';
 
 const String marker = 'SECRET-MARKER-7f3a';
 
 void main() {
+  test('listens on loopback unless HOST or K_SERVICE says otherwise', () {
+    const Map<String, String> cloudRun = <String, String>{'K_SERVICE': 'relay'};
+    expect(relayAddress(<String, String>{}), InternetAddress.loopbackIPv4);
+    expect(
+      relayAddress(<String, String>{'HOST': '', 'K_SERVICE': ''}),
+      InternetAddress.loopbackIPv4,
+    );
+    expect(relayAddress(cloudRun), InternetAddress.anyIPv4);
+    expect(relayAddress(<String, String>{'HOST': '0.0.0.0'}), '0.0.0.0');
+    expect(
+      relayAddress(<String, String>{...cloudRun, 'HOST': '127.0.0.1'}),
+      '127.0.0.1',
+    );
+  });
+
   test('the server logs nothing but its start line', () async {
     final Process server = await Process.start(
       Platform.resolvedExecutable,
@@ -21,6 +37,9 @@ void main() {
       environment: <String, String>{
         'APPLE_SERVICES_ID': 'com.example.app.web',
         'PORT': '0',
+        // As if unset, whatever the machine has.
+        'HOST': '',
+        'K_SERVICE': '',
         // Forwards unchecked tokens, so that the request with the marker is answered with the
         // form page (the path that handles a token) without Apple's keys.
         'APPLE_RELAY_VERIFY_TOKENS': 'false',
@@ -108,6 +127,7 @@ void main() {
     }
     expect(out, hasLength(1), reason: out.join('\n'));
     expect(out.single, startsWith('apple_relay: port '));
+    expect(out.single, contains(', address 127.0.0.1, path /apple'));
     expect(err, isEmpty, reason: err.join('\n'));
     expect(<String>[...out, ...err].join('\n'), isNot(contains(marker)));
   });

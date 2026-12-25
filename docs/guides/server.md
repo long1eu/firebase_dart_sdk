@@ -345,7 +345,12 @@ as long as the outage. In a handler on the main library, put a timeout on awaite
 import 'dart:convert';
 import 'dart:io';
 
-final HttpServer server = await HttpServer.bind(InternetAddress.anyIPv4, 8080);
+// This handler has no sign-in: only this machine reaches it. Cloud Run (K_SERVICE) needs every interface.
+final bool cloudRun = Platform.environment.containsKey('K_SERVICE');
+final HttpServer server = await HttpServer.bind(
+  cloudRun ? InternetAddress.anyIPv4 : InternetAddress.loopbackIPv4,
+  8080,
+);
 await for (final HttpRequest request in server) {
   final String id = request.uri.pathSegments.isEmpty ? '' : request.uri.pathSegments.last;
   try {
@@ -417,6 +422,9 @@ COPY --from=build /src/worker /app/worker
 ENTRYPOINT ["/app/worker"]
 ```
 
+- **An HTTP server listens on every interface** (`0.0.0.0`) in a container; on loopback nothing
+  outside reaches it. `examples/server_shelf` does so on Cloud Run, and elsewhere with
+  `HOST=0.0.0.0`. Put authentication in front of it first.
 - **No key in the image.** Use the metadata server (the service account of the service or job)
   and pass the project and other settings as environment variables.
 - **SQLite only with a persistent cache.** With the memory cache the binary needs nothing

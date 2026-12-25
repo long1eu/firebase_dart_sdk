@@ -98,22 +98,118 @@ class DataStorage {
   }
 
   /// Convenience method to update all fields persisted by this object
+  ///
+  /// It merges [result] into the stored values, whoever they belong to. The
+  /// plugin uses [saveSession], which knows the user of [result].
   void saveResult(Map<String, dynamic> result) {
-    refreshToken = result['refresh_token'] ?? refreshToken;
-    idToken = result['id_token'] ?? idToken;
-    accessToken = result['access_token'] ?? accessToken;
-    scopes = <String>{...scopes, ...result['scope'].split(' ')}.toList();
-    expiresAt = DateTime.now()
-        .add(Duration(seconds: int.parse('${result['expires_in']}')));
+    _saveSession(result, null, replace: false);
   }
+
+  /// Saves the token answer [result] together with [profile], the userinfo
+  /// answer that was fetched with the access token of [result].
+  ///
+  /// With [replace] nothing of the stored session survives: the tokens, the
+  /// scopes and the profile are those of [result] and [profile] only. That is
+  /// the rule for a sign-in as another user than the stored one. Without it
+  /// (the same user signed in again, or a refresh) a refresh token or an ID
+  /// token that [result] does not carry is kept and the scopes are merged.
+  ///
+  /// Everything is read and checked before the first write, so an answer that
+  /// cannot be used changes nothing.
+  ///
+  /// [isCurrent] says whether the session this save belongs to is still the
+  /// one to write to. It is asked before and after every write, so that a
+  /// sign-out that arrives in the middle (from inside the store) is not
+  /// undone: the save stops, takes back the value it was writing and throws.
+  void saveSession(
+    Map<String, dynamic> result,
+    Map<String, dynamic> profile, {
+    required bool replace,
+    bool Function()? isCurrent,
+  }) {
+    _saveSession(result, profile, replace: replace, isCurrent: isCurrent);
+  }
+
+  void _saveSession(
+    Map<String, dynamic> result,
+    Map<String, dynamic>? profile, {
+    required bool replace,
+    bool Function()? isCurrent,
+  }) {
+    final String? newRefreshToken = _tokenOrNull(result['refresh_token']);
+    final String? newIdToken = _tokenOrNull(result['id_token']);
+    final String? newAccessToken = _tokenOrNull(result['access_token']);
+    final Object? scope = result['scope'];
+    final List<String> newScopes = <String>{
+      if (!replace) ...scopes,
+      if (scope is String)
+        ...scope.split(' ').where((String value) => value.isNotEmpty),
+    }.toList();
+    final DateTime newExpiresAt = DateTime.now()
+        .add(Duration(seconds: int.parse('${result['expires_in']}')));
+    final Object? subject = profile?['sub'];
+    if (profile != null && (subject is! String || subject.isEmpty)) {
+      throw const FormatException('The userinfo answer has no user id.');
+    }
+
+    // The order matters when a write fails or the process ends in the middle.
+    // A stored session is usable through its expiry time or its refresh
+    // token. The expiry time goes first and comes back last, and before a
+    // value of another user is written, the refresh token and everything else
+    // of the old user is gone. What is found afterwards is then either a
+    // session that needs a new sign-in or the values of one user.
+    void write(String key, String? value) {
+      if (isCurrent != null && !isCurrent()) {
+        throw const _SessionChangedException();
+      }
+      _setValue(key, value);
+      if (isCurrent != null && !isCurrent()) {
+        _setValue(key, null);
+        throw const _SessionChangedException();
+      }
+    }
+
+    write(_kExpirationAtKey, null);
+    if (replace) {
+      write(_kRefreshTokenKey, null);
+      write(_kIdTokenKey, null);
+      write(_kAccessTokenKey, null);
+      write(_kScopeKey, null);
+      write(_kNameKey, null);
+      write(_kEmailKey, null);
+      write(_kPictureKey, null);
+    }
+    if (profile != null) {
+      write(_kIdKey, _stringOrNull(profile['sub']));
+      write(_kNameKey, _stringOrNull(profile['name']));
+      write(_kEmailKey, _stringOrNull(profile['email']));
+      write(_kPictureKey, _stringOrNull(profile['picture']));
+    }
+    if (newIdToken != null) {
+      write(_kIdTokenKey, newIdToken);
+    }
+    if (newAccessToken != null) {
+      write(_kAccessTokenKey, newAccessToken);
+    }
+    write(_kScopeKey, newScopes.join(' '));
+    if (newRefreshToken != null) {
+      write(_kRefreshTokenKey, newRefreshToken);
+    }
+    write(_kExpirationAtKey, newExpiresAt.toIso8601String());
+  }
+
+  static String? _tokenOrNull(Object? value) =>
+      value is String && value.isNotEmpty ? value : null;
 
   /// Saves the fields of the userinfo endpoint's [result].
   void saveUserProfile(Map<String, dynamic> result) {
-    _setValue(_kIdKey, result['sub']);
-    _setValue(_kNameKey, result['name']);
-    _setValue(_kEmailKey, result['email']);
-    _setValue(_kPictureKey, result['picture']);
+    _setValue(_kIdKey, _stringOrNull(result['sub']));
+    _setValue(_kNameKey, _stringOrNull(result['name']));
+    _setValue(_kEmailKey, _stringOrNull(result['email']));
+    _setValue(_kPictureKey, _stringOrNull(result['picture']));
   }
+
+  static String? _stringOrNull(Object? value) => value is String ? value : null;
 
   /// Convenience method to clear all entries of this [_clientId].
   ///
@@ -138,13 +234,22 @@ class DataStorage {
     _store.clearAll();
   }
 
-  /// Retrieve information about this signed in user based on the id_token.
+  /// Retrieve information about this signed in user.
+  ///
+  /// Null when no token is stored or the profile (the id and the email of the
+  /// user) is not: a session without an ID token still has its user.
   platform.GoogleSignInUserData? get userData {
-    if (idToken != null) {
+    final String? id = this.id;
+    final String? email = _store.get(_getKey(_kEmailKey));
+    if (id == null || email == null) {
+      return null;
+    }
+
+    if (idToken != null || accessToken != null) {
       return platform.GoogleSignInUserData(
-        id: _store.get(_getKey(_kIdKey))!,
+        id: id,
         displayName: _store.get(_getKey(_kNameKey)),
-        email: _store.get(_getKey(_kEmailKey))!,
+        email: email,
         photoUrl: _store.get(_getKey(_kPictureKey)),
         idToken: idToken,
       );

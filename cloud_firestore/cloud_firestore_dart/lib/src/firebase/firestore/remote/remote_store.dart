@@ -401,6 +401,11 @@ class RemoteStore implements TargetMetadataProvider {
   Future<void> enqueueRetryable(Future<void> Function() operation) =>
       _retryableOperations.enqueue(operation);
 
+  /// [enqueueRetryable] for code that already runs on the queue: [operation] is tried in this call, behind the
+  /// retryable operations that are still waiting (see [RetryableOperationQueue.runOnQueue]).
+  Future<void> runRetryableOnQueue(Future<void> Function() operation) =>
+      _retryableOperations.runOnQueue(operation);
+
   /// The recovery of the JS SDK for a persistence that fails: takes the network offline and probes the persistence
   /// with [operation] (by default a read of the last remote snapshot version) with a backoff; the network comes back
   /// once [operation] succeeds. Rethrows [error] when it is not a recoverable persistence error.

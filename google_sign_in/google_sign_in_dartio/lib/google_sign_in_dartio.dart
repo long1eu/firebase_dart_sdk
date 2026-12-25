@@ -11,8 +11,12 @@ import 'package:flutter/widgets.dart';
 import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart'
     as platform;
 import 'package:http/http.dart';
+import 'package:secure_flow/crypto.dart'
+    show constantTimeEquals, unverifiedJwtClaims;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import 'src/sign_in_timeout.dart';
 
 part 'src/code_exchange_sign_in.dart';
 part 'src/common.dart';
@@ -100,6 +104,17 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
   String? _refreshToken;
   DateTime? _expiresAt;
 
+  /// Counts the times the session was ended or replaced: by [signOut],
+  /// [disconnect], [clearAuthCache], a dropped session and a completed
+  /// sign-in through the browser.
+  ///
+  /// A refresh, a sign-in or a profile request notes the value when it starts
+  /// and stores its answer only while the value is the same. A call that was
+  /// overtaken stores nothing and fails: [signIn], [requestScopes] and
+  /// [getTokens] with `failed_to_recover_auth`, [signInSilently] with
+  /// `sign_in_failed`; [isSignedIn] answers for the session that is there now.
+  int _sessionGeneration = 0;
+
   /// Used by the sign in flow to allow opening of a browser in a platform
   /// specific way.
   ///
@@ -128,6 +143,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
       _scopes = scopes;
     }
     _hostedDomain = hostedDomain;
+    _dropMixedSession();
     _initFromStore();
   }
 
@@ -141,7 +157,7 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
         return _storage.userData;
       } catch (e) {
         throw PlatformException(
-            code: _kSignInFailedError, message: e.toString());
+            code: _kSignInFailedError, message: _safeErrorMessage(e));
       }
     }
 
@@ -173,11 +189,22 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
       try {
         await _doTokenRefresh();
         return _tokenData!;
+      } on _SessionChangedException catch (e) {
+        // The session this call asked about is gone: no browser for it.
+        throw PlatformException(
+            code: _kFailedToRecoverAuthError, message: e.message);
       } catch (_) {}
     }
 
     if (shouldRecoverAuth ?? true) {
-      await _performSignIn(_scopes);
+      // The tokens are asked for the user of the session. Those of another
+      // account, chosen in the browser, are not an answer.
+      if (!await _performSignIn(_scopes, requiredSubject: _sessionSubject)) {
+        throw PlatformException(
+          code: _kUserRecoverableAuthError,
+          message: 'Another account was chosen in the browser.',
+        );
+      }
       return _tokenData!;
     } else {
       throw PlatformException(code: _kUserRecoverableAuthError);
@@ -186,13 +213,18 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
 
   @override
   Future<void> signOut() async {
+    _sessionGeneration++;
     _storage.clearAll();
     _initFromStore();
   }
 
   @override
   Future<void> disconnect() async {
+    // Counted before the first wait: what is in flight now must not store its
+    // answer while the token is being revoked either.
+    _sessionGeneration++;
     await _revokeToken();
+    _sessionGeneration++;
     _storage.clear();
     _initFromStore();
   }
@@ -205,6 +237,8 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
       try {
         await _doTokenRefresh();
         return _haveValidToken;
+      } on _SessionChangedException {
+        return _haveValidToken;
       } catch (_) {}
     }
 
@@ -213,7 +247,9 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
 
   @override
   Future<void> clearAuthCache({String? token}) async {
+    _sessionGeneration++;
     await _revokeToken();
+    _sessionGeneration++;
     _storage.clear();
     _initFromStore();
   }
@@ -228,7 +264,12 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
       return true;
     }
 
-    await _performSignIn(missingScopes);
+    // A grant of another account, chosen in the browser, says nothing about
+    // the scopes of this session: it is not saved.
+    if (!await _performSignIn(missingScopes,
+        requiredSubject: _sessionSubject)) {
+      return false;
+    }
 
     grantedScopes = _storage.scopes;
     return scopes.every((String scope) => grantedScopes.contains(scope));
@@ -247,28 +288,121 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
     }
   }
 
+  /// Fetches the profile of the stored access token, for a session that was
+  /// stored without one.
   Future<void> _fetchUserProfile() async {
-    if (_haveValidToken) {
-      final String token = _tokenData!.accessToken!;
-      final Response response = await get(
-        Uri.parse('https://openidconnect.googleapis.com/v1/userinfo'),
-        headers: <String, String>{
-          'Authorization': 'Bearer $token',
-        },
-      );
+    final String? token = _tokenData?.accessToken;
+    if (_haveValidToken && token != null) {
+      final int generation = _sessionGeneration;
+      final Map<String, dynamic> profile =
+          await _requestUserProfile(token, signOutIfUnauthorizedIn: generation);
+      _checkSession(generation);
 
-      if (response.statusCode > 300) {
-        if (response.statusCode == 401) {
-          await signOut();
-        }
+      final String? tokenSubject = _subjectOfIdToken(_storage.idToken);
+      if (tokenSubject != null && tokenSubject != profile['sub']) {
+        // The stored tokens are of two accounts.
+        _dropSession();
         throw PlatformException(
           code: _kFailedToRecoverAuthError,
-          message: response.body,
+          message: 'The stored session is not of one account; sign in again.',
         );
       }
 
-      final Map<String, dynamic> result = jsonDecode(response.body);
-      _storage.saveUserProfile(result);
+      try {
+        _storage.saveUserProfile(profile);
+      } finally {
+        _initFromStore();
+      }
+    }
+  }
+
+  /// Throws when the session was ended or replaced since [generation] was
+  /// noted. See [_sessionGeneration].
+  void _checkSession(int generation) {
+    if (generation != _sessionGeneration) {
+      throw PlatformException(
+        code: _kFailedToRecoverAuthError,
+        message: const _SessionChangedException().message,
+      );
+    }
+  }
+
+  /// Ends the stored session, keeping the user id as a hint.
+  void _dropSession() {
+    _sessionGeneration++;
+    try {
+      _storage.clear();
+    } finally {
+      _initFromStore();
+    }
+  }
+
+  /// The answer of Google's userinfo endpoint for [accessToken]: whose token
+  /// it is. Nothing is stored.
+  ///
+  /// The message of the exception names the status only, never the body.
+  ///
+  /// With [signOutIfUnauthorizedIn], a 401 signs out, but only while the
+  /// session is still that of this generation (see [_sessionGeneration]).
+  Future<Map<String, dynamic>> _requestUserProfile(
+    String accessToken, {
+    int? signOutIfUnauthorizedIn,
+  }) async {
+    final Response response = await get(
+      Uri.parse('https://openidconnect.googleapis.com/v1/userinfo'),
+      headers: <String, String>{
+        'Authorization': 'Bearer $accessToken',
+      },
+    );
+
+    if (response.statusCode != 200) {
+      if (response.statusCode == 401 &&
+          signOutIfUnauthorizedIn == _sessionGeneration) {
+        await signOut();
+      }
+      throw PlatformException(
+        code: _kFailedToRecoverAuthError,
+        message: 'The userinfo request failed (status ${response.statusCode}).',
+      );
+    }
+
+    Object? profile;
+    try {
+      profile = jsonDecode(response.body);
+    } on FormatException {
+      // The text of a FormatException quotes the body.
+      profile = null;
+    }
+    final Object? subject = profile is Map ? profile['sub'] : null;
+    if (profile is! Map || subject is! String || subject.isEmpty) {
+      throw PlatformException(
+        code: _kFailedToRecoverAuthError,
+        message: 'The userinfo answer has no user id.',
+      );
+    }
+    return Map<String, dynamic>.from(profile);
+  }
+
+  /// The `sub` claim of [idToken], read without verifying the token: enough
+  /// to notice that two values are of different accounts, never to trust one.
+  static String? _subjectOfIdToken(String? idToken) {
+    final Object? subject =
+        idToken == null ? null : unverifiedJwtClaims(idToken)?['sub'];
+    return subject is String && subject.isNotEmpty ? subject : null;
+  }
+
+  /// The user id of the stored session, or null when there is none (after a
+  /// sign-out or a disconnect the stored id is only a hint for the browser).
+  String? get _sessionSubject => _storage.userData?.id;
+
+  /// Drops a session that an earlier version stored with the profile of one
+  /// account and the ID token of another.
+  void _dropMixedSession() {
+    final String? id = _storage.id;
+    final String? tokenSubject = _subjectOfIdToken(_storage.idToken);
+    if (id != null && tokenSubject != null && id != tokenSubject) {
+      _sessionGeneration++;
+      _storage.clear();
     }
   }
 
@@ -276,7 +410,21 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
     return _expiresAt != null && DateTime.now().isBefore(_expiresAt!);
   }
 
-  Future<void> _performSignIn(List<String> scopes) async {
+  /// Signs in through the browser and stores the session.
+  ///
+  /// The profile is fetched with the new access token **before** anything is
+  /// stored: a sign-in that fails on the way changes nothing, and the tokens
+  /// are never stored next to the profile of another account. For the same
+  /// account as the stored one the answer is merged into the stored values;
+  /// for another account it replaces all of them.
+  ///
+  /// With a [requiredSubject], the tokens of another account are not stored
+  /// and the result is false.
+  Future<bool> _performSignIn(
+    List<String> scopes, {
+    String? requiredSubject,
+  }) async {
+    final int generation = _sessionGeneration;
     Future<Map<String, dynamic>> future;
     if (_exchangeEndpoint != null) {
       future = _codeExchangeSignIn(
@@ -299,22 +447,63 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
     }
 
     final Map<String, dynamic> result = await future.catchError(
-      (dynamic error, StackTrace s) {
+      (Object error, StackTrace s) {
         throw PlatformException(
           code: _kFailedToRecoverAuthError,
-          message: error.toString(),
+          message: _safeErrorMessage(error),
         );
       },
     );
 
-    _storage.saveResult(result);
-    _initFromStore();
-    await _fetchUserProfile();
+    final Object? accessToken = result['access_token'];
+    if (accessToken is! String || accessToken.isEmpty) {
+      throw PlatformException(
+        code: _kFailedToRecoverAuthError,
+        message: 'The sign-in returned no access token.',
+      );
+    }
+    final Map<String, dynamic> profile = await _requestUserProfile(accessToken);
+    final String subject = profile['sub'];
+    // A sign-out or another sign-in came first: this answer is not stored.
+    _checkSession(generation);
+
+    final Object? idToken = result['id_token'];
+    final String? tokenSubject =
+        _subjectOfIdToken(idToken is String ? idToken : null);
+    if (tokenSubject != null && tokenSubject != subject) {
+      throw PlatformException(
+        code: _kFailedToRecoverAuthError,
+        message: 'The ID token and the access token are of different accounts.',
+      );
+    }
+    if (requiredSubject != null && requiredSubject != subject) {
+      return false;
+    }
+
+    final String? storedTokenSubject = _subjectOfIdToken(_storage.idToken);
+    try {
+      _storage.saveSession(
+        result,
+        profile,
+        replace: _storage.id != subject ||
+            (storedTokenSubject != null && storedTokenSubject != subject),
+        isCurrent: () => generation == _sessionGeneration,
+      );
+    } on _SessionChangedException catch (e) {
+      throw PlatformException(
+          code: _kFailedToRecoverAuthError, message: e.message);
+    } finally {
+      // Also when a write failed: the memory follows the store.
+      _initFromStore();
+    }
+    _sessionGeneration++;
+    return true;
   }
 
   Future<void> _doTokenRefresh() async {
     assert(_exchangeEndpoint != null);
     assert(_refreshToken != null);
+    final int generation = _sessionGeneration;
 
     final Response response = await post(
       Uri.parse(_exchangeEndpoint!),
@@ -323,16 +512,51 @@ class GoogleSignInDart extends platform.GoogleSignInPlatform {
         'clientId': _clientId,
       }),
     );
-    if (response.statusCode == 200) {
-      final Map<String, dynamic> result =
-          Map<String, dynamic>.from(jsonDecode(response.body));
+    // The answer is for the session the refresh started from. After a
+    // sign-out or a sign-in in the meantime it is not stored, and it is no
+    // reason to end the session that is there now.
+    if (generation != _sessionGeneration) {
+      throw const _SessionChangedException();
+    }
+    final Map<String, dynamic> result =
+        _tokenAnswer(response, 'The token refresh');
 
-      _storage.saveResult(result);
+    final Object? accessToken = result['access_token'];
+    if (accessToken is! String || accessToken.isEmpty) {
+      throw const _SignInException(
+          'The token refresh returned no access token.');
+    }
+    final Map<String, dynamic> profile = await _requestUserProfile(accessToken,
+        signOutIfUnauthorizedIn: generation);
+    final String subject = profile['sub'];
+    if (generation != _sessionGeneration) {
+      throw const _SessionChangedException();
+    }
+
+    // A refresh continues the stored session. An answer for another account
+    // is never merged into it: the session is dropped instead.
+    final Object? idToken = result['id_token'];
+    final String? tokenSubject =
+        _subjectOfIdToken(idToken is String ? idToken : null);
+    final String? storedSubject =
+        _storage.id ?? _subjectOfIdToken(_storage.idToken);
+    if ((storedSubject != null && storedSubject != subject) ||
+        (tokenSubject != null && tokenSubject != subject)) {
+      _dropSession();
+      throw const _SignInException(
+          'The refresh token is of another account; sign in again.');
+    }
+
+    try {
+      _storage.saveSession(
+        result,
+        profile,
+        replace: false,
+        isCurrent: () => generation == _sessionGeneration,
+      );
+    } finally {
+      // Also when a write failed: the memory follows the store.
       _initFromStore();
-      await _fetchUserProfile();
-    } else {
-      // ignore: only_throw_errors
-      throw response.body;
     }
   }
 

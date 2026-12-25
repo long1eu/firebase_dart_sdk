@@ -233,32 +233,21 @@ class FirestoreClient implements RemoteStoreCallback {
 
     final Completer<User> firstUser = Completer<User>();
     bool initialized = false;
-    // Completes once the client is fully initialized. Credential changes that
-    // arrive earlier are queued behind it (the Android SDK gets this for free
-    // because the change handler runs on the worker queue).
-    final Completer<void> initDone = Completer<void>();
 
-    client
-        .onCredentialChangeSubscription = credentialsProvider.onChange.listen((
-      User user,
-    ) {
-      if (initialized == false) {
-        initialized = true;
-        hardAssert(!firstUser.isCompleted, 'Already fulfilled first user task');
-        firstUser.complete(user);
-      } else {
-        // Wait for the initialization outside of the queue: the initialization itself runs on the queue. The change
-        // is a retryable operation that queues itself (as the JS credential providers call `enqueueRetryable`).
-        initDone.future.then<void>((_) {
-          if (client._isShutdown) {
-            return;
-          }
-          Log.d(logTag, 'Credential changed. Current user: ${user.uid}');
-          // An error of the change that is not recoverable fails the queue, which reports it.
-          client.syncEngine.handleCredentialChange(user).ignore();
-        });
-      }
-    });
+    client.onCredentialChangeSubscription = credentialsProvider.onChange.listen(
+      (User user) {
+        if (initialized == false) {
+          initialized = true;
+          hardAssert(
+            !firstUser.isCompleted,
+            'Already fulfilled first user task',
+          );
+          firstUser.complete(user);
+        } else {
+          client._queueCredentialChange(user);
+        }
+      },
+    );
 
     // The first task of the queue: every operation is queued behind it. An initialization that fails is an expected
     // error (a cache that can not be opened): the task settles [_initialized] itself.
@@ -312,7 +301,7 @@ class FirestoreClient implements RemoteStoreCallback {
       }
     });
     client._initialized.then<void>(
-      (_) => initDone.complete(),
+      (_) {},
       onError: (Object error, StackTrace stackTrace) {
         client._initError = error;
         client._initStackTrace = stackTrace;
@@ -320,6 +309,54 @@ class FirestoreClient implements RemoteStoreCallback {
       },
     );
     return client;
+  }
+
+  /// Takes the place of the change to [user] on the queue, in this call: the caller is the listener of the credentials
+  /// provider, which runs inside the event of the auth provider (see `FirebaseAuthCredentialsProvider`). So what the
+  /// app requested before the event runs as the earlier user, and what it requests after it, even in the same turn
+  /// (a write in its own auth listener), runs as [user]. The JS, Android and iOS SDKs queue the change in their token
+  /// listener in the same way.
+  ///
+  /// **One order for all changes.** Every change, before and after the initialization, is a task of the queue that
+  /// is queued here, and joins the retryable operations only when its turn comes
+  /// (`RetryableOperationQueue.runOnQueue`). So:
+  /// - the changes are applied in the order they were announced: their tasks run in that order, and each is added
+  ///   behind the earlier ones that are still waiting for the persistence;
+  /// - a change is never applied before its turn. A retryable operation that is on the list is run by whichever
+  ///   attempt comes first, also one that was queued for another operation or by a retry timer. A change that was put
+  ///   on the list when it was announced could so be applied ahead of a write that was requested before it;
+  /// - after the last change the engine works for the user the provider shows.
+  ///
+  /// The change is a retryable operation (the JS credential providers call `enqueueRetryable`): it is retried while
+  /// the persistence fails, and the changes that follow it wait for it. An error that is not recoverable fails the
+  /// queue, which reports it.
+  ///
+  /// While the client initializes the task waits behind the initialization (the first task of the queue). After an
+  /// initialization that failed it does nothing, and neither does a change that comes, or whose turn comes, after
+  /// [shutdown] was called.
+  void _queueCredentialChange(User user) {
+    if (_isShutdown) {
+      return;
+    }
+    Future<void> change() async {
+      if (_isShutdown) {
+        return;
+      }
+      Log.d(logTag, 'Credential changed. Current user: ${user.uid}');
+      await syncEngine.switchUserOnQueue(user);
+    }
+
+    _queue.run<void>(() async {
+      try {
+        await _initialized;
+      } catch (_) {
+        return;
+      }
+      if (_isShutdown) {
+        return;
+      }
+      await remoteStore.runRetryableOnQueue(change);
+    }).ignore();
   }
 
   /// PORTING NOTE: the Android SDK runs every client operation, and every callback of the remote store, on a single

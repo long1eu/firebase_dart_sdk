@@ -614,7 +614,7 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
   `permissions: contents: read` (the path filter adds `pull-requests: read`; the signed macOS job has `contents: read`
   and `id-token: write` only), and no workflow uses a secret. Two composite actions do the common setup:
   `.github/actions/dart` (the Dart SDK and a cache of `~/.pub-cache` keyed on the SDK and every
-  `pubspec.yaml`/`pubspec.lock`) and `.github/actions/emulators` (Java 21, Node 22, the Firebase CLI, and the Firestore
+  `pubspec.yaml`/`pubspec.lock`; not used by `publish.yml`, which restores no cache) and `.github/actions/emulators` (Java 21, Node 22, the Firebase CLI, and the Firestore
   emulator JAR cached per version of the CLI). Validate changes with
   `docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7` (`.github/actionlint.yaml` declares the runner
   label).
@@ -833,9 +833,12 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     VM and browser tests of `firebase_auth_providers_dart`, and
     `test/integration_auth`). Each job uploads its logs when it fails.
   - `workflows/publish.yml`, on a tag `<package>-v<version>`: publishes that one package to pub.dev. The job `check`
-    (whole history and tags, no environment, no token) runs `dart tool/release_plan/bin/release_plan.dart --check-tag
+    (whole history and tags, no environment, no token) first fails a tag whose commit is not on `origin/main` (the
+    round only tags commits of main), then runs `dart tool/release_plan/bin/release_plan.dart --check-tag
     <tag>` and fails a tag whose version is not the pubspec version or whose package has nothing to release since its
-    version on pub.dev. Only then does the job `publish` start: in the `pub.dev` environment, which only `*-v*` tags
+    version on pub.dev. Neither job uses `.github/actions/dart`: they call `dart-lang/setup-dart` directly, with
+    `cache: false` (the action caches the Dart SDK by default), and restore no cache, because a cache can be saved by any job of `ci.yml` on main and the publish job holds the token; no
+    checkout keeps the job's GitHub credentials (`persist-credentials: false`, in `release.yml` too). Only then does the job `publish` start: in the `pub.dev` environment, which only `*-v*` tags
     can use and which asks for no approval (pushing the tag is the gate: only admins may, see "Owner setup, once" under
     `release_round.dart`), it checks the version and the `## <version>` heading again, runs the dry run and publishes
     with the OpenID Connect token that pub.dev trusts (no stored secret).
@@ -866,8 +869,9 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     installation against a real GA4 web data stream (input `measurement_id`, the public `G-…` id; `installs`, 1 to 10),
     over the experimental gtag transport. No secrets. Each run's `report<i>.json` must say every request was accepted;
     the step summary lists the run ids to look for in GA4 Realtime and DebugView (the example's README, "Verification").
-  - `dependabot.yml`: weekly updates, one grouped pull request for the pub dependencies of the three packages and one
-    for the GitHub Actions (the workflows and the two composite actions).
+  - `dependabot.yml`: weekly updates, one grouped pull request for the pub dependencies of the three packages and two
+    for the GitHub Actions (the workflows and the two composite actions): `google-github-actions/auth` and
+    `subosito/flutter-action`, which run next to a credential, in a group of their own, and the rest together.
 - Chaos tests: `test/integration/firebase/firestore/chaos/` in `cloud_firestore/cloud_firestore_dart` puts a test-only
   TCP proxy (`test/util/chaos_proxy.dart`) between a client and the emulator and cuts, stalls or delays the connection.
   They run with the integration suite (emulator only). The randomized soak test is short by default:

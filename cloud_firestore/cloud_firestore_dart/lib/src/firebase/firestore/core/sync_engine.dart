@@ -1380,6 +1380,10 @@ class SyncEngine implements RemoteStoreCallback, SharedClientStateSyncer {
     );
   }
 
+  /// One attempt of [handleCredentialChange], for a caller that runs on the queue and sees to the retry itself.
+  Future<void> switchUserOnQueue(User user) =>
+      _remoteStore.handleCredentialChange(() => _switchUser(user));
+
   Future<void> _switchUser(User user) async {
     final bool userChanged = _currentUser != user;
 
