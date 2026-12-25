@@ -55,6 +55,12 @@ await FlutterFireBridge.waitForCurrentUser();
 await firestore.doc('users/${FirebaseAuth.instance.currentUser!.uid}').set(data);
 ```
 
+Do the same at the start of your own listener of the plugin's `authStateChanges()`,
+`idTokenChanges()` or `userChanges()` when it writes for the user of the event: the bridge follows
+`idTokenChanges()` only, and the event can reach your listener before it reaches the bridge (the
+plugin's auth-state event before its ID-token event, or a listener registered before the bridge).
+Waiting for `authStateChanges()` alone does not make the write the new user's.
+
 ## Wiring by hand
 
 ```dart

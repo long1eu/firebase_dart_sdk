@@ -1,3 +1,11 @@
+## Unreleased
+
+- Documentation: a write issued in a listener of the plugin's `authStateChanges()`, `idTokenChanges()` or
+  `userChanges()` can still be queued for the previous user, when the event reaches the listener before the
+  plugin's `idTokenChanges()` event reaches the provider (the auth-state event came first, or the listener was
+  registered before the provider). `await FlutterFireBridge.waitForCurrentUser()` at the start of such a listener;
+  waiting for `authStateChanges()` is not enough. No change of behaviour in this package.
+
 ## 0.2.0
 
 - **Breaking, security:** a `FlutterFireAuthTokenProvider` made for a `FirebaseAuth` has the identity of its app,

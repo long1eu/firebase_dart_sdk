@@ -72,7 +72,10 @@ class FlutterFireAuthProviderClosedError extends StateError {
 /// Until that event, Firestore still works for the previous user (or for nobody). [getAccessToken] does not hand
 /// out the token of the new user in that gap: it waits for the event, which switches Firestore first. A write
 /// that you issue right after `await signIn...()` is still recorded for the previous user; call
-/// [waitForCurrentUser] first.
+/// [waitForCurrentUser] first. So is one issued in a listener of the plugin's `authStateChanges()`,
+/// `idTokenChanges()` or `userChanges()` that runs before the `idTokenChanges()` event has reached this provider
+/// (the plugin's auth-state event came first, or the listener was registered before the provider was made): the
+/// provider listens to `idTokenChanges()` only. Call [waitForCurrentUser] at the start of such a listener.
 ///
 /// **When the source ends.** The provider lives as long as its source. When `idTokenChanges()` ends, it is
 /// closed for good ([isClosed]): [uid] is null, [onTokenChanged] emits a sign-out and ends, and

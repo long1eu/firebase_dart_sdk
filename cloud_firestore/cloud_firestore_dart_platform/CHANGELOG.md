@@ -1,3 +1,9 @@
+## Unreleased
+
+- Documentation: with `FlutterFireBridge.useAuthForAdapters()`, the README told apps to wait for
+  `authStateChanges()` before a write that must belong to a new user. That is not enough (the plugin's auth-state
+  event can come before the bridge has seen its ID-token event): `await FlutterFireBridge.waitForCurrentUser()`.
+
 ## 0.3.2
 
 - Security: two FlutterFire apps whose names differ only in leading or trailing white space ("x" and " x") are

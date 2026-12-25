@@ -131,7 +131,14 @@ sequenceDiagram
   new identity (a listener the new user may not read fails with `permission-denied`), and the
   writes a user made while offline stay in the queue of that user until that user is signed in
   again. `signIn...()` and `signOut()` complete after Firestore has heard about the change, so a
-  write issued right after them belongs to the new user. The listeners hear about a change in the
+  write issued right after them belongs to the new user. So does a write, a batch, a listener or
+  `waitForPendingWrites()` issued inside a listener of `authStateChanges()`, `idTokenChanges()` or
+  `userChanges()`, for example the profile document an app creates at the first sign-in:
+  Firestore queues its switch inside the event of `onTokenChanged`, which comes before those
+  streams deliver. One case remains: a listener of the low-level `onTokenChanged` stream that was
+  registered before the Firestore instance was first used runs before Firestore's own, and what
+  it requests from Firestore inside the event is still queued for the previous user. Listen to
+  `authStateChanges()` instead, or register after the first use of Firestore. The listeners hear about a change in the
   step in which `currentUser` changes, before the session is written to the storage or deleted
   from it: a sign-in is visible before its future completes, and `await signOut()` before telling
   the user it is done. When the storage fails to write the session, the sign-in throws a

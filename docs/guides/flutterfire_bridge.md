@@ -98,6 +98,16 @@ await FlutterFireBridge.waitForCurrentUser();
 await firestore.doc('users/${FirebaseAuth.instance.currentUser!.uid}').set(data);
 ```
 
+The same holds for a write, a batch, a listener or `waitForPendingWrites()` issued inside your own
+listener of the plugin's `authStateChanges()`, `idTokenChanges()` or `userChanges()`. The bridge
+follows `idTokenChanges()` only, so the event can reach your listener before it reaches the
+bridge: when the plugin delivers its auth-state event before its ID-token event, or when your
+`idTokenChanges()` listener was registered before the bridge started listening. Firestore then
+still works for the previous user, and the request is queued for that user. Waiting for
+`authStateChanges()` does not close the gap; `await FlutterFireBridge.waitForCurrentUser()` at the
+start of the listener does. Once the bridge has emitted, Firestore queues its switch inside that
+event, so nothing more has to be waited for.
+
 The rest of the contract follows `FirebaseAuth`:
 
 | Situation | What the provider does |
