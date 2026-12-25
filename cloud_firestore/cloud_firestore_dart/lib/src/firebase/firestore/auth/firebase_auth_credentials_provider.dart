@@ -141,16 +141,29 @@ class FirebaseAuthCredentialsProvider extends CredentialsProvider {
       return;
     }
     _publishing = true;
+    Object? failure;
+    StackTrace? failureStack;
     try {
       while (_toPublish.isNotEmpty) {
         final User next = _toPublish.removeAt(0);
-        if (!_onUserChange.isClosed) {
+        if (_onUserChange.isClosed) {
+          continue;
+        }
+        try {
           _onUserChange.add(next);
+        } catch (error, stackTrace) {
+          // Not expected: what a listener throws goes to its zone, and what the error handler of that zone throws to
+          // the zone around it. Should `add` throw all the same, the users still to publish are published (the client
+          // must end on the last one), and the first such error is thrown once they are.
+          failure ??= error;
+          failureStack ??= stackTrace;
         }
       }
     } finally {
       _publishing = false;
-      _toPublish.clear();
+    }
+    if (failure != null) {
+      Error.throwWithStackTrace(failure, failureStack!);
     }
   }
 
