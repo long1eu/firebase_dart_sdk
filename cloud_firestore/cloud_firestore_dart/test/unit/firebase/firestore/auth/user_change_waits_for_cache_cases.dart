@@ -19,6 +19,12 @@ const Set<String> _changeActions = <String>{
   'Start MutationQueue',
 };
 
+const Set<String> _backendResultActions = <String>{
+  'Acknowledge batch',
+  'Reject batch',
+  'Apply remote event',
+};
+
 /// A [FirestoreClient] over a [_SyncAuth], a recording transport and a memory cache that fails on demand.
 class _FailingCacheClient {
   _FailingCacheClient(String? uid) : auth = _SyncAuth(uid) {
@@ -83,6 +89,9 @@ class _FailingCacheClient {
   void failChanges() => fails = _changeActions.contains;
 
   void failEverything() => fails = (String _) => true;
+
+  /// A cache that reads and cannot write what the backend reports (a full disk): a user change would work.
+  void failBackendResults() => fails = _backendResultActions.contains;
 
   void heal() => fails = null;
 
@@ -246,10 +255,43 @@ Future<void> _interleavedWithFailures(int seed) async {
   final List<String> log = <String>[];
   final Map<String, String?> requestedAs = <String, String?>{};
   final Map<String, Future<Object?>> outcomes = <String, Future<Object?>>{};
+  // Every request in the order it was made: how many changes of users were announced before it, and what it got.
+  final List<(String, int, Future<Object?>)> requests =
+      <(String, int, Future<Object?>)>[];
+  int userChanges = 0;
   int writes = 0;
+  int reads = 0;
   final int steps = 10 + random.nextInt(14);
   for (int i = 0; i < steps; i++) {
-    switch (random.nextInt(10)) {
+    switch (random.nextInt(14)) {
+      case 10:
+        // A refreshed token: the provider publishes the user it shows already.
+        log.add('refresh ${f.auth.uid}');
+        f.auth.show(f.auth.uid);
+      case 11:
+        // With a write whose acknowledgement then cannot be stored, when the engine is free to send it: the
+        // acknowledgement waits on the retry list, ahead of whatever comes next.
+        final String path = 'w/${writes++}';
+        log.add('fail backend results, write $path as ${f.auth.uid}, wait');
+        f.failBackendResults();
+        requestedAs[path] = f.auth.uid;
+        outcomes[path] = f
+            .write(path)
+            .then<Object?>((_) => null, onError: (Object e) => e);
+        requests.add((path, userChanges, outcomes[path]!));
+        await Future<void>.delayed(_latency * 4);
+      case 12:
+      case 13:
+        final String name = 'read ${reads++}';
+        log.add('$name as ${f.auth.uid}');
+        requests.add((
+          name,
+          userChanges,
+          f.client.getPendingWriteCount().then<Object?>(
+            (_) => null,
+            onError: (Object e) => e,
+          ),
+        ));
       case 0:
       case 1:
       case 2:
@@ -258,6 +300,7 @@ Future<void> _interleavedWithFailures(int seed) async {
           next = users[(users.indexOf(next) + 1) % users.length];
         }
         log.add('show $next');
+        userChanges++;
         f.auth.show(next);
       case 3:
       case 4:
@@ -268,6 +311,7 @@ Future<void> _interleavedWithFailures(int seed) async {
         outcomes[path] = f
             .write(path)
             .then<Object?>((_) => null, onError: (Object e) => e);
+        requests.add((path, userChanges, outcomes[path]!));
       case 6:
         log.add('fail changes');
         f.failChanges();
@@ -278,7 +322,10 @@ Future<void> _interleavedWithFailures(int seed) async {
         log.add('heal');
         f.heal();
       case 9:
-        final int ms = random.nextInt(6);
+        // Short, or long enough for the backend to answer a write.
+        final int ms = random.nextBool()
+            ? random.nextInt(6)
+            : 12 + random.nextInt(20);
         log.add('wait $ms ms');
         if (ms == 0) {
           await pump();
@@ -335,6 +382,29 @@ Future<void> _interleavedWithFailures(int seed) async {
         senders,
         everyElement(entry.value ?? _nobody),
         reason: '$path. $trace',
+      );
+    }
+  }
+  // A request is refused for a waiting user change only while one waits. Once a request got through, every change
+  // announced before it was applied: a later request is refused only when another change was announced in between.
+  // A refreshed token is no change, and a cache that cannot store what the backend reports refuses nothing.
+  int applied = -1;
+  for (final (String name, int changesBefore, Future<Object?> outcome)
+      in requests) {
+    final Object? error = await outcome.timeout(
+      _patience,
+      onTimeout: () => fail('$name never completed. $trace'),
+    );
+    final bool refused =
+        error is FirestoreException &&
+        error.message == FirestoreClient.userChangePendingMessage;
+    if (!refused) {
+      applied = changesBefore;
+    } else {
+      expect(
+        changesBefore,
+        greaterThan(max(applied, 0)),
+        reason: '$name was refused and no user change waits. $trace',
       );
     }
   }
@@ -816,6 +886,137 @@ void _userChangeWaitsForCacheTests() {
         expect(f.client.pendingUserChanges, 0);
         expect(log, <String>['snapshot 1', 'next task']);
         expect(await f.queued('b'), <String>['own/doc']);
+      });
+    });
+
+    group('an event for the user who was announced last (a refreshed token) '
+        'is no user change', () {
+      /// What the app gets from a cached read and a new listener.
+      Future<void> expectReadsWork(_FailingCacheClient f, String docs) async {
+        expect(await _request(f, _Op.getDocument), 'document own/doc');
+        expect(await _request(f, _Op.listen), 'documents $docs');
+        expect(await _request(f, _Op.pendingWriteCount), isA<String>());
+      }
+
+      for (final String? user in <String?>['a', null]) {
+        test('while an acknowledgement cannot be stored, user $user', () async {
+          final _FailingCacheClient f = await _FailingCacheClient.start(user);
+          // The acknowledgement failed and so did its retry without a delay: the next one is a second away.
+          int failedAcknowledgements = 0;
+          f.fails = (String action) {
+            if (action == 'Acknowledge batch') {
+              failedAcknowledgements++;
+              return true;
+            }
+            return false;
+          };
+          f.write('own/doc').ignore();
+          await _until(
+            () => failedAcknowledgements >= 2,
+            'the acknowledgement that cannot be stored',
+          );
+          await _drained(f.client);
+          expect(f.client.remoteStore.hasPendingRetryableOperations, isTrue);
+          await expectReadsWork(f, '[own/doc]');
+
+          f.auth.show(user);
+          await _drained(f.client);
+          expect(f.client.pendingUserChanges, 0);
+          await expectReadsWork(f, '[own/doc]');
+          expect(await _request(f, _Op.write), isNot(_refused));
+          await Future<void>.delayed(const Duration(milliseconds: 1200));
+          expect(f.client.pendingUserChanges, 0);
+          await expectReadsWork(f, '[own/doc]');
+          expect(await f.queued(user), contains('new/write'));
+        });
+      }
+
+      test('behind another operation that waits for the cache: nothing is '
+          'refused and the network stays on', () async {
+        final _FailingCacheClient f = await _startedWithPendingWriteOfA();
+        bool blocked = true;
+        await f.client.remoteStore.enqueueRetryable(() async {
+          if (blocked) {
+            throw TransientDatabaseException('Simulated error', 'busy');
+          }
+        });
+        f.auth.show('a');
+        await _drained(f.client);
+        expect(f.client.pendingUserChanges, 0);
+        expect(f.client.remoteStore.canUseNetwork, isTrue);
+        await expectReadsWork(f, '[own/doc]');
+        expect(await _request(f, _Op.write), '<pending>');
+        expect(await f.queued('a'), <String>['own/doc', 'new/write']);
+
+        blocked = false;
+        await _until(
+          () => !f.client.remoteStore.hasPendingRetryableOperations,
+          'the retry',
+        );
+        expect(f.client.pendingUserChanges, 0);
+        expect(f.engineUser, 'a');
+        expect(f.client.remoteStore.canUseNetwork, isTrue);
+      });
+
+      test('while a change from A to B waits, a refresh of B neither ends nor '
+          'adds to the wait', () async {
+        final _FailingCacheClient f = await _startedWithPendingWriteOfA()
+          ..failChanges();
+        await f.showWhileFailing('b');
+        expect(f.client.pendingUserChanges, 1);
+        f.auth.show('b');
+        await _drained(f.client);
+        expect(f.client.pendingUserChanges, 1);
+        expect(await _request(f, _Op.write), _refused);
+        expect(await _request(f, _Op.getDocument), _refused);
+        expect(f.engineUser, 'a');
+
+        f.heal();
+        expect(await _request(f, _Op.write), '<pending>');
+        expect(f.client.pendingUserChanges, 0);
+        expect(f.engineUser, 'b');
+        expect(await f.queued('a'), <String>['own/doc']);
+        expect(await f.queued('b'), <String>['new/write']);
+      });
+
+      test('A to B, B again, back to A: two changes wait, and the engine ends '
+          'with A', () async {
+        final _FailingCacheClient f = await _startedWithPendingWriteOfA()
+          ..failChanges();
+        await f.showWhileFailing('b');
+        f.auth.show('b');
+        f.auth.show('a');
+        await _drained(f.client);
+        expect(f.client.pendingUserChanges, 2);
+        expect(await _request(f, _Op.write), _refused);
+        expect(await _request(f, _Op.getDocument), _refused);
+
+        f.heal();
+        expect(await _request(f, _Op.write), '<pending>');
+        expect(f.client.pendingUserChanges, 0);
+        expect(f.engineUser, 'a');
+        expect(await f.queued('a'), <String>['own/doc', 'new/write']);
+        expect(await f.queued('b'), isEmpty);
+        f.auth.show('a');
+        await _drained(f.client);
+        expect(f.client.pendingUserChanges, 0);
+      });
+
+      test('requested in the turn of a refresh that terminate drops: the '
+          'request gets what it gets without the refresh', () async {
+        Future<Object?> outcome({required bool refresh}) async {
+          final _FailingCacheClient f = await _FailingCacheClient.start('a');
+          if (refresh) {
+            f.auth.show('a');
+          }
+          final Future<Object?> requested = _request(f, _Op.pendingWriteCount);
+          await f.client.shutdown();
+          return requested;
+        }
+
+        final Object? without = await outcome(refresh: false);
+        expect(without, isNot(_terminated));
+        expect(await outcome(refresh: true), without);
       });
     });
 

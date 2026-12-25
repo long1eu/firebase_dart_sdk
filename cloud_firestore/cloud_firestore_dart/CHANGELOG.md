@@ -10,11 +10,17 @@
   is held back, so nothing waits: the client keeps retrying the switch on its own (after 1 second, growing to 60),
   and `terminate()` ends it. What was requested before the change still belongs to the previous user, several
   changes are applied in the announced order, and a listener that was already attached shows the previous user's
-  view until the switch, as before. A memory cache and a cache that works take no extra step. The JS SDK has the
-  same gap (its `enqueueRetryable`); Android and iOS do not retry the change at all.
+  view until the switch, as before. Only a change of users counts: an event for the user announced last (a
+  refreshed token) refuses nothing and restarts the streams as before. With a memory cache, or a cache that works,
+  no change ever waits, and an operation only checks that. The JS SDK has the same gap (its `enqueueRetryable`);
+  Android and iOS do not retry the change at all.
 - Security: a user change that waits behind another operation the cache refused takes the network offline until it
   is applied. The streams could open with the new user's token while the client still held the previous user's
   queue.
+- Fixed: a user change whose last read failed (the documents of the pending writes of both users, after the
+  transactions) left the local store with the new user's write queue while the rest of the client stayed with the
+  previous user, and its retry reported neither the previous user's documents nor their batches. The local store
+  now switches only after that read.
 - Fixed: an operation requested after a user change, in the same step as `terminate()`, fails with the usual
   "The client has already been terminated" instead of running as the previous user (the change itself is dropped
   by the termination).

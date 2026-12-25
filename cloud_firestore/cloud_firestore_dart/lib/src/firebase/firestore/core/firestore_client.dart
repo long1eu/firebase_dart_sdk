@@ -246,6 +246,7 @@ class FirestoreClient implements RemoteStoreCallback {
             !firstUser.isCompleted,
             'Already fulfilled first user task',
           );
+          client._announcedUser = user;
           firstUser.complete(user);
         } else {
           client._queueCredentialChange(user);
@@ -335,7 +336,11 @@ class FirestoreClient implements RemoteStoreCallback {
   /// the persistence fails, and the changes that follow it wait for it. An error that is not recoverable fails the
   /// queue, which reports it.
   ///
-  /// **Nothing the app requests runs as the earlier user while a change waits.** The task of a change completes after
+  /// An event for the user that was announced last (a refreshed token; the provider publishes every token change) is
+  /// queued and retried the same way and restarts the streams, but it is no user change: it is not counted in
+  /// [_pendingUserChanges], refuses nothing and does not hold the network.
+  ///
+  /// **Nothing the app requests runs as the earlier user while a change of users waits.** The task of a change completes after
   /// its first attempt, also when that failed because the persistence is not available, and the queue goes on: the
   /// retry, the stream events and the other retryable operations need it. From then until the change is applied
   /// ([_pendingUserChanges]), the engine still belongs to the earlier user, so an operation of the app whose turn
@@ -359,16 +364,24 @@ class FirestoreClient implements RemoteStoreCallback {
     if (_isShutdown) {
       return;
     }
+    // The provider publishes every change of the token, also the refresh of the user it showed already. Such an
+    // event changes no user: it restarts the streams at its turn as before, and neither counts as a waiting change
+    // nor holds the network, whatever waits ahead of it. It is compared with the user announced last, not with the
+    // user of the engine: while a change from A to B waits, a refresh of B is no change, and one back to A is.
+    final bool isUserChange = user != _announcedUser;
+    _announcedUser = user;
     // Whether the change waits behind other retryable operations and keeps the network offline meanwhile.
     bool holdsNetwork = false;
     Future<void> change() async {
       if (_isShutdown) {
-        _userChangeDropped = true;
+        _userChangeDropped = _userChangeDropped || isUserChange;
         return;
       }
       Log.d(logTag, 'Credential changed. Current user: ${user.uid}');
       await syncEngine.switchUserOnQueue(user);
-      _pendingUserChanges--;
+      if (isUserChange) {
+        _pendingUserChanges--;
+      }
       if (holdsNetwork) {
         await remoteStore.releaseNetworkAfterCredentialChange();
       }
@@ -381,7 +394,11 @@ class FirestoreClient implements RemoteStoreCallback {
         return;
       }
       if (_isShutdown) {
-        _userChangeDropped = true;
+        _userChangeDropped = _userChangeDropped || isUserChange;
+        return;
+      }
+      if (!isUserChange) {
+        await remoteStore.runRetryableOnQueue(change);
         return;
       }
       // Counted before the attempt and until it succeeded: an attempt that fails leaves the change waiting.
@@ -397,10 +414,15 @@ class FirestoreClient implements RemoteStoreCallback {
     }).ignore();
   }
 
-  /// The user changes whose turn on the queue came and that are not applied yet: they wait for the persistence, as
+  /// The changes to another user than the one announced before them (an event for the same user is not counted)
+  /// whose turn on the queue came and that are not applied yet: they wait for the persistence, as
   /// retryable operations of the remote store. Only read and written on the queue. Not zero: the engine works for an
   /// earlier user than the one who was announced before the operation that runs now was requested.
   int _pendingUserChanges = 0;
+
+  /// The user of the last event of the credentials provider, the first one included: an event that names this user
+  /// again (a refreshed token) is no user change. See [_queueCredentialChange].
+  User? _announcedUser;
 
   /// A user change was dropped because [shutdown] was called before it could be applied. The engine stays with the
   /// earlier user until the client is closed, and runs nothing more for the app.
