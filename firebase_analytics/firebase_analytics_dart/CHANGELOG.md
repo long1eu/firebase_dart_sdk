@@ -14,6 +14,11 @@
     Any other `setConsent` changes nothing in the store.
   - What the app sets while the state is unread (user id, user properties, default parameters, consents) is applied
     to the stored state when a later read works.
+    The consents and the user id are kept as their last values, whatever the number of calls in between. The
+    changes of the user properties, and those of the default parameters, are applied in order; after more than 256
+    of either while unread, the values of this run replace the stored ones, so nothing the app removed comes back.
+  - `appInstanceId` is null while the state is unread, instead of a new id that was never stored: the stored id is
+    not known, and analytics storage may be denied in the unread state.
   - `StoreReadFailed` for the state is reported for each read that fails, and its message names the way back. A queue
     that cannot be read while the state was read does not turn collection off, as before.
   - An `AnalyticsStore` of your own must throw from `read`, not answer null, for a value that exists but cannot be

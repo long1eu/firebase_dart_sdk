@@ -460,6 +460,147 @@ void main() {
       });
       expect(rig.stateReadFailures, hasLength(3));
     });
+
+    group('what the app sets meanwhile, however much', () {
+      /// A stored state with granted advertising consents, the user `alice` and two user properties.
+      Future<String> seedGranted(_Rig rig) async {
+        final String id = await rig.seed();
+        final FirebaseAnalytics analytics = rig.create();
+        await analytics.setConsent(
+          adUserData: ConsentStatus.granted,
+          adPersonalization: ConsentStatus.granted,
+        );
+        await analytics.setUserProperty(name: 'removed', value: 'x');
+        await analytics.setUserProperty(name: 'untouched', value: 'y');
+        await analytics.setDefaultEventParameters(<String, Object?>{
+          'removed': 'x',
+        });
+        await analytics.close();
+        return id;
+      }
+
+      test('a consent denial and a cleared user survive hundreds of later '
+          'changes', () async {
+        final _Rig rig = _Rig();
+        final String id = await seedGranted(rig);
+        rig.store.failAllReads();
+        final FirebaseAnalytics analytics = rig.create();
+        await analytics.setConsent(adUserData: ConsentStatus.denied);
+        await analytics.setUserId();
+        for (int i = 0; i < 600; i++) {
+          await analytics.setUserProperty(name: 'plan', value: 'v$i');
+          await analytics.setDefaultEventParameters(<String, Object?>{
+            'step': i,
+          });
+        }
+        // A later read works: the stored state, with what the app chose meanwhile.
+        rig.store.heal();
+        await analytics.setConsent();
+        await analytics.logEvent(name: 'after');
+        await analytics.flush();
+        await analytics.close();
+
+        expect(rig.store.state['clientId'], id);
+        expect(rig.store.state['consent'], <String, Object?>{
+          'adUserData': false,
+          'adPersonalization': true,
+        });
+        expect(rig.store.state.containsKey('userId'), isFalse);
+        expect(
+          (rig.store.state['userProperties']! as Map<String, Object?>)['plan'],
+          'v599',
+        );
+        expect(
+          (rig.store.state['defaultParameters']!
+              as Map<String, Object?>)['step'],
+          599,
+        );
+        expect(rig.sentNames, <String>['after']);
+        expect(rig.bodies.single.containsKey('user_id'), isFalse);
+        expect(rig.bodies.single['consent'], <String, Object?>{
+          'ad_user_data': 'DENIED',
+          'ad_personalization': 'GRANTED',
+        });
+      });
+
+      test('a removal is not lost to make room: past the limit, the values of '
+          'this run replace the stored ones', () async {
+        final _Rig rig = _Rig();
+        await seedGranted(rig);
+        rig.store.failAllReads();
+        final FirebaseAnalytics analytics = rig.create();
+        await analytics.setUserProperty(name: 'removed', value: null);
+        await analytics.setDefaultEventParameters(<String, Object?>{
+          'removed': null,
+        });
+        for (int i = 0; i < 300; i++) {
+          await analytics.setUserProperty(name: 'plan', value: 'v$i');
+          await analytics.setDefaultEventParameters(<String, Object?>{
+            'step': i,
+          });
+        }
+        await analytics.setUserProperty(name: 'last', value: 'z');
+        rig.store.heal();
+        await analytics.setConsent();
+        await analytics.close();
+
+        expect(rig.store.state['userProperties'], <String, Object?>{
+          'plan': 'v299',
+          'last': 'z',
+        });
+        expect(rig.store.state['defaultParameters'], <String, Object?>{
+          'step': 299,
+        });
+      });
+
+      test('a few changes are applied one by one, in order, to the stored '
+          'values', () async {
+        final _Rig rig = _Rig();
+        await seedGranted(rig);
+        rig.store.failAllReads();
+        final FirebaseAnalytics analytics = rig.create();
+        await analytics.setUserProperty(name: 'plan', value: 'a');
+        await analytics.setUserProperty(name: 'removed', value: null);
+        await analytics.setUserProperty(name: 'plan', value: 'b');
+        await analytics.setConsent(adUserData: ConsentStatus.denied);
+        await analytics.setConsent(adUserData: ConsentStatus.granted);
+        await analytics.setUserId(id: 'bob');
+        await analytics.setUserId(id: 'carol');
+        rig.store.heal();
+        await analytics.setConsent(adStorage: ConsentStatus.denied);
+        await analytics.close();
+
+        expect(rig.store.state['userProperties'], <String, Object?>{
+          'untouched': 'y',
+          'plan': 'b',
+        });
+        expect(rig.store.state['defaultParameters'], <String, Object?>{
+          'removed': 'x',
+        });
+        expect(rig.store.state['userId'], 'carol');
+        expect(rig.store.state['consent'], <String, Object?>{
+          'adUserData': true,
+          'adPersonalization': true,
+          'adStorage': false,
+        });
+      });
+    });
+
+    test('appInstanceId is null, and no client id is made up', () async {
+      final _Rig rig = _Rig();
+      final String id = await rig.seed();
+      final Map<String, String> stored = Map<String, String>.of(rig.store.data);
+      rig.store.failAllReads();
+      final FirebaseAnalytics analytics = rig.create();
+      expect(await analytics.appInstanceId, isNull);
+      expect(await analytics.appInstanceId, isNull);
+      expect(rig.store.data, stored);
+      // Once a later read works, it is the stored one.
+      rig.store.heal();
+      await analytics.setConsent();
+      expect(await analytics.appInstanceId, id);
+      await analytics.close();
+    });
   });
 
   group('a state that is not valid text', () {
