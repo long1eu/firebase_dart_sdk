@@ -376,11 +376,9 @@ Future<Frame> _firstSocketFrame(Kit kit, _Probe probe, Uri url) async {
   final StreamLink link;
   try {
     link = await kit.wire.openSocket(url);
-  } on WebSocketException catch (e) {
-    return Frame(
-      failure: 'no upgrade',
-      failureMessage: e.message.replaceAll('$url', '<url>'),
-    );
+  } on WebSocketException {
+    // Its message is the URL, which names what was asked for on every path.
+    return const Frame(failure: 'no upgrade');
   } on Exception catch (e) {
     return Frame(failure: 'no upgrade (${e.runtimeType})');
   }
@@ -400,6 +398,20 @@ Future<Frame> _firstSocketFrame(Kit kit, _Probe probe, Uri url) async {
   }
 }
 
+/// Whether [frame], the first answer on a WebSocket path, came from Data Connect. When the
+/// operation is [served] (stage B) only data counts. In stage A nothing can be served: a response
+/// counts, and so does an error that names what was asked for, where a wrong path gives a bare
+/// "Not Found" (the emulator) or no upgrade (production).
+bool reachedDataConnect(Frame frame, {required bool served}) {
+  if (served) {
+    return frame.data != null;
+  }
+  final String message = frame.failureMessage ?? '';
+  return frame.failure == null ||
+      message.contains('kit-no-such') ||
+      message.contains('KitNoSuch');
+}
+
 Future<CheckResult> _socketPath(Kit kit) async {
   final _Probe probe = await _Probe.of(kit);
   final List<String> working = <String>[];
@@ -408,14 +420,10 @@ Future<CheckResult> _socketPath(Kit kit) async {
     final Frame frame = await _firstSocketFrame(kit, probe, form.value);
     final String message = kit.redactor.text(frame.failureMessage ?? '');
     kit.note(
-      '${form.key}: ${frame.failure ?? 'a response'}${message.isEmpty ? '' : ', "$message"'}',
+      '${form.key}: ${frame.failure ?? 'a response'}${message.isEmpty ? '' : ', "$message"'}'
+      '${frame.failure == null && frame.data == null ? ' without data' : ''}',
     );
-    // In stage A nothing can be served: an error that names what was asked for shows that the
-    // request reached Data Connect, where a wrong path gives a bare "Not Found".
-    final bool reached = kit.users.isEmpty
-        ? message.contains('kit-no-such') || message.contains('KitNoSuch')
-        : frame.data != null;
-    if (reached) {
+    if (reachedDataConnect(frame, served: kit.users.isNotEmpty)) {
       working.add(form.key);
     }
   }

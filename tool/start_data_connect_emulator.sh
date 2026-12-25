@@ -29,7 +29,8 @@
 #   DATA_CONNECT_READY_VARIABLES  the JSON object of that query's variables (default: none)
 #
 # The Data Connect emulator binary (dataconnect-emulator-* in ~/.cache/firebase/emulators) must
-# already be downloaded; the script refuses to start otherwise, so that nothing is fetched.
+# already be downloaded, in the version the CLI runs; the script refuses to start otherwise, so that
+# nothing is fetched.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -119,8 +120,18 @@ if ! CLI_CHECK="$("$CLI" --version 2>&1)"; then
   exit 1
 fi
 
-if ! ls "$HOME"/.cache/firebase/emulators/dataconnect-emulator-* >/dev/null 2>&1; then
-  echo "The Data Connect emulator is not in ~/.cache/firebase/emulators; the CLI would download it."
+# Each version of the CLI runs one version of the binary, and downloads it (deleting the other one) when
+# the cache holds another. The name is in the CLI's package; a standalone CLI does not show it, and then
+# any version counts.
+CACHE="$HOME/.cache/firebase/emulators"
+INFO="$(dirname "$(readlink -f "$CLI" 2>/dev/null || echo "$CLI")")/../emulator/downloadableEmulatorInfo.json"
+BINARY=""
+if [ -f "$INFO" ]; then
+  BINARY="$(sed -n 's/.*"downloadPathRelativeToCacheDir": "\(dataconnect-emulator-[0-9.]*[0-9]\).*/\1/p' "$INFO" | head -n 1)"
+fi
+if ! ls "$CACHE/${BINARY:-dataconnect-emulator-}"* >/dev/null 2>&1; then
+  echo "${BINARY:-The Data Connect emulator} is not in ~/.cache/firebase/emulators; the CLI would download it"
+  echo "(and delete another version of it)."
   echo "Fetch it once with: $CLI setup:emulators:dataconnect"
   exit 1
 fi

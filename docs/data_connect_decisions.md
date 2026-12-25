@@ -14,7 +14,7 @@ The document has five parts:
 2. a departure from the repository's shared rules (number 11);
 3. a departure from the core client's first design (number 14), so the entries are numbers 1 to 18;
 4. the alternatives considered, D1 to D18;
-5. the facts still to be measured against a real service, P1 to P17.
+5. the facts to measure against a real service, P1 to P17, with what was measured.
 
 Which SDK each area follows:
 
@@ -54,7 +54,7 @@ revoked on the server fails every call until it expires. iOS never retries.
 **Consequences.** A signed-out user calling an `@auth(level: USER)` operation costs one request and no attestation.
 A second refusal within 60 seconds of a forced refresh is not retried: the token source does not force again, the
 tokens come back unchanged and the call ends `unauthenticated`. Mutations follow the same rule on the assumption that
-the server refuses before it runs the operation (Android does the same; the assumption is fact P14, still to be measured).
+the server refuses before it runs the operation (Android does the same). Production does: a refused insert left its primary key free (fact P14).
 
 If the forced Auth token cannot be had on the second attempt, the call ends with that token failure and no cause, not
 with the `unauthenticated` refusal of the first attempt: a forced token that is too long is `failed-precondition`, and a
@@ -63,7 +63,7 @@ forced refresh that throws gives the code of that failure.
 **Pinned by.** `retry_test.dart`: "auth changed: sent once more with the new token", "unchanged (sameTokensAs): no
 second request", "second refusal within 60 s: no retry", "only TokenKind.auth is invalidated, never appCheck", "an app
 without an Auth provider". The 60-second rule: `_firebase_transport_dart/test/tokens_test.dart`. Mutations: "mutation
-retried once" in `retry_test.dart`; fact P14 is not measured. The second-attempt token failure: the group "a token
+retried once" in `retry_test.dart`; fact P14 (the server refuses before it runs the operation) is measured in production. The second-attempt token failure: the group "a token
 failure on the second attempt is returned as it is" in `retry_test.dart`.
 
 Implemented in: `retry.dart` (`OperationRunner.run`); the 60-second rule is `TokenSource.authForcedRefreshMinInterval` of `_firebase_transport_dart`.
@@ -164,10 +164,10 @@ Implemented in: `transport/rest/rest_transport.dart` (the REST caps, no redirect
 
 **The failure it fixes.** FlutterFire writes its package version where the Dart version belongs
 (`FF/lib/src/common/common_library.dart:30-31`), and the headers say `flutter/` on a program that has no Flutter.
-Production's acceptance of `dart/<version>` is fact P8.
+Production accepts `dart/<version>` (fact P8).
 
 **Pinned by.** `metadata_test.dart`: "exact headers, in order, for a" and "exact headers for a"; `version_test.dart`:
-"packageVersion is the version of pubspec.yaml". Production's acceptance (fact P8) is not measured.
+"packageVersion is the version of pubspec.yaml".
 
 Implemented in: `transport/transport.dart` (`TransportConfig.apiClient`, `clientVersion`), `version.dart`.
 
@@ -390,8 +390,9 @@ Implemented in: `cache/query_cache.dart`, `cache/memory_cache_store.dart`; the S
 into a message or log. The repository's shared rule for product clients is "no secret in a URL"; this is the one place the package departs from it.
 
 **Why.** JS sends it this way (`JS/util/url.ts:67-75`), and a header that JS does not send may fail the browser's CORS
-preflight. The key is dropped or moved to `X-Goog-Api-Key` if stage A of the production kit shows that
-the service accepts that (fact P4).
+preflight. Production answered the same without the key and with it in `X-Goog-Api-Key` (fact P4,
+measured on the VM with one project), so the key could be dropped from the URL. That is not decided: nothing shows that it holds
+for every project.
 
 **Pinned by.** `metadata_test.dart`: "the REST URL carries the key as its only query parameter", "no API key on gRPC";
 `browser/cors_test.dart` (emulator only).
@@ -429,44 +430,47 @@ Each row gives the reason against every candidate not chosen.
 | # | Question | Candidates | Chosen | Why |
 |---|---|---|---|---|
 | D1 | Transports in 0.1.0 | (a) gRPC on the VM, REST on the web; (b) REST everywhere, gRPC with the realtime stream later; (c) both on the VM | (a) | The owner's line ("prefer gRPC where possible, Firestore already uses it") rejects (b). A second VM transport doubles the VM test matrix and puts departure 11 on the VM (c). (a) costs the protoc pipeline, the gRPC package, the Struct codec and its recursion limit, departures 3 and 12, the extensions normaliser and two decoder test tables. (c) returns as an option only if the gRPC round trip against production (P9) or the routing headers (P6) fail |
-| D2 | Realtime in 0.1.0 | (a) yes; (b) later, behind production probes | (b) | The emulator never pushes after the first result, so no local test can show it works, and the production WebSocket path is unmeasured (P1) |
+| D2 | Realtime in 0.1.0 | (a) yes; (b) later, behind production probes | (b) | The reason at the time: no push had been seen from the emulator, and the production WebSocket path was unmeasured. Both are known since 2026-12-25 (P1, P2), and the emulator 3.4.26 pushes, so it can be built and tested |
 | D3 | Message classes on the web | (a) generated classes via proto3 JSON on both platforms; (b) generated classes on the VM, a JSON decoder on the web | (b) | (a) puts `package:protobuf` into every web build, round-trips data through `Struct` doubles, and drops unknown error-extension keys on the web too, where (b) keeps them |
 | D4 | gRPC channel | (a) the shared `_firebase_transport_grpc_dart`; (b) copy Firestore's three files into this package | (a) | Against (b): a third copy of the keepalive code, outside the package the shared design owns |
 | D5 | Service stubs | (a) generate them; (b) messages only | (b) | Calls go through `GrpcCaller` with an `RpcMethod`, so stubs would be dead generated code |
-| D6 | Entity cache in 0.1.0 | (a) none; (b) memory; (c) persistent | (a) | Superseded by D18 after 0.1.0. The reason at the time: the emulator sends no entity metadata, so neither (b) nor (c) could be tested locally; (c) also needs a store per platform. Queries are correct without a cache |
+| D6 | Entity cache in 0.1.0 | (a) none; (b) memory; (c) persistent | (a) | Superseded by D18 after 0.1.0. The reason at the time: no entity metadata had been seen from the emulator (it sends it only with `clientCache`), so neither (b) nor (c) could be tested locally; (c) also needs a store per platform. Queries are correct without a cache |
 | D7 | Unary retry rule | (a) Android's (force both, always retry); (b) JS's (force Auth, retry if this call's token is new); (c) no retry (iOS); (d) departure 1 | (d) | Against (a): an attestation per failure; against (b): a token revoked server-side is never refreshed; against (c): one expired token fails the call |
 | D8 | Package name | (a) `firebase_data_connect_dart`; (b) `firebase_dataconnect_dart` | (a) | The repository names packages `<FlutterFire name>_dart`, and FlutterFire's is `firebase_data_connect` |
 | D9 | `x-client-version` | (a) `dart/<ver>`; (b) `flutter/<ver>` (FlutterFire); (c) `web/<ver>` on the web (JS) | (a) | (b) is wrong for programs without Flutter; (c) is wrong on the VM and different per platform. Acceptance is fact P8 |
 | D10 | Where the compat surface lives | (a) a library of the core package (`flutterfire.dart`); (b) a separate pure-Dart package | (a) | One more package to publish and pin, with no user of the core package that must avoid the compat code |
 | D11 | Generated code in Flutter apps | (a) an override package named `firebase_data_connect`; (b) the rewrite command only | (a), with (b) documented | (b) alone makes the app create and wire the `firebase_app_dart` app by hand and rerun the command after each generate; (a) maps the FlutterFire app with its providers and needs no edit. The generator has no runtime-package option. (a) is built in `firebase_data_connect/firebase_data_connect`, from git only (`publish_to: none`: the name is FlutterFire's on pub.dev) |
-| D12 | API key on REST | (a) `?key=` as JS; (b) `X-Goog-Api-Key` header; (c) none | (a) | (b): a header JS does not send may fail the browser preflight; (c): it is unmeasured whether production accepts it. Revisit after fact P4 |
+| D12 | API key on REST | (a) `?key=` as JS; (b) `X-Goog-Api-Key` header; (c) none | (a) | (b): a header JS does not send may fail the browser preflight; (c): production accepted it in one project (P4), which does not show it for all |
 | D13 | Per-attempt deadline | (a) none (every SDK); (b) 60 s, configurable | (b) | Departure 9 |
 | D14 | Proto source | (a) the Android copy; (b) the iOS copy | (b) | The Android copy is a subset of the iOS one, without the error-extension fields the emulator sends |
 | D15 | Fetch policies with no cache | (a) JS (implicit last-result map); (b) Android (server; `cacheOnly` throws); (c) iOS (server; `cacheOnly` returns null) | (b) | Two SDKs go to the server for `preferCache`; a throw with a public code is the only `cacheOnly` result typed code can handle |
 | D16 | App mapping in the override package | (a) Storage's `dartAppFor`; (b) Database's; (c) a shared library | (b)'s behaviour, through a copy of Storage's | When this row was written, (a) could not add a token provider to an app another package created; Storage's copy has since gained that, and differs from Database's only by `TokenOnChangeProvider`, a pass-through wrapper that marks the provider as installed by that package (until 2026-12 it put the token into the change events for the realtime connection). Data Connect reads those events as signals only, so the override package copies Storage's (as the Functions adapter does) and is listed among its copies. (c) cannot live in the pure-Dart shared packages and would change five adapters |
 | D17 | gRPC buffering before the size cap | (a) accept it; (b) check the announced length in the shared connection wrapper | (b), falling back to (a) | Against (a) when (b) is possible: a peer could make the client allocate up to 4 GiB. (b) is built: `InboundLimitStream` in `_firebase_transport_grpc_dart` follows the gRPC framing of the incoming data and ends the call with `RESOURCE_EXHAUSTED` before the buffer is allocated, which the client reports as `invalid-response`. It was checked in the source and not measured against a hostile peer |
-| D18 | The shape of the cache | (a) a normalised entity cache, as upstream; (b) whole query results per operation and variables, with the store behind an interface (memory in the core, SQLite in a sibling package, nothing persistent on the web); (c) a store inside the core package | (b) for 0.1.0, then (a) on 2026-12-08 | (a) is built with Android's rules, behind the same store interface ([data_connect_entity_cache.md](data_connect_entity_cache.md)); a response without entity metadata (all the emulator sends) is still stored whole, as in (b), and metadata that does not fit its data stores nothing. Its metadata is read from upstream code and not measured (P12), which still blocks the cache release. Against (c): every user of the client would depend on `package:sqlite3`, and the web build cannot. A mutation does not update cached results, as upstream; it ends the freshness of all of them (departure 17) until P17 is measured. The server's max age is not read (P16), as on Android |
+| D18 | The shape of the cache | (a) a normalised entity cache, as upstream; (b) whole query results per operation and variables, with the store behind an interface (memory in the core, SQLite in a sibling package, nothing persistent on the web); (c) a store inside the core package | (b) for 0.1.0, then (a) on 2026-12-08 | (a) is built, behind the same store interface ([data_connect_entity_cache.md](data_connect_entity_cache.md)); only the plain scalars of an entity are shared, because upstream's rule, which shares its lists and inline objects too, gave wrong data in production (P12); a response without entity metadata is still stored whole, as in (b), and metadata that does not fit its data stores nothing. Against (c): every user of the client would depend on `package:sqlite3`, and the web build cannot. A mutation does not update cached results, as upstream; it ends the freshness of all of them (departure 17). The server's max age is not read, as on Android, and production sends none (P16) |
 
 ## Facts still to be measured
 
 Only the maintainer runs these, against a real project, with the owner's word (the
-[production kit](../tool/verify_production_data_connect/README.md), which has run against the emulator only). None of them gates the first release except
-as noted.
+[production kit](../tool/verify_production_data_connect/README.md)). They ran on **2026-12-25** against a real
+project with Cloud SQL for PostgreSQL: stage A once and stage B three times, the first while the new service still
+answered from its temporary database, the last wholly on the finished instance. "Measured" below is what those runs
+showed. Open are P11, P15 and P2's `data_etag` and `cancelled`; the changed cache rules (P12-M) have passed on the
+emulator only.
 
-| # | Fact | Stage | Blocks |
-|---|---|---|---|
-| P1 | The production WebSocket path: JS's dot form or the slash form | A | realtime |
-| P2 | Push after a mutation; the meaning of `resume`, `data_etag`, `cancelled` | B | realtime |
-| P3 | The production REST error body form | A | nothing (both forms are accepted) |
-| P4 | REST without `?key=`; gRPC with no key | A | D12 |
-| P5 | Whether production writes integral numbers without a fraction | B | nothing (departure 3 handles both) |
-| P6 | Whether `x-goog-request-params` and `x-firebase-sqlconnect-affinity` are required on gRPC | A | nothing (both are sent) |
-| P8 | `x-client-version: dart/<ver>` accepted | A | D9 |
-| P9 | A Dart `package:grpc` round trip against production | B | nothing |
-| P10 | `Uri(pathSegments:)` keeps `:` in `{connector}:executeQuery` on the VM, dart2js and dart2wasm | unit test | the REST URL |
-| P11 | The REST mapping is a supported interface | owner | the web support claim |
-| P12 | Entity metadata with and without `clientCache` | B | the cache release |
-| P14 | `UNAUTHENTICATED` on a mutation is returned before the operation runs | B | departure 1 for mutations |
-| P15 | The form of a refusal caused by App Check, so that the App Check token can be invalidated when the backend names it | B | departure 1 |
-| P16 | Whether a production response carries a max age (`extensions.dataConnect[].maxAge`, or iOS's `ttl`), and for which connectors | B | reading the server's max age (D18) |
-| P17 | Entity metadata and `action` on a production mutation response (`ExecuteMutationResponse.extensions`, in the iOS proto only) | B | narrowing departure 17 to the results that hold a mutation's entities |
+| # | Fact | Stage | Measured | Decides |
+|---|---|---|---|---|
+| P1 | The production WebSocket path: JS's dot form or the slash form | A | Only the dot form as JS builds it (`.../ConnectorStreamService.Connect/{project}/locations/...`). The slash form and the dot form with `projects/` are not upgraded. The emulator differs: it takes the slash form too | realtime |
+| P2 | Push after a mutation; the meaning of `resume`, `data_etag`, `cancelled` | B | A push 0.8 to 1.1 s after the mutation was sent, on gRPC and the WebSocket, with and without `clientCache`. None within 15 s in the first run, on the temporary database. `resume` sends the data again; `cancel` gets no answer and ends the pushes. `data_etag` was always empty and `cancelled` always false, so their meaning is open | realtime |
+| P3 | The production REST error body form | A | `{"error": {"code", "message", "status", "details"?}}`; `not-found` on both transports. The emulator sends the members without `error` | nothing (both forms are accepted) |
+| P4 | REST without `?key=`; gRPC with no key | A | The key makes no difference: none, `?key=` and `X-Goog-Api-Key` give one answer | D12 |
+| P5 | Whether production writes integral numbers without a fraction | B | Yes: a `Float` 3.0 arrives as `3`, an `Int64` as a text. The same values on both transports | nothing (departure 3 handles both) |
+| P6 | Whether `x-goog-request-params` and `x-firebase-sqlconnect-affinity` are required on gRPC | A | The first is: `unimplemented` without it. The affinity header is not | nothing (both are sent) |
+| P8 | `x-client-version: dart/<ver>` accepted | A | Accepted, and not required | D9 |
+| P9 | A Dart `package:grpc` round trip against production | B | Works, as does REST | nothing |
+| P10 | `Uri(pathSegments:)` keeps `:` in `{connector}:executeQuery` on the VM, dart2js and dart2wasm | unit test | - | the REST URL |
+| P11 | The REST mapping is a supported interface | owner | open | the web support claim |
+| P12 | Entity metadata with and without `clientCache` | B | Only with `clientCache`. One id per row: the same across queries, users, transports and connectors, different for two tables with one primary key. An empty list has an entry without ids; a null relation and an aggregate have none. The cache rules of that day failed (P12-M: a count and a sum of another query showed in a cached result) and were changed | the cache release |
+| P14 | `UNAUTHENTICATED` on a mutation is returned before the operation runs | B | Yes: after an insert refused for no token or a wrong signature, its primary key was free | departure 1 for mutations |
+| P15 | The form of a refusal caused by App Check, so that the App Check token can be invalidated when the backend names it | B | open: it needs App Check enforcement | departure 1 |
+| P16 | Whether a production response carries a max age (`extensions.dataConnect[].maxAge`, or iOS's `ttl`), and for which connectors | B | None, with or without `clientCache` | reading the server's max age (D18) |
+| P17 | Entity metadata and `action` on a production mutation response (`ExecuteMutationResponse.extensions`, in the iOS proto only) | B | With `clientCache`, create, update and delete responses name the row with the id of the queries. No `action`, neither here nor on queries; the emulator sends one | narrowing departure 17 to the results that hold a mutation's entities |

@@ -4,14 +4,16 @@
 kit runs the client, and raw requests next to it, against a **real** Firebase project or the local emulator, and
 prints `PASS`, `FAIL`, `INCONCLUSIVE` or `SKIPPED` with a one-line explanation for each item. It measures the facts of
 [docs/data_connect_decisions.md](../../docs/data_connect_decisions.md) ("Facts still to be measured"). The most
-important is **P12**, the entity metadata of query responses: the release of the normalised entity cache
-([docs/data_connect_entity_cache.md](../../docs/data_connect_entity_cache.md)) waits for it.
+important is **P12**, the entity metadata of query responses: the normalised entity cache
+([docs/data_connect_entity_cache.md](../../docs/data_connect_entity_cache.md)) is built on it.
 
 The code is `firebase_data_connect/firebase_data_connect_dart/tool/verify_production.dart` and the folder
 `tool/verify_production/` beside it; `run.sh` here runs it from the right directory.
 
-**Status:** it has run against the local emulator only, never against a real project. What an emulator answers proves
-that the kit works; it does not close a fact about production.
+**Status:** it ran against a real project on 2026-12-25 (Cloud SQL for PostgreSQL; stage A once, stage B three times,
+the last wholly on the finished instance). The answers are in the table of facts. Every item passed or was skipped,
+except P2, which saw no push in the first run (see below), and P12-M, which failed: the cache rules of that day showed one query's count in the cached result of another. The
+rules were changed; P12-M has passed since, on the emulator only.
 
 **Do not run it against a real project without the owner's approval.** Stage B needs a deployed service with Cloud
 SQL, which costs money until it is deleted.
@@ -64,11 +66,20 @@ The tests of the kit's clean-up need the same emulator:
 What the emulator cannot show: it checks no token signature (P14 sends it a token without its third part instead), it
 needs no API key and no routing header, and its answers to P1, P2 and P12 are those of one emulator version.
 
-**Known result, 2026-12-25, emulator 3.4.26 (firebase-tools 15.36.0):** every item passes except **P12-M, which
-fails**, and P12-H, P10, P11, P15 and WEB, which are skipped. This emulator does send entity metadata, for connectors
-with `clientCache` only.
+**Known result, 2026-12-25, emulators 3.4.26 and 3.4.29 (firebase-tools 15.36.0 and 15.38.1):** every item passes, and
+P12-H, P10, P11, P15 and WEB are skipped. The emulator sends entity metadata for connectors with `clientCache` only, as
+production does. It differs from production in three things: it opens the WebSocket on the slash form too, it gives
+each metadata entry an `action`, and it pushes within about 0.1 s.
 
 ## Against a real project
+
+**What it costs.** The first deploy can use the free trial of Cloud SQL for Data Connect, and there is **one free trial
+per project**: it is not given again after the instance is deleted. A second run in the same project makes a paid
+instance, and costs money until the instance is deleted.
+
+**Wait for the instance.** The deploy returns while Cloud SQL is still being created, and the service answers from a
+temporary database until then. Queries and mutations work there, but no push came (P2 `INCONCLUSIVE`). Run stage B
+again when the instance is ready.
 
 ### 1. Prepare
 

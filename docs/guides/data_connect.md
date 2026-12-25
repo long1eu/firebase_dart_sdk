@@ -11,12 +11,13 @@ and testing, generated code and the web. How the client compares with the offici
 [data_connect_parity.md](../data_connect_parity.md); why it differs and which alternatives were rejected is in
 [data_connect_decisions.md](../data_connect_decisions.md).
 
-What the client does not do: server-pushed (realtime) subscriptions. The emulator never pushes after the first
-result, so it could not be tested here. `QueryRef.subscribe()` exists and emits the results this instance fetched
+What the client does not do: server-pushed (realtime) subscriptions. The service does push
+([facts P1 and P2](../data_connect_decisions.md)); the client does not listen yet. `QueryRef.subscribe()` exists and emits the results this instance fetched
 ([below](#subscribe)), and there is an optional cache of query results ([below](#the-cache)) that shares entities
-between results when a response names them. The client was written against the emulator and the SDK sources; it has not run against a
-production project yet. A [production kit](../../tool/verify_production_data_connect/README.md) that runs checks
-against your own project, with the owner's approval, exists; it has run against the emulator only.
+between results when a response names them. The client was written against the emulator and the SDK sources. A [production kit](../../tool/verify_production_data_connect/README.md) that runs checks
+against your own project, with the owner's approval, ran against a real one on 2026-12-25: queries, mutations, errors and
+tokens behave as on the emulator. It found a fault in the unreleased sharing of rows between cached results, which is
+fixed and has been checked on the emulator only since.
 
 ## What you add
 
@@ -230,8 +231,8 @@ Auth provider announced no new token. The consequences:
 
 - The default `maxAge` is zero: nothing is fresh, `preferCache` always asks the server, and the cache serves
   `cacheOnly` and the first event of `subscribe()` only.
-- A mutation of the instance, successful or not, ends the freshness of every cached result. The cache holds whole
-  results, not entities, so it cannot know which queries a mutation changed. A mutation made by another instance
+- A mutation of the instance, successful or not, ends the freshness of every cached result. The cache
+  cannot know which queries a mutation changed. A mutation made by another instance
   or device is not seen: choose `maxAge` with that in mind.
 - A result from an earlier run of the program is never fresh, whatever `maxAge` is. To show the last result at the
   start of an app, use `cacheOnly` or `subscribe()`. The official Android and iOS SDKs count `maxAge` across
@@ -254,11 +255,12 @@ keeps it in SQLite files: `CacheSettings(store: sqliteCacheStore(directory))`. T
 clear text, one file per user, deleted at sign-out; its README says what protects them and what does not. When a
 store cannot be used, the instance logs one warning and works without a cache.
 
-When a response names its entities (`extensions.dataConnect`), the cache keeps each entity once per user, as the
-official SDKs do, so a newer result of one query also shows in the cached results of others that hold the same row,
-and their `subscribe()` streams get it. The emulator sends no entity metadata: against it every result is cached
-whole, and two queries that return the same row hold two copies. The metadata has not been measured from
-production (P12 in [data_connect_decisions.md](../data_connect_decisions.md)); the rules are in
+When a response names its rows (`extensions.dataConnect`), the plain values of a row (texts, numbers, bools, nulls) are
+kept once per user: a newer title that one query fetched also shows in the cached results of the others that hold that
+row, and their `subscribe()` streams get it. Lists, counts, relations and objects without an id stay as each query
+received them, because they depend on its arguments. The service and the emulator name rows only for a connector with
+`clientCache` under `generate:` in its `connector.yaml`; the results of any other connector are cached whole, and two
+queries that return the same row hold two copies. The rules are in
 [data_connect_entity_cache.md](../data_connect_entity_cache.md).
 
 ### Subscribe
@@ -483,12 +485,11 @@ verification kit measures. An `httpClient` can be passed for tests.
 - Bodies over 16 MiB, nesting deeper than 100 levels and non-finite numbers fail with `invalid-response`.
 - No realtime subscriptions, no `Vector` values.
 - A mutation does not update a cached result (it ends its freshness), and a result of an earlier run never answers
-  `preferCache`. Entities are shared only when a response names them, which the emulator never does. Nothing is
+  `preferCache`. The values of a row are shared only on a connector with `clientCache`. Nothing is
   persistent on the web.
 - Integers beyond ±(2^53 − 1) are refused in variables (on dart2js a number that large is sent as a `double`) and arrive rounded in results.
 - Generated code on the VM needs the rewrite command after each generate.
-- Realtime needs production measurements first, and the entity cache's metadata has not been seen from production;
-  the facts to probe are P1, P2, P12, P16 and P17 in
+- Realtime is not built. What production does, and what is still open, is in the table of facts in
   [data_connect_decisions.md](../data_connect_decisions.md).
 
 ## Troubleshooting

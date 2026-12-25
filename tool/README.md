@@ -383,8 +383,9 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     `CreateItem` and `DeleteItem` (public). The emulator writes its compiled schema into
     `tool/data_connect_emulator/dataconnect/.dataconnect/` (git-ignored). The data is lost when the emulator stops.
   - The CLI is found as for the Database emulator (`FIREBASE_CLI`, `.emulator/node_modules`, the PATH). The script
-    refuses to start when `~/.cache/firebase/emulators/dataconnect-emulator-*` is missing (run
-    `firebase setup:emulators:dataconnect` once), so the script never starts a download. No Java is needed. The start
+    refuses to start when `~/.cache/firebase/emulators` does not hold the version of `dataconnect-emulator-*` that this
+    CLI runs (run `firebase setup:emulators:dataconnect` with it once), so the script never starts a download. The cache
+    holds one version: another CLI, also one that deploys, replaces it. No Java is needed. The start
     script prints `export FIREBASE_DATA_CONNECT_EMULATOR_HOST=127.0.0.1:<port>`.
 - `bench_storage.sh [upload_benchmark.dart options]`: starts a private Storage emulator on 9480 (hub 9580, logging
   9680), runs `firebase_storage/firebase_storage_dart/benchmark/upload_benchmark.dart --backend=emulator` with the given

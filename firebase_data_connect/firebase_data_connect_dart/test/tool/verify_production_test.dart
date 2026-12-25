@@ -434,6 +434,41 @@ void main() {
     });
   });
 
+  test(
+    'P1 counts an answer of Data Connect, never a path without an upgrade',
+    () {
+      const Frame response = Frame();
+      const Frame named = Frame(
+        failure: 'not-found',
+        failureMessage: 'service "kit-no-such-service" was not found',
+      );
+      const Frame bare = Frame(
+        failure: 'not-found',
+        failureMessage: 'Not Found',
+      );
+      const Frame closed = Frame(failure: 'no upgrade');
+      expect(
+        <bool>[
+          for (final Frame frame in <Frame>[response, named, bare, closed])
+            reachedDataConnect(frame, served: false),
+        ],
+        <bool>[true, true, false, false],
+      );
+      expect(
+        <bool>[
+          for (final Frame frame in <Frame>[
+            const Frame(data: <String, Object?>{}),
+            response,
+            named,
+            closed,
+          ])
+            reachedDataConnect(frame, served: true),
+        ],
+        <bool>[true, false, false, false],
+      );
+    },
+  );
+
   test('number literals are read as they were written', () {
     expect(
       numberLiterals('{"a": 3.0, "b":-2e3, "c":"9007"}', <String>[

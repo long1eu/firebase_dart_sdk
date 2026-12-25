@@ -7,12 +7,12 @@ REST. A compatibility library lets the Dart code that `firebase dataconnect:sdk:
 without Flutter.
 
 Status: on pub.dev. The client was built against the emulator and the official SDKs'
-source; it has not run against a production service yet. The production verification kit
-(`tool/verify_production_data_connect/`) checks a real project, only after the owner's approval; it has run against
-the emulator only.
+source. The production verification kit (`tool/verify_production_data_connect/`) checks a real project, only after
+the owner's approval; it ran against one on 2026-12-25 (what it measured:
+[docs/data_connect_decisions.md](../../docs/data_connect_decisions.md)).
 
 Not built: server-pushed (realtime) subscriptions. There is an optional cache of query results
-([The cache](#the-cache)), which shares entities between results when a response names them. See [Limits](#limits).
+([The cache](#the-cache)), which shares the values of a row between results when a response names it. See [Limits](#limits).
 
 ## Install
 
@@ -150,9 +150,10 @@ What to know before relying on it (the [guide](https://github.com/long1eu/fireba
 - To keep the cache across restarts on the Dart VM and in Flutter, add
   [`firebase_data_connect_dart_sqlite`](https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_data_connect/firebase_data_connect_dart_sqlite)
   and pass `store: sqliteCacheStore(directory)`. Its files are clear text. On the web the cache is in memory only.
-- When a response names its entities (`extensions.dataConnect`), each is kept once per user and the other cached
-  results that hold it show its newer value; the emulator sends none, so there results are cached whole. This
-  metadata has not been measured from production. A mutation does not update a cached list.
+- On a connector with `clientCache` under `generate:` in its `connector.yaml`, responses name their rows: the plain
+  values of a row are kept once per user, and the other cached results that hold it show its newer value. Lists,
+  counts and relations stay as each query received them. On any other connector results are cached whole. A mutation
+  does not update a cached list.
 
 ## The emulator
 
@@ -264,8 +265,8 @@ The Auth ID token and the App Check token are read from the `FirebaseApp` before
 package. A failure of the Auth provider fails the call (`unauthenticated`); a missing or failed App Check token
 never does. A call that the server refuses with `unauthenticated` after sending an ID token invalidates the Auth
 token (at most once per 60 seconds) and is sent once more if a new token came back. This applies to mutations too:
-a mutation is retried on `unauthenticated` on the assumption that the server refuses before the operation runs
-(measured nowhere yet; probe P14 in the production kit). Other errors are never retried, because a retried
+the server refuses with `unauthenticated` before the operation runs (measured in production by the production kit,
+item P14). Other errors are never retried, because a retried
 mutation may run twice. Each attempt has a 60 second deadline (`requestTimeout`), including its token wait, so a
 call retried after `unauthenticated` can take up to twice that.
 
@@ -286,8 +287,8 @@ call retried after `unauthenticated` can take up to twice that.
 - A call retried after `unauthenticated` can take up to twice `requestTimeout`.
 - `QueryRef.subscribe()` emits only results this instance fetched, not changes made elsewhere.
 - Generated code on the VM needs the rewrite command after every `firebase dataconnect:sdk:generate`.
-- The cache holds query results per user, bounded at 16 MiB of JSON text per user in memory. It shares entities
-  only when a response names them (not against the emulator), it is not persistent without
+- The cache holds query results per user, bounded at 16 MiB of JSON text per user in memory. It shares the
+  values of a row only on a connector with `clientCache`, it is not persistent without
   `firebase_data_connect_dart_sqlite`, and it never sees a change made by another instance or device.
 - No `Vector` values (the generator refuses them as well).
 - The error extensions of a GraphQL error come from the copied protos on the VM and from the JSON body on the web,
@@ -303,7 +304,7 @@ call retried after `unauthenticated` can take up to twice that.
   `generated_main.dart` (generated code on the VM; it needs a connector named `probe-connector` in a service named
   `probe-service`, which this repository does not ship, so against the fixture of `tool/data_connect_emulator/` it
   answers `not-found`).
-- The production kit (run against the emulator only so far): [tool/verify_production_data_connect](../../tool/verify_production_data_connect/README.md).
+- The production kit (how to run it, and what it costs): [tool/verify_production_data_connect](../../tool/verify_production_data_connect/README.md).
 
 This package is not affiliated with, endorsed by or supported by Google LLC or Firebase. "Firebase" is a trademark
 of Google LLC.
