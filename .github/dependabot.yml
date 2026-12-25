@@ -1,4 +1,5 @@
-# Weekly dependency updates, one grouped pull request per ecosystem.
+# Weekly dependency updates, one grouped pull request per ecosystem (two for github-actions: see
+# the groups there).
 #
 # pub: the pub workspace of the repository root (pubspec.yaml there), whose one pubspec.lock covers
 # the pure-Dart packages and examples. Their dependencies on each other resolve inside the workspace,
@@ -44,6 +45,14 @@ updates:
       interval: weekly
       day: monday
     groups:
+      # The two actions that run next to a credential, in a pull request of their own, so that their
+      # updates are read on their own and not among the others: google-github-actions/auth exchanges
+      # the job's OpenID Connect token for Google credentials, and subosito/flutter-action installs
+      # the Flutter that publish.yml publishes with. A dependency goes to the first group it matches.
+      credential-actions:
+        patterns:
+          - google-github-actions/auth
+          - subosito/flutter-action
       github-actions:
         patterns:
           - '*'

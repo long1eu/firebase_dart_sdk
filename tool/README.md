@@ -869,8 +869,9 @@ in the root `pubspec.yaml`; each has `resolution: workspace` in its own pubspec.
     installation against a real GA4 web data stream (input `measurement_id`, the public `G-…` id; `installs`, 1 to 10),
     over the experimental gtag transport. No secrets. Each run's `report<i>.json` must say every request was accepted;
     the step summary lists the run ids to look for in GA4 Realtime and DebugView (the example's README, "Verification").
-  - `dependabot.yml`: weekly updates, one grouped pull request for the pub dependencies of the three packages and one
-    for the GitHub Actions (the workflows and the two composite actions).
+  - `dependabot.yml`: weekly updates, one grouped pull request for the pub dependencies of the three packages and two
+    for the GitHub Actions (the workflows and the two composite actions): `google-github-actions/auth` and
+    `subosito/flutter-action`, which run next to a credential, in a group of their own, and the rest together.
 - Chaos tests: `test/integration/firebase/firestore/chaos/` in `cloud_firestore/cloud_firestore_dart` puts a test-only
   TCP proxy (`test/util/chaos_proxy.dart`) between a client and the emulator and cuts, stalls or delays the connection.
   They run with the integration suite (emulator only). The randomized soak test is short by default:
