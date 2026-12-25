@@ -91,6 +91,7 @@ void main() {
         );
         expect(read.statusCode, 200);
         expect(read.headers.contentType?.mimeType, 'application/x-test');
+        expect(read.headers.value('content-disposition'), 'attachment');
         expect(await bytesOf(read), body);
 
         // The object is in the bucket, not only behind the API.

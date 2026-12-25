@@ -38,6 +38,7 @@ FIREBASE_DATABASE_EMULATOR_HOST=127.0.0.1:9100 PORT=8000 dart run bin/server.dar
 | `FIREBASE_DATABASE_EMULATOR_HOST` | `host:port` of a Database emulator. Required unless `FIREBASE_DATABASE_URL` is set. |
 | `FIREBASE_DATABASE_URL` | An explicit database URL (the older name `DATABASE_URL` still works). The only way to reach a real database; no credentials are set up. |
 | `PORT` | HTTP port (default `8000`). |
+| `HOST` | The address to listen on (default `127.0.0.1`, this machine only; every interface on Cloud Run, which sets `K_SERVICE`). In any other container set `0.0.0.0`. **The API has no sign-in**: whoever reaches this address can read and write. |
 
 Exit codes: `0` after a clean stop, `78` no backend configured (neither variable set, or a bad `host:port`).
 

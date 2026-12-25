@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:server_shelf/firestore_from_env.dart';
+import 'package:server_shelf/listen_address.dart';
 import 'package:server_shelf/task_api.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
@@ -19,10 +20,15 @@ Future<void> main() async {
   final int port = int.parse(Platform.environment['PORT'] ?? '8000');
   final HttpServer server = await shelf_io.serve(
     const Pipeline().addMiddleware(logRequests()).addHandler(api.handler),
-    InternetAddress.anyIPv4,
+    listenAddress(),
     port,
   );
-  print('Listening on http://localhost:${server.port}');
+  final Uri url = Uri(
+    scheme: 'http',
+    host: server.address.address,
+    port: server.port,
+  );
+  print('Listening on $url');
 
   // Ctrl-C locally, SIGTERM from Cloud Run and Kubernetes: stop accepting
   // requests, end the event streams and terminate Firestore so that the

@@ -70,7 +70,12 @@ Future<void> pipelinesGuide_with_firestore_lite_1() async {
 
 // ../../docs/guides/server.md#request-and-response-handlers-firestore-lite/1
 Future<void> serverGuide_request_and_response_handlers_firestore_lite_1() async {
-  final HttpServer server = await HttpServer.bind(InternetAddress.anyIPv4, 8080);
+  // This handler has no sign-in: only this machine reaches it. Cloud Run (K_SERVICE) needs every interface.
+  final bool cloudRun = Platform.environment.containsKey('K_SERVICE');
+  final HttpServer server = await HttpServer.bind(
+    cloudRun ? InternetAddress.anyIPv4 : InternetAddress.loopbackIPv4,
+    8080,
+  );
   await for (final HttpRequest request in server) {
     final String id = request.uri.pathSegments.isEmpty ? '' : request.uri.pathSegments.last;
     try {

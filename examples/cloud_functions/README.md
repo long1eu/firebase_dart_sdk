@@ -31,6 +31,10 @@ host's.
 APPLE_SERVICES_ID=com.example.app.web dart run bin/apple_relay.dart
 ```
 
+It listens on `127.0.0.1`, and on Cloud Run (`K_SERVICE` is set) on every interface. In a container anywhere else set
+`HOST=0.0.0.0`: `HOST` is the address to listen on. The relay has no sign-in, so whoever reaches that address can post
+to it. (`bin/server.dart` is different: `firebase_functions` always listens on every interface.)
+
 `dart compile exe` makes a native binary. It also reads `APPLE_RELAY_PATH` (`/apple`), `PORT` (8080) and
 `APPLE_RELAY_VERIFY_TOKENS` (`false`, for debugging only, turns the token check off). On Cloud Run set `--timeout=30`,
 `--concurrency` and `--max-instances`, and give it a service account of its own, which needs no role.

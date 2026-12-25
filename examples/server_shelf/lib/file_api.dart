@@ -62,6 +62,8 @@ class FileApi {
     final Map<String, Object> headers = <String, Object>{
       'content-type': metadata.contentType ?? 'application/octet-stream',
       'accept-ranges': 'bytes',
+      // Anyone may have uploaded it: a browser saves it and runs nothing.
+      'content-disposition': 'attachment',
     };
     final (int, int)? range = _parseRange(request.headers['range'], size);
     if (range == null) {

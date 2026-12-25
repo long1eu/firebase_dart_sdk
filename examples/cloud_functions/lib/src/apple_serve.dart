@@ -21,6 +21,18 @@ const Duration defaultRequestDeadline = Duration(seconds: 60);
 /// How long the client has to take the answer, from its start.
 const Duration defaultAnswerDeadline = Duration(seconds: 60);
 
+/// The address to listen on: `HOST` when [environment] has it, every interface on Cloud Run (it sets `K_SERVICE` and
+/// needs that), otherwise loopback.
+Object relayAddress(Map<String, String> environment) {
+  final String host = environment['HOST'] ?? '';
+  if (host.isNotEmpty) {
+    return host;
+  }
+  return (environment['K_SERVICE'] ?? '').isEmpty
+      ? InternetAddress.loopbackIPv4
+      : InternetAddress.anyIPv4;
+}
+
 /// Serves [handler] on [address]:[port] like `shelf_io.serve`, and ends every connection: [idleTimeout] (up to
 /// twice) for the header, [requestDeadline] for the request, and then [answerDeadline] for the answer.
 /// [parseDeadline] ends a request that never reaches [handler].
