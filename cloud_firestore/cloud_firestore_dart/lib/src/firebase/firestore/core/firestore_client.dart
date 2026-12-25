@@ -335,19 +335,43 @@ class FirestoreClient implements RemoteStoreCallback {
   /// the persistence fails, and the changes that follow it wait for it. An error that is not recoverable fails the
   /// queue, which reports it.
   ///
+  /// **Nothing the app requests runs as the earlier user while a change waits.** The task of a change completes after
+  /// its first attempt, also when that failed because the persistence is not available, and the queue goes on: the
+  /// retry, the stream events and the other retryable operations need it. From then until the change is applied
+  /// ([_pendingUserChanges]), the engine still belongs to the earlier user, so an operation of the app whose turn
+  /// comes first tries the waiting changes itself, in order ([_applyPendingUserChanges]), and fails with
+  /// `unavailable` when they still can not be applied. It is never held: see [_enqueue].
+  /// The network is offline for as long: a change that was tried and failed keeps it so (the JS
+  /// `OfflineCause.CredentialChange`), and one that waits behind other retryable operations takes it offline when
+  /// its turn comes (`RemoteStore.holdNetworkForCredentialChange`), so no stream sends the earlier user's queue
+  /// with the token of the new user, which the credentials provider hands out since the event.
+  ///
+  /// PORTING NOTE: the JS SDK has this gap. Its `enqueueRetryable` also completes after the failed attempt, and an
+  /// operation that was enqueued behind the change then runs against the local store of the earlier user. The Android
+  /// and iOS SDKs run the change as one task of the worker queue and do not recover from a failing persistence at
+  /// all.
+  ///
   /// While the client initializes the task waits behind the initialization (the first task of the queue). After an
-  /// initialization that failed it does nothing, and neither does a change that comes, or whose turn comes, after
-  /// [shutdown] was called.
+  /// initialization that failed it does nothing. A change that comes after [shutdown] was called does nothing; one
+  /// whose turn (or retry) comes after it is dropped, and what the app requested behind it fails as an operation on a
+  /// terminated client does ([_userChangeDropped]).
   void _queueCredentialChange(User user) {
     if (_isShutdown) {
       return;
     }
+    // Whether the change waits behind other retryable operations and keeps the network offline meanwhile.
+    bool holdsNetwork = false;
     Future<void> change() async {
       if (_isShutdown) {
+        _userChangeDropped = true;
         return;
       }
       Log.d(logTag, 'Credential changed. Current user: ${user.uid}');
       await syncEngine.switchUserOnQueue(user);
+      _pendingUserChanges--;
+      if (holdsNetwork) {
+        await remoteStore.releaseNetworkAfterCredentialChange();
+      }
     }
 
     _queue.run<void>(() async {
@@ -357,11 +381,72 @@ class FirestoreClient implements RemoteStoreCallback {
         return;
       }
       if (_isShutdown) {
+        _userChangeDropped = true;
         return;
+      }
+      // Counted before the attempt and until it succeeded: an attempt that fails leaves the change waiting.
+      _pendingUserChanges++;
+      if (remoteStore.hasPendingRetryableOperations) {
+        // The change is not tried in this turn when an operation ahead of it still fails, and then nothing else
+        // takes the streams down: until it is applied they would work with the queue of the earlier user and the
+        // token of the new one.
+        holdsNetwork = true;
+        await remoteStore.holdNetworkForCredentialChange();
       }
       await remoteStore.runRetryableOnQueue(change);
     }).ignore();
   }
+
+  /// The user changes whose turn on the queue came and that are not applied yet: they wait for the persistence, as
+  /// retryable operations of the remote store. Only read and written on the queue. Not zero: the engine works for an
+  /// earlier user than the one who was announced before the operation that runs now was requested.
+  int _pendingUserChanges = 0;
+
+  /// A user change was dropped because [shutdown] was called before it could be applied. The engine stays with the
+  /// earlier user until the client is closed, and runs nothing more for the app.
+  bool _userChangeDropped = false;
+
+  /// The number of user changes that wait for the persistence. For tests.
+  @visibleForTesting
+  int get pendingUserChanges => _pendingUserChanges;
+
+  /// Applies the user changes that wait for the persistence, for an operation of the app that runs on the queue now
+  /// and was requested after them. Returns null when the engine works for the user the operation was requested by,
+  /// and otherwise the error the operation fails with, without running:
+  /// - `unavailable`, when a change still fails with a recoverable error of the persistence. The change stays
+  ///   pending and is retried after its backoff, or by the next operation of the app;
+  /// - the error of an operation on a terminated client, when a change was dropped by a shutdown.
+  ///
+  /// Throws the error of a retryable operation that is not recoverable. It fails the queue: the caller rethrows it.
+  ///
+  /// The retryable operations are tried in order, so the ones ahead of a change (a recovery probe, a primary state
+  /// change) are tried first, as when a change is announced.
+  Future<FirestoreException?> _applyPendingUserChanges() async {
+    if (!_userChangeDropped && !_isShutdown) {
+      await remoteStore.runPendingRetryableOnQueue();
+    }
+    if (_userChangeDropped || (_pendingUserChanges > 0 && _isShutdown)) {
+      return _terminationCause ??
+          FirestoreException(
+            message: terminatedMessage,
+            errorCode: FirestoreErrorCode.failedPrecondition,
+          );
+    }
+    if (_pendingUserChanges > 0) {
+      return FirestoreException(
+        message: userChangePendingMessage,
+        errorCode: FirestoreErrorCode.unavailable,
+      );
+    }
+    return null;
+  }
+
+  /// The message of the `unavailable` error of an operation that was requested after a user change which the local
+  /// cache could not apply yet.
+  static const String userChangePendingMessage =
+      'The signed-in user changed, and the local cache is not available to switch to the new user yet. The operation '
+      'was not run, so that it does not run as the previous user. The client retries the switch; try the operation '
+      'again.';
 
   /// PORTING NOTE: the Android SDK runs every client operation, and every callback of the remote store, on a single
   /// worker queue, so an operation always observes the effects of the operations that were requested before it. This
@@ -383,7 +468,27 @@ class FirestoreClient implements RemoteStoreCallback {
   /// The initialization future is awaited rather than [_initError] read: a task that was queued while the
   /// initialization ran starts before the listener that records the error (the queue listens to the future first),
   /// and would otherwise run against a client whose stores were never created.
-  Future<T> _enqueue<T>(Future<T> Function() task) {
+  ///
+  /// **For what the app requests.** [task] runs as the user who was announced last before it was requested: when a
+  /// user change still waits for the persistence at its turn, the change is tried first, and [task] does not run and
+  /// fails with `unavailable` when the change still can not be applied (see [_applyPendingUserChanges]). Failing is
+  /// what the operation would mostly do anyway, since the persistence it needs is the one that fails, and unlike
+  /// holding it, it can not hang the caller, reorder the operations or keep one alive past a shutdown. Without a
+  /// waiting change nothing is awaited that was not before. The work of the client itself, and what must run for
+  /// whichever user the engine has, uses [_enqueueInternal].
+  Future<T> _enqueue<T>(Future<T> Function() task) =>
+      _enqueueTask<T>(task, forUser: true);
+
+  /// [_enqueue] for a task that does not depend on the user of the engine, or that has to run for the user the engine
+  /// has: removing a listener, the network switch, the maintenance of the cache. It does not wait for, try or fail on
+  /// a user change that waits for the persistence.
+  Future<T> _enqueueInternal<T>(Future<T> Function() task) =>
+      _enqueueTask<T>(task, forUser: false);
+
+  Future<T> _enqueueTask<T>(
+    Future<T> Function() task, {
+    required bool forUser,
+  }) {
     final Completer<T> result = Completer<T>();
     _queue
         .run<void>(() async {
@@ -396,6 +501,21 @@ class FirestoreClient implements RemoteStoreCallback {
           } catch (error, stackTrace) {
             result.completeError(error, stackTrace);
             return;
+          }
+          if (forUser && (_pendingUserChanges > 0 || _userChangeDropped)) {
+            final FirestoreException? refused;
+            try {
+              refused = await _applyPendingUserChanges();
+            } catch (error, stackTrace) {
+              // A retryable operation failed with an error that is not recoverable: it fails the queue, as when its
+              // own attempt does.
+              result.completeError(error, stackTrace);
+              rethrow;
+            }
+            if (refused != null) {
+              result.completeError(refused, StackTrace.current);
+              return;
+            }
           }
           try {
             result.complete(await task());
@@ -509,7 +629,7 @@ class FirestoreClient implements RemoteStoreCallback {
 
   Future<void> _runQueuedWritesMerge() async {
     try {
-      while (await _enqueue<bool>(
+      while (await _enqueueInternal<bool>(
         () async => !_isShutdown && await syncEngine.mergeQueuedWritesStep(),
       )) {}
     } catch (e) {
@@ -522,7 +642,7 @@ class FirestoreClient implements RemoteStoreCallback {
   /// away).
   Future<void> addSnapshotsInSyncListener(void Function() listener) async {
     _verifyNotShutdown();
-    return _enqueue<void>(
+    return _enqueueInternal<void>(
       () async => eventManager.addSnapshotsInSyncListener(listener),
     );
   }
@@ -532,7 +652,7 @@ class FirestoreClient implements RemoteStoreCallback {
     if (_isShutdown) {
       return Future<void>.value();
     }
-    return _enqueue<void>(
+    return _enqueueInternal<void>(
       () async => eventManager.removeSnapshotsInSyncListener(listener),
     );
   }
@@ -542,7 +662,7 @@ class FirestoreClient implements RemoteStoreCallback {
   /// memory cache it is not stored.
   Future<void> disableNetwork() async {
     _verifyNotShutdown();
-    return _enqueue<void>(() async {
+    return _enqueueInternal<void>(() async {
       await remoteStore.disableNetwork();
       await _setPersistenceNetworkEnabled(false);
     });
@@ -552,7 +672,7 @@ class FirestoreClient implements RemoteStoreCallback {
   /// setting is stored only when the cache is persistent.
   Future<void> enableNetwork() async {
     _verifyNotShutdown();
-    return _enqueue<void>(() async {
+    return _enqueueInternal<void>(() async {
       await remoteStore.enableNetwork();
       await _setPersistenceNetworkEnabled(true);
     });
@@ -668,7 +788,9 @@ class FirestoreClient implements RemoteStoreCallback {
       return Future<void>.value();
     }
 
-    return _enqueue<bool>(() => eventManager.removeQueryListener(listener));
+    return _enqueueInternal<bool>(
+      () => eventManager.removeQueryListener(listener),
+    );
   }
 
   /// Reads [docKey] from the local cache only. Returns null when the cache knows that the document does not exist (a
@@ -1048,8 +1170,9 @@ class FirestoreClient implements RemoteStoreCallback {
         indexBackfiller,
         scheduler,
         // On the queue of the client, like every other operation of the local store.
-        run: (Future<int> Function() backfill) =>
-            _enqueue<int>(() async => _isShutdown ? 0 : await backfill()),
+        run: (Future<int> Function() backfill) => _enqueueInternal<int>(
+          () async => _isShutdown ? 0 : await backfill(),
+        ),
         initialDelay: backfillSettings.initialDelay,
         regularDelay: backfillSettings.interval,
       )..start();
@@ -1059,7 +1182,7 @@ class FirestoreClient implements RemoteStoreCallback {
       started.databaseClearedListener = () => shutdown();
       _clientMetadataRefresher = ClientMetadataRefresher(
         scheduler,
-        run: () => _enqueue<void>(() async {
+        run: () => _enqueueInternal<void>(() async {
           if (!_isShutdown) {
             await started.refreshClientMetadata();
             await syncEngine.handleClientMetadataRefresh();
@@ -1085,7 +1208,7 @@ class FirestoreClient implements RemoteStoreCallback {
       // pipeline as with SQLite.
       _clientMetadataRefresher = ClientMetadataRefresher(
         scheduler,
-        run: () => _enqueue<void>(() async {
+        run: () => _enqueueInternal<void>(() async {
           if (!_isShutdown) {
             await started.refreshClientMetadata();
             await syncEngine.handleClientMetadataRefresh();

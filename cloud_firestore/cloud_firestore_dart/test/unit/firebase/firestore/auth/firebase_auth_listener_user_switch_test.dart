@@ -21,10 +21,19 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/auth/firebase_auth_c
 import 'package:cloud_firestore_dart/src/firebase/firestore/auth/user.dart'
     as firestore;
 import 'package:cloud_firestore_dart/src/firebase/firestore/core/database_info.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/core/event_manager.dart'
+    show ListenOptions;
 import 'package:cloud_firestore_dart/src/firebase/firestore/core/firestore_client.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/core/query_stream.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/core/transaction.dart'
+    as core
+    show Transaction;
+import 'package:cloud_firestore_dart/src/firebase/firestore/core/view_snapshot.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/load_bundle_task.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/model/database_id.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/model/document.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/model/mutation/mutation.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/model/mutation/mutation_batch.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/channel_options_provider.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/datastore.dart'
     show Datastore;
@@ -46,6 +55,8 @@ import '../../../../../../../firebase_auth/firebase_auth_providers_dart/test/fak
 import '../../../../../../../firebase_auth/firebase_auth_providers_dart/test/harness.dart';
 import '../../../../util/test_util.dart';
 import '../init_error_test.dart' show failingOpener;
+
+part 'user_change_waits_for_cache_cases.dart';
 
 /// How long the transport takes to hand out metadata and to answer.
 const Duration _latency = Duration(milliseconds: 10);
@@ -1199,4 +1210,6 @@ void main() {
       await throwing.cancel();
     });
   });
+
+  _userChangeWaitsForCacheTests();
 }
