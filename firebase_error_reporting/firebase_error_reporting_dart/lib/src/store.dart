@@ -17,7 +17,16 @@ final class ErrorReportingState {
     this.user,
     this.collectionEnabled,
     List<ErrorEvent> queue = const <ErrorEvent>[],
-  }) : queue = List<ErrorEvent>.unmodifiable(queue);
+  }) : queue = List<ErrorEvent>.unmodifiable(queue),
+       _authUids = const <String?>[];
+
+  ErrorReportingState._labelled({
+    this.user,
+    this.collectionEnabled,
+    required List<ErrorEvent> queue,
+    required List<String?> authUids,
+  }) : queue = List<ErrorEvent>.unmodifiable(queue),
+       _authUids = List<String?>.unmodifiable(authUids);
 
   /// The state of a reporter that never ran.
   static final ErrorReportingState empty = ErrorReportingState();
@@ -31,14 +40,21 @@ final class ErrorReportingState {
     final Object? queue = json['queue'];
     final Object? enabled = json['collectionEnabled'];
     final Object? user = json['user'];
-    return ErrorReportingState(
+    final List<ErrorEvent> events = <ErrorEvent>[];
+    final List<String?> authUids = <String?>[];
+    if (queue is List) {
+      for (final Object? item in queue) {
+        if (_decode(item) case final ErrorEvent event) {
+          events.add(event);
+          authUids.add(_authUidOf(item));
+        }
+      }
+    }
+    return ErrorReportingState._labelled(
       user: user is String ? user : null,
       collectionEnabled: enabled is bool ? enabled : null,
-      queue: <ErrorEvent>[
-        if (queue is List)
-          for (final Object? item in queue)
-            if (_decode(item) case final ErrorEvent event) event,
-      ],
+      queue: events,
+      authUids: authUids,
     );
   }
 
@@ -51,12 +67,28 @@ final class ErrorReportingState {
   /// The events not sent yet, oldest first. Unmodifiable.
   final List<ErrorEvent> queue;
 
-  /// The JSON the stores keep.
+  /// For each event of [queue], the Firebase user who was signed in when it was recorded, or null for nobody
+  /// and for an event whose user is not known (a state made by the public constructor, a store written by a
+  /// version that kept none). Shorter than [queue] when the last events have none. Not part of an
+  /// [ErrorEvent]: it is never sent, it only decides whether the relay transport may add an ID token.
+  final List<String?> _authUids;
+
+  String? _authUidAt(int index) =>
+      index < _authUids.length ? _authUids[index] : null;
+
+  /// The JSON the stores keep. An event recorded while a Firebase user was signed in holds that user's uid as
+  /// `authUid`; a state decoded with [ErrorReportingState.fromJson] keeps it.
   Map<String, Object?> toJson() => <String, Object?>{
     'version': 1,
     'user': ?user,
     'collectionEnabled': ?collectionEnabled,
-    'queue': <Object?>[for (final ErrorEvent event in queue) storeJson(event)],
+    'queue': <Object?>[
+      for (int index = 0; index < queue.length; index++)
+        <String, Object?>{
+          ...storeJson(queue[index]),
+          'authUid': ?_authUidAt(index),
+        },
+    ],
   };
 
   @override
@@ -65,23 +97,35 @@ final class ErrorReportingState {
       other.user == user &&
       other.collectionEnabled == collectionEnabled &&
       other.queue.length == queue.length &&
-      _sameEvents(other.queue, queue);
+      _sameEvents(other, this);
 
   @override
-  int get hashCode =>
-      Object.hash(user, collectionEnabled, Object.hashAll(queue));
+  int get hashCode => Object.hash(
+    user,
+    collectionEnabled,
+    Object.hashAll(queue),
+    Object.hashAll(<String?>[
+      for (int index = 0; index < queue.length; index++) _authUidAt(index),
+    ]),
+  );
 
   @override
   String toString() =>
       'ErrorReportingState(collectionEnabled: $collectionEnabled, ${queue.length} queued)';
 
-  static bool _sameEvents(List<ErrorEvent> a, List<ErrorEvent> b) {
-    for (int i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) {
+  static bool _sameEvents(ErrorReportingState a, ErrorReportingState b) {
+    for (int i = 0; i < a.queue.length; i++) {
+      if (a.queue[i] != b.queue[i] || a._authUidAt(i) != b._authUidAt(i)) {
         return false;
       }
     }
     return true;
+  }
+
+  /// The `authUid` a store kept with [item]; null when there is none or it is not a uid.
+  static String? _authUidOf(Object? item) {
+    final Object? uid = item is Map<String, Object?> ? item['authUid'] : null;
+    return uid is String && uid.isNotEmpty ? uid : null;
   }
 
   static ErrorEvent? _decode(Object? item) {
@@ -117,6 +161,11 @@ abstract interface class ErrorReportingStore {
   Future<ErrorReportingState> load();
 
   /// Saves [state] in place of the saved one.
+  ///
+  /// Keep the state itself or its [ErrorReportingState.toJson], and give back that state or
+  /// [ErrorReportingState.fromJson] of it: the state holds, beside each event, the Firebase user it was recorded
+  /// for. A state rebuilt from [ErrorReportingState.queue] with the constructor has lost them, and its events go
+  /// to a relay without an ID token.
   Future<void> save(ErrorReportingState state);
 }
 
@@ -131,6 +180,40 @@ final class _MemoryStore implements ErrorReportingStore {
     _state = state;
   }
 }
+
+/// A state whose events carry the Firebase user signed in when each was recorded: [authUids] holds, for the
+/// event of [queue] at the same place, the uid, or null for nobody.
+@internal
+ErrorReportingState labelledState({
+  String? user,
+  bool? collectionEnabled,
+  required List<ErrorEvent> queue,
+  required List<String?> authUids,
+}) => ErrorReportingState._labelled(
+  user: user,
+  collectionEnabled: collectionEnabled,
+  queue: queue,
+  authUids: authUids,
+);
+
+/// The Firebase user who was signed in when the event of [state] at [index] was recorded; null for nobody and
+/// when it is not known.
+@internal
+String? authUidAt(ErrorReportingState state, int index) =>
+    state._authUidAt(index);
+
+/// [state] without its [count] oldest events.
+@internal
+ErrorReportingState withoutOldest(ErrorReportingState state, int count) =>
+    ErrorReportingState._labelled(
+      user: state.user,
+      collectionEnabled: state.collectionEnabled,
+      queue: state.queue.sublist(count),
+      authUids: <String?>[
+        for (int index = count; index < state.queue.length; index++)
+          state._authUidAt(index),
+      ],
+    );
 
 /// Encodes [state] for a store that keeps text.
 @internal

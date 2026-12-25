@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import '../model.dart';
 import '../store.dart';
 
 /// A store in a JSON file in [directory], `firebase_error_reporting.json` by default.
@@ -56,18 +55,11 @@ final class FileErrorReportingStore implements ErrorReportingStore {
   Future<void> save(ErrorReportingState state) async {
     List<int> bytes = utf8.encode(encodeState(state));
     if (bytes.length > maxFileBytes) {
-      final List<ErrorEvent> queue = <ErrorEvent>[...state.queue];
-      while (bytes.length > maxFileBytes && queue.isNotEmpty) {
-        queue.removeAt(0);
-        bytes = utf8.encode(
-          encodeState(
-            ErrorReportingState(
-              user: state.user,
-              collectionEnabled: state.collectionEnabled,
-              queue: queue,
-            ),
-          ),
-        );
+      // The events keep what the store holds with them (the user each was recorded for).
+      ErrorReportingState shorter = state;
+      while (bytes.length > maxFileBytes && shorter.queue.isNotEmpty) {
+        shorter = withoutOldest(shorter, 1);
+        bytes = utf8.encode(encodeState(shorter));
       }
     }
     final File file = _file;

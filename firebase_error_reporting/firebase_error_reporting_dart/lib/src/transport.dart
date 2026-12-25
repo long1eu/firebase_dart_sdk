@@ -33,10 +33,25 @@ import 'stdout_io.dart'
 abstract interface class ErrorReportingTransport {
   /// Posts each event, as the JSON of a `ReportedErrorEvent`, to [url].
   ///
-  /// The request carries the App Check token of `app.appCheckProvider` in `X-Firebase-AppCheck` and, when a
-  /// user is signed in, the ID token of `app.authProvider` as `Authorization: Bearer`. [url] must be https,
-  /// or http to a loopback host for development; anything else throws an [ArgumentError], because the events
-  /// and tokens would travel in clear text.
+  /// The request carries the App Check token of `app.appCheckProvider` in `X-Firebase-AppCheck` and, when the
+  /// user who was signed in as the error was recorded still is, the ID token of `app.authProvider` as
+  /// `Authorization: Bearer`. [url] must be https, or http to a loopback host for development; anything else
+  /// throws an [ArgumentError], because the events and tokens would travel in clear text.
+  ///
+  /// **A report never goes with another user's ID token.** The reporter keeps, with each queued event, the
+  /// `uid` that `app.authProvider` answered when the error was recorded (in the store too, next to the event and
+  /// never in the body sent). The token is added only when the provider answers that same `uid` right before
+  /// and right after it gives the token, and the token, when it is a Firebase ID token, names that user.
+  /// Otherwise the report goes without `Authorization`: one recorded for a user who signed out or was replaced
+  /// by another, one recorded while nobody was signed in, and one from a store written by a version that kept no
+  /// user. A provider whose `uid` is null (one without users) authenticates no report.
+  ///
+  /// A relay that asks for sign-in answers such a report with 401 or 403. When the report went without a token
+  /// because the user signed in now is not the one it was recorded for, **it is then dropped** instead of pausing
+  /// the queue, so the reports behind it are not held up: the same request would be refused again for as long as
+  /// that user stays away. What is lost is a report whose user left before it was sent, on a relay that takes no
+  /// anonymous reports (or that refused it for another reason, such as an App Check token, at that moment).
+  /// Every other 401 or 403 pauses the queue for five minutes, as before.
   ///
   /// For an app that wants App Check or sign-in in front of its reports; otherwise use
   /// [ErrorReportingTransport.directWithApiKey]. The relay must check the tokens, cap the size, limit the rate per App Check token or user, set
@@ -127,13 +142,27 @@ abstract interface class ErrorReportingTransport {
 @immutable
 final class TransportContext {
   /// A context. The reporter makes one for each attempt; [proceed] answers [wanted].
+  ///
+  /// The relay transport adds an ID token only with a context the reporter made, which knows the user the event
+  /// was recorded for; with a context made here it sends none.
   const TransportContext({
     required this.app,
     required this.client,
     required this.service,
     this.version,
     bool Function()? proceed,
-  }) : _proceed = proceed;
+  }) : _proceed = proceed,
+       _authUid = null;
+
+  const TransportContext._recorded({
+    required this.app,
+    required this.client,
+    required this.service,
+    required this.version,
+    required bool Function() proceed,
+    required String? authUid,
+  }) : _proceed = proceed,
+       _authUid = authUid;
 
   /// The app of the reporter: its options and its App Check and auth providers.
   final FirebaseApp app;
@@ -148,6 +177,10 @@ final class TransportContext {
   final String? version;
 
   final bool Function()? _proceed;
+
+  /// The Firebase user who was signed in when the event of this attempt was recorded; null for nobody and when
+  /// it is not known.
+  final String? _authUid;
 
   /// Whether the reporter still wants the event now: false once it was closed or collection was turned off. Ask
   /// it right before the event leaves.
@@ -237,18 +270,41 @@ abstract base class BuiltInTransport implements ErrorReportingTransport {
         context.reportedErrorEvent(event),
         proceed: () => context.wanted,
         event: event,
+        authUid: context._authUid,
       );
 
   /// Sends [body], the JSON of [event], once. Never throws. [proceed] is asked right before the request goes out
   /// (after the tokens were fetched); when it answers false nothing is sent and the result is [Cancelled].
+  /// [authUid] is the Firebase user who was signed in when [event] was recorded, null for nobody and when it is
+  /// not known: only the relay reads it, to decide whether the ID token may go with the event.
   Future<SendResult> sendBody(
     http.Client client,
     FirebaseApp app,
     Map<String, Object?> body, {
     bool Function()? proceed,
     ErrorEvent? event,
+    String? authUid,
   });
 }
+
+/// The context of one attempt at an event recorded while [authUid] was signed in (null for nobody and when it
+/// is not known).
+@internal
+TransportContext contextOfAttempt({
+  required FirebaseApp app,
+  required http.Client client,
+  required String service,
+  required String? version,
+  required bool Function() proceed,
+  required String? authUid,
+}) => TransportContext._recorded(
+  app: app,
+  client: client,
+  service: service,
+  version: version,
+  proceed: proceed,
+  authUid: authUid,
+);
 
 /// The most of an answer that is read.
 @internal
@@ -286,6 +342,10 @@ bool _isHeaderSafe(String value) =>
 /// failed.
 typedef _Token = ({String? token, RetryLater? failure});
 
+/// The ID token for one event, as a [_Token]. `withheld` says that no token goes with the event because the user
+/// signed in now is not the one it was recorded for.
+typedef _IdToken = ({String? token, RetryLater? failure, bool withheld});
+
 /// The relay transport.
 @internal
 final class RelayTransport extends BuiltInTransport {
@@ -308,6 +368,7 @@ final class RelayTransport extends BuiltInTransport {
     Map<String, Object?> body, {
     bool Function()? proceed,
     ErrorEvent? event,
+    String? authUid,
   }) async {
     final Map<String, String> headers = <String, String>{};
     final _Token appCheck = await _appCheckToken(app);
@@ -317,7 +378,7 @@ final class RelayTransport extends BuiltInTransport {
     if (appCheck.token != null) {
       headers['x-firebase-appcheck'] = appCheck.token!;
     }
-    final _Token idToken = await _idToken(app);
+    final _IdToken idToken = await _idToken(app, authUid);
     if (idToken.failure != null) {
       return idToken.failure!;
     }
@@ -329,6 +390,16 @@ final class RelayTransport extends BuiltInTransport {
     }
     final SendResult result = await _post(client, url, headers, body);
     if (result is Dropped && (result.status == 401 || result.status == 403)) {
+      if (idToken.withheld) {
+        // The event went without an ID token because its user is not the one signed in now, and the relay wants
+        // one. It would be refused again for as long as that user stays away, and the events behind it wait
+        // meanwhile: it is dropped. The answer is not quoted: it says nothing more.
+        return Dropped(
+          result.status,
+          'the relay refused a report sent without an ID token, because the user signed in is not the one '
+          'it was recorded for',
+        );
+      }
       // The relay refused the tokens: that may pass (a provider that recovers, a relay being fixed), so the
       // queue pauses instead of dropping every event in turn.
       return RetryLater(
@@ -360,27 +431,72 @@ final class RelayTransport extends BuiltInTransport {
     }
   }
 
-  static Future<_Token> _idToken(FirebaseApp app) async {
+  /// The ID token of [owner], the user the event was recorded for: only when the provider answers that uid
+  /// both right before the token is asked for and at once after it came. An event of nobody ([owner] null)
+  /// gets none, whoever is signed in now.
+  static Future<_IdToken> _idToken(FirebaseApp app, String? owner) async {
     final AuthTokenProvider provider = app.authProvider;
     if (identical(provider, app)) {
       // The app is its own provider when none was set: nobody can be signed in.
-      return (token: null, failure: null);
+      return (token: null, failure: null, withheld: owner != null);
+    }
+    // Before the token is asked for too: the provider may choose the token now, and the user be back by the
+    // time it answers.
+    final String? before = _uidOf(provider);
+    if (owner == null || before != owner) {
+      return (token: null, failure: null, withheld: before != owner);
     }
     try {
-      final IdTokenResult result = await provider
+      final (String, bool) result = await provider
           .getAccessToken(forceRefresh: false)
+          // At once after the token, before any other code runs: whether it is the owner's.
+          .then(
+            (IdTokenResult result) =>
+                (result.token, _isTokenOf(provider, result, owner)),
+          )
           .timeout(tokenTimeout);
-      return _checked(result.token, 'ID');
+      if (!result.$2) {
+        return (token: null, failure: null, withheld: true);
+      }
+      final _Token checked = _checked(result.$1, 'ID');
+      return (token: checked.token, failure: checked.failure, withheld: false);
     } on FirebaseNoSignedInUserException {
-      return (token: null, failure: null);
+      return (token: null, failure: null, withheld: _uidOf(provider) != owner);
     } on FirebaseApiNotAvailableException {
-      return (token: null, failure: null);
+      return (token: null, failure: null, withheld: _uidOf(provider) != owner);
     } on Object catch (error) {
       return (
         token: null,
         failure: RetryLater('the ID token failed (${error.runtimeType})'),
+        withheld: false,
       );
     }
+  }
+
+  /// The uid of [provider], null when it is null or empty or cannot be read.
+  static String? _uidOf(AuthTokenProvider provider) {
+    try {
+      final String? uid = provider.uid;
+      return uid == null || uid.isEmpty ? null : uid;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Whether [token], which [provider] just gave, is of [owner]: the provider answers that uid now, and a
+  /// Firebase ID token names it as its `sub` (a user who came and went inside `getAccessToken` shows only
+  /// there).
+  static bool _isTokenOf(
+    AuthTokenProvider provider,
+    IdTokenResult token,
+    String owner,
+  ) {
+    if (_uidOf(provider) != owner) {
+      return false;
+    }
+    final Map<String, dynamic> claims = token.claims;
+    final Object? sub = claims['sub'];
+    return claims['firebase'] == null || sub is! String || sub == owner;
   }
 
   static _Token _checked(String token, String kind) {
@@ -425,6 +541,7 @@ final class DirectTransport extends BuiltInTransport {
     Map<String, Object?> body, {
     bool Function()? proceed,
     ErrorEvent? event,
+    String? authUid,
   }) async {
     final String projectId = app.options.projectId ?? '';
     final Uri url = endpoint(projectId);
@@ -548,6 +665,7 @@ final class StructuredLogTransport extends BuiltInTransport {
     Map<String, Object?> body, {
     bool Function()? proceed,
     ErrorEvent? event,
+    String? authUid,
   }) async {
     final String text;
     try {

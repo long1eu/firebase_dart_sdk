@@ -223,14 +223,24 @@ Decisions behind the proposal:
 `ErrorReportingTransport` is a sealed class.
 
 - **Relay** (for who wants App Check or sign-in in front) posts the `ReportedErrorEvent` JSON to a URL of the developer's
-  server. It attaches the App Check token from `app.appCheckProvider` and, when a user is signed in, the
-  ID token from `app.authProvider`, under design rule 5 (https, a loopback host, or nothing). The server
+  server. It attaches the App Check token from `app.appCheckProvider` and the ID token from
+  `app.authProvider`, under design rule 5 (https, a loopback host, or nothing). The ID token goes with an event
+  only when the user signed in now is the one who was signed in when the error was recorded: the reporter keeps
+  that `uid` beside each queued event (in the store as `authUid`, never in the body sent), and the provider must
+  answer it right before and right after it gives the token. An event whose user signed out or changed, one
+  recorded while nobody was signed in, and one from a store without `authUid` go without `Authorization`, so a
+  relay that sets the user from the verified token never files a report under another user. The server
   checks the tokens, applies a size cap and a rate limit per App Check token or user, sets
   `serviceContext` from an allow-list rather than trusting the body, and forwards the event to
   `events:report` with its own service account, which holds `roles/errorreporting.writer` and nothing else.
   This repository has no example of one any more. A relay
   answers 204, 400 or 422 (the event is refused; the client drops it), 401 (the tokens; the client pauses) or
-  503 (the relay's or Error Reporting's problem; the client keeps the event).
+  503 (the relay's or Error Reporting's problem; the client keeps the event). A 401 or 403 for an event sent
+  without an ID token because its user is not the one signed in drops the event instead: it would be refused
+  again for as long as that user stays away, and the events behind it would wait. Stepping over it and keeping
+  it for that user's return was the alternative; it was not taken, because it keeps one user's reports in the
+  store through another user's session and needs a second retry schedule, for reports a relay with sign-in
+  rarely gets back.
 - **Direct with credentials** (servers and jobs) calls `events:report` with an OAuth access token from an
   `AuthTokenProvider`: `OAuthTokenProvider.serviceAccount(key, scopes: [cloudPlatformScope])` from
   `firebase_auth_providers_dart`, or Application Default Credentials on Google Cloud. On a 401 it asks for
@@ -257,7 +267,8 @@ The relay and direct transports:
 - treat 2xx as delivered;
 - retry network errors, 408, 429 and 5xx with injected exponential backoff and jitter, honouring a
   `Retry-After` longer than the backoff; drop an event after ten failed attempts in a row; through the relay,
-  pause for five minutes on 401 or 403 (the relay refused the tokens, which may pass); drop the event on any
+  pause for five minutes on 401 or 403 (the relay refused the tokens, which may pass; an event sent without an ID
+  token because its user is gone is dropped, see the relay above); drop the event on any
   other 4xx, which means the request is wrong (400, a bad
   `eventTime` or an oversize message), the credential is refused (403), or the API is disabled, and log the
   status and a size-capped body;

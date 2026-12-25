@@ -22,12 +22,14 @@ FirebaseApp newApp({String? projectId = 'demo-test'}) {
 }
 
 /// An auth provider that hands out [tokens] in turn (the last one repeats) and records the `forceRefresh` of
-/// each call. A null token means nobody is signed in.
+/// each call. A null token means nobody is signed in. [user] is the uid it answers: null, as a provider without
+/// users (OAuth credentials) does, unless given.
 class FakeAuth extends AuthTokenProvider {
-  FakeAuth(this.tokens, {this.error});
+  FakeAuth(this.tokens, {this.error, this.user});
 
   final List<String?> tokens;
   final Object? error;
+  String? user;
   final List<bool> calls = <bool>[];
 
   @override
@@ -46,7 +48,7 @@ class FakeAuth extends AuthTokenProvider {
   }
 
   @override
-  String? get uid => null;
+  String? get uid => user;
 
   @override
   Stream<AuthTokenChange> get onTokenChanged =>
@@ -126,11 +128,13 @@ extension SendBody on ErrorReportingTransport {
     Map<String, Object?> body, {
     bool Function()? proceed,
     ErrorEvent? event,
+    String? authUid,
   }) => (this as BuiltInTransport).sendBody(
     client,
     app,
     body,
     proceed: proceed,
     event: event,
+    authUid: authUid,
   );
 }
