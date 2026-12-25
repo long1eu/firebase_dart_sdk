@@ -789,10 +789,12 @@ final class _FrameMeter {
       // A control frame (close, ping, pong) may come between the fragments of a message.
       return true;
     }
-    _messageBytes += length;
-    if (_messageBytes > _maxMessageBytes) {
+    // Compared with the room left, not after adding: a frame may claim up to 2^63-1 bytes, and the
+    // sum would wrap to a negative number that passes the limit.
+    if (length > _maxMessageBytes - _messageBytes) {
       return false;
     }
+    _messageBytes += length;
     if (fin) {
       _messageBytes = 0;
     }

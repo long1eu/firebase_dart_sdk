@@ -1,3 +1,10 @@
+## Unreleased
+
+- Security: the VM WebSocket connector refuses a fragmented message whose frame claims close to 2^63 bytes. The
+  lengths of the frames of one message were added before the comparison with the limit, so a frame claiming 2^63-1
+  bytes after another made the sum negative and the message passed `maxMessageBytes` unbounded. The length is now
+  compared with the room left, and the channel closes with 1009 as for any message over the limit.
+
 ## 0.1.5
 
 - New: the WebSocket connector, moved from `firebase_database_dart` without a change of behaviour, for every

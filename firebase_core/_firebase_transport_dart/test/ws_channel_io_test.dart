@@ -387,6 +387,47 @@ void main() {
         expect((events.last as WsClosed).code, 1009);
       },
     );
+
+    // A fragmented message: a text frame of one byte with FIN clear, then a continuation frame
+    // whose 64-bit length is [claimed], then some of its payload. The socket stays open.
+    Future<List<WsEvent>> fragmentClaiming(List<int> claimed) async {
+      final HttpServer server = await _rawUpgradeServer(
+        afterUpgrade: (Socket socket) {
+          socket
+            ..add(<int>[0x01, 0x01, 0x78])
+            ..add(<int>[0x00, 0x7F, ...claimed])
+            ..add(Uint8List(256 * 1024));
+          unawaited(socket.flush().then((_) {}, onError: (Object _) {}));
+          socket.done.ignore();
+        },
+      );
+      addTearDown(() => server.close(force: true));
+      final WsChannel channel = await ioWsConnector(maxMessageBytes: 1000)(
+        Uri(scheme: 'ws', host: '127.0.0.1', port: server.port, path: '/.ws'),
+      );
+      addTearDown(channel.abandon);
+      return channel.events.toList().timeout(const Duration(seconds: 5));
+    }
+
+    test(
+      'a continuation frame that claims 2^62 bytes closes with 1009',
+      () async {
+        final List<WsEvent> events = await fragmentClaiming(<int>[
+          0x40, 0, 0, 0, 0, 0, 0, 0, //
+        ]);
+        expect(events.whereType<WsText>(), isEmpty);
+        expect((events.last as WsClosed).code, 1009);
+      },
+    );
+
+    test('a continuation frame that claims 2^63-1 bytes closes with 1009: the '
+        'sum of the frame lengths does not wrap', () async {
+      final List<WsEvent> events = await fragmentClaiming(<int>[
+        0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, //
+      ]);
+      expect(events.whereType<WsText>(), isEmpty);
+      expect((events.last as WsClosed).code, 1009);
+    });
   });
 
   test('platformWsConnector is the io connector on the VM', () async {
