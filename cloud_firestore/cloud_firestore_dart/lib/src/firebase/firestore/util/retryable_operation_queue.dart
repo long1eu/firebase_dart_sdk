@@ -79,6 +79,23 @@ class RetryableOperationQueue {
     });
   }
 
+  /// [enqueue] for code that already runs on `queue` (and is not the operation at the head): [operation] is added
+  /// behind the pending operations and tried in this call, in the place of the caller on `queue`, and not behind the
+  /// operations that were requested after the caller. The operations ahead of it are tried first, in order; when one
+  /// of them fails with a recoverable error, [operation] stays pending behind it and is retried with it. An error that
+  /// is not recoverable is thrown to the caller, which runs on `queue` and so fails it, as in [enqueue].
+  Future<void> runOnQueue(Future<void> Function() operation) async {
+    _operations.add(operation);
+    while (!_stopped && !_running && _operations.contains(operation)) {
+      final Future<void> Function() head = _operations.first;
+      await _retryNext();
+      if (_operations.isNotEmpty && identical(_operations.first, head)) {
+        // The head failed and waits for its retry.
+        return;
+      }
+    }
+  }
+
   /// Runs [attempt] on the queue. The operation on the queue settles the returned future itself. As in JS, an error
   /// of a retryable operation that is not recoverable is an unexpected one: it also leaves the operation and fails
   /// the queue.
