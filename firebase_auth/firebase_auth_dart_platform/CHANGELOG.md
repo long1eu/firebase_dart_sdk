@@ -4,6 +4,10 @@
   neither the old session file nor the marker of the secure store can be written (both in a read-only directory).
   The secure store then keeps an entry that says the key was signed out; see that package's changelog. Moving a
   session out of the old file reads the store once more.
+- Fixed: on the web, a sign-in whose session the browser's storage refuses (a full `sessionStorage` or
+  `localStorage`, a storage the browser blocks) is kept in memory, as documented. Before, the sign-in failed with the
+  browser's error: `FallbackStorage` caught only a Dart `Exception`, and what a browser throws is a JS object that is
+  neither an `Exception` nor an `Error`. A Dart `Error` of the storage is still thrown.
 - `useAuthEmulator` keeps the scheme of a host that starts with `http://` or `https://`, as `firebase_auth_web` does:
   `useAuthEmulator('https://my-proxy.example', 443)` for an emulator behind an HTTPS proxy. Before, it failed with
   `argument-error`. A host with user info, a path, a query or a fragment still does.

@@ -1446,6 +1446,16 @@ void main() {
       },
     );
 
+    test('a store that throws neither an Exception nor an Error (what a '
+        'browser throws): the sign-in is kept in memory', () async {
+      final _ObjectThrown store = _ObjectThrown();
+      final FallbackStorage storage = FallbackStorage(store);
+      await storage.write(key, sessionOf(_uidA));
+      expect(await storage.read(key), sessionOf(_uidA));
+      // The delete of what the store may hold was tried, and failed the same way.
+      expect(store.calls, <String>['write', 'delete']);
+    });
+
     test('after a delete in memory mode it stays on memory', () async {
       final _Store store = _Store();
       final FallbackStorage storage = FallbackStorage(store);
@@ -1968,6 +1978,16 @@ void main() {
         }, skip: noReadOnly);
       });
     });
+  }
+}
+
+/// A store whose writes and deletes throw an object that is neither an Exception nor an Error.
+class _ObjectThrown extends _Store {
+  @override
+  Future<void> write(String key, String? value) async {
+    calls.add(value == null ? 'delete' : 'write');
+    // ignore: only_throw_errors
+    throw 'refused';
   }
 }
 
