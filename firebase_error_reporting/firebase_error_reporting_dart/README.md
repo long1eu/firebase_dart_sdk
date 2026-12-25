@@ -207,7 +207,10 @@ await reporter.setCollectionEnabled(false);
 - `setCollectionEnabled(false)` stops recording, drops the queue and is saved. An app that must not report
   without consent passes `options: ErrorReporterOptions(collectionEnabledByDefault: false)` and turns collection
   on after consent; if the saved
-  state cannot be read, the reporter starts with the default.
+  state cannot be read, also at a second try, or its switch is not a boolean, the reporter stays **off**
+  whatever the default, and saves nothing over it, until `setCollectionEnabled` is called: the state may hold
+  an opt-out (decided 2026-12-25; `ReporterDiagnosticKind.stateNotRead` says so once). A first run, with
+  nothing saved, starts with the default.
 
 ```dart
 final ErrorReporter scrubbing = ErrorReporter(

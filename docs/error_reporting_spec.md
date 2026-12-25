@@ -274,7 +274,8 @@ The relay and direct transports:
   status and a size-capped body;
 - do not follow redirects, read at most 64 KiB of a response, and keep the API key and tokens out of
   exceptions, logs and `toString` (design rule 7);
-- never send while collection is disabled.
+- never send while collection is disabled, or while the saved state could not be read (section 9;
+  decided 2026-12-25).
 
 ## 7. Formatting the message
 
@@ -363,7 +364,15 @@ The store pattern of the Analytics specification:
   the next event of that kind (`[+12 similar dropped]`).
 - Events are sent after a short delay (default 2 s), on `flush()`, on `close()`, and at once for `fatal`.
   On start, a queue left by an earlier run is sent.
-- A store that cannot be read starts empty and logs a warning. It never throws into `recordError`.
+- A store that cannot be read is read once more. When that fails too, or the saved switch is not a
+  boolean, the reporter stays off whatever the default: it records, sends and saves nothing over the
+  unread state, which may hold an opt-out, until `setCollectionEnabled` is called, and logs one
+  diagnostic that says so. `setCollectionEnabled` reads once more (a state that can be read then keeps
+  its queue and user) and saves the choice. Nothing saved, a first run, starts with the default; the
+  file store tells the two apart by the error of opening the file, not by `existsSync`. Queued events
+  or a user that cannot be decoded are left out and do not turn collection off. It never throws into
+  `recordError`. (Decided 2026-12-25; before, it started empty with the default, and the next save
+  wrote over a saved opt-out.)
 
 ## 10. The production verification kit
 

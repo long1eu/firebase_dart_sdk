@@ -200,6 +200,13 @@ class ErrorReporter {
   int _attempt = 0;
   bool _loaded = false;
 
+  /// Set when the saved state could not be read, also at a second try: it may hold an opt-out, so nothing
+  /// is recorded, sent or saved over it until [setCollectionEnabled] is called.
+  bool _unread = false;
+
+  /// Whether [setUser] was called while the state was unread: that user then wins over the saved one.
+  bool _userSetUnread = false;
+
   /// No send before this time (the backoff after a failure), except by [flush].
   DateTime? _notBefore;
 
@@ -217,8 +224,11 @@ class ErrorReporter {
   /// Whether events are recorded and sent: the last [setCollectionEnabled], or
   /// [ErrorReporterOptions.collectionEnabledByDefault]. Read it after [ready]: before the store is read, it is the
   /// default.
+  ///
+  /// False while the saved state could not be read ([ReporterDiagnosticKind.stateNotRead]), whatever the
+  /// default: the state may hold an opt-out. [setCollectionEnabled] ends that.
   bool get isCollectionEnabled =>
-      _enabledSetting ?? options.collectionEnabledByDefault;
+      !_unread && (_enabledSetting ?? options.collectionEnabledByDefault);
 
   /// The number of events waiting to be sent.
   int get pendingCount => _queue.length;
@@ -230,12 +240,21 @@ class ErrorReporter {
     ErrorReportingState state;
     try {
       state = await _store.load();
-    } on Object catch (error) {
-      _log(
-        ReporterDiagnosticKind.stateNotRead,
-        'The saved state could not be read (${error.runtimeType}); starting empty.',
-      );
-      state = ErrorReportingState.empty;
+    } on Object {
+      // Once more: a file another program holds for a moment does not cost the run.
+      try {
+        state = await _store.load();
+      } on Object catch (error) {
+        // It may hold an opt-out (decided 2026-12-25): off, and nothing is saved over it.
+        _unread = true;
+        _loaded = true;
+        _log(
+          ReporterDiagnosticKind.stateNotRead,
+          'The saved state could not be read (${error.runtimeType}), so it may hold an opt-out. Nothing is '
+          'recorded, sent or saved until setCollectionEnabled is called.',
+        );
+        return;
+      }
     }
     _user = state.user;
     _enabledSetting = state.collectionEnabled;
@@ -337,16 +356,40 @@ class ErrorReporter {
   /// The console shows it to everyone with access to the project. Send an opaque id, not an e-mail address.
   Future<void> setUser(String? user) async {
     await _ready;
+    _userSetUnread = _unread;
     _user = user == null ? null : _cut(user, _maxUserLength);
     await _save();
   }
 
   /// Turns recording and sending on or off. Off drops the queue. Saved in the store, and it outlasts
   /// `collectionEnabledByDefault`.
+  ///
+  /// It is also the way back when the saved state could not be read
+  /// ([ReporterDiagnosticKind.stateNotRead]): the reporter is off until this is called. The state is read
+  /// once more; when that still fails, the new state is saved over the unread one, whose queue is lost.
   // Published API; batch B/C.
   // ignore: avoid_positional_boolean_parameters
   Future<void> setCollectionEnabled(bool enabled) async {
     await _ready;
+    if (_unread) {
+      ErrorReportingState? saved;
+      try {
+        saved = await _store.load();
+      } on Object {
+        // Still not: the choice is written over it.
+      }
+      _unread = false;
+      if (saved != null) {
+        // Its user and its queue are kept; the switch is the one given.
+        if (!_userSetUnread) {
+          _user = saved.user;
+        }
+        if (enabled) {
+          _queue.addAll(saved.queue);
+          _trimQueue();
+        }
+      }
+    }
     _enabledSetting = enabled;
     if (!enabled) {
       _queue.clear();
@@ -672,9 +715,10 @@ class ErrorReporter {
   Duration _backoff(int attempt) => backoffFor(attempt, _random.nextDouble());
 
   /// Saves the state: one save at a time, each writing the state as it is when it starts, so saves asked for
-  /// while one runs become one. Nothing is saved before the store was read.
+  /// while one runs become one. Nothing is saved before the store was read, nor over a state that could not
+  /// be read.
   Future<void> _save() {
-    if (!_loaded) {
+    if (!_loaded || _unread) {
       return Future<void>.value();
     }
     _saveWanted = true;

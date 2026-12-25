@@ -423,15 +423,39 @@ void main() {
   });
 
   group('store failures', () {
-    test('a store that cannot be read starts empty', () {
+    // Until 2026-12-25 this pinned "a store that cannot be read starts empty", with the event sent. The owner
+    // reversed it: the state may hold an opt-out, so the reporter stays off and saves nothing over it until
+    // setCollectionEnabled is called. See test/unreadable_state_test.dart for the rest of the contract.
+    test('a store that cannot be read stays off until the choice is set', () {
       fakeAsync((FakeAsync async) {
-        final _Store store = _Store()
-          ..loadError = const FormatException('corrupt');
+        final _Store store = _Store(
+          ErrorReportingState(collectionEnabled: false),
+        )..loadError = const FormatException('corrupt');
         final _Harness h = _Harness(async, store: store);
         h.record(StateError('a'));
         async.elapse(const Duration(seconds: 2));
+        expect(h.server.requests, isEmpty);
+        expect(h.reporter.isCollectionEnabled, isFalse);
+        expect(h.reporter.pendingCount, 0);
+        expect(store.saves, 0);
+        expect(store.state.collectionEnabled, isFalse);
+        expect(
+          h.logs.single,
+          allOf(
+            contains('could not be read (FormatException)'),
+            contains('setCollectionEnabled'),
+          ),
+        );
+
+        // The way back: the app sets the choice.
+        h.reporter.setCollectionEnabled(true);
+        async.flushMicrotasks();
+        h.record(StateError('b'));
+        async.elapse(const Duration(seconds: 2));
         expect(h.server.requests, hasLength(1));
-        expect(h.logs.first, contains('could not be read (FormatException)'));
+        expect(h.server.requests.single.message, contains('Bad state: b'));
+        expect(store.state.collectionEnabled, isTrue);
+        expect(h.logs, hasLength(1));
       });
     });
 

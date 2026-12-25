@@ -1,3 +1,21 @@
+## Unreleased
+
+- **A saved state that cannot be read keeps the reporter off** (decided 2026-12-25). Before, a failed load started
+  empty with the default (on), and the next save wrote over a saved opt-out.
+  - The load is tried once more. When it fails again, nothing is recorded, sent or saved over the unread state, and
+    `isCollectionEnabled` is false whatever `collectionEnabledByDefault`, until `setCollectionEnabled` is called.
+    That call reads once more (a state that can be read then keeps its user and queue) and saves the choice.
+  - One diagnostic, `ReporterDiagnosticKind.stateNotRead`, says so and names `setCollectionEnabled`.
+  - A saved `collectionEnabled` that is not a boolean is no longer read as "never set":
+    `ErrorReportingState.fromJson` throws a `FormatException` for it, so the reporter stays off. Queued events or a
+    user that cannot be decoded are still left out without turning collection off.
+  - `FileErrorReportingStore.load` no longer asks `existsSync`, which answers false for a file that is there and
+    cannot be reached: only a path the system reports as not found is a first run, which starts with the default.
+    A file that cannot be opened, read or decoded, or is larger than `maxFileBytes`, makes the load throw.
+  - A store of your own must throw from `load`, not answer `ErrorReportingState.empty`, for a state it could not
+    read. In a browser that refuses `localStorage`, `ErrorReportingStore.localStorage` throws, so the reporter is off
+    there until `setCollectionEnabled` is called in each run.
+
 ## 0.1.6
 
 - Fixed: through a relay, a report that was still queued when another user signed in (the send delay, an outage, a
