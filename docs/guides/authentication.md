@@ -139,8 +139,11 @@ sequenceDiagram
   registered before the Firestore instance was first used runs before Firestore's own, and what
   it requests from Firestore inside the event is still queued for the previous user. Listen to
   `authStateChanges()` instead, or register after the first use of Firestore. A persistent cache that
-  fails for a moment (a busy or full disk) is another case: until Firestore has retried and switched,
-  a new write is still taken as the previous user's. The listeners hear about a change in the
+  fails for a moment (a busy or full disk) cannot take the switch at once. Until Firestore has
+  switched, what is requested after the change does not run as the previous user: each write, read
+  or new listener first tries the switch again, and fails with `unavailable` when the cache still
+  refuses (try it again; Firestore also retries on its own, and nothing waits). A listener that
+  was attached before the change shows the previous user's view until the switch. The listeners hear about a change in the
   step in which `currentUser` changes, before the session is written to the storage or deleted
   from it: a sign-in is visible before its future completes, and `await signOut()` before telling
   the user it is done. When the storage fails to write the session, the sign-in throws a

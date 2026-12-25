@@ -96,6 +96,25 @@ class RetryableOperationQueue {
     }
   }
 
+  /// Tries the pending operations now, in order, for code that already runs on `queue` (and is not the operation at
+  /// the head): in the place of the caller, without waiting for the backoff. Stops at the first operation that fails
+  /// with a recoverable error; it stays pending, and its scheduled retry and the backoff are left as they are (the
+  /// caller is not a reason to wait longer or shorter). An error that is not recoverable is thrown to the caller, which
+  /// runs on `queue` and so fails it, as in [enqueue].
+  ///
+  /// For a caller whose work depends on an operation that is still pending: `FirestoreClient` applies a user change
+  /// that waits for the persistence before it runs what the app requested after the change.
+  Future<void> runPendingOnQueue() async {
+    while (!_stopped && !_running && _operations.isNotEmpty) {
+      final Future<void> Function() head = _operations.first;
+      await _retryNext(keepScheduledRetry: true);
+      if (_operations.isNotEmpty && identical(_operations.first, head)) {
+        // The head failed again and waits for its retry.
+        return;
+      }
+    }
+  }
+
   /// Runs [attempt] on the queue. The operation on the queue settles the returned future itself. As in JS, an error
   /// of a retryable operation that is not recoverable is an unexpected one: it also leaves the operation and fails
   /// the queue.
@@ -164,9 +183,15 @@ class RetryableOperationQueue {
     _stopped = true;
     _operations.clear();
     _backoff.cancel();
+    _retryScheduled = false;
   }
 
-  Future<void> _retryNext() async {
+  /// Whether a retry waits for its backoff (see [_scheduleRetry]).
+  bool _retryScheduled = false;
+
+  /// Runs the operation at the head. With [keepScheduledRetry], an operation that fails with a recoverable error
+  /// keeps the retry that is already scheduled for it, instead of a new one after a longer backoff.
+  Future<void> _retryNext({bool keepScheduledRetry = false}) async {
     if (_operations.isEmpty || _stopped || _running) {
       return;
     }
@@ -200,6 +225,9 @@ class RetryableOperationQueue {
     } finally {
       _running = false;
     }
+    if (keepScheduledRetry && _retryScheduled && _operations.isNotEmpty) {
+      return;
+    }
     _scheduleRetry();
   }
 
@@ -216,7 +244,9 @@ class RetryableOperationQueue {
     if (_operations.isEmpty || _stopped) {
       return;
     }
+    _retryScheduled = true;
     _backoff.backoffAndRun(() {
+      _retryScheduled = false;
       _queue.enqueueAndForget(_retryNext);
     });
   }

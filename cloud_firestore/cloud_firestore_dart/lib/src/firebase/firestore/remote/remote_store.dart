@@ -154,6 +154,10 @@ class RemoteStore implements TargetMetadataProvider {
   /// the change failed, until its retry succeeds.
   bool _credentialChangeInProgress = false;
 
+  /// How many user changes wait behind other retryable operations and were not tried yet (see
+  /// [holdNetworkForCredentialChange]). The network stays offline until the last of them was applied.
+  int _credentialChangesWaiting = 0;
+
   final RemoteStoreCallback _remoteStoreCallback;
   final LocalStore _localStore;
   final Datastore _datastore;
@@ -405,6 +409,40 @@ class RemoteStore implements TargetMetadataProvider {
   /// retryable operations that are still waiting (see [RetryableOperationQueue.runOnQueue]).
   Future<void> runRetryableOnQueue(Future<void> Function() operation) =>
       _retryableOperations.runOnQueue(operation);
+
+  /// Whether a retryable operation waits for the persistence.
+  bool get hasPendingRetryableOperations =>
+      _retryableOperations.hasPendingOperations;
+
+  /// Takes the network offline for a user change that can not be tried yet, because other retryable operations wait
+  /// ahead of it: until the change is applied, the local store holds the mutation queue of the earlier user, while
+  /// the credentials provider already hands out the token of the new one. A stream that opened meanwhile would send
+  /// the earlier user's writes with that token. (A change that was tried and failed keeps the network offline
+  /// itself, see [handleCredentialChange].) The caller runs on the queue and calls
+  /// [releaseNetworkAfterCredentialChange] once the change was applied.
+  ///
+  /// PORTING NOTE: the JS SDK adds its `OfflineCause.CredentialChange` only when the change is tried.
+  Future<void> holdNetworkForCredentialChange() async {
+    final bool usesNetwork = _canUseNetwork;
+    _credentialChangesWaiting++;
+    await _disableNetworkInternal();
+    if (usesNetwork) {
+      // Don't set the network status to unknown if we are offline.
+      await _onlineStateTracker.updateState(OnlineState.unknown);
+    }
+  }
+
+  /// The user change that called [holdNetworkForCredentialChange] was applied: the network comes back, unless
+  /// another change still waits.
+  Future<void> releaseNetworkAfterCredentialChange() async {
+    _credentialChangesWaiting--;
+    await _startNetworkIfPossible();
+  }
+
+  /// Tries the retryable operations that are still waiting now, in order, for code that already runs on the queue (see
+  /// [RetryableOperationQueue.runPendingOnQueue]).
+  Future<void> runPendingRetryableOnQueue() =>
+      _retryableOperations.runPendingOnQueue();
 
   /// The recovery of the JS SDK for a persistence that fails: takes the network offline and probes the persistence
   /// with [operation] (by default a read of the last remote snapshot version) with a backoff; the network comes back
@@ -789,7 +827,8 @@ class RemoteStore implements TargetMetadataProvider {
       _networkEnabled &&
       _isPrimary &&
       !_persistenceFailed &&
-      !_credentialChangeInProgress;
+      !_credentialChangeInProgress &&
+      _credentialChangesWaiting == 0;
 
   /// Takes a batch of changes from the [Datastore], repackages them as a [RemoteEvent], and passes that on to the
   /// listener, which is typically the [SyncEngine].

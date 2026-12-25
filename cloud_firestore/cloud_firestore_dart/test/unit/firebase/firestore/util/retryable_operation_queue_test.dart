@@ -130,6 +130,103 @@ void main() {
     });
   });
 
+  group('runPendingOnQueue', () {
+    test('does nothing when nothing is pending', () async {
+      await serial.run<void>(queue.runPendingOnQueue);
+      expect(queue.hasPendingOperations, isFalse);
+      expect(scheduler.getTask(TaskId.asyncQueueRetry), isNull);
+    });
+
+    test('runs the pending operations in order, in the place of its caller, '
+        'without waiting for the backoff', () async {
+      bool failing = true;
+      final List<String> log = <String>[];
+      await queue.enqueue(() async {
+        if (failing) {
+          throw TransientDatabaseException('busy');
+        }
+        log.add('a');
+      });
+      await runRetry();
+      await serial.run<void>(() => queue.runOnQueue(() async => log.add('b')));
+      expect(log, isEmpty);
+
+      failing = false;
+      final Future<void> caller = serial.run<void>(() async {
+        await queue.runPendingOnQueue();
+        log.add('caller');
+      });
+      unawaited(serial.run<void>(() async => log.add('later')));
+      await caller;
+      await pumpEventQueue();
+      expect(log, <String>['a', 'b', 'caller', 'later']);
+      expect(queue.hasPendingOperations, isFalse);
+    });
+
+    test('stops at an operation that still fails, and leaves its scheduled '
+        'retry and the backoff alone', () async {
+      int attempts = 0;
+      final List<String> log = <String>[];
+      await queue.enqueue(() async {
+        attempts++;
+        throw TransientDatabaseException('busy');
+      });
+      // The retry without a delay; the next one waits for the backoff.
+      await runRetry();
+      await serial.run<void>(() => queue.runOnQueue(() async => log.add('b')));
+      final TimerTask? scheduled = scheduler.getTask(TaskId.asyncQueueRetry);
+      expect(scheduled, isNotNull);
+      final int before = attempts;
+
+      for (int i = 0; i < 4; i++) {
+        await serial.run<void>(queue.runPendingOnQueue);
+      }
+      expect(attempts, before + 4);
+      expect(log, isEmpty);
+      expect(queue.hasPendingOperations, isTrue);
+      expect(
+        identical(scheduler.getTask(TaskId.asyncQueueRetry), scheduled),
+        isTrue,
+      );
+    });
+
+    test('an error that is not recoverable is thrown to the caller, and the '
+        'operations behind it stay scheduled', () async {
+      Object? failure = TransientDatabaseException('busy');
+      final List<String> log = <String>[];
+      await queue.enqueue(() async {
+        final Object? error = failure;
+        if (error != null) {
+          // ignore: only_throw_errors
+          throw error;
+        }
+      });
+      await runRetry();
+      await serial.run<void>(() => queue.runOnQueue(() async => log.add('b')));
+
+      failure = StateError('no');
+      await expectLater(
+        serial.run<void>(queue.runPendingOnQueue),
+        throwsStateError,
+      );
+      expect(serial.isFailed, isTrue);
+      expect(queue.hasPendingOperations, isTrue);
+      expect(scheduler.getTask(TaskId.asyncQueueRetry), isNotNull);
+    });
+
+    test('does nothing after stop', () async {
+      final List<String> log = <String>[];
+      await queue.enqueue(() async {
+        log.add('a');
+        throw TransientDatabaseException('busy');
+      });
+      queue.stop();
+      log.clear();
+      await serial.run<void>(queue.runPendingOnQueue);
+      expect(log, isEmpty);
+    });
+  });
+
   test('retries a recoverable failure and keeps the order', () async {
     bool failing = true;
     final List<String> log = <String>[];
