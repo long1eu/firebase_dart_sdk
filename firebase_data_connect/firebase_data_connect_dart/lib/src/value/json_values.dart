@@ -229,3 +229,28 @@ Object? copyJson(Object? value) {
 /// A deep copy of the JSON object [data]; see [copyJson].
 Map<String, Object?> copyJsonObject(Map<String, Object?> data) =>
     copyJson(data) as Map<String, Object?>;
+
+/// Whether the JSON values [a] and [b] are equal, at every depth; the order of keys does not
+/// count.
+bool jsonEquals(Object? a, Object? b) {
+  if (a is Map<String, Object?>) {
+    return b is Map<String, Object?> &&
+        a.length == b.length &&
+        a.entries.every(
+          (MapEntry<String, Object?> entry) =>
+              b.containsKey(entry.key) && jsonEquals(entry.value, b[entry.key]),
+        );
+  }
+  if (a is List<Object?>) {
+    if (b is! List<Object?> || a.length != b.length) {
+      return false;
+    }
+    for (int i = 0; i < a.length; i++) {
+      if (!jsonEquals(a[i], b[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+  return a == b;
+}

@@ -6,8 +6,10 @@ import 'dart:async';
 
 import 'package:firebase_data_connect_dart/src/api/refs.dart';
 import 'package:firebase_data_connect_dart/src/cache/cache_store.dart';
+import 'package:firebase_data_connect_dart/src/cache/entities.dart';
 import 'package:firebase_data_connect_dart/src/cache/query_cache.dart';
 import 'package:firebase_data_connect_dart/src/errors.dart';
+import 'package:firebase_data_connect_dart/src/transport/transport.dart';
 import 'package:firebase_data_connect_dart/src/value/json_values.dart';
 import 'package:meta/meta.dart';
 
@@ -56,6 +58,12 @@ final class SubscriptionHub {
   /// order they started.
   int nextSequence() => ++_lastSequence;
 
+  /// The number of the request [sequence] when an attempt of it is sent: a new one, or
+  /// [sequence] when a [forget] with `inFlight` came since it was taken, so that the data stays
+  /// away from the streams although its last attempt was sent after that.
+  int resequence(int sequence) =>
+      sequence <= _droppedThrough ? sequence : nextSequence();
+
   /// A broadcast stream of [ref]'s results.
   ///
   /// The group is joined when the stream gets its first listener and left when its last one
@@ -89,13 +97,21 @@ final class SubscriptionHub {
   /// gets the cached result of the same user and the same provider after a token event, as an
   /// event marked `DataSource.cache`, while the server is asked. A changed user or provider has
   /// another cache partition and gets nothing of it.
-  void forget({required bool inFlight}) {
+  ///
+  /// With [sameUser] (a new token of one signed-in user) the listeners that saw the data still
+  /// get the newer values of its entities ([refresh]).
+  void forget({required bool inFlight, bool sameUser = false}) {
     for (final _Group group in _groups.values) {
-      group
-        ..lastData = null
-        ..lastFetchTime = null
-        ..lastSource = DataSource.server
-        ..lastUid = null;
+      group.replays = false;
+      if (inFlight || !sameUser) {
+        group
+          ..lastData = null
+          ..lastFetchTime = null
+          ..lastSource = DataSource.server
+          ..lastUid = null
+          ..places = const <EntityPlace>[]
+          ..newer.clear();
+      }
     }
     if (inFlight) {
       _droppedThrough = _lastSequence;
@@ -133,12 +149,14 @@ final class SubscriptionHub {
       final CachedForSubscribe? cached = _cached;
       if (cached != null) {
         unawaited(
-          cached(id, (Map<String, Object?> data, DateTime fetchTime) {
+          cached(id, (CacheHit hit) {
             if (!_closed &&
                 identical(_groups[id], group) &&
                 group.listeners.contains(listener) &&
                 group.lastSequence == null) {
-              listener.deliver(data, fetchTime, DataSource.cache);
+              // The answer it waits for may be of a request that started before these.
+              group.addNewer(hit.entities);
+              listener.deliver(hit.data, hit.fetchTime, DataSource.cache);
             }
           }),
         );
@@ -147,7 +165,11 @@ final class SubscriptionHub {
     }
     final Map<String, Object?>? last = group.lastData;
     final DateTime? lastFetchTime = group.lastFetchTime;
-    if (last != null && lastFetchTime != null && group.lastUid == _uid()) {
+    if (group.replays &&
+        last != null &&
+        lastFetchTime != null &&
+        group.lastUid == _uid()) {
+      listener.current = true;
       listener.deliver(copyJsonObject(last), lastFetchTime, group.lastSource);
     }
   }
@@ -186,12 +208,22 @@ final class SubscriptionHub {
   /// the one last published for the group is neither delivered nor kept; the same or a newer one
   /// is. Neither is data of a request that started before the last [forget] with `inFlight`. Does
   /// nothing without listeners.
+  ///
+  /// An entity that the group showed as a later request brought it ([refresh]) keeps those
+  /// scalars: [entityIds] name the entities of [data]. So a stream takes the lists of this
+  /// answer and never shows an older value of an entity again.
+  ///
+  /// With [newer], the data belongs to a partition of the cache: the group is linked to its
+  /// entities, whether the cache stores the answer or not, and gets what later requests bring of
+  /// them ([refresh]). [newer] gives what later requests brought before this answer arrived.
   void publish(
     String operationId,
     Map<String, Object?> data,
     DateTime fetchTime, {
     required String? uid,
     required int sequence,
+    List<EntityIdsAtPath> entityIds = const <EntityIdsAtPath>[],
+    Map<String, WrittenEntity> Function(Set<String> keys)? newer,
   }) {
     final _Group? group = _groups[operationId];
     if (group == null || group.listeners.isEmpty || _uid() != uid) {
@@ -204,57 +236,103 @@ final class SubscriptionHub {
     if (lastSequence != null && sequence < lastSequence) {
       return;
     }
+    final List<EntityPlace> places = entityPlacesOf(
+      data,
+      entityIds,
+      cacheKeyOf,
+    );
+    if (newer != null && places.isNotEmpty) {
+      group.addNewer(
+        newer(<String>{
+          for (final (List<Object?> _, String key) in places) key,
+        }),
+      );
+    }
+    group.forgetNewerThrough(sequence);
+    final Map<String, Object?> shown = copyJsonObject(data);
+    if (group.newer.isNotEmpty) {
+      updateScalars(shown, places, (String key, String field, Object? value) {
+        final ({int sequence, Object? value})? later = group.newer[key]?[field];
+        return later == null ? value : later.value;
+      });
+    }
     group
       ..lastSequence = sequence
-      ..lastData = copyJsonObject(data)
+      ..replays = true
+      ..places = newer == null ? const <EntityPlace>[] : places
+      ..lastData = shown
       ..lastFetchTime = fetchTime
       ..lastSource = DataSource.server
       ..lastUid = uid;
     for (final _Listener<Object?, Object?> listener
         in group.listeners.toList()) {
-      listener.deliver(copyJsonObject(data), fetchTime, DataSource.server);
+      listener.current = true;
+      listener.deliver(copyJsonObject(shown), fetchTime, DataSource.server);
     }
   }
 
-  /// Gives the listeners of the groups whose cache key ([cacheKeyOf] of the `operationId`) is in
-  /// [keys] the data [read] returns for the id and the request they last showed, marked
-  /// `DataSource.cache` with the time that data was fetched; and keeps it for listeners that
-  /// join later.
+  /// Gives the groups that show one of [entities] (scalars by entity key, as the cache stored
+  /// them from the answer of the request number [sequence] of [uid]) the values that are newer
+  /// than theirs, marked `DataSource.cache` with the time the data of the group was fetched; and
+  /// keeps the result for listeners that join later.
   ///
-  /// For a group whose cached entry is the one of the request it last showed, after another
-  /// response changed an entity it contains. [read] returns null when the entry is another one
-  /// now, or for another user; nothing is given then. Nor to a group whose data [forget] dropped
-  /// until its next [publish]: the identity it was shown to may not be the caller of now (a
-  /// provider without a user that got a token is not "nobody").
-  void refreshFromCache(
-    Set<String> keys,
-    CacheHit? Function(String operationId, int sequence) read,
-  ) {
-    for (final MapEntry<String, _Group> entry in _groups.entries.toList()) {
-      final _Group group = entry.value;
-      final int? sequence = group.lastSequence;
-      if (group.listeners.isEmpty ||
-          group.lastData == null ||
-          sequence == null ||
-          sequence <= _droppedThrough ||
-          !keys.contains(cacheKeyOf(entry.key))) {
+  /// A value is newer when [sequence] is larger than the number of the request that brought the
+  /// one shown. The rest of the data stays. Only groups linked by [publish] get any: not one
+  /// whose data [forget] dropped for another identity, until its next [publish] (a provider
+  /// without a user that got a token is not "nobody"). No event when nothing changes, and none
+  /// for a listener that joined after a new token and was shown nothing yet: the lists were
+  /// fetched with the token before.
+  void refresh(
+    Map<String, Map<String, Object?>> entities, {
+    required String? uid,
+    required int sequence,
+  }) {
+    if (entities.isEmpty || _uid() != uid) {
+      return;
+    }
+    for (final _Group group in _groups.values.toList()) {
+      final Map<String, Object?>? shown = group.lastData;
+      final DateTime? fetchTime = group.lastFetchTime;
+      final int? own = group.lastSequence;
+      if (shown == null ||
+          fetchTime == null ||
+          own == null ||
+          own >= sequence ||
+          own <= _droppedThrough ||
+          group.lastUid != uid ||
+          !group.places.any(
+            (EntityPlace place) => entities.containsKey(place.$2),
+          )) {
         continue;
       }
-      final CacheHit? hit = read(entry.key, sequence);
-      if (hit == null || hit.uid != _uid() || group.lastUid != hit.uid) {
+      final Map<String, Object?> data = copyJsonObject(shown);
+      updateScalars(data, group.places, (
+        String key,
+        String field,
+        Object? value,
+      ) {
+        final Map<String, Object?>? fields = entities[key];
+        if (fields == null || !fields.containsKey(field)) {
+          return value;
+        }
+        group.addNewer(<String, WrittenEntity>{
+          key: <String, ({int sequence, Object? value})>{
+            field: (sequence: sequence, value: fields[field]),
+          },
+        });
+        return group.newer[key]![field]!.value;
+      });
+      if (jsonEquals(data, shown)) {
         continue;
       }
       group
-        ..lastData = copyJsonObject(hit.data)
-        ..lastFetchTime = hit.fetchTime
+        ..lastData = data
         ..lastSource = DataSource.cache;
       for (final _Listener<Object?, Object?> listener
           in group.listeners.toList()) {
-        listener.deliver(
-          copyJsonObject(hit.data),
-          hit.fetchTime,
-          DataSource.cache,
-        );
+        if (listener.current) {
+          listener.deliver(copyJsonObject(data), fetchTime, DataSource.cache);
+        }
       }
     }
   }
@@ -283,14 +361,53 @@ final class SubscriptionHub {
 typedef CachedForSubscribe =
     Future<void> Function(
       String operationId,
-      void Function(Map<String, Object?> data, DateTime fetchTime) deliver,
+      void Function(CacheHit hit) deliver,
     );
 
 /// The listeners of one `operationId` and the last data they received.
 final class _Group {
   final List<_Listener<Object?, Object?>> listeners =
       <_Listener<Object?, Object?>>[];
+
+  /// What the listeners were shown last.
   Map<String, Object?>? lastData;
+
+  /// Whether a listener that joins later gets [lastData]: not once the token it was fetched with
+  /// was replaced.
+  bool replays = false;
+
+  /// The scalars of entities shown as a request brought them that started after [lastSequence],
+  /// by entity key and field.
+  final Map<String, WrittenEntity> newer = <String, WrittenEntity>{};
+
+  /// Where the entities stand in [lastData]; empty when it gets no newer values of them.
+  List<EntityPlace> places = const <EntityPlace>[];
+
+  /// Remembers those of [entities] that [newer] is for and that are newer than what it holds.
+  void addNewer(Map<String, WrittenEntity> entities) {
+    final int last = lastSequence ?? 0;
+    entities.forEach((String key, WrittenEntity fields) {
+      fields.forEach((String field, ({int sequence, Object? value}) shown) {
+        if (shown.sequence > last &&
+            shown.sequence > (newer[key]?[field]?.sequence ?? 0)) {
+          (newer[key] ??= <String, ({int sequence, Object? value})>{})[field] =
+              shown;
+        }
+      });
+    });
+  }
+
+  /// Drops from [newer] what no request after [sequence] brought.
+  void forgetNewerThrough(int sequence) {
+    newer.removeWhere((String _, WrittenEntity fields) {
+      fields.removeWhere(
+        (String _, ({int sequence, Object? value}) shown) =>
+            shown.sequence <= sequence,
+      );
+      return fields.isEmpty;
+    });
+  }
+
   DateTime? lastFetchTime;
 
   /// Where [lastData] came from: the server, or the cache after another response changed one of
@@ -311,6 +428,9 @@ final class _Listener<Data, Variables> {
 
   /// The group joined; null before the first listen.
   String? id;
+
+  /// Whether it was shown the data of its group: a replay or a published answer.
+  bool current = false;
 
   /// Emits [data], fetched at [fetchTime] from [source], read by [ref], or the `codec-failed`
   /// error of its `decode` on this stream only.

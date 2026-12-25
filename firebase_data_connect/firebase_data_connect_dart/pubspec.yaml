@@ -43,6 +43,8 @@ dependencies:
   protobuf: ^6.1.0
 
 dev_dependencies:
+  # tool/verify_production.dart, the production verification kit (not part of the library).
+  args: ^2.5.0
   fake_async: ^1.3.0
   # test/firebase_auth_there_and_back_test.dart runs the real FirebaseAuth as the Auth provider.
   # Resolved from ../../firebase_auth/firebase_auth_providers_dart through the workspace.

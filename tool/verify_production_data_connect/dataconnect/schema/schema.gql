@@ -1,0 +1,26 @@
+# Two related tables. Every row belongs to the user who made it (owner); sharedWith names the one
+# other user who may read it (the kit's second throwaway user). runId names the run of the kit.
+
+type KitAuthor @table {
+  id: UUID! @default(expr: "uuidV4()")
+  owner: String! @default(expr: "auth.uid")
+  sharedWith: String
+  runId: String!
+  name: String!
+  nickname: String
+  rating: Float!
+  big: Int64!
+}
+
+type KitBook @table {
+  id: UUID! @default(expr: "uuidV4()")
+  owner: String! @default(expr: "auth.uid")
+  sharedWith: String
+  runId: String!
+  title: String!
+  genre: String
+  pages: Int!
+  price: Float!
+  author: KitAuthor!
+  editor: KitAuthor
+}

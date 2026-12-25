@@ -1,0 +1,23 @@
+# Every mutation needs a signed-in user and changes only rows of that user.
+
+mutation CreateAuthor($id: UUID!, $runId: String!, $name: String!, $nickname: String, $rating: Float!, $big: Int64!, $sharedWith: String) @auth(level: USER) {
+  author: kitAuthor_insert(data: { id: $id, owner_expr: "auth.uid", runId: $runId, name: $name, nickname: $nickname, rating: $rating, big: $big, sharedWith: $sharedWith })
+}
+
+mutation CreateBook($id: UUID!, $runId: String!, $title: String!, $genre: String, $pages: Int!, $price: Float!, $authorId: UUID!, $editorId: UUID, $sharedWith: String) @auth(level: USER) {
+  book: kitBook_insert(data: { id: $id, owner_expr: "auth.uid", runId: $runId, title: $title, genre: $genre, pages: $pages, price: $price, authorId: $authorId, editorId: $editorId, sharedWith: $sharedWith })
+}
+
+mutation RenameBook($id: UUID!, $title: String!) @auth(level: USER) {
+  book: kitBook_update(first: { where: { id: { eq: $id }, owner: { eq_expr: "auth.uid" } } }, data: { title: $title })
+}
+
+mutation DeleteBook($id: UUID!) @auth(level: USER) {
+  book: kitBook_delete(first: { where: { id: { eq: $id }, owner: { eq_expr: "auth.uid" } } })
+}
+
+# The clean-up: everything the user made in one run, books first (they refer to authors).
+mutation DeleteRun($runId: String!) @auth(level: USER) @transaction {
+  books: kitBook_deleteMany(where: { runId: { eq: $runId }, owner: { eq_expr: "auth.uid" } })
+  authors: kitAuthor_deleteMany(where: { runId: { eq: $runId }, owner: { eq_expr: "auth.uid" } })
+}

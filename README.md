@@ -133,8 +133,8 @@ has the details.
 | [`cloud_functions_dart`](cloud_functions/cloud_functions_dart/) | on pub.dev | VM, Chrome | callable functions, streaming included ([parity](docs/functions_parity.md)); unit, Functions emulator, Chrome |
 | [`firebase_app_check_dart`](firebase_app_check/firebase_app_check_dart/) | [![pub](https://img.shields.io/pub/v/firebase_app_check_dart?label=)](https://pub.dev/packages/firebase_app_check_dart) | VM, Chrome | debug and custom providers ([parity](docs/app_check_parity.md)); unit, Chrome |
 | [`firebase_ai_dart`](firebase_ai/firebase_ai_dart/) | [![pub](https://img.shields.io/pub/v/firebase_ai_dart?label=)](https://pub.dev/packages/firebase_ai_dart) | VM, Chrome | Gemini through Firebase AI Logic ([parity](docs/ai_logic_parity.md)); unit, Chrome |
-| [`firebase_data_connect_dart`](firebase_data_connect/firebase_data_connect_dart/) | [pub.dev](https://pub.dev/packages/firebase_data_connect_dart) | VM (gRPC), Chrome (REST) | queries and mutations ([parity](docs/data_connect_parity.md)); Data Connect emulator, not run against production |
-| [`firebase_data_connect_dart_sqlite`](firebase_data_connect/firebase_data_connect_dart_sqlite/) | not published yet | VM | the query cache of `firebase_data_connect_dart` in SQLite files, one per user, deleted at sign-out; unit (real SQLite files, two processes), Data Connect emulator; macOS only so far |
+| [`firebase_data_connect_dart`](firebase_data_connect/firebase_data_connect_dart/) | [pub.dev](https://pub.dev/packages/firebase_data_connect_dart) | VM (gRPC), Chrome (REST) | queries and mutations ([parity](docs/data_connect_parity.md)); Data Connect emulator, production once with a kit |
+| [`firebase_data_connect_dart_sqlite`](firebase_data_connect/firebase_data_connect_dart_sqlite/) | [pub.dev](https://pub.dev/packages/firebase_data_connect_dart_sqlite) | VM | the query cache of `firebase_data_connect_dart` in SQLite files, one per user, deleted at sign-out; unit (real SQLite files, two processes), Data Connect emulator; macOS only so far |
 | [`firebase_data_connect`](firebase_data_connect/firebase_data_connect/) (override) | from git only (`dependency_overrides`) | Flutter | generated Data Connect code compiles unchanged and runs on `firebase_data_connect_dart`, with the FlutterFire `FirebaseApp`; unit, generated code against a fake gRPC service |
 
 pub.dev scores (checked 2026-11-30): 160 of 160 for every package on pub.dev except `cloud_firestore_dart` (140),
@@ -195,7 +195,7 @@ Versions below 1.0 follow semver as pub applies it; breaking changes are listed 
   run in a Linux desktop build.
 - **Windows** ran on one VM, not in CI. **Android and iOS** were never run (use FlutterFire there). **Browsers:**
   Chrome only.
-- **Unreleased:** the normalised entity cache of Data Connect is only on `main`: it has not been checked against the production service.
+- **Unreleased:** the normalised entity cache of Data Connect is only on `main`: a production run found a fault in it, and the fix has been checked on the emulator only.
 - **Next**, from the open work: the first Windows and macOS runs of the Remote Config adapter, running each Linux adapter in a desktop build, and the
   Realtime Database large-snapshot benchmark report. Gaps are listed per product in the parity documents and in
   [docs/guides/features.md](docs/guides/features.md).

@@ -1,0 +1,14 @@
+# The fixture of the Data Connect production kit. See ../README.md before you deploy it.
+# PLACEHOLDERS: change location, serviceId, database and instanceId to what the owner agreed to.
+# The first deploy CREATES the Cloud SQL instance, which is billed until it is deleted.
+specVersion: "v1"
+serviceId: "dart-verify-kit"
+location: "us-central1"
+schema:
+  source: "./schema"
+  datasource:
+    postgresql:
+      database: "dart-verify-kit"
+      cloudSql:
+        instanceId: "dart-verify-kit-db"
+connectorDirs: ["./kit-cache", "./kit-plain", "./kit-cache-two"]

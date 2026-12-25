@@ -1,0 +1,9 @@
+# The query of the push check (P2). If a deploy refuses this file, keep the text of the refusal, delete
+# live.gql from BOTH connectors and deploy again. The kit then prints P2 as SKIPPED.
+
+query LiveBooks($runId: String!) @auth(level: USER) @refresh(onMutationExecuted: { operation: "RenameBook" }) {
+  books: kitBooks(where: { runId: { eq: $runId }, owner: { eq_expr: "auth.uid" } }, orderBy: [{ title: ASC }]) {
+    id
+    title
+  }
+}

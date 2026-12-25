@@ -328,6 +328,7 @@ jobs:
               - 'tool/start_data_connect_emulator.sh'
               - 'tool/stop_data_connect_emulator.sh'
               - 'tool/data_connect_emulator/**'
+              - 'tool/verify_production_data_connect/**'
               - 'tool/test_browser_data_connect.sh'
               # The pub workspace: its pubspec.yaml and its one lock (a dependency bump changes only the lock).
               - 'pubspec.yaml'

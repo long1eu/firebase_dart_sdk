@@ -1,0 +1,9 @@
+# The connector WITH clientCache. The CLI then deploys it with `entity_id_included` and
+# `strict_validation_enabled` (firebase-tools lib/dataconnect/load.js, inferClientCache).
+connectorId: "kit-cache"
+generate:
+  dartSdk:
+    outputDir: "../../.generated/kit-cache"
+    package: "kit_cache"
+    clientCache:
+      maxAge: "1h"

@@ -1,17 +1,34 @@
 ## Unreleased
 
 - New: a normalised entity cache (design note `docs/data_connect_entity_cache.md`). When a query response names its
-  entities in `extensions.dataConnect`, each is stored once per user and shared by the cached results that hold it;
-  the other results' `subscribe()` streams get the newer value, marked `DataSource.cache`. A response without that
-  metadata (all the emulator sends) is stored whole, as before. Not measured against production (P12).
+  entities in `extensions.dataConnect` (a connector with `clientCache` under `generate:`), the plain scalars of each
+  are stored once per user and shared by the cached results that hold it; the other results' `subscribe()` streams get
+  the newer value, marked `DataSource.cache`, when it changes what they show. A response without that metadata is
+  stored whole, as before.
+  - Lists, objects without an id (`_metadata`, aggregates, views) and the rows of a relation stay in the result that
+    received them: they depend on the arguments of its query. A cached result equals what the query received, up to
+    newer scalars. The first form of this cache, never released, shared them too and showed one query's count in the
+    cached result of another; a run against a real project found it.
   - Fails closed: nothing of a response is stored when its metadata does not fit its data, when it carries one
-    entity with two values, when it started before a mutation or a token event, or when a later request already
-    wrote one of its entities. A rebuilt result that misses any field it received is a cache miss.
+    entity with two scalars in one field, when it started before a mutation, or when a later request already wrote
+    one of its entities; in these last two cases the older result of the query stays for `cacheOnly`. A result whose entity lacks a scalar it received is a cache miss.
   - An entity carries the write id of its last writer: a result is fresh only on entities this instance wrote, and
     a write over another writer's entity replaces it. Entity ids are stored as SHA-256 digests and never logged.
+  - The answer of a request during which the same user got a new token is stored, and is not fresh. A cached result is
+    what the user was answered with the claims of that time; new claims do not delete it.
+  - A `subscribe()` stream does not go back to an older value of a row: not to one another instance stored, and not
+    with a late answer of its own query. It still gets newer values after a new token of the same user, and when its
+    own answer was not stored because a mutation or a later request overtook it (screens that load in parallel). A
+    listener that joins after a new token gets nothing until the query is run again.
+  - The answer of a request sent again after an Auth refusal counts as newer than what arrived before it was sent again.
+  - Known limit: an alias that an app update, or a connector deployed again, gives to another field is one value to the
+    cache. A result cached before can show the value of the other field, and after a deployment while the app runs also
+    with `preferCache`. Use a new alias, or call `clearCache()` once after such an update.
   - Store interface: `CachePartition.readEntities`, the `entities:` and `ownWriteIds:` arguments of
     `CachePartition.write` and its `CacheWriteResult`, `CachePartition.delete` returning the removed entities,
     `CacheEntry.refsJson` and `StoredEntity` are new.
+- New in the repository: `tool/verify_production.dart`, the production verification kit. It ran against a real project;
+  what it measured is in `docs/data_connect_decisions.md`.
 
 ## 0.2.0
 
