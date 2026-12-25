@@ -1197,7 +1197,11 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.secureflow == 'true' }}
     # A self-hosted Mac for pushes and for pull requests from branches of this repository; a pull request
-    # from a fork runs on GitHub's macOS runner, so no code from outside reaches the self-hosted machine.
+    # from a fork is sent to GitHub's macOS runner. This expression alone does not keep outside code off
+    # the self-hosted machine: a fork's pull request runs the fork's copy of this file, which can name
+    # that runner. What stops it is the repository setting that holds the workflows of outside
+    # contributors until a maintainer approves the run (Settings > Actions > General), so read the
+    # workflow changes of such a pull request before approving.
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "macOS", "ARM64", "mac-mini"]') || 'macos-26' }}
     timeout-minutes: 55
     steps:
