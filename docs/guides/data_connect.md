@@ -16,8 +16,8 @@ What the client does not do: server-pushed (realtime) subscriptions. The service
 ([below](#subscribe)), and there is an optional cache of query results ([below](#the-cache)) that shares entities
 between results when a response names them. The client was written against the emulator and the SDK sources. A [production kit](../../tool/verify_production_data_connect/README.md) that runs checks
 against your own project, with the owner's approval, ran against a real one on 2026-12-25: queries, mutations, errors and
-tokens behave as on the emulator. It found a fault in the unreleased sharing of rows between cached results, which is
-fixed and has been checked on the emulator only since.
+tokens behave as on the emulator. It found a fault in the sharing of rows between cached results, which was
+fixed before its first release (0.3.0) and has been checked on the emulator only since.
 
 ## What you add
 
@@ -26,7 +26,7 @@ Add the package; pub.dev also supplies `firebase_app_dart` and the internal tran
 ```yaml
 dependencies:
   firebase_app_dart: ^0.3.1
-  firebase_data_connect_dart: ^0.2.0
+  firebase_data_connect_dart: ^0.3.0
 ```
 
 Inside this repository the package needs no overrides: it is a member of the root pub workspace, which resolves the

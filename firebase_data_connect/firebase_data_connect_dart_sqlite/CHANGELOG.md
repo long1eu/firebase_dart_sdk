@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.0
 
 - Schema 2: a file also holds the plain scalars of the entities its results share (`entities` with the write id of each entity's last
   writer, and `result_entities`); an entity goes with the last result that refers to it, and the size bound counts
@@ -6,7 +6,7 @@
   a locked file is refused and kept.
 - Documented: files survive an update of the app, so an alias that the update gives to another field can show the wrong
   value in a stored result; use a new alias or clear the cache once.
-- Requires the next firebase_data_connect_dart release (the entity cache's store interface).
+- Requires firebase_data_connect_dart 0.3.0 (the entity cache's store interface).
 - Fixed: opening a file that another process or isolate kept locked for more than 250 ms (while it created the file
   on a slow disk, for example) failed, and the `DataConnect` instance then had no cache for as long as it lived. An
   open now waits up to 2 seconds, and blocks its isolate for that time. Reads and writes still wait 250 ms.

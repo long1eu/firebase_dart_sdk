@@ -2,7 +2,7 @@ name: firebase_data_connect_dart
 description: >-
   Firebase Data Connect for pure Dart: GraphQL queries and mutations of a
   connector, over gRPC on the VM and REST on the web.
-version: 0.2.0
+version: 0.3.0
 homepage: https://github.com/long1eu/firebase_dart_sdk
 repository: https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_data_connect/firebase_data_connect_dart
 issue_tracker: https://github.com/long1eu/firebase_dart_sdk/issues

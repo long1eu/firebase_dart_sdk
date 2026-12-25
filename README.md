@@ -195,7 +195,7 @@ Versions below 1.0 follow semver as pub applies it; breaking changes are listed 
   run in a Linux desktop build.
 - **Windows** ran on one VM, not in CI. **Android and iOS** were never run (use FlutterFire there). **Browsers:**
   Chrome only.
-- **Unreleased:** the normalised entity cache of Data Connect is only on `main`: a production run found a fault in it, and the fix has been checked on the emulator only.
+- **Data Connect cache:** a production run found a fault in the sharing of rows between cached results. It was fixed before its release in 0.3.0, and the fix has been checked on the emulator only.
 - **Next**, from the open work: the first Windows and macOS runs of the Remote Config adapter, running each Linux adapter in a desktop build, and the
   Realtime Database large-snapshot benchmark report. Gaps are listed per product in the parity documents and in
   [docs/guides/features.md](docs/guides/features.md).

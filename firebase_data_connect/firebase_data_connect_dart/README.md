@@ -20,8 +20,8 @@ Add the package; pub.dev also supplies `firebase_app_dart` and the internal tran
 
 ```yaml
 dependencies:
-  firebase_app_dart: ^0.2.4
-  firebase_data_connect_dart: ^0.1.0
+  firebase_app_dart: ^0.3.1
+  firebase_data_connect_dart: ^0.3.0
 ```
 
 Inside this repository the package needs no overrides: it is a member of the root pub workspace, which resolves
