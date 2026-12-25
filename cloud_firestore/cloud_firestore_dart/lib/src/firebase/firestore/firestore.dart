@@ -768,6 +768,16 @@ class FirebaseFirestore {
   /// It also fails with [FirestoreErrorCode.failedPrecondition] when a newer instance of the same app and database
   /// is already running on that cache.
   ///
+  /// It also clears the cache of an instance whose cache failed to open (a damaged file, a cache of another schema
+  /// version). When the returned future completes normally, the cache of this app and database is gone; when it
+  /// fails, the cache is still there. It fails, and deletes nothing, when it cannot tell that what is stored is that
+  /// cache and is not in use: with [FirestoreErrorCode.failedPrecondition] for a key-value store that holds other
+  /// data or the cache of another database, and for an IndexedDB cache that another tab uses or whose deletion
+  /// another connection blocks; with [FirestoreErrorCode.unknown] when the opener of a SQLite cache failed before it
+  /// handed out a database (the file is not known), for a damaged file behind a symbolic link, and when the
+  /// instance failed before it came to its cache; and with the error of the opener when a SQLite file cannot be
+  /// opened for another reason than damage (busy, no permission).
+  ///
   /// ```dart
   /// await firestore.terminate();
   /// await firestore.clearPersistence();

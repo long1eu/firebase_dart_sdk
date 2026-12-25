@@ -238,7 +238,9 @@ final FirebaseFirestore firestore = FirebaseFirestore.instanceFor(
   memory; with OPFS under 0.2 s and a few MB. Reads cost about the same with both. The default
   size limit of 100 MB removes unused documents before that.
 - The cache holds every document the page read, in clear text, readable by every script of the
-  origin. `clearPersistence()` deletes it; call it when a user signs out of a shared computer.
+  origin. `clearPersistence()` deletes it; call it (after `terminate()`) when a user signs out of
+  a shared computer, also when the cache failed to open. If the call fails, the cache is still
+  there: see [Deleting the cache](offline_persistence.md#deleting-the-cache).
 - **The IndexedDB database names** (and the OPFS directory names): one per app and database,
   `<storagePrefix>/firestore.<app name>.<project id>.<database id>`, each part URL-encoded, with the
   default prefix `cloud_firestore_dart`. The default app and database of the project `my-project`:

@@ -19,6 +19,10 @@ abstract class KeyValuePersistence extends Persistence {
   /// The LRU garbage collector of the cache.
   LruGarbageCollector get garbageCollector;
 
-  /// Removes every key of the store. Only after [shutdown].
+  /// Removes every key of the store. Only after [shutdown], or after a [start] that failed.
+  ///
+  /// Throws a `FirestoreException` with the code `failedPrecondition`, and removes nothing, when the store is not the
+  /// cache of this database: it holds keys but no schema version of the key-value cache, or the cache of another
+  /// database, or it is the cache of an instance that is running.
   Future<void> clearPersistence();
 }

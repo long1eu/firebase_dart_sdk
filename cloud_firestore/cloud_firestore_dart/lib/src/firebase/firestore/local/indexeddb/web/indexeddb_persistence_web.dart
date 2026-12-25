@@ -359,12 +359,15 @@ class WebIndexedDbPersistence extends IndexedDbPersistence {
         }
         await _inTransaction(transaction, queryCache._load);
         await transaction.commit();
-      } catch (_) {
+      } catch (e) {
         transaction.abort();
         db.close();
         _db = null;
+        // Another client holds the lease or is better placed to: the database is in use, see [clearPersistence].
+        _startRefusedForOtherClient = _isMixedModeError(e);
         rethrow;
       }
+      _startRefusedForOtherClient = false;
       referenceDelegate._start(queryCache.highestListenSequenceNumber);
       isPrimary = primary;
       started = true;
@@ -415,8 +418,8 @@ class WebIndexedDbPersistence extends IndexedDbPersistence {
             message:
                 'The IndexedDB cache $databaseName has schema version $version, written by an older JS SDK: '
                 'IndexedDbCacheSettings only open version $indexedDbSchemaVersion. The cache was left as it is: open '
-                'the app once with a current JS SDK (it migrates the database), or clear the cache with '
-                'clearPersistence().',
+                'the app once with a current JS SDK (it migrates the database), or terminate this instance and clear '
+                'the cache with clearPersistence().',
             errorCode: FirestoreErrorCode.failedPrecondition,
           ),
         );
@@ -427,7 +430,7 @@ class WebIndexedDbPersistence extends IndexedDbPersistence {
                 'The IndexedDB cache $databaseName has a schema version newer than $indexedDbSchemaVersion, written '
                 'by a newer JS SDK: IndexedDbCacheSettings of this release only open version $indexedDbSchemaVersion '
                 '(a new schema version of the JS SDK needs a new release of cloud_firestore_dart). The cache was left '
-                'as it is; clear it with clearPersistence() to start over with this release.',
+                'as it is; terminate this instance and clear it with clearPersistence() to start over with this release.',
             errorCode: FirestoreErrorCode.failedPrecondition,
           ),
         );
@@ -1452,11 +1455,78 @@ class WebIndexedDbPersistence extends IndexedDbPersistence {
     }
   }
 
+  /// Whether the last [start] failed because another client uses the database (it holds a live primary lease, or is
+  /// better placed to hold it).
+  bool _startRefusedForOtherClient = false;
+
+  /// How long [clearPersistence] waits for the other connections of the database to close it, once the browser
+  /// reports the deletion as blocked, before it fails.
+  @visibleForTesting
+  static Duration blockedDeletionTimeout = const Duration(seconds: 10);
+
+  /// Deletes the database by its name, also after a [start] that failed (a database of another schema version, or
+  /// one that could not be opened), as the JS SDK does.
+  ///
+  /// Throws a [FirestoreException] with [FirestoreErrorCode.failedPrecondition], and deletes nothing, after a
+  /// [start] that failed because another tab uses the database. Throws one as well when another connection keeps the
+  /// database open for [blockedDeletionTimeout] after it was asked to close it: the cache is then still there (the
+  /// browser deletes it when that connection closes).
   @override
   Future<void> clearPersistence() async {
     hardAssert(!started, 'IndexedDbPersistence cleared while running!');
+    if (_startRefusedForOtherClient) {
+      throw FirestoreException(
+        message:
+            'Failed to clear persistence: the IndexedDB cache $databaseName was not opened by this instance because '
+            'another tab uses it, and deleting it would take it away from that tab. Nothing was deleted. Close the '
+            'other tab, then clear the cache from a new instance.',
+        errorCode: FirestoreErrorCode.failedPrecondition,
+      );
+    }
     try {
-      await idbRequest(web.window.indexedDB.deleteDatabase(databaseName));
+      final web.IDBOpenDBRequest request = web.window.indexedDB.deleteDatabase(
+        databaseName,
+      );
+      final Completer<void> deleted = Completer<void>();
+      Timer? blocked;
+      request.onsuccess = ((web.Event _) {
+        if (!deleted.isCompleted) {
+          deleted.complete();
+        }
+      }).toJS;
+      request.onerror = ((web.Event _) {
+        if (!deleted.isCompleted) {
+          deleted.completeError(IdbRequestError.of(request));
+        }
+      }).toJS;
+      // The connections of this SDK and of the JS SDK close on `versionchange`; the JS SDK does so asynchronously,
+      // after this event. A connection that stays open keeps the request pending for as long as it likes.
+      request.onblocked = ((web.Event _) {
+        Log.w(
+          tag,
+          'Deleting $databaseName waits for another connection to close it.',
+        );
+        blocked ??= Timer(blockedDeletionTimeout, () {
+          if (!deleted.isCompleted) {
+            deleted.completeError(
+              FirestoreException(
+                message:
+                    'Failed to clear persistence: another connection (a tab of this site) keeps the IndexedDB cache '
+                    '$databaseName open, so it is not deleted yet. The browser deletes it when that connection '
+                    'closes; close the other tabs and clear again to be sure.',
+                errorCode: FirestoreErrorCode.failedPrecondition,
+              ),
+            );
+          }
+        });
+      }).toJS;
+      try {
+        await deleted.future;
+      } finally {
+        blocked?.cancel();
+      }
+    } on FirestoreException {
+      rethrow;
     } catch (e) {
       throw FirestoreException(
         message: 'Failed to clear persistence: $e',

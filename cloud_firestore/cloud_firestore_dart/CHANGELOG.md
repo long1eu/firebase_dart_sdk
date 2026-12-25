@@ -1,5 +1,31 @@
 ## Unreleased
 
+- Security: `terminate()` then `clearPersistence()` no longer completes normally with the cache left in place when
+  the cache had failed to open. The call returned without deleting anything, so the documents and pending writes of
+  the previous user stayed on disk, while the guides recommend the call at sign-out and the errors of a cache that
+  cannot be opened name it as the remedy. Now the cache of this app and database is gone when the future completes,
+  and the future fails when it is not:
+  - SQLite: the file of the database the opener handed to `onConfigure` is cleared as before; when it cannot be
+    opened again it is deleted with its `-wal`, `-shm` and `-journal` files if SQLite refuses it as damaged
+    (`SQLITE_NOTADB`, `SQLITE_CORRUPT`), it is a regular file and no other client of the isolate has it open. A busy
+    file, a file without permissions and any other error fail the call with that error, and the file is left alone.
+    When the opener failed before `onConfigure`, the file is not known: `unknown`. A `ClearableDatabase` clears its
+    own storage as before.
+  - A symbolic link at the path of a SQLite cache: the cache it points to (and its side files) is now deleted with
+    the link; only the link was deleted before. A link to a file that cannot be opened as a database is not followed
+    (`unknown`).
+  - Key-value (`keyValueCacheSettings`): the store is emptied when it holds the cache of this database, also one of
+    a newer schema version. `clearPersistence()` now always checks that first: a store with keys but no schema
+    version of the cache, or with the cache of another database, is left alone and the call fails with
+    `failedPrecondition`.
+  - IndexedDB (`indexedDbCacheSettings`): the database is deleted by its name, as the JS SDK does, except when the
+    instance could not open it because another tab uses it (`failedPrecondition`, nothing deleted). A deletion that
+    another connection blocks now fails with `failedPrecondition` after 10 s instead of never completing; the
+    browser still deletes the database when that connection closes.
+  - An instance with a persistent cache that failed before it came to the cache: `unknown`.
+
+  Behaviour change: code that called `clearPersistence()` on such an instance and relied on it doing nothing now
+  gets the deletion or an error. An instance with a memory cache is unaffected.
 - Security: a write, a batch, a listener or `waitForPendingWrites()` issued in an app's own auth listener, in the
   turn of the auth event, no longer runs as the previous user. The client queued the change of user one or two
   microtasks after the event, behind what a listener of `authStateChanges()`, `idTokenChanges()` or `userChanges()`

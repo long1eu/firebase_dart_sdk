@@ -9,4 +9,4 @@ const List<String> sqliteSideFileSuffixes = <String>[
 /// There is no file system on the web, so there is nothing to delete here. A
 /// database that is stored elsewhere (IndexedDB) deletes its own storage: see
 /// `ClearableDatabase`.
-void deleteSqliteDatabaseFiles(String path) {}
+void deleteSqliteDatabaseFiles(String path, {bool verified = true}) {}

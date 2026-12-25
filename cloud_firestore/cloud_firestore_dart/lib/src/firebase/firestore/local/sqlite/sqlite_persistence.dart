@@ -190,6 +190,10 @@ class SQLitePersistence extends Persistence {
   /// [shutdown] so that [clearPersistence] can delete it.
   String? _databasePath;
 
+  /// Whether [start] was called, also when it failed. [clearPersistence] does nothing for a persistence that never
+  /// tried to open its database, and never completes normally after a failed start without deleting the cache.
+  bool _startAttempted = false;
+
   /// How the database that was opened deletes its storage, when it does that
   /// itself (see [ClearableDatabase]).
   Future<void> Function()? _clearStorage;
@@ -339,7 +343,17 @@ class SQLitePersistence extends Persistence {
     try {
       Log.d(tag, 'Starting SQLite persistance');
       hardAssert(!started, 'SQLitePersistence double-started!');
-      _db = await _openDb(databaseName, openDatabase);
+      _startAttempted = true;
+      _db = await _openDb(
+        databaseName,
+        openDatabase,
+        // Before anything is read from the file: when the open fails after this (a damaged file), [clearPersistence]
+        // still knows which storage the opener chose.
+        onConfigured: (Database db) {
+          _databasePath = db.path;
+          _clearStorage = db is ClearableDatabase ? db.clearStorage : null;
+        },
+      );
       _databasePath = _db.path;
       (_openInIsolate[_db.path] ??= <SQLitePersistence>{}).add(this);
       try {
@@ -347,6 +361,7 @@ class SQLitePersistence extends Persistence {
       } catch (_) {
         // Nothing else would close the handle: [shutdown] requires a started persistence.
         started = false;
+        _openInIsolate[_db.path]?.remove(this);
         try {
           _db.close();
         } catch (e) {
@@ -613,7 +628,14 @@ class SQLitePersistence extends Persistence {
   /// Deletes the database file and its journal, WAL and shared memory side
   /// files, or lets the database delete its own storage when it is a
   /// [ClearableDatabase]. Only valid after [shutdown]; does nothing when the
-  /// database was never opened.
+  /// database was never opened ([start] was not called).
+  ///
+  /// After a [start] that failed it still deletes the cache, or throws: it never completes normally with the cache
+  /// left in place. The storage is the one of the database the opener handed to `onConfigure`. A file that can not
+  /// be opened again is deleted only when SQLite refuses it as damaged (`SQLITE_NOTADB`, `SQLITE_CORRUPT`), it is a
+  /// regular file and no other client of this isolate has it open; a busy file, a file without permissions and every
+  /// other error is rethrown and the file left alone. When the opener failed before `onConfigure` the storage is not
+  /// known and a [FirestoreException] with [FirestoreErrorCode.unknown] is thrown.
   ///
   /// PORTING NOTE: Android derives the path from [databaseName] with
   /// `Context.getDatabasePath`. Here the file is chosen by the [OpenDatabase]
@@ -637,9 +659,41 @@ class SQLitePersistence extends Persistence {
           );
         }
       } else if (path != null) {
-        if (!await _clearInPlaceIfOthersAreAlive()) {
-          deleteSqliteDatabaseFiles(path);
+        bool cleared = false;
+        bool verified = true;
+        try {
+          cleared = await _clearInPlaceIfOthersAreAlive();
+        } catch (e) {
+          // A file that SQLite refuses as damaged can not be emptied in place, and nobody can work on it: it is
+          // deleted by name, as Android, iOS and JS delete a cache they could not open. Every other error (a lock
+          // that another connection holds, missing permissions, a full disk) is the caller's: the file may be in use.
+          if (!_isDamagedFileError(e)) {
+            rethrow;
+          }
+          if (_openInIsolate[path]?.any(
+                (SQLitePersistence other) => !identical(other, this),
+              ) ??
+              false) {
+            // Another client of this isolate works on the file (it opened it before the damage).
+            rethrow;
+          }
+          Log.w(
+            tag,
+            'clearPersistence: the cache "$databaseName" can not be opened ($e). Deleting its file.',
+          );
+          verified = false;
         }
+        if (!cleared) {
+          deleteSqliteDatabaseFiles(path, verified: verified);
+        }
+      } else if (_startAttempted) {
+        // The opener failed before it handed out a database: which storage it would have used is not known.
+        throw FirestoreException(
+          message:
+              'Failed to clear persistence: the cache "$databaseName" could not be opened, so where it is stored is '
+              'not known. Nothing was deleted.',
+          errorCode: FirestoreErrorCode.unknown,
+        );
       }
     } finally {
       _unlock();
@@ -946,18 +1000,35 @@ class SQLitePersistence extends Persistence {
     ).hasMatch(text);
   }
 
+  /// Whether [error] is SQLite refusing the file itself (`SQLITE_NOTADB`, `SQLITE_CORRUPT`), by the text of the error
+  /// of the binding (as [_isBusyOrLocked]: the bindings have no common error type).
+  static bool _isDamagedFileError(Object error) {
+    final String text = <Object?>[
+      error,
+      if (error is TransientDatabaseException) error.cause,
+    ].join(' ');
+    return RegExp(
+      r'file is not a database|database disk image is malformed|SQLITE_(NOTADB|CORRUPT)|'
+      r'Exception\((11|26)\)|\(code (11|26)\)',
+    ).hasMatch(text);
+  }
+
   /// Unlike the Android SDK this does NOT take exclusive access to the database (`PRAGMA locking_mode = EXCLUSIVE`),
   /// because that makes a second open of the file fail after a Flutter hot restart (the old handle stays open).
+  ///
+  /// [onConfigured] is called with the database as soon as the opener hands it out, before anything is run on it.
   static Future<Database> _openDb(
     String databaseName,
-    OpenDatabase openDatabase,
-  ) async {
+    OpenDatabase openDatabase, {
+    void Function(Database db)? onConfigured,
+  }) async {
     bool configured = false;
 
     /// Ensures that onConfigure has been called. This should be called first from all methods.
     Future<void> ensureConfigured(Database db) async {
       if (!configured) {
         configured = true;
+        onConfigured?.call(db);
         // Intentionally no `PRAGMA locking_mode = EXCLUSIVE`: it breaks flutter hot restart.
         //
         // Wait for the lock of another connection instead of failing at once. The pragma returns a row, so it is

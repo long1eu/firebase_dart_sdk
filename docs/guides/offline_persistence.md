@@ -447,6 +447,28 @@ Pending writes that were not sent are lost. When another client still has the sa
 open, the cache is emptied in place instead of deleted; see
 [Several clients on one cache](multiple_clients.md#clearpersistence).
 
+`clearPersistence()` also works on an instance whose cache failed to open (a damaged file, a
+cache of a schema version this release does not open): terminate it and clear. When the future
+completes normally the cache of this app and database is gone. When it fails, the cache is
+still there, so do not treat a sign-out as done:
+
+- a SQLite file that is damaged (`SQLITE_NOTADB`, `SQLITE_CORRUPT`) is deleted with its `-wal`,
+  `-shm` and `-journal` files. A file that is busy, that the process may not read, or that
+  another client of the isolate has open is left alone, and the error of the opener is thrown;
+- when the opener failed before it handed a database to `onConfigure`, the file is not known:
+  `unknown`, nothing is deleted;
+- a damaged file behind a symbolic link is not deleted (`unknown`): nothing shows that the
+  target is the cache. A link to a cache that opens is followed, and the cache it points to is
+  deleted with the link;
+- a key-value store is emptied only when it holds the cache of this database. A store with
+  other data, or with the cache of another database, is left alone (`failedPrecondition`);
+- the IndexedDB cache is deleted by its name, except when the instance could not open it
+  because another tab uses it (`failedPrecondition`). A deletion that another connection
+  blocks fails after 10 s with `failedPrecondition`; the browser deletes the database when that
+  connection closes;
+- an instance that failed before it came to its cache (a setting the platform does not
+  support) deletes nothing: `unknown`.
+
 ## Persistent cache indexes
 
 Queries against the SQLite cache (offline, `Source.cache`, and the first results of a

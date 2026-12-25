@@ -189,9 +189,13 @@ crash cut short. SQLite and IndexedDB give this guarantee through their own tran
 - **Format and versions.** The SDK stores its own format with a schema version
   ([the stored format](../keyvalue_cache_format.md)). A newer SDK migrates the store of an older
   one when it opens it. An older SDK refuses the store of a newer one with `failed-precondition`,
-  and `clearPersistence()` then starts an empty cache. There is no downgrade.
+  and `clearPersistence()` (after `terminate()`) then empties the store, so that the next
+  instance starts an empty cache. There is no downgrade.
 - **`clearPersistence()`** (after `terminate()`) deletes every key of the store with one `write`.
-  It does not delete the storage itself.
+  It does not delete the storage itself. It deletes nothing, and fails with
+  `failed-precondition`, when the store is not the cache of this database: it holds keys but
+  no schema version of the cache, or the cache of another database, or a running instance uses
+  it.
 - **One database per store.** A store that holds the cache of another project or database is
   refused.
 
