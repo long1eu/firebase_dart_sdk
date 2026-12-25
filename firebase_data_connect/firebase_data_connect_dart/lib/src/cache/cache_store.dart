@@ -118,8 +118,9 @@ abstract interface class CacheStore {
 /// contain.
 ///
 /// It has no method that names a user: what it holds is one identity's. An entity is the plain
-/// scalars (texts, numbers, bools and nulls) of one object of the service, stored under a key (the SHA-256 of its id) as a JSON object; an
-/// entry refers to the entities it was written with, and an entity no entry refers to is removed.
+/// scalars (texts, numbers, bools and nulls) of one object of the service, stored under a key
+/// (the SHA-256 of its id) as a JSON object; an entry refers to the entities it was written with,
+/// and an entity no entry refers to is removed.
 abstract interface class CachePartition {
   /// The entry stored under [key], or null.
   CacheEntry? read(String key);
@@ -139,8 +140,7 @@ abstract interface class CachePartition {
   ///   the entries and entities together are larger than the bound, and every entity no entry
   ///   refers to any more.
   ///
-  /// Returns the keys of the entries and of the entities it removed, and of the other entries
-  /// that refer to one of [entities] (their data changed).
+  /// Returns the keys of the entries and of the entities it removed.
   CacheWriteResult write(
     String key,
     CacheEntry entry, {
@@ -163,16 +163,13 @@ abstract interface class CachePartition {
   void destroy();
 }
 
-/// What [CachePartition.write] removed and changed.
+/// What [CachePartition.write] removed.
 typedef CacheWriteResult = ({
   /// The entries removed to keep the bound.
   List<String> removed,
 
   /// The entities removed because no entry refers to them any more.
   List<String> removedEntities,
-
-  /// The other entries that refer to an entity the write merged into.
-  List<String> changed,
 });
 
 /// One stored entity: its fields as a JSON object text, and the [CacheEntry.writeId] of the

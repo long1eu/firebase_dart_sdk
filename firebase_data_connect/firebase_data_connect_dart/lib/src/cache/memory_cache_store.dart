@@ -139,9 +139,7 @@ final class _MemoryPartition implements CachePartition {
     _rows.entries[key] = entry;
     _rows.size += entry.sizeBytes;
     _rows.entitiesOf[key] = entities.keys.toSet();
-    final Set<String> changed = <String>{};
     for (final String entityKey in entities.keys) {
-      changed.addAll(_rows.entriesOf[entityKey]!);
       _rows.entriesOf[entityKey]!.add(key);
     }
     // Entities only the replaced entry referred to.
@@ -175,14 +173,7 @@ final class _MemoryPartition implements CachePartition {
         _rows.entities[entityKey] = text;
       });
     }
-    changed
-      ..remove(key)
-      ..removeAll(removed);
-    return (
-      removed: removed,
-      removedEntities: removedEntities,
-      changed: changed.toList(),
-    );
+    return (removed: removed, removedEntities: removedEntities);
   }
 
   @override

@@ -472,7 +472,6 @@ final class _SqlitePartition implements CachePartition {
     ];
     final List<String> removed = <String>[];
     final List<String> removedEntities = <String>[];
-    final Set<String> changed = <String>{};
     _db.execute('BEGIN IMMEDIATE');
     try {
       final List<Uint8List> replaced = _unlink(hash);
@@ -499,12 +498,6 @@ final class _SqlitePartition implements CachePartition {
           entry.writeId,
           ownWriteIds[entity.key],
         );
-        for (final sqlite.Row row in _db.select(
-          'SELECT op_hash FROM result_entities WHERE entity_hash = ?',
-          <Object?>[entityHash],
-        )) {
-          changed.add(_hexOf(row.columnAt(0) as Uint8List));
-        }
         _db.execute(
           'INSERT OR IGNORE INTO result_entities (op_hash, entity_hash) '
           'VALUES (?, ?)',
@@ -547,14 +540,7 @@ final class _SqlitePartition implements CachePartition {
       _rollBack(_db);
       rethrow;
     }
-    changed
-      ..remove(key)
-      ..removeAll(removed);
-    return (
-      removed: removed,
-      removedEntities: removedEntities,
-      changed: changed.toList(),
-    );
+    return (removed: removed, removedEntities: removedEntities);
   });
 
   /// The size of the results and entities together.
