@@ -12,6 +12,10 @@ import '../auth_storage.dart';
 /// and renamed over the old one. The writes of all the objects over one file (by its absolute path) in the process
 /// run one after the other; two processes writing one file are not ordered.
 ///
+/// A process killed during a write leaves its staging directory (`.<name>.<pid>_<random>.d`) behind, with the
+/// session in it. Every write and sign-out of the same file deletes those that are older than an hour; until then
+/// the directory, which only the owner can enter, holds a copy of the session.
+///
 /// * Linux and macOS: the staging directory gets mode 0700 before the file is created in it, so no other user can
 ///   open the file while it is written, not even for a moment; the file gets mode 0600 (`chmod`, run as a process,
 ///   because `dart:io` cannot set permissions). Both modes are checked before anything is written: when they are
@@ -105,13 +109,16 @@ class FileAuthStorage implements AuthStorage {
   }
 
   Future<void> _write(String key, String? value) async {
+    final File file = File(path);
+    final String name = file.uri.pathSegments.last;
+    // First, so that a sign-out, which returns early, does it too.
+    _deleteStaleStaging(file.parent, name);
     final Map<String, String> all = await _readAll();
     if (value == null) {
       all.remove(key);
     } else {
       all[key] = value;
     }
-    final File file = File(path);
     if (all.isEmpty) {
       if (file.existsSync()) {
         await file.delete();
@@ -126,7 +133,6 @@ class FileAuthStorage implements AuthStorage {
     // A staging directory that only the owner can enter: the file is created inside it only after its mode is
     // checked, so no other user can open the file between its creation and its chmod. Same filesystem as [path],
     // so the rename is atomic.
-    final String name = file.uri.pathSegments.last;
     final Directory staging = Directory(
       '${directory.path}${Platform.pathSeparator}.$name.${pid}_${_random.nextInt(1 << 32).toRadixString(16)}.d',
     );
@@ -146,6 +152,40 @@ class FileAuthStorage implements AuthStorage {
       if (staging.existsSync()) {
         await staging.delete(recursive: true);
       }
+    }
+  }
+
+  /// The age from which a staging directory counts as left behind by a killed process. A write takes milliseconds;
+  /// another process that writes the same file right now keeps its directory.
+  static const Duration _staleStaging = Duration(hours: 1);
+
+  /// Deletes the staging directories of the session file [name] in [directory] that are older than [_staleStaging]:
+  /// a process killed during a write leaves one, with the session in it. Only real directories named
+  /// `.<name>.<pid>_<random>.d`, never a link, and not the directories of another file. Never throws.
+  static void _deleteStaleStaging(Directory directory, String name) {
+    try {
+      if (!directory.existsSync()) {
+        return;
+      }
+      final RegExp staging = RegExp(
+        '^\\.${RegExp.escape(name)}\\.[0-9]+_[0-9a-f]{1,8}\\.d\$',
+      );
+      final DateTime limit = DateTime.now().subtract(_staleStaging);
+      for (final FileSystemEntity entity in directory.listSync(
+        followLinks: false,
+      )) {
+        final String entry = entity.uri.pathSegments.lastWhere(
+          (String segment) => segment.isNotEmpty,
+          orElse: () => '',
+        );
+        if (entity is Directory &&
+            staging.hasMatch(entry) &&
+            entity.statSync().modified.isBefore(limit)) {
+          entity.deleteSync(recursive: true);
+        }
+      }
+    } on FileSystemException {
+      // Left for the next write.
     }
   }
 

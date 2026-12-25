@@ -1,3 +1,11 @@
+## Unreleased
+
+- Security: `FileAuthStorage` deletes the staging directories that a killed process left next to the session file.
+  A process killed during a write left `.<name>.<pid>_<random>.d/<name>` with the session in it (owner-only, like
+  the file), and nothing removed it, not even a sign-out. Every write and sign-out now deletes those of its own
+  file that are older than one hour. Only real directories with exactly that name are deleted, never a link and
+  never the directories of another file; a failure is ignored and tried again at the next write.
+
 ## 0.8.0
 
 - Security: on the web, an update of the signed-in user's session (a rotated refresh token, changed
