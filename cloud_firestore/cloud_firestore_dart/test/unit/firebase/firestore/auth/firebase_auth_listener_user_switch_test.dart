@@ -13,6 +13,7 @@
 // own (before the FirebaseFirestore instance was first used).
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:cloud_firestore_dart/cloud_firestore_dart.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/auth/credentials_provider.dart';
@@ -21,6 +22,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/auth/user.dart'
     as firestore;
 import 'package:cloud_firestore_dart/src/firebase/firestore/core/database_info.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/core/firestore_client.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/load_bundle_task.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/model/database_id.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/model/mutation/mutation.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/remote/datastore/channel_options_provider.dart';
@@ -48,8 +50,23 @@ import '../init_error_test.dart' show failingOpener;
 /// How long the transport takes to hand out metadata and to answer.
 const Duration _latency = Duration(milliseconds: 10);
 
-/// Long enough for the client to send what it has, over [_latency].
-const Duration _settle = Duration(milliseconds: 150);
+/// How long a condition may take to hold, on a slow machine.
+const Duration _patience = Duration(seconds: 20);
+
+/// Waits until [condition] holds; fails the test when it does not within [_patience].
+Future<void> _until(bool Function() condition, String what) async {
+  final Stopwatch waited = Stopwatch()..start();
+  while (!condition()) {
+    if (waited.elapsed > _patience) {
+      fail('Waited $_patience for $what.');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 2));
+  }
+}
+
+/// Completes when everything that is on the queue of [client] now has run.
+Future<void> _drained(FirestoreClient client) =>
+    client.queue.run<void>(() async {});
 
 /// The label of a request without a token.
 const String _nobody = '<nobody>';
@@ -317,7 +334,10 @@ Future<void> _listenerRequests(
           .listen((_) {}, onError: (Object _) {})
           .cancel,
     );
-    await Future<void>.delayed(_settle);
+    await _until(
+      () => r.transport.senders('listen warm').isNotEmpty,
+      'the first listen',
+    );
     expect(r.transport.senders('listen warm'), <String>[first]);
   }
   if (request == _Request.waitForPendingWrites) {
@@ -326,7 +346,14 @@ Future<void> _listenerRequests(
       r.transport.holdWrites = true;
     }
     firestore.doc('first/pending').set(_data).ignore();
-    await Future<void>.delayed(_settle);
+    if (online) {
+      await _until(
+        () => r.transport.senders('write first/pending').isNotEmpty,
+        'the pending write',
+      );
+    } else {
+      await pump();
+    }
     expect(
       r.transport.senders('write first/pending'),
       online ? <String>[first] : isEmpty,
@@ -372,18 +399,29 @@ Future<void> _listenerRequests(
   await r.change(change);
   final String second = r.current;
   expect(second, isNot(first));
-  await Future<void>.delayed(_settle);
+  await _until(() => !armed, 'the listener');
   expect(armed, isFalse, reason: 'the listener ran');
 
   if (request == _Request.waitForPendingWrites) {
     // The second user has no writes: its wait is over, and it did not fail with the first user's.
-    await requested!.timeout(const Duration(seconds: 2));
+    await requested!.timeout(_patience);
     return;
   }
 
   if (!online) {
     await firestore.enableNetwork();
-    await Future<void>.delayed(_settle);
+  }
+  if (request == _Request.listen) {
+    await _until(
+      () => r.transport.senders('listen inbox').isNotEmpty,
+      'the listen',
+    );
+  } else {
+    await _until(
+      () => r.transport.senders('write x/profile').isNotEmpty,
+      'the write',
+    );
+    // The batch is one request: its second document went with the first.
   }
 
   if (request == _Request.listen) {
@@ -400,11 +438,12 @@ Future<void> _listenerRequests(
       second,
     ], reason: document);
   }
-  await requested!.timeout(const Duration(seconds: 2));
+  await requested!.timeout(_patience);
 
   // Nothing of it was left in the first user's queue.
   await r.changeBack();
-  await Future<void>.delayed(_settle);
+  // A write of the user who is back, acknowledged: what was left in that user's queue went out before it.
+  await firestore.doc('sync/back').set(_data).timeout(_patience);
   for (final String document in documents) {
     expect(
       r.transport.senders('write $document'),
@@ -520,6 +559,130 @@ class _HeldClient {
       client.write(<Mutation>[setMutation(path, _data)]);
 }
 
+/// A [FirestoreClient] over a [_SyncAuth] and a recording transport, whose initialization waits for [release].
+class _HeldFakeAuthClient {
+  _HeldFakeAuthClient(this.auth) {
+    Datastore.transportOverride =
+        (DatabaseInfo info, ChannelOptionsProvider options) =>
+            _transport = _RecordingTransport(options);
+    addTearDown(() => Datastore.transportOverride = null);
+    client = FirestoreClient.start(
+      DatabaseInfo(
+        DatabaseId.forProject('demo-p'),
+        'held-fake-auth-${_apps++}',
+        'firestore.googleapis.com',
+        sslEnabled: true,
+      ),
+      Settings(persistenceEnabled: false),
+      FirebaseAuthCredentialsProvider(auth),
+      null,
+      BehaviorSubject<bool>.seeded(true),
+      TaskScheduler(''),
+      after: _release.future,
+    );
+    addTearDown(client.shutdown);
+    addTearDown(release);
+  }
+
+  final _SyncAuth auth;
+  late final FirestoreClient client;
+  final Completer<void> _release = Completer<void>();
+  _RecordingTransport? _transport;
+
+  _RecordingTransport get transport => _transport!;
+
+  bool get released => _release.isCompleted;
+
+  void release() {
+    if (!_release.isCompleted) {
+      _release.complete();
+    }
+  }
+
+  /// The user the engine works for.
+  String? get engineUser => client.syncEngine.currentUser.uid;
+
+  Future<void> write(String path) =>
+      client.write(<Mutation>[setMutation(path, _data)]);
+}
+
+/// Init, operations and user changes interleaved as [seed] says. Checks that the engine ends on the user the provider
+/// shows, and that every write went out as the user shown when it was requested, and as nobody else.
+Future<void> _interleaved(int seed) async {
+  final Random random = Random(seed);
+  const List<String?> users = <String?>['a', 'b', 'c', null];
+  final _HeldFakeAuthClient h = _HeldFakeAuthClient(_SyncAuth('a'));
+  await pump();
+
+  final List<String> log = <String>[];
+  final Map<String, String?> requestedAs = <String, String?>{};
+  final List<Future<void>> written = <Future<void>>[];
+  int writes = 0;
+  // A step that waits for the initialization only makes sense once it was let go; the others fit anywhere.
+  final int steps = 8 + random.nextInt(8);
+  for (int i = 0; i < steps; i++) {
+    switch (random.nextInt(h.released ? 7 : 6)) {
+      case 0:
+      case 1:
+        String? next = users[random.nextInt(users.length)];
+        if (next == h.auth.uid) {
+          next = users[(users.indexOf(next) + 1) % users.length];
+        }
+        log.add('show $next');
+        h.auth.show(next);
+      case 2:
+        final String path = 'w/${writes++}';
+        log.add('write $path as ${h.auth.uid}');
+        requestedAs[path] = h.auth.uid;
+        written.add(h.write(path)..ignore());
+      case 3:
+        final int ms = random.nextInt(8);
+        log.add('task of $ms ms');
+        h.client.queue
+            .run<void>(() => Future<void>.delayed(Duration(milliseconds: ms)))
+            .ignore();
+      case 4:
+        log.add('release');
+        h.release();
+      case 5:
+        final int ms = random.nextInt(6);
+        log.add('wait $ms ms');
+        if (ms == 0) {
+          await pump();
+        } else {
+          await Future<void>.delayed(Duration(milliseconds: ms));
+        }
+      case 6:
+        log.add('await initialized');
+        await h.client.initialized;
+    }
+  }
+  h.release();
+  await h.client.initialized;
+  await _drained(h.client);
+  final String trace = 'seed $seed: ${log.join(', ')}';
+
+  expect(h.engineUser, h.auth.uid, reason: 'the engine\'s user. $trace');
+
+  // Every user comes back once, and a write of that user is acknowledged: what the queue of that user held went out
+  // before it.
+  int round = 0;
+  for (final String? user in <String?>[...users, users.first]) {
+    if (h.auth.uid != user) {
+      h.auth.show(user);
+    }
+    await h.write('sync/${round++}').timeout(_patience);
+    expect(h.engineUser, user, reason: trace);
+  }
+  await Future.wait(written).timeout(_patience);
+  requestedAs.forEach((String path, String? user) {
+    final List<String> senders = h.transport.senders('write $path');
+    expect(senders, isNotEmpty, reason: '$path. $trace');
+    expect(senders, everyElement(user ?? _nobody), reason: '$path. $trace');
+  });
+  await h.client.shutdown();
+}
+
 void main() {
   group('a request in the app\'s auth listener belongs to the new user', () {
     for (final _Stream stream in _Stream.values) {
@@ -569,17 +732,20 @@ void main() {
           armed = true;
           await r.change(change);
           final String second = r.current;
-          await Future<void>.delayed(_settle);
+          await _until(() => !armed, 'the listener');
           expect(armed, isFalse, reason: 'the listener ran');
 
           held.release();
           await held.client.initialized;
-          await Future<void>.delayed(_settle);
+          await _until(
+            () => r.transport.senders('write x/profile').isNotEmpty,
+            'the write',
+          );
           expect(r.transport.senders('write x/profile'), <String>[second]);
-          await written!.timeout(const Duration(seconds: 2));
+          await written!.timeout(_patience);
 
           await r.changeBack();
-          await Future<void>.delayed(_settle);
+          await held.write('sync/back').timeout(_patience);
           expect(r.transport.senders('write x/profile'), <String>[second]);
         },
       );
@@ -597,9 +763,12 @@ void main() {
 
       held.release();
       await held.client.initialized;
-      await Future<void>.delayed(_settle);
+      await _until(
+        () => r.transport.senders('write x/profile').isNotEmpty,
+        'the write',
+      );
       expect(r.transport.senders('write x/profile'), <String>[second]);
-      await written.timeout(const Duration(seconds: 2));
+      await written.timeout(_patience);
     });
   });
 
@@ -619,15 +788,19 @@ void main() {
       final String second = r.current;
       await held.client.enableNetwork();
       final Future<void> other = held.write('second/doc');
-      await Future<void>.delayed(_settle);
+      // Acknowledged: a write queued before it for the same user would have gone out first.
+      await other.timeout(_patience);
       expect(r.transport.senders('write first/doc'), isEmpty);
       expect(r.transport.senders('write second/doc'), <String>[second]);
-      await other.timeout(const Duration(seconds: 2));
+      await other.timeout(_patience);
 
       await r.changeBack();
-      await Future<void>.delayed(_settle);
+      await _until(
+        () => r.transport.senders('write first/doc').isNotEmpty,
+        'the first write',
+      );
       expect(r.transport.senders('write first/doc'), <String>[first]);
-      await written.timeout(const Duration(seconds: 2));
+      await written.timeout(_patience);
     });
 
     test(
@@ -647,17 +820,17 @@ void main() {
 
         held.release();
         await held.client.initialized;
-        await Future<void>.delayed(_settle);
+        await after.timeout(_patience);
         expect(r.transport.senders('write second/doc'), <String>[second]);
         expect(r.transport.senders('write first/doc'), isNot(contains(second)));
-        await after.timeout(const Duration(seconds: 2));
+        await after.timeout(_patience);
 
         await r.changeBack();
-        await Future<void>.delayed(_settle);
+        await before.timeout(_patience);
         expect(r.transport.senders('write first/doc'), contains(first));
         expect(r.transport.senders('write first/doc'), everyElement(first));
         expect(r.transport.senders('write second/doc'), <String>[second]);
-        await before.timeout(const Duration(seconds: 2));
+        await before.timeout(_patience);
       },
     );
 
@@ -673,16 +846,16 @@ void main() {
       f.auth.show(null);
       f.auth.show('c');
       final Future<void> ofC = f.write('of/c');
-      await Future<void>.delayed(_settle);
+      await ofC.timeout(_patience);
       expect(f.transport.senders('write of/c'), <String>['c']);
-      await ofC.timeout(const Duration(seconds: 2));
+      await ofC.timeout(_patience);
       expect(f.transport.senders('write of/a'), everyElement('a'));
 
       f.auth.show('a');
-      await Future<void>.delayed(_settle);
+      await ofA.timeout(_patience);
       expect(f.transport.senders('write of/a'), contains('a'));
       expect(f.transport.senders('write of/a'), everyElement('a'));
-      await ofA.timeout(const Duration(seconds: 2));
+      await ofA.timeout(_patience);
     });
 
     test('online, a write issued before the sign-in call goes out as the '
@@ -695,9 +868,10 @@ void main() {
       await held.write('warm/up');
 
       final Future<void> written = held.write('first/doc');
-      await written.timeout(const Duration(seconds: 2));
+      await written.timeout(_patience);
       await r.change(_Change.aToB);
-      await Future<void>.delayed(_settle);
+      // Acknowledged for the second user: what its queue held before it went out first.
+      await held.write('sync/after').timeout(_patience);
       expect(r.transport.senders('write first/doc'), <String>[first]);
     });
   });
@@ -724,7 +898,7 @@ void main() {
         final StreamSubscription<AuthTokenChange> app = f.auth.changes.stream
             .listen((AuthTokenChange _) => unawaited(f.client.shutdown()));
         f.auth.show('b');
-        await Future<void>.delayed(_settle);
+        await _until(() => f.client.isTerminated, 'the terminate');
         await app.cancel();
         await f.client.shutdown();
       });
@@ -743,7 +917,8 @@ void main() {
         final Future<void> terminated = f.client.shutdown();
         f.auth.show('b');
         await terminated;
-        await Future<void>.delayed(_settle);
+        // Nothing follows a terminate that could be waited for: time for a stream of the new user to show up.
+        await Future<void>.delayed(_latency * 5);
       });
       expect(uncaught, isEmpty);
       expect(f.transport.calls.map((_Call c) => c.who), everyElement('a'));
@@ -769,7 +944,10 @@ void main() {
               }
             });
         await r.change(_Change.aToB);
-        await Future<void>.delayed(_settle);
+        await _until(
+          () => !armed && r.firebaseAuth.uid == null,
+          'the sign-out',
+        );
         await app.cancel();
       });
       expect(uncaught, isEmpty);
@@ -780,7 +958,7 @@ void main() {
         everyElement('uid-of-b@example.com'),
       );
       // The client followed to the end: signed out.
-      await held.write('public/doc').timeout(const Duration(seconds: 2));
+      await held.write('public/doc').timeout(_patience);
       expect(r.transport.senders('write public/doc'), <String>[_nobody]);
     });
 
@@ -800,7 +978,7 @@ void main() {
         f.auth.show('b');
         await f.client.initialized.then<void>((_) {}, onError: (Object _) {});
         f.auth.show('c');
-        await Future<void>.delayed(_settle);
+        await pump();
         try {
           await f.write('x/doc');
         } on Object catch (error) {
@@ -866,6 +1044,159 @@ void main() {
       await expectLater(token, throwsA(isA<CredentialsUserChangedException>()));
       await one.cancel();
       await two.cancel();
+    });
+  });
+  group('user changes are applied in the order they were announced', () {
+    test('one while the client initializes, one from a callback of the '
+        'initialization', () async {
+      final _HeldFakeAuthClient h = _HeldFakeAuthClient(_SyncAuth('a'));
+      await pump();
+      h.auth.show('b');
+      unawaited(h.client.initialized.then((_) => h.auth.show('c')));
+      h.release();
+      await h.client.initialized;
+      await _drained(h.client);
+      expect(h.engineUser, 'c');
+      await h.write('x/doc').timeout(_patience);
+      expect(h.transport.senders('write x/doc'), <String>['c']);
+      expect(h.engineUser, 'c');
+    });
+
+    test('one while the client initializes, one right after the app waited '
+        'for the initialization', () async {
+      final _HeldFakeAuthClient h = _HeldFakeAuthClient(_SyncAuth('a'));
+      await pump();
+      h.auth.show('b');
+      h.release();
+      await h.client.initialized;
+      h.auth.show('c');
+      await _drained(h.client);
+      expect(h.engineUser, 'c');
+    });
+
+    test('the same when the app waited through two more asynchronous '
+        'functions', () async {
+      final _HeldFakeAuthClient h = _HeldFakeAuthClient(_SyncAuth('a'));
+      await pump();
+      h.auth.show('b');
+      h.release();
+      Future<void> ready() async {
+        await h.client.initialized;
+      }
+
+      Future<void> readyToo() async {
+        await ready();
+      }
+
+      await readyToo();
+      h.auth.show('c');
+      await _drained(h.client);
+      expect(h.engineUser, 'c');
+    });
+
+    test('a write of the second user, queued while the client initializes, '
+        'is not sent as the third', () async {
+      final _HeldFakeAuthClient h = _HeldFakeAuthClient(_SyncAuth('a'));
+      await pump();
+      h.auth.show('b');
+      final Future<void> ofB = h.write('of/b')..ignore();
+      h.release();
+      await h.client.initialized;
+      h.auth.show('c');
+      // Acknowledged for the third user: what its queue held before it went out first.
+      await h.write('of/c').timeout(_patience);
+      expect(h.engineUser, 'c');
+      expect(h.transport.senders('write of/c'), <String>['c']);
+      expect(h.transport.senders('write of/b'), everyElement('b'));
+
+      h.auth.show('b');
+      await ofB.timeout(_patience);
+      expect(h.transport.senders('write of/b'), contains('b'));
+      expect(h.transport.senders('write of/b'), everyElement('b'));
+    });
+
+    test('FirebaseAuth: a session that arrives while the client initializes '
+        'behind a slow task, then a sign-in', () async {
+      final _Rig r = _Rig()..install();
+      final _HeldClient held = _HeldClient(r);
+      await pump();
+      // A bundle whose bytes arrive slowly, requested at the start.
+      final StreamController<List<int>> bundle = StreamController<List<int>>();
+      held.client
+          .loadBundle(bundle.stream, LoadBundleTaskInternal.create())
+          .ignore();
+      await r.signInA();
+      held.release();
+      await held.client.initialized;
+      // Turns of the event loop later, while the bundle is still loading.
+      await Future<void>.delayed(_latency * 3);
+      await r.change(_Change.aToB);
+      final String second = r.current;
+      await Future<void>.delayed(_latency * 3);
+      // The bundle ends (and fails: it is empty).
+      await bundle.close();
+      await _drained(held.client);
+      expect(held.client.syncEngine.currentUser.uid, second);
+      await held.write('x/doc').timeout(_patience);
+      expect(r.transport.senders('write x/doc'), <String>[second]);
+    });
+
+    // Fixed seeds: a failure names its seed and its steps.
+    for (int seed = 1; seed <= 60; seed++) {
+      test('init, operations and user changes interleaved, seed $seed', () {
+        return _interleaved(seed);
+      });
+    }
+
+    test('a listener in a zone whose error handler throws: the users still to '
+        'publish are published', () async {
+      final _SyncAuth auth = _SyncAuth('a');
+      final FirebaseAuthCredentialsProvider credentials =
+          FirebaseAuthCredentialsProvider(auth);
+      // What the throwing handler throws is reported to the zone around its own.
+      final List<Object> reported = <Object>[];
+      final List<String?> seen = <String?>[];
+      // First: it causes the publication of another user from inside the event.
+      final StreamSubscription<firestore.User> causing = credentials.onChange
+          .listen((firestore.User user) {
+            seen.add(user.uid);
+            if (user.uid == 'b') {
+              auth.uid = 'c';
+              credentials.token.ignore();
+            }
+          });
+      late StreamSubscription<firestore.User> throwing;
+      runZonedGuarded(
+        () => runZoned(
+          () {
+            throwing = credentials.onChange.listen((firestore.User user) {
+              if (user.uid == 'b') {
+                throw StateError('listener ${user.uid}');
+              }
+            });
+          },
+          zoneSpecification: ZoneSpecification(
+            handleUncaughtError:
+                (
+                  Zone self,
+                  ZoneDelegate parent,
+                  Zone zone,
+                  Object error,
+                  StackTrace stackTrace,
+                ) => throw StateError('handler'),
+          ),
+        ),
+        (Object error, StackTrace _) => reported.add(error),
+      );
+      await pump();
+      seen.clear();
+      auth.show('b');
+      expect(seen, <String?>['b', 'c']);
+      expect(reported, hasLength(1));
+      expect('${reported.single}', contains('handler'));
+      expect(credentials.getUser().uid, 'c');
+      await causing.cancel();
+      await throwing.cancel();
     });
   });
 }
