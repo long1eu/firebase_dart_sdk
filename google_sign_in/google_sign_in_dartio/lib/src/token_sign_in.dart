@@ -17,9 +17,6 @@ Future<Map<String, dynamic>> _tokenSignIn({
   String? uid,
   int? port,
 }) async {
-  final Completer<Map<String, dynamic>> completer =
-      Completer<Map<String, dynamic>>();
-
   final String state = _generateSecureRandomString();
   final String nonce = _generateSecureRandomString();
   final String codeVerifier = _generateSecureRandomString();
@@ -29,20 +26,6 @@ Future<Map<String, dynamic>> _tokenSignIn({
   final InternetAddress address = InternetAddress.loopbackIPv4;
   final HttpServer server = await HttpServer.bind(address, port ?? 0);
   port = port ?? server.port;
-  server.listen((HttpRequest request) async {
-    final Uri uri = request.requestedUri;
-
-    if (uri.path == '/') {
-      return _sendData(request, _verifyFragmentHtml);
-    } else if (uri.path == '/response') {
-      await _validateTokenResponse(request, state)
-          .then(completer.complete)
-          .catchError(completer.completeError)
-          .whenComplete(server.close);
-    } else {
-      return _sendData(request, _imageData, 'image/png; base64');
-    }
-  });
 
   final Map<String, String> queryParameters = <String, String>{
     'client_id': clientId,
@@ -67,32 +50,55 @@ Future<Map<String, dynamic>> _tokenSignIn({
   final Uri authenticationUri =
       Uri.https('accounts.google.com', '/o/oauth2/v2/auth', queryParameters);
 
-  presenter(authenticationUri);
-  return completer.future.timeout(const Duration(minutes: 1));
+  return _awaitAuthResponse(
+    server: server,
+    state: state,
+    landingHtml: _verifyFragmentHtml,
+    timeout: signInTimeoutOverride ?? const Duration(minutes: 1),
+    present: () => presenter(authenticationUri),
+    accept: (Map<String, String> response) =>
+        _validateTokenResponse(response, clientId: clientId, nonce: nonce),
+  );
 }
 
-Future<Map<String, String>> _validateTokenResponse(
-    HttpRequest request, String state) async {
-  final Map<String, String> authResponse = request.requestedUri.queryParameters;
-  final String? returnedState = authResponse['state'];
-  final String? accessToken = authResponse['access_token'];
-  final String? idToken = authResponse['id_token'];
+/// Checks the parameters the browser handed over: an access token and an ID
+/// token whose claims say it answers this sign-in.
+///
+/// `iss`, `aud`, `exp` and `nonce` are compared (and `azp`, `iat` and `sub`,
+/// by the same validator). The signature is **not** verified: the token came
+/// through the browser, so these checks reject a token of another sign-in or
+/// another app, not one that was made up by whoever saw the request.
+Future<Map<String, dynamic>> _validateTokenResponse(
+  Map<String, String> response, {
+  required String clientId,
+  required String nonce,
+}) async {
+  final String? error = response['error'];
+  final String? accessToken = response['access_token'];
+  final String? idToken = response['id_token'];
 
-  String? message;
-  if (state != returnedState) {
-    message = 'Invalid response from server (state did not match).';
-  }
-  if (accessToken == null || accessToken.isEmpty) {
-    message = 'Invalid response from server (no accessToken transmitted).';
-  }
-  if (idToken == null || idToken.isEmpty) {
-    message = 'Invalid response from server (no idToken transmitted).';
+  if (error != null) {
+    throw _SignInException(_authorizationErrorMessage(error));
+  } else if (accessToken == null || accessToken.isEmpty) {
+    throw const _SignInException(
+        'Invalid response from server (no accessToken transmitted).');
+  } else if (idToken == null || idToken.isEmpty) {
+    throw const _SignInException(
+        'Invalid response from server (no idToken transmitted).');
   }
 
-  if (message != null) {
-    return _sendErrorAndThrow(request, message);
-  } else {
-    await _sendData(request, _successHtml);
-    return authResponse;
+  final Checked<ValidatedIdToken> checked = validateSignInIdToken(
+    await const DirectIdTokenClaims().claimsOf(idToken),
+    mode: IdTokenExchangeMode.direct,
+    clientId: clientId,
+    nonce: nonce,
+    now: DateTime.now(),
+  );
+  final IdTokenFailure? failure = checked.failure;
+  if (failure != null) {
+    throw _SignInException('Invalid response from server '
+        '(ID token refused: ${failure.reason.name}).');
   }
+
+  return response;
 }

@@ -17,9 +17,6 @@ Future<Map<String, dynamic>> _codeExchangeSignIn({
   String? hostedDomains,
   String? uid,
 }) async {
-  final Completer<Map<String, dynamic>> completer =
-      Completer<Map<String, dynamic>>();
-
   final String state = _generateSecureRandomString();
   final String codeVerifier = _generateSecureRandomString();
   final String codeVerifierChallenge =
@@ -29,28 +26,6 @@ Future<Map<String, dynamic>> _codeExchangeSignIn({
   final HttpServer server = await HttpServer.bind(address, 0);
   final int port = server.port;
   final String redirectUrl = 'http://${address.host}:$port';
-
-  server.listen((HttpRequest request) async {
-    final Uri uri = request.requestedUri;
-
-    if (uri.path == '/') {
-      return _sendData(request, _verifyQueryHtml);
-    } else if (uri.path == '/response') {
-      return _validateAndExchangeCodeResponse(
-        request: request,
-        exchangeEndpoint: exchangeEndpoint,
-        redirectUrl: redirectUrl,
-        state: state,
-        clientId: clientId,
-        codeVerifier: codeVerifier,
-      )
-          .then(completer.complete)
-          .catchError(completer.completeError)
-          .whenComplete(server.close);
-    } else {
-      return _sendData(request, _imageData, 'image/png; base64');
-    }
-  });
 
   final Map<String, String> queryParameters = <String, String>{
     'client_id': clientId,
@@ -75,48 +50,31 @@ Future<Map<String, dynamic>> _codeExchangeSignIn({
   final Uri authenticationUri =
       Uri.https('accounts.google.com', '/o/oauth2/v2/auth', queryParameters);
 
-  presenter(authenticationUri);
-  return completer.future.timeout(const Duration(minutes: 2));
-}
+  return _awaitAuthResponse(
+    server: server,
+    state: state,
+    landingHtml: _verifyQueryHtml,
+    timeout: signInTimeoutOverride ?? const Duration(minutes: 2),
+    present: () => presenter(authenticationUri),
+    accept: (Map<String, String> response) async {
+      final String? error = response['error'];
+      final String? code = response['code'];
+      if (error != null) {
+        throw _SignInException(_authorizationErrorMessage(error));
+      } else if (code == null || code.isEmpty) {
+        throw const _SignInException(
+            'Invalid response from server (no code transmitted).');
+      }
 
-Future<Map<String, dynamic>> _validateAndExchangeCodeResponse({
-  required HttpRequest request,
-  required String state,
-  required String exchangeEndpoint,
-  required String redirectUrl,
-  required String clientId,
-  required String codeVerifier,
-}) {
-  final Map<String, String> authResponse = request.requestedUri.queryParameters;
-  final String? returnedState = authResponse['state'];
-  final String? code = authResponse['code'];
-
-  String? message;
-  if (state != returnedState) {
-    message = 'Invalid response from server (state did not match).';
-  }
-  if (code == null || code.isEmpty) {
-    message = 'Invalid response from server (no code transmitted).';
-  }
-
-  if (message != null) {
-    return _sendErrorAndThrow(request, message);
-  } else {
-    return _exchangeCode(
-      exchangeEndpoint: exchangeEndpoint,
-      redirectUrl: redirectUrl,
-      clientId: clientId,
-      code: '$code',
-      codeVerifier: codeVerifier,
-    )
-        .then((Map<String, dynamic> value) =>
-            _sendData(request, _successHtml).then((_) => value))
-        .catchError(
-            (dynamic error, StackTrace stackTrace) =>
-                _sendErrorAndThrow<Map<String, dynamic>>(
-                    request, error.message),
-            test: (dynamic error) => error is StateError);
-  }
+      return _exchangeCode(
+        exchangeEndpoint: exchangeEndpoint,
+        redirectUrl: redirectUrl,
+        clientId: clientId,
+        code: code,
+        codeVerifier: codeVerifier,
+      );
+    },
+  );
 }
 
 Future<Map<String, dynamic>> _exchangeCode({
@@ -135,9 +93,5 @@ Future<Map<String, dynamic>> _exchangeCode({
       'redirectUrl': redirectUrl,
     }),
   );
-  if (response.statusCode == 200) {
-    return Map<String, dynamic>.from(jsonDecode(response.body));
-  } else {
-    return Future<Map<String, dynamic>>.error(StateError(response.body));
-  }
+  return _tokenAnswer(response, 'The code exchange');
 }

@@ -13,14 +13,177 @@ Future<void> _sendData(HttpRequest request, Object data,
   await request.response.close();
 }
 
-Future<T> _sendErrorAndThrow<T>(HttpRequest request, String message) async {
+/// Answers [request] with [message] as plain text.
+///
+/// [message] is HTML-escaped and the browser is told not to guess another
+/// content type, so nothing in it can run as a page.
+Future<void> _sendError(
+    HttpRequest request, int statusCode, String message) async {
   request.response
-    ..statusCode = 500
-    ..headers.set('content-type', 'text/plain')
-    ..write(message);
+    ..statusCode = statusCode
+    ..headers.set('content-type', 'text/plain; charset=utf-8')
+    ..headers.set('x-content-type-options', 'nosniff')
+    ..write(const HtmlEscape().convert(message));
   await request.response.close();
+}
 
-  return Future<T>.error(message);
+/// A failure of the sign-in whose [message] was written by this package.
+///
+/// It never carries the text of a response: at most the `error` code of an
+/// OAuth error answer, see [_safeErrorCode].
+class _SignInException implements Exception {
+  const _SignInException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// The shape of an OAuth `error` code (RFC 6749, section 5.2), with a length
+/// limit. Nothing in it needs escaping in HTML.
+final RegExp _errorCodePattern = RegExp(r'^[A-Za-z0-9_.\-]{1,64}$');
+
+/// [value] when it is an OAuth error code, otherwise null.
+String? _safeErrorCode(Object? value) =>
+    value is String && _errorCodePattern.hasMatch(value) ? value : null;
+
+/// The JSON object of a token answer with status 200.
+///
+/// For any other answer it throws a [_SignInException] that names [what]
+/// failed and carries only the `error` code of a 400, 401 or 403 answer whose
+/// body is the error JSON; an error in another form is a failure without a
+/// code. The body itself is never passed on: it can hold tokens or a page.
+Map<String, dynamic> _tokenAnswer(Response response, String what) {
+  Object? body;
+  try {
+    body = jsonDecode(response.body);
+  } on FormatException {
+    // The text of a FormatException quotes the body.
+    body = null;
+  }
+
+  if (response.statusCode == 200) {
+    if (body is Map) {
+      return Map<String, dynamic>.from(body);
+    }
+    throw _SignInException('$what failed (the answer is not a JSON object).');
+  }
+
+  const Set<int> errorStatuses = <int>{400, 401, 403};
+  final String? code =
+      errorStatuses.contains(response.statusCode) && body is Map
+          ? _safeErrorCode(body['error'])
+          : null;
+  throw _SignInException(
+      code == null ? '$what failed.' : '$what failed: $code');
+}
+
+/// The text of [error] for the message of an exception or the browser page.
+///
+/// Only text this package or the local system wrote: the message of an error
+/// of another kind could quote a response.
+String _safeErrorMessage(Object error) {
+  if (error is _SignInException) {
+    return error.message;
+  } else if (error is TimeoutException) {
+    return 'The sign-in timed out.';
+  } else if (error is PlatformException) {
+    // Only this package creates one on the way of a sign-in.
+    return error.message ?? 'The sign-in failed.';
+  } else if (error is SocketException || error is ClientException) {
+    return error.toString();
+  }
+  return 'The sign-in failed.';
+}
+
+/// Serves the pages of the loopback [server] until the one request to
+/// `/response` that carries [state] is answered, or [timeout] passes.
+///
+/// A request to `/response` without the right [state] is answered with a 400
+/// and changes nothing: any page open in the browser can send one. The first
+/// request with the right state ends the sign-in, with what [accept] returns
+/// for its query parameters or with what it throws.
+///
+/// The server is closed on every way out.
+Future<Map<String, dynamic>> _awaitAuthResponse({
+  required HttpServer server,
+  required String state,
+  required String landingHtml,
+  required Duration timeout,
+  required void Function() present,
+  required Future<Map<String, dynamic>> Function(Map<String, String> response)
+      accept,
+}) async {
+  final Completer<Map<String, dynamic>> completer =
+      Completer<Map<String, dynamic>>();
+  // Whether a request with the right state arrived. It is handled once: a
+  // reload of the page must not exchange the code again or complete twice.
+  bool claimed = false;
+
+  Future<void> handle(HttpRequest request) async {
+    final Uri uri = request.requestedUri;
+    if (uri.path == '/') {
+      return _sendData(request, landingHtml);
+    } else if (uri.path != '/response') {
+      return _sendData(request, _imageData, 'image/png; base64');
+    }
+
+    final String? returnedState = uri.queryParameters['state'];
+    if (claimed ||
+        returnedState == null ||
+        !constantTimeEquals(returnedState, state)) {
+      return _sendError(request, HttpStatus.badRequest,
+          'Invalid response (state did not match).');
+    }
+    claimed = true;
+
+    final Map<String, dynamic> result;
+    try {
+      result = await accept(uri.queryParameters);
+    } on Object catch (error, stackTrace) {
+      try {
+        await _sendError(request, HttpStatus.internalServerError,
+            _safeErrorMessage(error));
+      } finally {
+        if (!completer.isCompleted) {
+          completer.completeError(error, stackTrace);
+        }
+      }
+      return;
+    }
+    try {
+      await _sendData(request, _successHtml);
+    } finally {
+      if (!completer.isCompleted) {
+        completer.complete(result);
+      }
+    }
+  }
+
+  server.listen((HttpRequest request) async {
+    try {
+      await handle(request);
+    } on Object {
+      // A request that cannot be read or a connection that broke while it was
+      // answered. It ends neither the listener nor the sign-in.
+    }
+  });
+
+  try {
+    present();
+    return await completer.future.timeout(timeout);
+  } finally {
+    await server.close(force: true);
+  }
+}
+
+/// The message for an `error` parameter of the authorization response.
+String _authorizationErrorMessage(String error) {
+  final String? code = _safeErrorCode(error);
+  return code == null
+      ? 'Authorization failed.'
+      : 'Authorization failed: $code';
 }
 
 final Uint8List _imageData = base64Decode(
