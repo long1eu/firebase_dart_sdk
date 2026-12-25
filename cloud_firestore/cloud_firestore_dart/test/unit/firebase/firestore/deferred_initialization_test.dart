@@ -206,9 +206,20 @@ void main() {
       throwsOpenFailed,
     );
 
-    // Terminating the broken instance works, and then clearing has nothing to delete.
+    // Terminating the broken instance works. Clearing then fails: the opener never handed out a database, so the
+    // file of the cache is not known and nothing was deleted, which the caller has to be told (the cache of an
+    // earlier run may still be there).
     await firestore.terminate();
-    await firestore.clearPersistence();
+    await expectLater(
+      firestore.clearPersistence(),
+      throwsA(
+        isA<FirestoreException>().having(
+          (FirestoreException e) => e.errorCode,
+          'code',
+          FirestoreErrorCode.unknown,
+        ),
+      ),
+    );
   });
 
   test(

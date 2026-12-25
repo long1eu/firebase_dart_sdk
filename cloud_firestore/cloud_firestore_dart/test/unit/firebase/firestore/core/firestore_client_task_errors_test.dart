@@ -137,7 +137,11 @@ void main() {
             return database = _FaultyDatabase(mock);
           },
     );
-    addTearDown(firestore.clearPersistence);
+    if (openError == null) {
+      // An opener that fails hands out no database: there is no file, and clearPersistence fails (the file of the
+      // cache is not known).
+      addTearDown(firestore.clearPersistence);
+    }
     addTearDown(firestore.terminate);
     doc = firestore.doc('col/doc');
     if (openError == null) {

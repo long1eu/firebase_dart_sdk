@@ -17,7 +17,7 @@ void main() {
       ..appCheckProvider = FakeAppCheck(
         const AppCheckTokenResult('app-check-token'),
       )
-      ..authProvider = FakeAuth(<String>['id-token', 'id-token']);
+      ..authProvider = FakeAuth(<String>['id-token', 'id-token'], user: 'u1');
     final Server server = Server();
     final ErrorReporter reporter = ErrorReporter(
       app,
@@ -49,7 +49,7 @@ void main() {
   test('a reporter made on an app deleted already is closed: nothing is '
       'sent', () async {
     final FirebaseApp app = newApp()
-      ..authProvider = FakeAuth(<String>['id-token', 'id-token']);
+      ..authProvider = FakeAuth(<String>['id-token', 'id-token'], user: 'u1');
     await app.delete();
     final Server server = Server();
     final ErrorReporter reporter = ErrorReporter(

@@ -1,5 +1,16 @@
 ## Unreleased
 
+- Fixed: an error of an email and password request sent with a reCAPTCHA Enterprise token (a sign-in, a sign-up,
+  an email action under a protected provider) lost its `serverResponse`, and every run of seven digits or more
+  in its message was replaced by `<redacted>`, as for a phone request. Only the token is removed now: from the
+  message and the server code, and a `serverResponse` that repeats the token is dropped whole. An error that does
+  not hold the token is thrown as the backend gave it.
+- Fixed: a phone sign-in (`signInWithCredential` and the other calls that take a phone credential) and an SMS
+  second factor (`resolveSignInWithPhone`) whose session the storage refused to write threw a plain
+  `FirebaseAuthException` with the code `session-not-saved`. They now throw the
+  `FirebaseAuthSessionNotSavedException` every other sign-in throws, so `on FirebaseAuthSessionNotSavedException`
+  matches and `user` and `storageError` are there. Exceptions of any other subclass thrown during a phone request
+  (one a callback of yours throws) are still rebuilt as a plain `FirebaseAuthException` without the phone number.
 - Security: `OAuthTokenProvider.serviceAccount(tokenUri:)` accepts only an `https` URL, or an `http` URL of a
   loopback host (`localhost`, `127.0.0.1`, `[::1]`), and throws an `ArgumentError` for anything else, without
   repeating the URL. The signed assertion is sent to that URL and its audience is always Google's token endpoint,

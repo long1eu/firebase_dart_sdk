@@ -7,7 +7,7 @@ import 'package:firebase_app_dart/internal.dart' show Log;
 
 import 'app_verification.dart';
 import 'auth_exception.dart';
-import 'phone_auth.dart' show redactPhoneSecrets;
+import 'phone_auth.dart' show redactRecaptchaToken;
 import 'recaptcha_config.dart';
 import 'secure_flow_errors.dart';
 
@@ -117,7 +117,8 @@ final class RecaptchaEnterprise {
     }
   }
 
-  /// [send] with [body] and a token ([_withToken]); its errors without the token.
+  /// [send] with [body] and a token ([_withToken]); its errors without the token, and otherwise
+  /// as they were ([redactRecaptchaToken]).
   Future<Map<String, Object?>> _sendWithToken(
     String? tenantId,
     RecaptchaAction action,
@@ -139,10 +140,11 @@ final class RecaptchaEnterprise {
       if (token is! String || token == noRecaptchaToken) {
         rethrow;
       }
-      Error.throwWithStackTrace(
-        redactPhoneSecrets(e, <String>[token]),
-        stackTrace,
-      );
+      final FirebaseAuthException redacted = redactRecaptchaToken(e, token);
+      if (identical(redacted, e)) {
+        rethrow;
+      }
+      Error.throwWithStackTrace(redacted, stackTrace);
     }
   }
 

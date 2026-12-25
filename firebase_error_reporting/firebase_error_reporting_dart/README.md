@@ -33,8 +33,9 @@ All of them go through the same queue, rate limit and store.
 the key is restricted to the APIs the app needs. They can't read the reports.
 
 A relay of your own, with `ErrorReportingTransport.relay(url)`, is for who wants App Check or sign-in in front: the
-app sends each report there with its App Check token and the ID token of a signed-in user, and your server checks
-them and forwards the report.
+app sends each report there with its App Check token and the ID token of the user who was signed in when the error
+was recorded, and your server checks them and forwards the report. See
+[The user of a report sent through a relay](#the-user-of-a-report-sent-through-a-relay).
 
 ## Set up a project
 
@@ -195,7 +196,8 @@ await reporter.setCollectionEnabled(false);
 ```
 
 - No user is sent until `setUser`; the console shows it to everyone with access to the project, so send an
-  opaque id. A relay of yours can set the user from the verified ID token instead.
+  opaque id. A relay of yours can set the user from the verified ID token instead, but only for a request that
+  has one: see [The user of a report sent through a relay](#the-user-of-a-report-sent-through-a-relay).
 - The request's URL and referrer are sent without their query, fragment and user info, which often hold tokens,
   whatever set them (`recordError`, `beforeSend`, or a queue saved by an older version). A URL still longer than
   2,048 characters is left out, since a URL cannot be cut safely.
@@ -243,7 +245,9 @@ final ErrorReporter scrubbing = ErrorReporter(
   ```
 
 - Network errors, 408, 429 and 5xx are retried with backoff (never sooner than `Retry-After`); a report that
-  fails ten times in a row is dropped. Through a relay, 401 and 403 pause the queue for five minutes. Other
+  fails ten times in a row is dropped. Through a relay, 401 and 403 pause the queue for five minutes, except for a
+  report sent without an ID token because its user is no longer the one signed in, which is dropped (see
+  [The user of a report sent through a relay](#the-user-of-a-report-sent-through-a-relay)). Other
   refusals drop the report. Problems go to `onDiagnostic` as a `ReporterDiagnostic` (a kind and a line of text;
   by default `dart:developer`'s `log`); the reporter never throws into your code.
 - `ErrorReporterOptions` holds the limits above, the message format, the default of the collection switch and
@@ -255,6 +259,52 @@ final ErrorReporter scrubbing = ErrorReporter(
   `context.reportedErrorEvent(event)` gives the `ReportedErrorEvent` JSON to send, and `context.wanted` says
   whether the reporter still wants the event. Only the built-in `structuredLog` transport makes `recordError` wait
   for the write.
+
+
+## The user of a report sent through a relay
+
+A report waits in the queue: for the send delay, while the network or the relay is down, or in the store until the
+next run. The user may sign out meanwhile, and another sign in. **A report never goes with another user's ID
+token.**
+
+- With each queued report the reporter keeps the `uid` that `app.authProvider` answered when the error was recorded.
+  It is kept beside the event, in the store too (`authUid` in the stored JSON), and never in the body sent; a
+  `beforeSend` neither sees nor changes it. The direct and structured-log transports send no ID token and store no
+  `uid`.
+- The relay transport adds `Authorization: Bearer <ID token>` only when the provider answers that same `uid` right
+  before and right after it gives the token (and the token, when it is a Firebase ID token, names that user). The
+  same user after a token refresh, or after signing out and in again, sends the current token.
+- Otherwise the report goes **without** `Authorization`: one whose user signed out or was replaced by another, one
+  recorded while nobody was signed in (also when somebody signs in later), and one from a store written by a version
+  that kept no user. A provider whose `uid` is null authenticates no report. The App Check token goes with every
+  report as before.
+
+So on your relay, a request with a verified ID token is a report of that user, and you can set `context.user` from
+the token. A request without one is of nobody you know: take `context.user` from the body or leave it out, or refuse
+the request.
+
+**A relay that refuses reports without an ID token** answers those with 401 or 403. When the report went without a
+token because the user signed in now is not the one it was recorded for, the reporter **drops it** (an
+`eventRefused` diagnostic), instead of pausing the queue for five minutes a try: the same request would be refused
+again for as long as that user stays away, and the reports of the user who is signed in would wait behind it. What
+you lose is a report whose user left before it was sent, on a relay that takes no anonymous reports, or one refused
+for another reason (an App Check token, say) at that very moment. To keep those reports, let the relay accept a
+request with a valid App Check token and no ID token. A 401 or 403 for any other report pauses the queue as before.
+
+**Two limits to know.**
+
+- *An error recorded at start-up, before the auth provider has restored its session, is recorded for nobody.* The
+  provider's `uid` is still null then, and the `AuthTokenProvider` interface does not say whether that means
+  "nobody" or "not known yet", nor whether a user it announces later was restored from the last run or has just
+  signed in. The reporter does not guess: the report goes without an ID token, also once the session is back, and
+  a relay that refuses reports without one makes the reporter drop it. Such a relay does not get start-up crashes
+  recorded before the session is restored; create the reporter after the session is restored where you can, or let
+  the relay take a request with a valid App Check token and no ID token.
+- *Reports queued by a version that kept no user* (0.1.5 and earlier) carry no `uid`. After the update they go
+  without an ID token, and a relay that refuses reports without one makes the reporter drop them.
+
+A transport of your own that wraps the relay keeps this, as long as it passes on the `TransportContext` it was
+given. With a `TransportContext` you make yourself the relay sends no ID token.
 
 ## Limits
 

@@ -25,11 +25,11 @@ void main() {
       app.appCheckProvider = FakeAppCheck(
         const AppCheckTokenResult('app-check-token'),
       );
-      app.authProvider = FakeAuth(<String>['id-token']);
+      app.authProvider = FakeAuth(<String>['id-token'], user: 'user-1');
       final Server server = Server();
       final SendResult result = await ErrorReportingTransport.relay(
         Uri.parse('https://example.com/errors'),
-      ).sendBody(server.client, app, _body);
+      ).sendBody(server.client, app, _body, authUid: 'user-1');
       expect(result, isA<Delivered>());
       final Received request = server.requests.single;
       expect(request.url, Uri.parse('https://example.com/errors'));
@@ -238,7 +238,9 @@ void main() {
         app.appCheckProvider = FakeAppCheck(
           const AppCheckTokenResult('appcheck-AAAA-overlap'),
         );
-        app.authProvider = FakeAuth(<String>['AAAA-overlap-idtoken-tail']);
+        app.authProvider = FakeAuth(<String>[
+          'AAAA-overlap-idtoken-tail',
+        ], user: 'user-1');
         final Server server = Server(<int>[400])
           ..responseBody =
               'refused: appcheck-AAAA-overlap-idtoken-tail; '
@@ -246,7 +248,7 @@ void main() {
         final Dropped dropped =
             (await ErrorReportingTransport.relay(
                   Uri.parse('https://example.com/errors'),
-                ).sendBody(server.client, app, _body))
+                ).sendBody(server.client, app, _body, authUid: 'user-1'))
                 as Dropped;
         expect(
           dropped.body,
@@ -258,14 +260,16 @@ void main() {
     test(
       'a refusal that echoes a secret percent-decoded shows none of it',
       () async {
-        app.authProvider = FakeAuth(<String>['id%2Btoken%2Fwith%3Descapes']);
+        app.authProvider = FakeAuth(<String>[
+          'id%2Btoken%2Fwith%3Descapes',
+        ], user: 'user-1');
         final Server server = Server(<int>[400])
           ..responseBody =
               'bad token id+token/with=escapes, sent as id%2Btoken%2Fwith%3Descapes';
         final Dropped dropped =
             (await ErrorReportingTransport.relay(
                   Uri.parse('https://example.com/errors'),
-                ).sendBody(server.client, app, _body))
+                ).sendBody(server.client, app, _body, authUid: 'user-1'))
                 as Dropped;
         expect(dropped.body, 'bad token <redacted>, sent as <redacted>');
       },

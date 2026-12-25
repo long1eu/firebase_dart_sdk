@@ -510,7 +510,7 @@ void main() {
           ]),
           sseBody(<Object?>[
             generateResponseJson(text: 'one '),
-            generateResponseJson(text: 'two'),
+            generateResponseJson(text: 'two', finishReason: 'STOP'),
           ]),
         ]),
       );
@@ -573,7 +573,7 @@ void main() {
         expect(chat.history, isEmpty);
         // The queue moved on.
         env.server.answer = sseBody(<Object?>[
-          generateResponseJson(text: 'ok'),
+          generateResponseJson(text: 'ok', finishReason: 'STOP'),
         ]);
         await chat.sendMessageStream(Content.text('next')).toList();
         expect(chat.history, hasLength(2));

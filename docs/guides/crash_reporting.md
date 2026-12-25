@@ -77,7 +77,9 @@ Which transport of `firebase_error_reporting_dart` to use:
 | A server or a job on Cloud Run, Cloud Run functions, GKE or App Engine | `structuredLog`, a JSON line on standard output that the platform's logging agent passes on | none |
 | Any other server, job or tool you run | `directWithCredentials`, with a service account or Application Default Credentials | the service account's |
 
-A relay of your own, with `ErrorReportingTransport.relay`, is for who wants App Check or sign-in in front.
+A relay of your own, with `ErrorReportingTransport.relay`, is for who wants App Check or sign-in in front. A report
+goes with the ID token of the user who was signed in when the error was recorded, or with none (after a sign-out or
+a change of user), never with another user's.
 
 ### A Sentry-protocol tracker
 

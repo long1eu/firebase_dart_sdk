@@ -191,7 +191,7 @@ class ErrorReporter {
   /// The zone the reporter was created in. Its timers and sends run there, not in the zone of the code that
   /// recorded an error, so a guarded zone of [runGuarded] never sees the reporter's own work.
   final Zone _zone = Zone.current;
-  final List<ErrorEvent> _queue = <ErrorEvent>[];
+  final List<_Queued> _queue = <_Queued>[];
   String? _user;
   bool? _enabledSetting;
   bool _closed = false;
@@ -204,7 +204,7 @@ class ErrorReporter {
   DateTime? _notBefore;
 
   /// The event the last failed attempts were for, and how many there were.
-  ErrorEvent? _failing;
+  _Queued? _failing;
   int _failingAttempts = 0;
 
   Future<void> _saveChain = Future<void>.value();
@@ -239,7 +239,9 @@ class ErrorReporter {
     }
     _user = state.user;
     _enabledSetting = state.collectionEnabled;
-    _queue.addAll(state.queue);
+    for (int index = 0; index < state.queue.length; index++) {
+      _queue.add(_Queued(state.queue[index], authUidAt(state, index)));
+    }
     _loaded = true;
     if (!isCollectionEnabled && _queue.isNotEmpty) {
       // Collection was turned off with events still saved: remove them from the store too.
@@ -420,6 +422,8 @@ class ErrorReporter {
       );
       return;
     }
+    // Before the first wait: the user at the call, not one who signs in while the store is read.
+    final String? authUid = _signedInUid();
     try {
       final bool noStack = stack == null || stack.toString().trim().isEmpty;
       final StackTrace? trace = noStack
@@ -472,7 +476,7 @@ class ErrorReporter {
           return;
         }
       }
-      _queue.add(event);
+      _queue.add(_Queued(event, authUid));
       _trimQueue();
       await _save();
       if (transport is StructuredLogTransport) {
@@ -520,7 +524,7 @@ class ErrorReporter {
 
   void _trimQueue() {
     final DateTime oldest = _clock().toUtc().subtract(_maxEventAge);
-    _queue.removeWhere((ErrorEvent e) => e.eventTime.isBefore(oldest));
+    _queue.removeWhere((_Queued q) => q.event.eventTime.isBefore(oldest));
     if (_queue.length > options.maxQueueLength) {
       final int extra = _queue.length - options.maxQueueLength;
       _queue.removeRange(0, extra);
@@ -585,17 +589,18 @@ class ErrorReporter {
       if (_queue.isEmpty) {
         break;
       }
-      final ErrorEvent event = _queue.first;
+      final _Queued event = _queue.first;
       SendResult result;
       try {
         result = await transport.send(
-          event,
-          TransportContext(
+          event.event,
+          contextOfAttempt(
             app: app,
             client: _client,
             service: service,
             version: version,
             proceed: () => !_closed && isCollectionEnabled,
+            authUid: event.authUid,
           ),
         );
       } on Object catch (error) {
@@ -656,9 +661,9 @@ class ErrorReporter {
     _failingAttempts = 0;
   }
 
-  void _remove(ErrorEvent event) {
+  void _remove(_Queued event) {
     // By identity only: an equal event recorded in the same millisecond was never sent.
-    final int index = _queue.indexWhere((ErrorEvent e) => identical(e, event));
+    final int index = _queue.indexWhere((_Queued q) => identical(q, event));
     if (index >= 0) {
       _queue.removeAt(index);
     }
@@ -680,11 +685,11 @@ class ErrorReporter {
       _saveWanted = false;
       try {
         await _store.save(
-          ErrorReportingState(
+          labelledState(
             user: _user,
             collectionEnabled: _enabledSetting,
-            // ErrorReportingState copies it.
-            queue: _queue,
+            queue: <ErrorEvent>[for (final _Queued q in _queue) q.event],
+            authUids: <String?>[for (final _Queued q in _queue) q.authUid],
           ),
         );
       } on Object catch (error) {
@@ -694,6 +699,22 @@ class ErrorReporter {
         );
       }
     });
+  }
+
+  /// The Firebase user signed in now, for the transports that may send an ID token with the event: null for
+  /// nobody, and with the direct and structured-log transports, which send none (so their stores hold no uid).
+  String? _signedInUid() {
+    if (transport is DirectTransport || transport is StructuredLogTransport) {
+      return null;
+    }
+    try {
+      final AuthTokenProvider provider = app.authProvider;
+      // The app is its own provider when none was set: nobody can be signed in.
+      final String? uid = identical(provider, app) ? null : provider.uid;
+      return uid == null || uid.isEmpty ? null : uid;
+    } on Object {
+      return null;
+    }
   }
 
   void _log(ReporterDiagnosticKind kind, String message) {
@@ -752,6 +773,16 @@ class ErrorReporter {
   static void _defaultLog(ReporterDiagnostic diagnostic) {
     developer.log(diagnostic.message, name: 'firebase_error_reporting');
   }
+}
+
+/// An event in the queue with the Firebase user who was signed in when it was recorded ([authUid], null for
+/// nobody and when it is not known). The uid is kept beside the event, not in it: it is never sent, and a
+/// `beforeSend` neither sees nor changes it.
+final class _Queued {
+  _Queued(this.event, this.authUid);
+
+  final ErrorEvent event;
+  final String? authUid;
 }
 
 /// Exposed for tests: the backoff before attempt [attempt] with a jitter of [jitter] (0 to 1).

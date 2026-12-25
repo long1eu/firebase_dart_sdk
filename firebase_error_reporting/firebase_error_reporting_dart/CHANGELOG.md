@@ -1,3 +1,27 @@
+## Unreleased
+
+- Fixed: through a relay, a report that was still queued when another user signed in (the send delay, an outage, a
+  restart with a store) went with the new user's ID token, so a relay that sets the user from the verified token
+  filed it under the wrong user. The reporter now keeps, with each queued report, the `uid` of the app's auth
+  provider when the error was recorded, and the relay transport adds the ID token only when the provider answers
+  that `uid` right before and right after it gives the token. Otherwise the report goes without `Authorization`:
+  after a sign-out or a change of user, for a report recorded while nobody was signed in, and for a provider whose
+  `uid` is null.
+- The stored JSON of an event has a new optional field, `authUid` (never part of an `ErrorEvent` or of the body
+  sent; not written with the direct and structured-log transports). A store written by an older version is read as
+  before; its queued reports carry no `uid`, go without an ID token, and are dropped when a relay that requires
+  sign-in answers them with 401 or 403.
+- Known limit: an error recorded at start-up, before the auth provider has restored its session, is recorded for
+  nobody (the provider's `uid` is null, and `AuthTokenProvider` cannot tell "nobody" from "not known yet", nor a
+  restored session from a new sign-in). It goes without an ID token, and a relay that requires sign-in makes the
+  reporter drop it; before this version it went with the token of whoever was signed in when it was sent.
+- Through a relay, a 401 or 403 for a report sent without an ID token because its user is not the one signed in
+  drops that report, instead of pausing the queue for five minutes a try, so it does not hold up the reports behind
+  it. Every other 401 or 403 pauses the queue as before.
+- The relay sends no ID token with a `TransportContext` a program makes itself: only with the one the reporter
+  gives a transport.
+- README: "The user of a report sent through a relay".
+
 ## 0.1.5
 
 - No change in the API: the relay transport reads the `IdTokenResult` of `firebase_app_dart` 0.3.0 (was

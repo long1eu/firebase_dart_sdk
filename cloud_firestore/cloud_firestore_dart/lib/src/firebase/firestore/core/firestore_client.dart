@@ -154,6 +154,10 @@ class FirestoreClient implements RemoteStoreCallback {
   /// Whether [persistence] was started and [remoteStore] created, so that [shutdown] knows what to close after an
   /// initialization that failed half way.
   bool _persistenceStarted = false;
+
+  /// Whether the start of [persistence] was attempted, also when it failed: [clearPersistence] then still has a cache
+  /// to delete (or to report as not deleted).
+  bool _persistenceStartAttempted = false;
   bool _remoteStoreCreated = false;
   bool _eventManagerCreated = false;
 
@@ -616,10 +620,24 @@ class FirestoreClient implements RemoteStoreCallback {
     }
     // The database has to be closed before its files go away.
     await _shutdownFuture;
-    if (!_persistenceStarted) {
-      // The initialization failed before the persistence was opened: there is no file this client knows of.
+    if (!_persistenceStartAttempted) {
+      // [supportsFieldIndexes]: the client was configured with a persistent cache.
+      if (_initError != null && supportsFieldIndexes) {
+        // The initialization failed before it came to the cache, which may hold data from an earlier run: saying
+        // nothing would tell the caller that it is gone.
+        throw FirestoreException(
+          message:
+              'Failed to clear persistence: the instance failed before it opened its cache, which was not deleted '
+              '($_initError).',
+          errorCode: FirestoreErrorCode.unknown,
+          cause: _initError,
+        );
+      }
+      // A memory cache: nothing is stored.
       return;
     }
+    // Also after a start that failed (a damaged file, a cache of another schema version): each persistence deletes
+    // what it can identify as the cache of this app and database, and throws when it deleted nothing.
     final Persistence persistence = this.persistence;
     if (persistence is SQLitePersistence) {
       await persistence.clearPersistence();
@@ -994,6 +1012,7 @@ class FirestoreClient implements RemoteStoreCallback {
       persistence = MemoryPersistence.createEagerGcMemoryPersistence();
     }
 
+    _persistenceStartAttempted = true;
     await persistence.start();
     _persistenceStarted = true;
     localStore = LocalStore(persistence, user)

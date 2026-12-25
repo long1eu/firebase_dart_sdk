@@ -57,7 +57,8 @@ enum FirestoreErrorCode {
   /// occurs below a write of a `DocumentReference` or in a call to the
   /// backend, and when `FirebaseFirestore.clearPersistence` cannot delete the files
   /// of the cache (on Windows, for example, while another isolate or process
-  /// has them open). The message holds the original error. A retry can help
+  /// has them open), or cannot tell which file is the cache after it failed
+  /// to open. The message holds the original error. A retry can help
   /// if the cause was temporary.
   unknown(2, 'unknown'),
 
@@ -125,7 +126,9 @@ enum FirestoreErrorCode {
   ///
   /// The client produces it for any call on a terminated `FirebaseFirestore`
   /// instance; for `FirebaseFirestore.clearPersistence` while the instance (or
-  /// another one on the same cache) is running; for `toJson` of a snapshot
+  /// another one on the same cache) is running, or after a cache that failed
+  /// to open because it is in use or holds something else (nothing is
+  /// deleted); for `toJson` of a snapshot
   /// with pending writes; and with a persistent cache, when the cache was
   /// opened by another version of the SDK or cleared by another client, when
   /// a client that shares the cache lost its primary role, or on the web when

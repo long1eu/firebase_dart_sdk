@@ -326,7 +326,7 @@ class CacheStorePersistence extends KeyValuePersistence {
       throw FirestoreException(
         message:
             'The CacheStore holds a cache of schema version $stored, written by a newer version of the SDK; this SDK '
-            'reads versions up to $_schemaVersion. Use the newer SDK, or clear the store '
+            'reads versions up to $_schemaVersion. Use the newer SDK, or terminate this instance and clear the store '
             '(FirebaseFirestore.clearPersistence) to start an empty cache.',
         errorCode: FirestoreErrorCode.failedPrecondition,
       );
@@ -334,8 +334,8 @@ class CacheStorePersistence extends KeyValuePersistence {
     if (stored < 1) {
       throw FirestoreException(
         message:
-            'The CacheStore holds a cache of schema version $stored, which no SDK writes. Clear the store '
-            '(FirebaseFirestore.clearPersistence).',
+            'The CacheStore holds a cache of schema version $stored, which no SDK writes. Terminate this instance and '
+            'clear the store (FirebaseFirestore.clearPersistence).',
         errorCode: FirestoreErrorCode.failedPrecondition,
       );
     }
@@ -409,13 +409,44 @@ class CacheStorePersistence extends KeyValuePersistence {
       try {
         await store.open();
         try {
-          // Every key, in pages, then one write that deletes them all: a cache cleared halfway would be no cache.
           final Uint8List end = Uint8List.fromList(<int>[
             0xff,
             0xff,
             0xff,
             0xff,
           ]);
+          // Every key of the store goes, so the store has to be the cache of this database first: this is also
+          // called after a start that failed, and a start fails on a store that holds something else. A cache of
+          // another schema version (which a start refuses as well) is a cache of this database, and is cleared.
+          final String database =
+              '${databaseId.projectId}/${databaseId.databaseId}';
+          final Uint8List? version = await store.get(
+            _key(_Table.meta).string('version').bytes,
+          );
+          if (version == null) {
+            if ((await store.scan(Uint8List(0), end, limit: 1)).isNotEmpty) {
+              throw FirestoreException(
+                message:
+                    'Failed to clear persistence: the CacheStore holds data that the key-value cache did not write '
+                    '(no schema version). Nothing was deleted.',
+                errorCode: FirestoreErrorCode.failedPrecondition,
+              );
+            }
+            return;
+          }
+          final Uint8List? storedDatabase = await store.get(
+            _key(_Table.meta).string('database').bytes,
+          );
+          if (storedDatabase != null &&
+              utf8.decode(storedDatabase, allowMalformed: true) != database) {
+            throw FirestoreException(
+              message:
+                  'Failed to clear persistence: the CacheStore holds the cache of the database '
+                  '${utf8.decode(storedDatabase, allowMalformed: true)}, not of $database. Nothing was deleted.',
+              errorCode: FirestoreErrorCode.failedPrecondition,
+            );
+          }
+          // Every key, in pages, then one write that deletes them all: a cache cleared halfway would be no cache.
           final List<Uint8List> keys = <Uint8List>[];
           Uint8List start = Uint8List(0);
           while (true) {

@@ -203,7 +203,13 @@ final RegExp _leftAlone = RegExp(
 /// [FirebaseAuthException.phoneNumber] and [FirebaseAuthException.serverResponse] are dropped;
 /// [FirebaseAuthException.credential] is kept (its `toString` shows no secret). A
 /// [FirebaseAuthMultiFactorException] is returned as it is: its message is one of the package's,
-/// and its hints carry masked phone numbers only. Not exported.
+/// and its hints carry masked phone numbers only.
+///
+/// A [FirebaseAuthSessionNotSavedException] stays one, with its `user` and `storageError`: the
+/// same object when its message holds nothing to remove (the package's own always), otherwise one
+/// with the message scrubbed. Only an object of exactly that class: any other subclass, one an
+/// application's callback threw, may quote the phone number, and is rebuilt as a plain exception
+/// like the rest. Not exported.
 FirebaseAuthException redactPhoneSecrets(
   FirebaseAuthException error,
   Iterable<String?> secrets,
@@ -225,16 +231,79 @@ FirebaseAuthException redactPhoneSecrets(
     return _scrubPhoneShaped(text);
   }
 
+  final String message = scrub(error.message);
+  if (error.runtimeType == FirebaseAuthSessionNotSavedException) {
+    error as FirebaseAuthSessionNotSavedException;
+    return message == error.message
+        ? error
+        : FirebaseAuthSessionNotSavedException(
+            user: error.user,
+            storageError: error.storageError,
+            message: message,
+            appName: error.appName,
+          );
+  }
   final String? serverCode = error.serverCode;
   return FirebaseAuthException(
     code: error.code,
-    message: scrub(error.message),
+    message: message,
     serverCode: serverCode == null ? null : scrub(serverCode),
     httpStatus: error.httpStatus,
     email: error.email,
     tenantId: error.tenantId,
     credential: error.credential,
     cause: error.cause,
+  );
+}
+
+/// [error] without [token], the reCAPTCHA token of an email and password request, and otherwise as
+/// it is: the same class, [FirebaseAuthException.serverResponse] and digits. Those requests carry
+/// no phone number, so nothing shaped like one is cut ([redactPhoneSecrets] does that).
+///
+/// The token is replaced by `<redacted>` in the message and the server code, where it stands as a
+/// whole token and is six characters or longer, as in [redactPhoneSecrets]. A server response that
+/// repeats it anywhere is dropped. An error that does not hold the token is returned as it is; so
+/// is a [FirebaseAuthMultiFactorException]. Any other subclass goes through [redactPhoneSecrets].
+/// Not exported.
+FirebaseAuthException redactRecaptchaToken(
+  FirebaseAuthException error,
+  String token,
+) {
+  if (error.runtimeType != FirebaseAuthException) {
+    return redactPhoneSecrets(error, <String>[token]);
+  }
+  if (token.length < _shortestSecret) {
+    return error;
+  }
+  final RegExp whole = RegExp(
+    '(?<![\\p{L}\\p{N}])${RegExp.escape(token)}(?![\\p{L}\\p{N}])',
+    unicode: true,
+  );
+  bool holds(Object? value) => switch (value) {
+    final String text => text.contains(token),
+    final Map<Object?, Object?> map =>
+      map.keys.any(holds) || map.values.any(holds),
+    final Iterable<Object?> list => list.any(holds),
+    _ => false,
+  };
+  final String message = error.message.replaceAll(whole, _redacted);
+  final String? serverCode = error.serverCode?.replaceAll(whole, _redacted);
+  final bool repeated = holds(error.serverResponse);
+  if (message == error.message && serverCode == error.serverCode && !repeated) {
+    return error;
+  }
+  return FirebaseAuthException(
+    code: error.code,
+    message: message,
+    serverCode: serverCode,
+    httpStatus: error.httpStatus,
+    email: error.email,
+    phoneNumber: error.phoneNumber,
+    tenantId: error.tenantId,
+    credential: error.credential,
+    serverResponse: repeated ? null : error.serverResponse,
+    cause: error.cause,
+    appName: error.appName,
   );
 }
 
