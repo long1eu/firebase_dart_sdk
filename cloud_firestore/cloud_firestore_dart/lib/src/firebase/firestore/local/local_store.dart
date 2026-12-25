@@ -337,27 +337,6 @@ class LocalStore implements BundleCallback {
           mutationQueue.getAllMutationBatches,
         );
 
-    _mutationQueue = mutationQueue;
-    _uid = user.uid ?? '';
-    // The merge of the queue of the previous user stops (its mark keeps what it did). The sync engine starts the merge
-    // of the queue of the new user.
-    _queuedWritesMerge = null;
-    _queueMerged = false;
-    _documentOverlayCache = _persistence.getDocumentOverlayCache(user);
-    _indexManager = indexManager;
-    _remoteDocuments.indexManager = _indexManager;
-
-    // Recreate our LocalDocumentsView using the new MutationQueue.
-    _localDocuments = LocalDocumentsView(
-      remoteDocumentCache: _remoteDocuments,
-      mutationQueue: _mutationQueue,
-      documentOverlayCache: _documentOverlayCache,
-      indexManager: _indexManager,
-    );
-    _queryEngine.setLocalDocumentsView(_localDocuments);
-    // The cached keys belong to the batches of the previous mutation queue.
-    _documentKeysByBatchId.clear();
-
     // Union the old/new changed keys.
     ImmutableSortedSet<DocumentKey> changedKeys = DocumentKey.emptyKeySet;
     for (final List<MutationBatch> batches in <List<MutationBatch>>[
@@ -371,9 +350,38 @@ class LocalStore implements BundleCallback {
       }
     }
 
-    // Return the set of all (potentially) changed documents as the result of the user change.
+    // The view of the new user, and through it the last read of the change: the set of all (potentially) changed
+    // documents. It is read before anything is swapped. Should it fail, the retry starts from the queue of the
+    // previous user again; after a swap it would take the new user's batches for the old ones, and report neither
+    // the previous user's documents nor their batch ids.
+    final DocumentOverlayCache documentOverlayCache = _persistence
+        .getDocumentOverlayCache(user);
+    final LocalDocumentsView localDocuments = LocalDocumentsView(
+      remoteDocumentCache: _remoteDocuments,
+      mutationQueue: mutationQueue,
+      documentOverlayCache: documentOverlayCache,
+      indexManager: indexManager,
+    );
+    final ImmutableSortedMap<DocumentKey, MaybeDocument> affectedDocuments =
+        await localDocuments.getDocuments(changedKeys);
+
+    // Nothing below can fail: the swap is whole.
+    _mutationQueue = mutationQueue;
+    _uid = user.uid ?? '';
+    // The merge of the queue of the previous user stops (its mark keeps what it did). The sync engine starts the merge
+    // of the queue of the new user.
+    _queuedWritesMerge = null;
+    _queueMerged = false;
+    _documentOverlayCache = documentOverlayCache;
+    _indexManager = indexManager;
+    _remoteDocuments.indexManager = _indexManager;
+    _localDocuments = localDocuments;
+    _queryEngine.setLocalDocumentsView(_localDocuments);
+    // The cached keys belong to the batches of the previous mutation queue.
+    _documentKeysByBatchId.clear();
+
     return UserChangeResult(
-      await _localDocuments.getDocuments(changedKeys),
+      affectedDocuments,
       <int>[for (final MutationBatch batch in oldBatches) batch.batchId],
       <int>[for (final MutationBatch batch in newBatches) batch.batchId],
     );

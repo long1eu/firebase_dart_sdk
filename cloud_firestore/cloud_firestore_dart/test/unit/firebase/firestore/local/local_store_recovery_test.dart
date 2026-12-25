@@ -10,6 +10,7 @@ import 'package:cloud_firestore_dart/src/firebase/firestore/core/target.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/local/local_store.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/local/local_view_changes.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/local/memory/memory_persistence.dart';
+import 'package:cloud_firestore_dart/src/firebase/firestore/local/persistance/stats_collector.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/local/query_data.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/model/document_key.dart';
 import 'package:cloud_firestore_dart/src/firebase/firestore/model/maybe_document.dart';
@@ -161,6 +162,51 @@ void main() {
     },
   );
 
+  test('a user change whose documents can not be read keeps the previous '
+      'user, and the retry still reports that user\'s batches', () async {
+    // The read of the changed documents is the last step of the change, after the transactions.
+    final MemoryPersistence persistence = await createLRUMemoryPersistence();
+    addTearDown(persistence.shutdown);
+    final _FailingRemoteDocumentCache documents = _FailingRemoteDocumentCache(
+      persistence,
+    );
+    persistence.remoteDocumentCache = documents;
+    final LocalStore localStore = LocalStore(persistence, const User('first'));
+    await localStore.start();
+    final int batchId = (await localStore.writeLocally(<Mutation>[
+      setMutation('foo/bar', map(<String>['a', 'b'])),
+    ])).batchId;
+
+    documents.failing = true;
+    await expectLater(
+      localStore.handleUserChangeWithBatchIds(const User('other')),
+      throwsA(isA<TransientDatabaseException>()),
+    );
+    // Still the queue of the first user: the sync engine did not switch either.
+    expect(
+      (await localStore.getNextMutationBatch(MutationBatch.unknown))?.batchId,
+      batchId,
+    );
+
+    documents.failing = false;
+    final UserChangeResult result = await localStore
+        .handleUserChangeWithBatchIds(const User('other'));
+    expect(result.removedBatchIds, <int>[batchId]);
+    expect(result.addedBatchIds, isEmpty);
+    expect(
+      <DocumentKey>[
+        for (final MapEntry<DocumentKey, MaybeDocument> entry
+            in result.affectedDocuments)
+          entry.key,
+      ],
+      <DocumentKey>[key('foo/bar')],
+    );
+    expect(
+      await localStore.getNextMutationBatch(MutationBatch.unknown),
+      isNull,
+    );
+  });
+
   test('a write that can not be stored is not queued', () async {
     faults.failActions = <String>['Locally write mutations'];
     await expectLater(
@@ -212,4 +258,22 @@ RemoteEvent _event(
       ),
     },
   );
+}
+
+/// A cache of remote documents whose reads fail on demand, as those of a busy database do.
+class _FailingRemoteDocumentCache extends MemoryRemoteDocumentCache {
+  _FailingRemoteDocumentCache(MemoryPersistence persistence)
+    : super(persistence, StatsCollector.noOp);
+
+  bool failing = false;
+
+  @override
+  Future<Map<DocumentKey, MaybeDocument?>> getAll(
+    Iterable<DocumentKey> keys,
+  ) async {
+    if (failing) {
+      throw TransientDatabaseException('Simulated error', 'busy');
+    }
+    return super.getAll(keys);
+  }
 }
