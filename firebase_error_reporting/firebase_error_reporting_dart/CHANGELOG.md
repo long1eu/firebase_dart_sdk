@@ -5,6 +5,13 @@
   - The load is tried once more. When it fails again, nothing is recorded, sent or saved over the unread state, and
     `isCollectionEnabled` is false whatever `collectionEnabledByDefault`, until `setCollectionEnabled` is called.
     That call reads once more (a state that can be read then keeps its user and queue) and saves the choice.
+  - Calls of `setCollectionEnabled` made while that read runs share it, and the last one is the one applied and
+    saved, whatever the store answers first; the saved queue is read back once. `recordError`, `setUser`, `flush`
+    and `close` follow the calls made before them, as with a state that was read: an error recorded after
+    `setCollectionEnabled(true)` is kept, one recorded after `setCollectionEnabled(false)` is not.
+  - A reporter closed before that read answers (the app was deleted, or `close` timed out) is not turned on and
+    saves no queue, so it cannot write over what a newer reporter saved on the same store; turning it off is still
+    saved. `setCollectionEnabled(true)` on a closed reporter whose state was never read does nothing.
   - One diagnostic, `ReporterDiagnosticKind.stateNotRead`, says so and names `setCollectionEnabled`.
   - A saved `collectionEnabled` that is not a boolean is no longer read as "never set":
     `ErrorReportingState.fromJson` throws a `FormatException` for it, so the reporter stays off. Queued events or a
