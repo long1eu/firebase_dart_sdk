@@ -46,9 +46,11 @@ class _Auth extends AuthTokenProvider {
   @override
   String? get uid => user;
 
+  final StreamController<AuthTokenChange> changes =
+      StreamController<AuthTokenChange>.broadcast();
+
   @override
-  Stream<AuthTokenChange> get onTokenChanged =>
-      const Stream<AuthTokenChange>.empty();
+  Stream<AuthTokenChange> get onTokenChanged => changes.stream;
 }
 
 /// A relay that takes only requests with an ID token: without one it answers [refusal].
@@ -230,6 +232,26 @@ void main() {
       expect(server.requests[0].headers.keys, isNot(contains('authorization')));
       expect(_header(server.requests[1]), contains('second'));
       expect(_authorization(server.requests[1]), 'Bearer token-of-uid-a-1');
+    });
+
+    test('an event recorded before the provider announces its first user '
+        'goes without a token: the announcement is not taken for a restored '
+        'session', () async {
+      final Server server = Server();
+      final ErrorReporter reporter = reporterOn(server.client);
+      await reporter.recordError(StateError('first'), appStack);
+
+      // The provider cannot say whether this user was restored or has just signed in.
+      auth.user = 'uid-a';
+      auth.changes.add(const AuthTokenChange('placeholder'));
+      await Future<void>.delayed(Duration.zero);
+      await reporter.flush();
+
+      expect(_header(server.requests.single), contains('first'));
+      expect(
+        server.requests.single.headers.keys,
+        isNot(contains('authorization')),
+      );
     });
 
     test('the user is the one signed in when the error is recorded, not when '

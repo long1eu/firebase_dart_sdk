@@ -291,6 +291,18 @@ you lose is a report whose user left before it was sent, on a relay that takes n
 for another reason (an App Check token, say) at that very moment. To keep those reports, let the relay accept a
 request with a valid App Check token and no ID token. A 401 or 403 for any other report pauses the queue as before.
 
+**Two limits to know.**
+
+- *An error recorded at start-up, before the auth provider has restored its session, is recorded for nobody.* The
+  provider's `uid` is still null then, and the `AuthTokenProvider` interface does not say whether that means
+  "nobody" or "not known yet", nor whether a user it announces later was restored from the last run or has just
+  signed in. The reporter does not guess: the report goes without an ID token, also once the session is back, and
+  a relay that refuses reports without one makes the reporter drop it. Such a relay does not get start-up crashes
+  recorded before the session is restored; create the reporter after the session is restored where you can, or let
+  the relay take a request with a valid App Check token and no ID token.
+- *Reports queued by a version that kept no user* (0.1.5 and earlier) carry no `uid`. After the update they go
+  without an ID token, and a relay that refuses reports without one makes the reporter drop them.
+
 A transport of your own that wraps the relay keeps this, as long as it passes on the `TransportContext` it was
 given. With a `TransportContext` you make yourself the relay sends no ID token.
 

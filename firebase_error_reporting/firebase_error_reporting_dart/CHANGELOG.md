@@ -9,7 +9,12 @@
   `uid` is null.
 - The stored JSON of an event has a new optional field, `authUid` (never part of an `ErrorEvent` or of the body
   sent; not written with the direct and structured-log transports). A store written by an older version is read as
-  before; its queued reports go without an ID token.
+  before; its queued reports carry no `uid`, go without an ID token, and are dropped when a relay that requires
+  sign-in answers them with 401 or 403.
+- Known limit: an error recorded at start-up, before the auth provider has restored its session, is recorded for
+  nobody (the provider's `uid` is null, and `AuthTokenProvider` cannot tell "nobody" from "not known yet", nor a
+  restored session from a new sign-in). It goes without an ID token, and a relay that requires sign-in makes the
+  reporter drop it; before this version it went with the token of whoever was signed in when it was sent.
 - Through a relay, a 401 or 403 for a report sent without an ID token because its user is not the one signed in
   drops that report, instead of pausing the queue for five minutes a try, so it does not hold up the reports behind
   it. Every other 401 or 403 pauses the queue as before.
