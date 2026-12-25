@@ -286,9 +286,11 @@ instance fetches. Each call makes a new stream; any number of listeners may list
   server.
 - While a listener exists, every successful `execute()` or `executeQuery` of a reference with the same id on this
   instance hands its data to every listener, each decoded by its own reference, each with its own copy. With a cache, a value of
-  a row that the stream already showed from a later request is kept: a late answer does not take it back.
+  a row that the stream already showed from a later request is kept: a late answer does not take it back. Newer values of a row reach a stream once the server has answered its
+  query; a stream whose first fetch failed stays at the cached result until the query is run again.
 - A listener that joins later first gets the last data, unless the signed-in user changed, the Auth provider
-  announced a new token, or the app's Auth provider was replaced since it was fetched. When the last listener
+  announced a new token, or the app's Auth provider was replaced since it was fetched. It then gets nothing, also no
+  newer value of a row, until the query is run again. When the last listener
   of an id cancels, nothing is kept.
 - A `decode` that throws is a `codecFailed` error event on its own stream; variables that break the value rules
   end the stream with the `ArgumentError`.

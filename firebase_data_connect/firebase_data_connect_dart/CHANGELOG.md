@@ -17,7 +17,10 @@
   - The answer of a request during which the same user got a new token is stored, and is not fresh. A cached result is
     what the user was answered with the claims of that time; new claims do not delete it.
   - A `subscribe()` stream does not go back to an older value of a row: not to one another instance stored, and not
-    with a late answer of its own query. It still gets newer values after a new token of the same user.
+    with a late answer of its own query. It still gets newer values after a new token of the same user, and when its
+    own answer was not stored because a mutation or a later request overtook it (screens that load in parallel). A
+    listener that joins after a new token gets nothing until the query is run again.
+  - The answer of a request sent again after an Auth refusal counts as newer than what arrived before it was sent again.
   - Known limit: an alias that an app update, or a connector deployed again, gives to another field is one value to the
     cache. A result cached before can show the value of the other field, and after a deployment while the app runs also
     with `preferCache`. Use a new alias, or call `clearCache()` once after such an update.

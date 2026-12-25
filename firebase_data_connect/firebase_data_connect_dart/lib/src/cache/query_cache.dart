@@ -262,42 +262,68 @@ final class QueryCache {
     );
   }
 
-  /// The entry of [operationId] in [partition] when it is still the one this object wrote for
-  /// the request number [sequence], fresh or not; else null. For the streams of `subscribe()`
-  /// that last showed that request, after another response changed one of its entities.
+  /// The stored scalars of the entities under [keys] that this object wrote for a request after
+  /// number [sequence]. For a stream whose answer, of the request [sequence], arrived after the
+  /// answers of later requests.
   ///
-  /// Also null when another instance or process wrote one of its entities last: its requests are
-  /// not ordered with those here, so its value may be older than what the stream showed.
-  CacheHit? readRewritten(
+  /// An entity that another instance or process wrote last is left out: its requests are not
+  /// ordered with those here.
+  Map<String, WrittenEntity> newerThan(
     IdentityPartition partition,
-    String operationId,
+    Set<String> keys,
     int sequence,
   ) {
-    if (!identical(partition, _current)) {
-      return null;
+    final Map<String, WrittenEntity> newer = <String, WrittenEntity>{};
+    final List<String> wanted = <String>[
+      for (final String key in keys)
+        if ((partition._entityWriters[key]?.sequence ?? 0) > sequence) key,
+    ];
+    if (wanted.isEmpty || !identical(partition, _current)) {
+      return newer;
     }
-    final String key = cacheKeyOf(operationId);
-    final _Written? written = partition._written[key];
-    if (written == null ||
-        written.writeId == null ||
-        written.sequence != sequence) {
-      return null;
+    try {
+      partition._rows.readEntities(wanted).forEach((
+        String key,
+        StoredEntity entity,
+      ) {
+        final Object? fields = jsonDecode(entity.json);
+        if (fields is Map<String, Object?>) {
+          newer[key] = _knownOf(partition, key, entity, fields)
+            ..removeWhere(
+              (String _, ({int sequence, Object? value}) field) =>
+                  field.sequence <= sequence,
+            );
+        }
+      });
+    } on FormatException {
+      // A damaged text: the read of an entry that refers to it removes that entry.
+    } on Object catch (error) {
+      _failed(partition, error);
     }
-    return _read(
-      partition,
-      key,
-      staleAllowed: true,
-      ownEntities: true,
-      writeId: written.writeId,
-    );
+    return newer;
+  }
+
+  /// The [fields] of the stored [entity] under [key] with the numbers of their requests; empty
+  /// when [partition] did not write it last.
+  static WrittenEntity _knownOf(
+    IdentityPartition partition,
+    String key,
+    StoredEntity entity,
+    Map<String, Object?> fields,
+  ) {
+    final _EntityWriter? writer = partition._entityWriters[key];
+    return <String, ({int sequence, Object? value})>{
+      if (writer != null && writer.writeId == entity.writeId)
+        for (final MapEntry<String, int> field in writer.fields.entries)
+          if (fields.containsKey(field.key))
+            field.key: (sequence: field.value, value: fields[field.key]),
+    };
   }
 
   CacheHit? _read(
     IdentityPartition partition,
     String key, {
     required bool staleAllowed,
-    bool ownEntities = false,
-    String? writeId,
   }) {
     final CacheEntry? entry;
     try {
@@ -309,9 +335,6 @@ final class QueryCache {
     partition._failures = 0;
     if (entry == null) {
       partition._written.remove(key);
-      return null;
-    }
-    if (writeId != null && entry.writeId != writeId) {
       return null;
     }
     if (!staleAllowed && !_isFresh(partition, key, entry)) {
@@ -339,7 +362,7 @@ final class QueryCache {
         key,
         skeleton,
         refsJson,
-        own: ownEntities || !staleAllowed,
+        fresh: !staleAllowed,
         written: written,
       );
       if (rebuilt == null) {
@@ -362,7 +385,7 @@ final class QueryCache {
   /// cannot be rebuilt (an entity or a field of one is missing, or a text is damaged), or when
   /// the store failed.
   ///
-  /// Puts the entities this partition object wrote last into [written]. With [own], also null,
+  /// Puts the entities this partition object wrote last into [written]. With [fresh], also null,
   /// and the entry kept, when an entity was last written by another writer than the one this
   /// partition object knows for it: another instance or process may end the freshness of a
   /// result here, never make its data fresh.
@@ -371,7 +394,7 @@ final class QueryCache {
     String key,
     Map<String, Object?> skeleton,
     String refsJson, {
-    required bool own,
+    required bool fresh,
     required Map<String, WrittenEntity> written,
   }) {
     final List<Object?> refs;
@@ -394,7 +417,7 @@ final class QueryCache {
       _failed(partition, error);
       return null;
     }
-    if (own) {
+    if (fresh) {
       for (final MapEntry<String, StoredEntity> entity in stored.entries) {
         if (entity.value.writeId !=
             partition._entityWriters[entity.key]?.writeId) {
@@ -412,14 +435,7 @@ final class QueryCache {
           throw const FormatException('an entity is not an object');
         }
         entities[entityKey] = fields;
-        final _EntityWriter? writer = partition._entityWriters[entityKey];
-        if (writer != null && writer.writeId == entity.writeId) {
-          written[entityKey] = <String, ({int sequence, Object? value})>{
-            for (final MapEntry<String, int> field in writer.fields.entries)
-              if (fields.containsKey(field.key))
-                field.key: (sequence: field.value, value: fields[field.key]),
-          };
-        }
+        written[entityKey] = _knownOf(partition, entityKey, entity, fields);
       });
       rebuilt = rebuildResult(skeleton, refs, entities);
     } on FormatException {
@@ -464,8 +480,8 @@ final class QueryCache {
   /// last. Nor when the response is behind its entities ([_behindItsEntities]): the entry of the id
   /// then stays, no longer fresh, so that `cacheOnly` still has an answer.
   ///
-  /// Returns the keys of the other entries whose entities the write changed.
-  List<String> write(
+  /// Returns the scalars of the entities it stored, by entity key; empty when nothing was stored.
+  Map<String, Map<String, Object?>> write(
     IdentityPartition captured,
     int startGeneration,
     String operationId,
@@ -476,12 +492,12 @@ final class QueryCache {
     bool entityIdsMalformed = false,
   }) {
     if (!identical(captured, _current)) {
-      return const <String>[];
+      return const <String, Map<String, Object?>>{};
     }
     final String key = cacheKeyOf(operationId);
     final _Written? previous = captured._written[key];
     if (previous != null && sequence < previous.sequence) {
-      return const <String>[];
+      return const <String, Map<String, Object?>>{};
     }
     void notStored({bool keepEntry = false}) {
       if (!keepEntry) {
@@ -500,19 +516,19 @@ final class QueryCache {
     if (entityIdsMalformed) {
       _warnFixed('entities', _entityWarning);
       notStored();
-      return const <String>[];
+      return const <String, Map<String, Object?>>{};
     }
     try {
       normalised = normaliseResult(data, entityIds, cacheKeyOf);
     } on EntityMismatch {
       _warnFixed('entities', _entityWarning);
       notStored();
-      return const <String>[];
+      return const <String, Map<String, Object?>>{};
     }
     if (normalised != null &&
         _behindItsEntities(captured, normalised, startGeneration, sequence)) {
       notStored(keepEntry: true);
-      return const <String>[];
+      return const <String, Map<String, Object?>>{};
     }
     final String text;
     final String? refsText;
@@ -534,12 +550,12 @@ final class QueryCache {
     } on Object {
       // Not JSON (a non-finite number): the response is the caller's, not the cache's.
       _drop(captured, key);
-      return const <String>[];
+      return const <String, Map<String, Object?>>{};
     }
     if (text.length + (refsText?.length ?? 0) + entitySize >
         _maxSizeBytes ~/ 4) {
       notStored();
-      return const <String>[];
+      return const <String, Map<String, Object?>>{};
     }
     final String writeId = <String>[
       for (int i = 0; i < 4; i++)
@@ -565,7 +581,7 @@ final class QueryCache {
     } on Object catch (error) {
       captured._written.remove(key);
       _failed(captured, error);
-      return const <String>[];
+      return const <String, Map<String, Object?>>{};
     }
     captured._failures = 0;
     result.removed.forEach(captured._written.remove);
@@ -580,7 +596,6 @@ final class QueryCache {
       for (final MapEntry<String, Map<String, Object?>> entity
           in normalised.entities.entries) {
         captured._entityWriters[entity.key] = (
-          generation: startGeneration,
           sequence: sequence,
           writeId: writeId,
           fields: <String, int>{
@@ -590,7 +605,7 @@ final class QueryCache {
         );
       }
     }
-    return result.changed;
+    return entities;
   }
 
   /// Whether a response with entities, of a request that started in [startGeneration] as request
@@ -616,8 +631,7 @@ final class QueryCache {
     }
     for (final String entityKey in normalised.entities.keys) {
       final _EntityWriter? last = partition._entityWriters[entityKey];
-      if (last != null &&
-          (last.generation > startGeneration || last.sequence > sequence)) {
+      if (last != null && last.sequence > sequence) {
         return true;
       }
     }
@@ -782,7 +796,7 @@ final class IdentityPartition {
   /// What this object wrote, by entry key.
   final Map<String, _Written> _written = <String, _Written>{};
 
-  /// The generation and request number of the response that last wrote each entity through this
+  /// The request number of the response that last wrote each entity through this
   /// object, by entity key. None of it is stored.
   final Map<String, _EntityWriter> _entityWriters = <String, _EntityWriter>{};
   int _generation = 0;
@@ -799,11 +813,9 @@ final class IdentityPartition {
       identical(caller.provider, _provider) && caller.uid == _uid;
 }
 
-/// The write of this partition object that last wrote an entity: the generation and number of
-/// its request, and its [CacheEntry.writeId]; and the number of the request that last brought
+/// The write of this partition object that last wrote an entity: the number of its request, and its [CacheEntry.writeId]; and the number of the request that last brought
 /// each field (the store may have dropped a field since).
 typedef _EntityWriter = ({
-  int generation,
   int sequence,
   String writeId,
   Map<String, int> fields,

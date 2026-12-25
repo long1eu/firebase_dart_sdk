@@ -63,6 +63,24 @@ NormalisedResult? normaliseResult(
   List<EntityIdsAtPath> entries,
   EntityKeyOf keyOf,
 ) {
+  final Map<String, String> idByPath = _idsByPath(data, entries);
+  if (idByPath.isEmpty) {
+    return null;
+  }
+  final _Pruner pruner = _Pruner(idByPath, keyOf);
+  final Map<String, Object?> skeleton = pruner.map(data, <Object>[]);
+  if (pruner.refs.isEmpty) {
+    return null;
+  }
+  return NormalisedResult._(skeleton, pruner.refs, pruner.entities);
+}
+
+/// The entity ids of [entries] by the [_pathKey] of the object they name in [data]. Throws
+/// [EntityMismatch] when an entry does not fit.
+Map<String, String> _idsByPath(
+  Map<String, Object?> data,
+  List<EntityIdsAtPath> entries,
+) {
   final Map<String, String> idByPath = <String, String>{};
   void put(List<Object> path, String id) {
     if (idByPath.containsKey(_pathKey(path))) {
@@ -94,15 +112,61 @@ NormalisedResult? normaliseResult(
       }
     }
   }
+  return idByPath;
+}
+
+/// The path of an entity in a result, and its key.
+@internal
+typedef EntityPlace = (List<Object?> path, String key);
+
+/// Where the entities that [entries] name stand in [data], by the rules of [normaliseResult];
+/// empty when [entries] do not fit [data].
+///
+/// One entity with two scalars in one field is no reason to give up here: a stream shows the
+/// data as it arrived, and both places take the newer value when there is one.
+@internal
+List<EntityPlace> entityPlacesOf(
+  Map<String, Object?> data,
+  List<EntityIdsAtPath> entries,
+  EntityKeyOf keyOf,
+) {
+  final Map<String, String> idByPath;
+  try {
+    idByPath = _idsByPath(data, entries);
+  } on EntityMismatch {
+    return const <EntityPlace>[];
+  }
   if (idByPath.isEmpty) {
-    return null;
+    return const <EntityPlace>[];
   }
-  final _Pruner pruner = _Pruner(idByPath, keyOf);
-  final Map<String, Object?> skeleton = pruner.map(data, <Object>[]);
-  if (pruner.refs.isEmpty) {
-    return null;
+  final _Pruner pruner = _Pruner(idByPath, keyOf, conflicts: true)
+    ..map(data, <Object>[]);
+  return <EntityPlace>[
+    for (final Object? ref in pruner.refs) ..._placesOf(ref),
+  ];
+}
+
+/// Calls [visit] with each plain scalar of the entities at [places] in [data], which [places]
+/// were made for, and puts back what it returns.
+@internal
+void updateScalars(
+  Map<String, Object?> data,
+  List<EntityPlace> places,
+  Object? Function(String key, String field, Object? value) visit,
+) {
+  for (final (List<Object?> path, String key) in places) {
+    Object? place = data;
+    for (final Object? segment in path) {
+      place = _child(place, segment);
+    }
+    final Map<String, Object?> entity = place! as Map<String, Object?>;
+    for (final String field in entity.keys.toList()) {
+      final Object? value = entity[field];
+      if (_isScalar(value)) {
+        entity[field] = visit(key, field, value);
+      }
+    }
   }
-  return NormalisedResult._(skeleton, pruner.refs, pruner.entities);
 }
 
 /// The keys of the entities [refs] names, in order, each once; throws a [FormatException] when
@@ -152,34 +216,8 @@ Map<String, Object?>? rebuildResult(
   return result;
 }
 
-/// [data], a response with [entries], with the scalars that [newer] holds for its entities (fields
-/// by entity key) in place of its own; [data] itself when [entries] do not fit it.
-@internal
-Map<String, Object?> withNewerScalars(
-  Map<String, Object?> data,
-  List<EntityIdsAtPath> entries,
-  EntityKeyOf keyOf,
-  Map<String, Map<String, Object?>> newer,
-) {
-  final NormalisedResult? own;
-  try {
-    own = normaliseResult(data, entries, keyOf);
-  } on EntityMismatch {
-    return data;
-  }
-  if (own == null || !own.entities.keys.any(newer.containsKey)) {
-    return data;
-  }
-  return rebuildResult(own.skeleton, own.refs, <String, Map<String, Object?>>{
-        for (final MapEntry<String, Map<String, Object?>> entity
-            in own.entities.entries)
-          entity.key: <String, Object?>{...entity.value, ...?newer[entity.key]},
-      }) ??
-      data;
-}
-
 /// The path and the key of each entity that [ref], an element of [NormalisedResult.refs], names.
-Iterable<(List<Object?>, String)> _placesOf(Object? ref) sync* {
+Iterable<EntityPlace> _placesOf(Object? ref) sync* {
   if (ref is! Map<String, Object?>) {
     throw const FormatException('bad entity reference');
   }
@@ -241,7 +279,10 @@ Object? _resolve(Map<String, Object?> data, List<Object> path) {
 String _pathKey(List<Object?> path) => jsonEncode(path);
 
 final class _Pruner {
-  _Pruner(this._idByPath, this._keyOf);
+  _Pruner(this._idByPath, this._keyOf, {this.conflicts = false});
+
+  /// Whether one entity may have two scalars in one field.
+  final bool conflicts;
 
   final Map<String, String> _idByPath;
   final EntityKeyOf _keyOf;
@@ -338,7 +379,7 @@ final class _Pruner {
   Object? _share(Map<String, Object?> shared, String field, Object? value) {
     // Two places of one entity with two scalars in one field: an alias, or two moments. Neither
     // can be stored as one entity.
-    if (shared.containsKey(field) && shared[field] != value) {
+    if (!conflicts && shared.containsKey(field) && shared[field] != value) {
       throw const EntityMismatch();
     }
     shared[field] = value;

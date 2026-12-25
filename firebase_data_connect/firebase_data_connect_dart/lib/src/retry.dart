@@ -112,18 +112,22 @@ final class OperationRunner {
   /// user got no Auth token (a sign-in during a call made with no user is not such a change; see
   /// the class). Such a failure is not retried, and
   /// its `cause` is null.
+  ///
+  /// [onSend] is called for each attempt in the turn in which it is sent, after its token wait.
   Future<RunOutcome> run(
     OperationTransport transport,
     OperationKind kind,
     String operationName,
-    Map<String, Object?>? variables,
-  ) async {
+    Map<String, Object?>? variables, {
+    void Function()? onSend,
+  }) async {
     final _Call call = _Call(
       transport,
       kind,
       operationName,
       variables,
       _caller(),
+      onSend,
     );
     final _Attempt first = await _prepare(call, first: true);
     final WireResult result = await _send(call, first);
@@ -278,6 +282,7 @@ final class OperationRunner {
     if (timeLeft <= Duration.zero) {
       throw _outOfTime();
     }
+    call.onSend?.call();
     final WireResult result = await call.transport.execute(
       call.kind,
       call.operationName,
@@ -326,6 +331,7 @@ final class _Call {
     this.operationName,
     this.variables,
     this.caller,
+    this.onSend,
   );
 
   final OperationTransport transport;
@@ -335,6 +341,8 @@ final class _Call {
 
   /// The caller when the call started.
   final Caller caller;
+
+  final void Function()? onSend;
 }
 
 /// An attempt that has its tokens and was not sent yet.

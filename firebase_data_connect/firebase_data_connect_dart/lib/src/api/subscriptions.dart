@@ -58,6 +58,12 @@ final class SubscriptionHub {
   /// order they started.
   int nextSequence() => ++_lastSequence;
 
+  /// The number of the request [sequence] when an attempt of it is sent: a new one, or
+  /// [sequence] when a [forget] with `inFlight` came since it was taken, so that the data stays
+  /// away from the streams although its last attempt was sent after that.
+  int resequence(int sequence) =>
+      sequence <= _droppedThrough ? sequence : nextSequence();
+
   /// A broadcast stream of [ref]'s results.
   ///
   /// The group is joined when the stream gets its first listener and left when its last one
@@ -93,7 +99,7 @@ final class SubscriptionHub {
   /// another cache partition and gets nothing of it.
   ///
   /// With [sameUser] (a new token of one signed-in user) the listeners that saw the data still
-  /// get the newer values of its entities ([refreshFromCache]).
+  /// get the newer values of its entities ([refresh]).
   void forget({required bool inFlight, bool sameUser = false}) {
     for (final _Group group in _groups.values) {
       group.replays = false;
@@ -103,6 +109,7 @@ final class SubscriptionHub {
           ..lastFetchTime = null
           ..lastSource = DataSource.server
           ..lastUid = null
+          ..places = const <EntityPlace>[]
           ..newer.clear();
       }
     }
@@ -162,6 +169,7 @@ final class SubscriptionHub {
         last != null &&
         lastFetchTime != null &&
         group.lastUid == _uid()) {
+      listener.current = true;
       listener.deliver(copyJsonObject(last), lastFetchTime, group.lastSource);
     }
   }
@@ -201,9 +209,13 @@ final class SubscriptionHub {
   /// is. Neither is data of a request that started before the last [forget] with `inFlight`. Does
   /// nothing without listeners.
   ///
-  /// An entity that the group showed as a later request brought it ([refreshFromCache]) keeps
-  /// those scalars: [entityIds] name the entities of [data]. So a stream takes the lists of this
+  /// An entity that the group showed as a later request brought it ([refresh]) keeps those
+  /// scalars: [entityIds] name the entities of [data]. So a stream takes the lists of this
   /// answer and never shows an older value of an entity again.
+  ///
+  /// With [newer], the data belongs to a partition of the cache: the group is linked to its
+  /// entities, whether the cache stores the answer or not, and gets what later requests bring of
+  /// them ([refresh]). [newer] gives what later requests brought before this answer arrived.
   void publish(
     String operationId,
     Map<String, Object?> data,
@@ -211,6 +223,7 @@ final class SubscriptionHub {
     required String? uid,
     required int sequence,
     List<EntityIdsAtPath> entityIds = const <EntityIdsAtPath>[],
+    Map<String, WrittenEntity> Function(Set<String> keys)? newer,
   }) {
     final _Group? group = _groups[operationId];
     if (group == null || group.listeners.isEmpty || _uid() != uid) {
@@ -223,69 +236,103 @@ final class SubscriptionHub {
     if (lastSequence != null && sequence < lastSequence) {
       return;
     }
-    final Map<String, Map<String, Object?>> newer = group.newerThan(sequence);
-    final Map<String, Object?> shown = newer.isEmpty
-        ? data
-        : withNewerScalars(data, entityIds, cacheKeyOf, newer);
+    final List<EntityPlace> places = entityPlacesOf(
+      data,
+      entityIds,
+      cacheKeyOf,
+    );
+    if (newer != null && places.isNotEmpty) {
+      group.addNewer(
+        newer(<String>{
+          for (final (List<Object?> _, String key) in places) key,
+        }),
+      );
+    }
+    group.forgetNewerThrough(sequence);
+    final Map<String, Object?> shown = copyJsonObject(data);
+    if (group.newer.isNotEmpty) {
+      updateScalars(shown, places, (String key, String field, Object? value) {
+        final ({int sequence, Object? value})? later = group.newer[key]?[field];
+        return later == null ? value : later.value;
+      });
+    }
     group
       ..lastSequence = sequence
       ..replays = true
-      ..lastData = copyJsonObject(shown)
+      ..places = newer == null ? const <EntityPlace>[] : places
+      ..lastData = shown
       ..lastFetchTime = fetchTime
       ..lastSource = DataSource.server
       ..lastUid = uid;
     for (final _Listener<Object?, Object?> listener
         in group.listeners.toList()) {
+      listener.current = true;
       listener.deliver(copyJsonObject(shown), fetchTime, DataSource.server);
     }
   }
 
-  /// Gives the listeners of the groups whose cache key ([cacheKeyOf] of the `operationId`) is in
-  /// [keys] the data [read] returns for the id and the request they last showed, marked
-  /// `DataSource.cache` with the time that data was fetched; and keeps it for listeners that
-  /// join later.
+  /// Gives the groups that show one of [entities] (scalars by entity key, as the cache stored
+  /// them from the answer of the request number [sequence] of [uid]) the values that are newer
+  /// than theirs, marked `DataSource.cache` with the time the data of the group was fetched; and
+  /// keeps the result for listeners that join later.
   ///
-  /// For a group whose cached entry is the one of the request it last showed, after another
-  /// response changed an entity it contains. [read] returns null when the entry is another one
-  /// now, or for another user; nothing is given then. Nor to a group whose data [forget] dropped
-  /// for another identity until its next [publish]: the identity it was shown to may not be the
-  /// caller of now (a provider without a user that got a token is not "nobody"). Nor when the
-  /// data is what the group showed last.
-  void refreshFromCache(
-    Set<String> keys,
-    CacheHit? Function(String operationId, int sequence) read,
-  ) {
-    for (final MapEntry<String, _Group> entry in _groups.entries.toList()) {
-      final _Group group = entry.value;
-      final int? sequence = group.lastSequence;
-      if (group.listeners.isEmpty ||
-          group.lastData == null ||
-          sequence == null ||
-          sequence <= _droppedThrough ||
-          !keys.contains(cacheKeyOf(entry.key))) {
+  /// A value is newer when [sequence] is larger than the number of the request that brought the
+  /// one shown. The rest of the data stays. Only groups linked by [publish] get any: not one
+  /// whose data [forget] dropped for another identity, until its next [publish] (a provider
+  /// without a user that got a token is not "nobody"). No event when nothing changes, and none
+  /// for a listener that joined after a new token and was shown nothing yet: the lists were
+  /// fetched with the token before.
+  void refresh(
+    Map<String, Map<String, Object?>> entities, {
+    required String? uid,
+    required int sequence,
+  }) {
+    if (entities.isEmpty || _uid() != uid) {
+      return;
+    }
+    for (final _Group group in _groups.values.toList()) {
+      final Map<String, Object?>? shown = group.lastData;
+      final DateTime? fetchTime = group.lastFetchTime;
+      final int? own = group.lastSequence;
+      if (shown == null ||
+          fetchTime == null ||
+          own == null ||
+          own >= sequence ||
+          own <= _droppedThrough ||
+          group.lastUid != uid ||
+          !group.places.any(
+            (EntityPlace place) => entities.containsKey(place.$2),
+          )) {
         continue;
       }
-      final CacheHit? hit = read(entry.key, sequence);
-      if (hit == null || hit.uid != _uid() || group.lastUid != hit.uid) {
-        continue;
-      }
-      group.addNewer(hit.entities);
-      if (jsonEquals(hit.data, group.lastData)) {
-        // The other response wrote the values this group shows already, or fields it does not
-        // read.
+      final Map<String, Object?> data = copyJsonObject(shown);
+      updateScalars(data, group.places, (
+        String key,
+        String field,
+        Object? value,
+      ) {
+        final Map<String, Object?>? fields = entities[key];
+        if (fields == null || !fields.containsKey(field)) {
+          return value;
+        }
+        group.addNewer(<String, WrittenEntity>{
+          key: <String, ({int sequence, Object? value})>{
+            field: (sequence: sequence, value: fields[field]),
+          },
+        });
+        return group.newer[key]![field]!.value;
+      });
+      if (jsonEquals(data, shown)) {
         continue;
       }
       group
-        ..lastData = copyJsonObject(hit.data)
-        ..lastFetchTime = hit.fetchTime
+        ..lastData = data
         ..lastSource = DataSource.cache;
       for (final _Listener<Object?, Object?> listener
           in group.listeners.toList()) {
-        listener.deliver(
-          copyJsonObject(hit.data),
-          hit.fetchTime,
-          DataSource.cache,
-        );
+        if (listener.current) {
+          listener.deliver(copyJsonObject(data), fetchTime, DataSource.cache);
+        }
       }
     }
   }
@@ -333,12 +380,16 @@ final class _Group {
   /// by entity key and field.
   final Map<String, WrittenEntity> newer = <String, WrittenEntity>{};
 
-  /// Remembers those of [entities], which the listeners were shown, that [newer] is for.
+  /// Where the entities stand in [lastData]; empty when it gets no newer values of them.
+  List<EntityPlace> places = const <EntityPlace>[];
+
+  /// Remembers those of [entities] that [newer] is for and that are newer than what it holds.
   void addNewer(Map<String, WrittenEntity> entities) {
     final int last = lastSequence ?? 0;
     entities.forEach((String key, WrittenEntity fields) {
       fields.forEach((String field, ({int sequence, Object? value}) shown) {
-        if (shown.sequence > last) {
+        if (shown.sequence > last &&
+            shown.sequence > (newer[key]?[field]?.sequence ?? 0)) {
           (newer[key] ??= <String, ({int sequence, Object? value})>{})[field] =
               shown;
         }
@@ -346,8 +397,8 @@ final class _Group {
     });
   }
 
-  /// Drops from [newer] what no request after [sequence] brought; returns the values left.
-  Map<String, Map<String, Object?>> newerThan(int sequence) {
+  /// Drops from [newer] what no request after [sequence] brought.
+  void forgetNewerThrough(int sequence) {
     newer.removeWhere((String _, WrittenEntity fields) {
       fields.removeWhere(
         (String _, ({int sequence, Object? value}) shown) =>
@@ -355,14 +406,6 @@ final class _Group {
       );
       return fields.isEmpty;
     });
-    return <String, Map<String, Object?>>{
-      for (final MapEntry<String, WrittenEntity> entity in newer.entries)
-        entity.key: <String, Object?>{
-          for (final MapEntry<String, ({int sequence, Object? value})> field
-              in entity.value.entries)
-            field.key: field.value.value,
-        },
-    };
   }
 
   DateTime? lastFetchTime;
@@ -385,6 +428,9 @@ final class _Listener<Data, Variables> {
 
   /// The group joined; null before the first listen.
   String? id;
+
+  /// Whether it was shown the data of its group: a replay or a published answer.
+  bool current = false;
 
   /// Emits [data], fetched at [fetchTime] from [source], read by [ref], or the `codec-failed`
   /// error of its `decode` on this stream only.

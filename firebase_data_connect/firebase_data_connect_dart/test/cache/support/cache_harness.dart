@@ -302,8 +302,10 @@ DataConnect cachedClient(
   List<String>? logs,
   Duration Function()? elapsed,
   DateTime Function()? now,
+  Duration requestTimeout = const Duration(seconds: 60),
 }) => DataConnect.test(
   app,
+  requestTimeout: requestTimeout,
   connector: connector,
   emulatorHost: emulatorHost,
   emulatorSecure: emulatorSecure,

@@ -124,6 +124,13 @@ final class _TreeTransport implements OperationTransport {
   /// While it returns a future, a request waits for it with the answer of when it was sent.
   Future<void>? Function() hold = () => null;
 
+  /// Whether a request is refused as `unauthenticated`; asked for its first attempt only.
+  bool Function() refuse = () => false;
+
+  /// Called as a refusal arrives.
+  void Function() onRefused = () {};
+  final Set<Object?> _refused = Set<Object?>.identity();
+
   @override
   Uri tokenUrl(OperationKind kind) =>
       Uri.parse('https://firebasedataconnect.googleapis.com:443');
@@ -137,6 +144,20 @@ final class _TreeTransport implements OperationTransport {
     required Duration timeout,
   }) async {
     tokens.takeHeaders(tokenUrl(kind), auth: AuthHeaderStyle.firebaseAuthToken);
+    if (kind == OperationKind.mutation) {
+      await hold();
+      return const WireResponse(
+        data: <String, Object?>{'ok': true},
+        errors: <GraphqlError>[],
+      );
+    }
+    // Both attempts of a call carry one variables object.
+    if (!_refused.remove(variables) && refuse()) {
+      _refused.add(variables);
+      await hold();
+      onRefused();
+      return const WireFailure(RpcStatus.unauthenticated);
+    }
     final _Json tree = answer(operationName, variables ?? <String, Object?>{});
     await hold();
     return _encode(_plain(tree)! as _Json, _metadata(tree));
@@ -394,30 +415,58 @@ void entityValuesSuite(String storeName, StoreHarness Function() newHarness) {
       });
 
       int sharedEvents = 0;
+      int comparedAtEnd = 0;
       int seedsRun = 0;
       tearDownAll(() {
         if (seedsRun == 25) {
           // Not every seed has queries that share an entity.
           expect(sharedEvents, greaterThan(100));
+          expect(comparedAtEnd, greaterThan(100));
         }
       });
       for (int seed = 0; seed < 25; seed++) {
-        test('two instances, held answers and token refreshes: a stream never '
-            'shows an older value than before, and ends at the newest '
-            '(seed $seed)', () async {
+        test('two instances, held answers, token refreshes, mutations and '
+            'refusals: a stream never shows an older value than before, and '
+            'ends at the newest (seed $seed)', () async {
           final Random random = Random(seed);
           final _Model model = _Model(random, unique: true);
           final IdentityAuth auth = IdentityAuth('A');
           final FirebaseApp app = appWith(auth);
           final CacheStore store = harness.store();
+          // The client forces one token refresh a minute; here each refusal gets its own.
+          Duration clock = Duration.zero;
+          // Every other seed: each instance has a cache scope of its own, so that all that is
+          // stored there is its own.
+          final bool shared = seed.isOdd;
           final List<DataConnect> instances = <DataConnect>[
-            cachedClient(app, transport, store),
-            cachedClient(app, transport, store),
+            cachedClient(
+              app,
+              transport,
+              store,
+              elapsed: () => clock,
+              requestTimeout: const Duration(days: 1),
+            ),
+            cachedClient(
+              app,
+              transport,
+              store,
+              elapsed: () => clock,
+              requestTimeout: const Duration(days: 1),
+              connector: shared
+                  ? cacheTestConnector
+                  : const ConnectorConfig(
+                      location: 'us-central1',
+                      serviceId: 'svc',
+                      connector: 'other',
+                    ),
+            ),
           ];
           final List<Completer<void>> held = <Completer<void>>[];
           bool holding = true;
           transport
             ..answer = model.answer
+            ..onRefused = (() => clock += const Duration(seconds: 61))
+            ..refuse = (() => holding && random.nextInt(6) == 0)
             ..hold = () {
               if (!holding || random.nextInt(3) > 0) {
                 return null;
@@ -468,9 +517,11 @@ void entityValuesSuite(String storeName, StoreHarness Function() newHarness) {
           final List<Future<void>> running = <Future<void>>[];
           for (int step = 0; step < 60; step++) {
             model.change();
-            switch (random.nextInt(10)) {
+            switch (random.nextInt(11)) {
               case 0:
                 auth.refreshToken();
+              case 10:
+                running.add(instances[random.nextInt(2)].executeMutation('M'));
               case 4 when step.isEven:
                 subscribe(
                   random.nextInt(2),
@@ -497,6 +548,35 @@ void entityValuesSuite(String storeName, StoreHarness Function() newHarness) {
             waiting.complete();
           }
           await Future.wait(running);
+          await settle();
+          if (!shared) {
+            for (int i = 0; i < 2; i++) {
+              final Map<String, int> stored = <String, int>{};
+              for (int q = 0; q < _Model.queries; q++) {
+                for (int v = 0; v < _Model.variables; v++) {
+                  final QueryResult<_Json, _Json>? hit = await cachedOrNull(
+                    instances[i],
+                    name: 'Q$q',
+                    variables: <String, Object?>{'v': v},
+                  );
+                  stored.addAll(model.versions(hit?.data));
+                }
+              }
+              for (final MapEntry<(int, int, int), _Json> stream
+                  in last.entries.where(
+                    (MapEntry<(int, int, int), _Json> e) => e.key.$1 == i,
+                  )) {
+                model.versions(stream.value).forEach((String slot, int shown) {
+                  comparedAtEnd++;
+                  expect(
+                    shown,
+                    greaterThanOrEqualTo(stored[slot] ?? 0),
+                    reason: 'seed $seed: $slot of ${stream.key} at the end',
+                  );
+                });
+              }
+            }
+          }
           for (final (int i, int q, int v) in last.keys.toList()) {
             await run(i, q, v);
             await settle();

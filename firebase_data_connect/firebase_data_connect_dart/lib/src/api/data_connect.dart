@@ -534,8 +534,9 @@ final class DataConnect {
   Future<_Sent> _send(
     OperationKind kind,
     String operationName,
-    Map<String, Object?>? variables,
-  ) async {
+    Map<String, Object?>? variables, {
+    void Function()? onSend,
+  }) async {
     if (_isClosedOrClose()) {
       throw _closedError();
     }
@@ -558,6 +559,7 @@ final class DataConnect {
         kind,
         operationName,
         variables,
+        onSend: onSend,
       );
       final WireResult result = outcome.result;
       switch (result) {
@@ -863,12 +865,16 @@ final class DataConnect {
     String operationName,
     Map<String, Object?>? variables,
   ) async {
-    final int sequence = subscriptions.nextSequence();
+    int sequence = subscriptions.nextSequence();
     final int? generation = partition?.generation;
     final _Sent sent = await _send(
       OperationKind.query,
       operationName,
       variables,
+      // The service reads the data after the attempt is sent, and the second attempt (after an
+      // Auth refusal) goes out long after the call started: a number of the start would rank its
+      // data below that of requests sent before it. The generation stays that of the start.
+      onSend: () => sequence = subscriptions.resequence(sequence),
     );
     final WireResponse response = sent.response;
     final DateTime fetchTime = now();
@@ -879,34 +885,49 @@ final class DataConnect {
       // call, and the runner sent it only for that caller (without an Auth token when there was
       // no user).
       _watchAuth();
+      final IdentityPartition? own =
+          partition != null && _mayStore(caller, partition, sent)
+          ? partition
+          : null;
       subscriptions.publish(
         operationId,
         data,
         fetchTime,
         uid: caller.uid,
         sequence: sequence,
-        entityIds: response.entityIds,
+        entityIds: response.entityIdsMalformed
+            ? const <EntityIdsAtPath>[]
+            : response.entityIds,
+        newer: own == null
+            ? null
+            : (Set<String> keys) => _cache!.newerThan(own, keys, sequence),
       );
-      if (partition != null && generation != null) {
-        _store(
-          caller,
-          partition,
-          generation,
-          sent,
-          operationId,
-          sequence,
-          data,
-          fetchTime,
+      if (own != null && generation != null) {
+        // The streams of other queries that show one of the entities stored get its newer
+        // values, as upstream republishes them (docs/data_connect_entity_cache.md).
+        subscriptions.refresh(
+          _cache!.write(
+            own,
+            generation,
+            operationId,
+            data,
+            fetchTime,
+            sequence,
+            entityIds: response.entityIds,
+            entityIdsMalformed: response.entityIdsMalformed,
+          ),
+          uid: caller.uid,
+          sequence: sequence,
         );
       }
     }
     return (response: response, fetchTime: fetchTime);
   }
 
-  /// Stores the data of a query response in [partition], the partition of [caller] when the
-  /// request started.
+  /// Whether the data of a query response may be stored in [partition], the partition of
+  /// [caller] when the request started, and shared with the streams that show data of it.
   ///
-  /// Not stored:
+  /// Not:
   /// - when the caller of now has another partition: the user or the provider changed while the
   ///   request was in flight (a change there and back that was announced left the partition
   ///   too). The callers of the request still get their response;
@@ -916,47 +937,15 @@ final class DataConnect {
   /// - for a user, when the attempt carried no Auth token or one that names another user. The
   ///   runner sends no such attempt; this is the second check, on the same
   ///   [RunOutcome.authUserId].
-  void _store(
-    Caller caller,
-    IdentityPartition partition,
-    int generation,
-    _Sent sent,
-    String operationId,
-    int sequence,
-    Map<String, Object?> data,
-    DateTime fetchTime,
-  ) {
-    final QueryCache cache = _cache!;
-    if (!identical(cache.partitionFor(_caller()), partition)) {
-      return;
+  bool _mayStore(Caller caller, IdentityPartition partition, _Sent sent) {
+    if (!identical(_cache!.partitionFor(_caller()), partition)) {
+      return false;
     }
     final String? uid = caller.uid;
     final String? tokenUser = sent.authUserId;
-    final bool asMade = uid == null
+    return uid == null
         ? !sent.sentWithAuth
         : sent.sentWithAuth && (tokenUser == null || tokenUser == uid);
-    if (!asMade) {
-      return;
-    }
-    final List<String> changed = cache.write(
-      partition,
-      generation,
-      operationId,
-      data,
-      fetchTime,
-      sequence,
-      entityIds: sent.response.entityIds,
-      entityIdsMalformed: sent.response.entityIdsMalformed,
-    );
-    if (changed.isNotEmpty) {
-      // Other results that share an entity with this one now read its new values: their
-      // streams get them, as upstream republishes them (docs/data_connect_entity_cache.md).
-      subscriptions.refreshFromCache(
-        changed.toSet(),
-        (String id, int sequence) =>
-            cache.readRewritten(partition, id, sequence),
-      );
-    }
   }
 
   /// Closes the connection. The cache is closed and its stored results are kept.

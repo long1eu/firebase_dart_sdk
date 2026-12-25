@@ -107,21 +107,27 @@ running app needs `serverOnly`, `clearCache()`, or `maxAge` to pass. No API name
 
 Upstream also republishes the other cached results whose entities a response changed to their subscribers
 (J:cache/ImpactedQueryRefsAccumulator.ts, J:core/query/QueryManager.ts:385-410, I:Cache/Cache.swift:176-189).
-We do the same for `subscribe()` streams of this instance, with `DataSource.cache` and the original
-`fetchTime` of each result, and only for a stream whose last event came from the very entry this instance
-wrote (`SubscriptionHub.refreshFromCache`, `QueryCache.readRewritten`): an entry another process wrote, or
-one older than what the stream showed, is never pushed. Nor is one that holds an entity another instance or process
-wrote last: its requests are not ordered with ours, so its value may be older than what the stream showed. The stream
-gets that result with the next answer of its own query. Nor is a result that equals what the stream showed last:
-the response wrote the same values, or fields that result does not read.
+We do the same for `subscribe()` streams of this instance, with `DataSource.cache` and the original `fetchTime` of
+each result, but not by reading the stored result again. A stream is linked to the rows of the last answer of its own
+query, in memory, with the number of the request that brought each scalar it shows (`SubscriptionHub.publish`). When the
+cache stores the answer of another query, each linked stream takes the scalars of that answer that a later request
+brought (`SubscriptionHub.refresh`). So the link does not depend on whether the cache stored the stream's own answer:
+one that a mutation or a later request overtook is shown and linked, but not stored (section 4), and makes nothing fresh.
+A scalar another instance or process stored is never pushed: its requests are not ordered with ours. No event is sent
+when nothing the stream shows changes.
 
 A stream shows no older value of a shared scalar after a newer one: when the answer of its own query arrives after
-the answer of a request that started later, the stream takes the lists and other fields of that answer and keeps
-the scalars it already showed. The caller of `execute()` gets the answer as it arrived. (What another instance or
-process stored has no order: the first event, from the cache, may hold any value of it.)
+the answer of a request that was sent later, the stream takes the lists and other fields of that answer and the newer
+scalars, those it already showed and those the cache holds. That includes an answer with one entity twice and two
+scalars in one field, which is not stored: both places show the newer value. The caller of `execute()` gets the answer
+as it arrived. A request is numbered when it is sent, and again when it is sent a second time after an Auth refusal.
 
-A new token of the same user leaves these streams connected to the newer values; only the replay to a listener
-that joins later is dropped until the next answer. A change of user, a sign-out and a replaced provider end both.
+Limits. The first event, from the cache, may hold any value another instance or process stored; and a stream is linked
+only from the first answer of the server on: while its first fetch has not succeeded it stays at the cached result. An
+answer whose entity ids do not fit its data is shown as it arrived, and links the stream to nothing.
+
+A new token of the same user leaves these streams connected to the newer values; a listener that
+joins later gets nothing, neither a replay nor newer values, until the next answer of the query. A change of user, a sign-out and a replaced provider end both.
 
 ## 3. Mutations: departure 17 stays as it is
 
@@ -149,8 +155,8 @@ undecided: P17 is measured, and without an `action` a created row cannot be told
 - **One write.** A result, its entities and its links are written in one transaction, under the same rule of
   departure 16 that decides whether a response is stored at all.
 - **Freshness (departure 17).** It is per result, as today: write id, generation, both clocks. An entity must
-  never move back in time under a result that is fresh: the partition object keeps, in memory, the generation
-  and request number of the response that last wrote each entity. A response with entities whose request
+  never move back in time under a result that is fresh: the partition object keeps, in memory, the number
+  of the request that last wrote each entity. A response with entities whose request
   started before a mutation of the instance was sent or ended, or before the request that last wrote one of its
   entities, stores nothing: not its result and not its entities. The older entry of its query stays, not fresh, so
   that `cacheOnly` still answers.
@@ -226,8 +232,9 @@ the API breaks freely, since the packages have no users.
 What two results may share: `T:cache/entity_values_suite.dart`, run on the memory store and on SQLite files, each through
 the REST and the gRPC response decoder: one test for each case of section 2, and random queries over a small model
 (ids, inline lists, variables, aliases, rows that change) whose every cached result is compared with what the query
-received plus the newest scalars. "two instances, held answers and token refreshes" runs streams on two instances of
-one store with answers that arrive out of order, and checks that no stream shows an older value than it showed before.
+received plus the newest scalars. "two instances, held answers, token refreshes, mutations and refusals" runs streams on two instances of
+one store with answers that arrive out of order, and checks that no stream shows an older value than it showed before, and that
+at the end none is behind what its instance stored.
 
 `T:cache/entities_test.dart` (normalising, rebuilding, and reading the metadata on REST and gRPC, each malformed
 shape); `T:cache/entity_suite.dart`, run on the memory store by `T:cache/memory_entity_test.dart` and on SQLite
