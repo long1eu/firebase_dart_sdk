@@ -56,6 +56,7 @@ import '../../../../../../../firebase_auth/firebase_auth_providers_dart/test/har
 import '../../../../util/test_util.dart';
 import '../init_error_test.dart' show failingOpener;
 
+part 'user_change_before_first_delivery_cases.dart';
 part 'user_change_waits_for_cache_cases.dart';
 
 /// How long the transport takes to hand out metadata and to answer.
@@ -619,11 +620,16 @@ class _HeldFakeAuthClient {
 
 /// Init, operations and user changes interleaved as [seed] says. Checks that the engine ends on the user the provider
 /// shows, and that every write went out as the user shown when it was requested, and as nobody else.
-Future<void> _interleaved(int seed) async {
+///
+/// With [beforeFirstDelivery] the steps start in the synchronous step that created the client, so the first of them
+/// (user changes and writes) come before the credentials provider delivered its first user.
+Future<void> _interleaved(int seed, {bool beforeFirstDelivery = false}) async {
   final Random random = Random(seed);
   const List<String?> users = <String?>['a', 'b', 'c', null];
   final _HeldFakeAuthClient h = _HeldFakeAuthClient(_SyncAuth('a'));
-  await pump();
+  if (!beforeFirstDelivery) {
+    await pump();
+  }
 
   final List<String> log = <String>[];
   final Map<String, String?> requestedAs = <String, String?>{};
@@ -1157,6 +1163,10 @@ void main() {
       test('init, operations and user changes interleaved, seed $seed', () {
         return _interleaved(seed);
       });
+      test('the same from the step that created the client, before the '
+          'first user was delivered, seed $seed', () {
+        return _interleaved(seed, beforeFirstDelivery: true);
+      });
     }
 
     test('a listener in a zone whose error handler throws: the users still to '
@@ -1212,4 +1222,5 @@ void main() {
   });
 
   _userChangeWaitsForCacheTests();
+  _userChangeBeforeFirstDeliveryTests();
 }

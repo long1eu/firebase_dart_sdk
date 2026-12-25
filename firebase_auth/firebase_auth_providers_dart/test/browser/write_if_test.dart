@@ -26,7 +26,10 @@ import 'idb_helpers.dart';
 const String _key = 'firebase_auth_providers_dart:$apiKey';
 const String _p = 'write_if_test:';
 const String _markerSuffix = '.written-without-indexeddb';
-const Duration _short = Duration(milliseconds: 200);
+
+/// The limit of a storage the test blocks for longer. The same storage also does writes that have
+/// to succeed, so it leaves a slow machine time for those: with 200 ms the nightly run failed.
+const Duration _short = Duration(seconds: 1);
 
 String? _copy(String key) => web.window.localStorage.getItem('$_p$key');
 
@@ -481,7 +484,7 @@ void main() {
     final List<String?> states = <String?>[];
     tab.authStateChanges().listen((User? user) => states.add(user?.uid));
 
-    putOutlastsTheLimit(name, _key, 500);
+    putOutlastsTheLimit(name, _key, 1500);
     await expectLater(refresh(tab), throwsA(anything));
     await until(
       () async => (await getRaw(name, _key))?.contains('rotated-1') ?? false,

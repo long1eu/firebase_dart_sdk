@@ -19,6 +19,11 @@ abstract class CredentialsProvider {
 
   /// Stream that will receive credential changes (sign-in / sign-out, token
   /// changes). It is immediately called once with the initial user.
+  ///
+  /// A provider whose user can change delivers each change inside the event that announced it, also one that comes
+  /// before the listener got the initial user: the initial user is then delivered right ahead of it. The client
+  /// queues a change of users when it hears of it, so a change that is delivered later runs behind what the app
+  /// requested after the event. Nothing is delivered inside `listen`.
   Stream<User> get onChange;
 }
 
