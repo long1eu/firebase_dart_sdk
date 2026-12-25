@@ -5,7 +5,7 @@ Dart client of Firebase Data Connect, in SQLite files. It is for the Dart VM and
 Windows, Linux), on top of `package:sqlite3`. Without it the client keeps its cache in memory, and the cache is gone
 when the program ends. It is not affiliated with or endorsed by Google or Firebase.
 
-> **Status:** new, and not released yet. Each version's changes are in the [changelog](CHANGELOG.md); the known
+> **Status:** new, on pub.dev. Each version's changes are in the [changelog](CHANGELOG.md); the known
 > limits are under [Limits](#limits). What has run: the tests of this package on macOS (Dart 3.12), which include the
 > client's own user-isolation tests on real SQLite files, two isolates and two processes on one file, and the file
 > mode and link rules. Nothing has run on Windows, Android or iOS, and nothing against production. One person

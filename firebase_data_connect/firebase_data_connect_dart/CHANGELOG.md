@@ -1,4 +1,4 @@
-## Unreleased
+## 0.3.0
 
 - New: a normalised entity cache (design note `docs/data_connect_entity_cache.md`). When a query response names its
   entities in `extensions.dataConnect` (a connector with `clientCache` under `generate:`), the plain scalars of each
@@ -24,7 +24,8 @@
   - Known limit: an alias that an app update, or a connector deployed again, gives to another field is one value to the
     cache. A result cached before can show the value of the other field, and after a deployment while the app runs also
     with `preferCache`. Use a new alias, or call `clearCache()` once after such an update.
-  - Store interface: `CachePartition.readEntities`, the `entities:` and `ownWriteIds:` arguments of
+  - **Breaking for a `CacheStore` of your own** (apps that use the memory store or
+    `firebase_data_connect_dart_sqlite` 0.2.0 change nothing): `CachePartition.readEntities`, the `entities:` and `ownWriteIds:` arguments of
     `CachePartition.write` and its `CacheWriteResult`, `CachePartition.delete` returning the removed entities,
     `CacheEntry.refsJson` and `StoredEntity` are new.
 - New in the repository: `tool/verify_production.dart`, the production verification kit. It ran against a real project;
