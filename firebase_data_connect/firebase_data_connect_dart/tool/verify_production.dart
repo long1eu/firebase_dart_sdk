@@ -376,16 +376,27 @@ class CleanUp {
   }
 }
 
-/// The Ctrl-C presses: the first stops the checks, a second during the clean-up stops waiting for it.
+/// The Ctrl-C presses and other signals: the first stops the checks, a second Ctrl-C during the
+/// clean-up stops waiting for it. SIGHUP and SIGTERM never do that: a terminal that closes, or a
+/// system that shuts down, sends several.
 class Interrupts {
   final Completer<void> first = Completer<void>();
   final Completer<void> forced = Completer<void>();
   bool cleaning = false;
 
-  void press() {
+  /// 128 and the number of the first signal, as a shell reports it.
+  int exitCode = 130;
+
+  void press(Object? signal) {
     if (!first.isCompleted) {
+      if (signal is ProcessSignal) {
+        exitCode = 128 + signal.signalNumber;
+      }
       first.complete();
-    } else if (cleaning && !forced.isCompleted) {
+    } else if (cleaning &&
+        signal != ProcessSignal.sighup &&
+        signal != ProcessSignal.sigterm &&
+        !forced.isCompleted) {
       forced.complete();
     }
   }
@@ -430,7 +441,7 @@ class KitRun {
 
   /// 0: no item failed. 1: an item failed, or something of the kit is still in the project.
   /// 2: nothing ran (a missing option, no `--yes`, or the start failed). 64: an unknown option.
-  /// 130: interrupted.
+  /// 130: Ctrl-C; 129 and 143: SIGHUP and SIGTERM.
   final int exitCode;
   final Map<String, CheckResult> results;
 }
@@ -526,7 +537,7 @@ Future<KitRun> runKit(
   sink.writeln();
   final Interrupts presses = Interrupts();
   final StreamSubscription<Object?>? signals = interrupts?.listen(
-    (_) => presses.press(),
+    presses.press,
   );
   final Redactor redactor = Redactor()
     ..addSecret(settings.endpoint.apiKey, 'API key');
@@ -567,7 +578,7 @@ Future<KitRun> runKit(
       results.values.any((CheckResult r) => r.status == Status.fail);
   return KitRun(
     presses.first.isCompleted
-        ? 130
+        ? presses.exitCode
         : startFailure != null && !cleanUp.leftovers
         ? 2
         : failed
@@ -630,14 +641,29 @@ void _writeSummary(
   }
 }
 
+/// Ctrl-C, SIGTERM and SIGHUP, as far as the platform has them (Windows has no SIGTERM).
+Stream<ProcessSignal> stopSignals() {
+  final StreamController<ProcessSignal> signals =
+      StreamController<ProcessSignal>();
+  for (final ProcessSignal signal in <ProcessSignal>[
+    ProcessSignal.sigint,
+    ProcessSignal.sigterm,
+    ProcessSignal.sighup,
+  ]) {
+    try {
+      signal.watch().listen(signals.add, onError: (Object _) {});
+    } on SignalException {
+      // Not on this platform.
+    }
+  }
+  return signals.stream;
+}
+
 Future<void> main(List<String> arguments) async {
   // A closed stdout (the reader of a pipe died) reports its error here; it is dropped, so that it
   // never ends the process before the clean-up.
   stdout.done.ignore();
-  final KitRun run = await runKit(
-    arguments,
-    interrupts: ProcessSignal.sigint.watch(),
-  );
+  final KitRun run = await runKit(arguments, interrupts: stopSignals());
   try {
     await stdout.flush().timeout(const Duration(seconds: 1), onTimeout: () {});
   } on Object {

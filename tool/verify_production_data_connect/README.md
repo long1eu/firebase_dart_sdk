@@ -140,7 +140,7 @@ the edits of `dataconnect.yaml`.
 - Stage A changes nothing.
 - Stage B signs up two throwaway users (`data-connect-verify-<run id>-a@example.com` and `-b@`) with random passwords,
   writes about 20 small rows as the first one, and deletes the rows and both users at the end: also when an item
-  failed and after Ctrl-C. It then asks for the rows of the run and says that none is left. What it could not delete
+  failed and after Ctrl-C, SIGTERM or SIGHUP (a closed terminal; Windows has no SIGTERM). SIGKILL leaves them. It then asks for the rows of the run and says that none is left. What it could not delete
   is named, and the exit code is 1. A second Ctrl-C during the clean-up stops it and prints what to delete by hand.
 - It never prints a token, the API key, a password, an email address other than those of the throwaway users, or a
   value of a response. Field names, paths, actions and max ages are printed; values, row ids and entity ids are
@@ -196,7 +196,8 @@ the edits of `dataconnect.yaml`.
 | `SKIPPED` | not run, with the reason |
 
 Exit code: 0 when no item failed; 1 when one is `FAIL` or something of the kit is still in the project; 2 for a missing
-or bad option, a missing `--yes` or a failed start; 64 for an unknown option; 130 after Ctrl-C.
+or bad option, a missing `--yes` or a failed start; 64 for an unknown option; 130 after Ctrl-C, 143 after
+SIGTERM and 129 after SIGHUP.
 
 - **P12-A `FAIL`**: production sends no ids with `clientCache`; the normalised cache would never be used.
 - **P12-D or P12-M `FAIL`**: a cached result can show data of another row or another query. The cache must not be

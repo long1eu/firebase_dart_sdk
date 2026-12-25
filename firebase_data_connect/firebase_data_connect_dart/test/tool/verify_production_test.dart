@@ -661,6 +661,47 @@ void main() {
         },
       );
 
+      for (final (ProcessSignal signal, int code) in <(ProcessSignal, int)>[
+        (ProcessSignal.sigterm, 143),
+        (ProcessSignal.sighup, 129),
+      ]) {
+        test(
+          '$signal, sent twice, to the program: the rows are deleted, exit '
+          '$code',
+          testOn: '!windows',
+          timeout: const Timeout(Duration(minutes: 2)),
+          () async {
+            final Process kit = await Process.start(
+              Platform.resolvedExecutable,
+              <String>[
+                'tool/verify_production.dart',
+                '--stage=b',
+                '--emulator=$emulator',
+              ],
+            );
+            addTearDown(() => kit.kill(ProcessSignal.sigkill));
+            final StringBuffer out = StringBuffer();
+            bool sent = false;
+            final Future<void> errors = kit.stderr
+                .transform(utf8.decoder)
+                .forEach(out.write);
+            await kit.stdout.transform(utf8.decoder).forEach((String text) {
+              out.write(text);
+              if (!sent && '$out'.contains('[P14] a mutation')) {
+                sent = true;
+                kit.kill(signal);
+                Timer(const Duration(milliseconds: 20), () => kit.kill(signal));
+              }
+            });
+            await errors;
+            expect(await kit.exitCode, code, reason: '$out');
+            expect(sent, isTrue);
+            expect('$out', contains('Every row of the run was deleted'));
+            expect('$out', contains('Interrupted'));
+          },
+        );
+      }
+
       test(
         'a fixture that is not there: exit 2, nothing left',
         () async {
