@@ -152,6 +152,32 @@ Map<String, Object?>? rebuildResult(
   return result;
 }
 
+/// [data], a response with [entries], with the scalars that [newer] holds for its entities (fields
+/// by entity key) in place of its own; [data] itself when [entries] do not fit it.
+@internal
+Map<String, Object?> withNewerScalars(
+  Map<String, Object?> data,
+  List<EntityIdsAtPath> entries,
+  EntityKeyOf keyOf,
+  Map<String, Map<String, Object?>> newer,
+) {
+  final NormalisedResult? own;
+  try {
+    own = normaliseResult(data, entries, keyOf);
+  } on EntityMismatch {
+    return data;
+  }
+  if (own == null || !own.entities.keys.any(newer.containsKey)) {
+    return data;
+  }
+  return rebuildResult(own.skeleton, own.refs, <String, Map<String, Object?>>{
+        for (final MapEntry<String, Map<String, Object?>> entity
+            in own.entities.entries)
+          entity.key: <String, Object?>{...entity.value, ...?newer[entity.key]},
+      }) ??
+      data;
+}
+
 /// The path and the key of each entity that [ref], an element of [NormalisedResult.refs], names.
 Iterable<(List<Object?>, String)> _placesOf(Object? ref) sync* {
   if (ref is! Map<String, Object?>) {

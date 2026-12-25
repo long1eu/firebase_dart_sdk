@@ -73,7 +73,7 @@ try {
 
 What the fetch policies do, and when a result is fresh, is the client's part: see the
 [Data Connect guide](https://github.com/long1eu/firebase_dart_sdk/blob/main/docs/guides/data_connect.md#the-cache).
-Two points matter for a cache on disk:
+Three points matter for a cache on disk:
 
 - **A result of an earlier run is never fresh.** `FetchPolicy.preferCache` (the default) asks the server for it,
   whatever `maxAge` is. Read it with `FetchPolicy.cacheOnly`, or with `subscribe()`, whose first event is the cached
@@ -81,6 +81,11 @@ Two points matter for a cache on disk:
   clock can end the freshness of a result and never give it.
 - **A sign-out deletes the file of the user**, and so does the sign-in of another user. The results fetched with no
   user signed in have a file of their own, which stays.
+- **An update of the app keeps the files.** The cache knows a value by its name in the response. Do not give an alias of
+  a released query to another field: a result stored by the earlier version can then show the value of the other field,
+  in `cacheOnly` and the first event of `subscribe()`. Use a new alias; or call `clearCache()` once at the first start
+  of the updated app, before any query, or give it a new directory. (A connector deployed again while the app runs has
+  the same effect, there also with `preferCache` until `maxAge` passes.)
 
 To delete every cache file in a directory, with or without a running instance:
 

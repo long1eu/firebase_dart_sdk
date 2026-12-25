@@ -147,6 +147,10 @@ What to know before relying on it (the [guide](https://github.com/long1eu/fireba
   an earlier run of the program is never fresh. The official Android and iOS SDKs do neither.
 - Each user has a cache of their own. It is deleted when the user signs out or another user signs in. A caller
   whose token does not say who the user is (a service account) has no cache.
+- Never give an alias of a released query to another field; use a new alias. A result cached before can show the value
+  of the other field: after an update of the app (a cache on disk), or, also with `preferCache`, when the
+  connector is deployed again while the app runs. After such a change call `clearCache()` once at the first start of the updated app.
+- A cached result is what the user was answered with the claims of its `fetchTime`. New claims do not delete it.
 - To keep the cache across restarts on the Dart VM and in Flutter, add
   [`firebase_data_connect_dart_sqlite`](https://github.com/long1eu/firebase_dart_sdk/tree/main/firebase_data_connect/firebase_data_connect_dart_sqlite)
   and pass `store: sqliteCacheStore(directory)`. Its files are clear text. On the web the cache is in memory only.

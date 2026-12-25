@@ -237,6 +237,10 @@ Auth provider announced no new token. The consequences:
 - A result from an earlier run of the program is never fresh, whatever `maxAge` is. To show the last result at the
   start of an app, use `cacheOnly` or `subscribe()`. The official Android and iOS SDKs count `maxAge` across
   restarts.
+- A new token of the same user deletes nothing: `cacheOnly` and the first event of `subscribe()` still return what the
+  user was answered before. A new token can carry other claims, so a cached result says what the user could read at its
+  `fetchTime`, not what they can read now. If a role that is taken away must hide data at once, call `clearCache()` when
+  the claims change.
 - The age is measured on the monotonic clock of the run and on the device's date, and the larger of the two
   counts. A device date set back does not make an old result fresh, and the hours a phone spent asleep count.
 
@@ -260,7 +264,14 @@ kept once per user: a newer title that one query fetched also shows in the cache
 row, and their `subscribe()` streams get it. Lists, counts, relations and objects without an id stay as each query
 received them, because they depend on its arguments. The service and the emulator name rows only for a connector with
 `clientCache` under `generate:` in its `connector.yaml`; the results of any other connector are cached whole, and two
-queries that return the same row hold two copies. The rules are in
+queries that return the same row hold two copies.
+
+The cache knows a value of a row by its name in the response. **Do not give an alias (or a field name) that a released
+query uses to another field: use a new alias.** Otherwise a result cached before the change can show the value of the
+other field: after an update of the app with a cache on disk, in `cacheOnly` and the first event of `subscribe()`; and
+when you deploy the connector again while the app runs, also in `preferCache` for as long as `maxAge` says, and in
+running streams, because the client is not told of a deployment. If an update of your app changes such a meaning, call
+`clearCache()` once at its first start, before any query, or give `sqliteCacheStore` a new directory. The rules are in
 [data_connect_entity_cache.md](../data_connect_entity_cache.md).
 
 ### Subscribe
@@ -274,7 +285,8 @@ instance fetches. Each call makes a new stream; any number of listeners may list
   whatever its age (`source` is `DataSource.cache`), and then the server's. The fetch of a stream always asks the
   server.
 - While a listener exists, every successful `execute()` or `executeQuery` of a reference with the same id on this
-  instance hands its data to every listener, each decoded by its own reference, each with its own copy.
+  instance hands its data to every listener, each decoded by its own reference, each with its own copy. With a cache, a value of
+  a row that the stream already showed from a later request is kept: a late answer does not take it back.
 - A listener that joins later first gets the last data, unless the signed-in user changed, the Auth provider
   announced a new token, or the app's Auth provider was replaced since it was fetched. When the last listener
   of an id cancels, nothing is kept.

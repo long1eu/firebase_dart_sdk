@@ -90,18 +90,38 @@ So a rebuilt result equals the received one, except that it shows the newest sto
 row it contains**: when query B brings a newer title of movie 42, the cached result of query A shows it. It does not show a
 newer list, count, relation or object: query A's list of books stays the list A received until A is fetched again.
 
-Two limits. A scalar that became a list or an object (an `Any`) keeps its old value in older results. And an alias that
-names one field in this version of an app and another field in the next is one field to the cache: a SQLite file of
-the earlier version can show the new value in an old result (`cacheOnly` and the first event of `subscribe()`
-only; such a result is never fresh) until it is fetched again.
+Two limits. A scalar that became a list or an object (an `Any`) keeps its old value in older results.
+
+And the cache knows a value by its name in the response, not by the field of the schema. The compiler refuses one
+alias for two fields of a type within one version of a connector, but not across versions. When an alias or a field
+name gets another meaning, a result fetched before can show a value of the new meaning, until it is fetched again:
+
+- after an update of the app, with the SQLite file of the earlier version: in `cacheOnly` and in the first event of
+  `subscribe()`; such a result is of an earlier run, so it is not fresh;
+- when the connector is deployed again while the app runs: also in `preferCache` within `maxAge`, and in a running
+  `subscribe()` stream. The client is not told of a deployment, so the result counts as **fresh**.
+
+An app avoids it by never giving a used alias to another field: a new meaning gets a new alias. If it happened, an
+update of the app calls `clearCache()` once at its first start (or gives the SQLite store another directory); a
+running app needs `serverOnly`, `clearCache()`, or `maxAge` to pass. No API names a version of the cache for now.
 
 Upstream also republishes the other cached results whose entities a response changed to their subscribers
 (J:cache/ImpactedQueryRefsAccumulator.ts, J:core/query/QueryManager.ts:385-410, I:Cache/Cache.swift:176-189).
 We do the same for `subscribe()` streams of this instance, with `DataSource.cache` and the original
 `fetchTime` of each result, and only for a stream whose last event came from the very entry this instance
 wrote (`SubscriptionHub.refreshFromCache`, `QueryCache.readRewritten`): an entry another process wrote, or
-one older than what the stream showed, is never pushed. Nor is a result that equals what the stream showed last:
+one older than what the stream showed, is never pushed. Nor is one that holds an entity another instance or process
+wrote last: its requests are not ordered with ours, so its value may be older than what the stream showed. The stream
+gets that result with the next answer of its own query. Nor is a result that equals what the stream showed last:
 the response wrote the same values, or fields that result does not read.
+
+A stream shows no older value of a shared scalar after a newer one: when the answer of its own query arrives after
+the answer of a request that started later, the stream takes the lists and other fields of that answer and keeps
+the scalars it already showed. The caller of `execute()` gets the answer as it arrived. (What another instance or
+process stored has no order: the first event, from the cache, may hold any value of it.)
+
+A new token of the same user leaves these streams connected to the newer values; only the replay to a listener
+that joins later is dropped until the next answer. A change of user, a sign-out and a replaced provider end both.
 
 ## 3. Mutations: departure 17 stays as it is
 
@@ -131,10 +151,19 @@ undecided: P17 is measured, and without an `action` a created row cannot be told
 - **Freshness (departure 17).** It is per result, as today: write id, generation, both clocks. An entity must
   never move back in time under a result that is fresh: the partition object keeps, in memory, the generation
   and request number of the response that last wrote each entity. A response with entities whose request
-  started before the current generation (a mutation or a token event since), or before the request that last
-  wrote one of its entities, stores nothing: not its result and not its entities, and the older entry of its
-  query is removed. A response without entities is stored as before (it changes no other result). Those
-  records are dropped with the entities they name.
+  started before a mutation of the instance was sent or ended, or before the request that last wrote one of its
+  entities, stores nothing: not its result and not its entities. The older entry of its query stays, not fresh, so
+  that `cacheOnly` still answers.
+- **A new token of the same user during a request** (a refresh, also of an expired token) does not stop the answer
+  from being stored; it is not fresh. That is safe: every change of user leaves the partition the request started
+  with, also when the first user comes back; the request's own token must have named the user; a mutation still
+  counts; and what was fetched with the new token started later, so the rule per entity keeps the older answer off
+  it. Without a user id a token event may be another identity, and counts like a mutation. A cached result
+  therefore says what this **user** was answered at `fetchTime`, with the claims of that moment. New claims (a role
+  taken away) do not remove it from `cacheOnly` or the first event of `subscribe()`: an app for which that matters
+  calls `clearCache()` when the claims change.
+- **Without entities.** A response without entities is stored as before (it changes no other result). The
+  records of who wrote an entity are dropped with the entities they name.
 - **Another writer only ends freshness.** Another instance or process of the same user writes into the same
   partition, and its requests are not ordered with this instance's. So every entity carries, in the store,
   the write id of the write that last merged into it (random, 128 bits, unique across instances and
@@ -197,14 +226,16 @@ the API breaks freely, since the packages have no users.
 What two results may share: `T:cache/entity_values_suite.dart`, run on the memory store and on SQLite files, each through
 the REST and the gRPC response decoder: one test for each case of section 2, and random queries over a small model
 (ids, inline lists, variables, aliases, rows that change) whose every cached result is compared with what the query
-received plus the newest scalars.
+received plus the newest scalars. "two instances, held answers and token refreshes" runs streams on two instances of
+one store with answers that arrive out of order, and checks that no stream shows an older value than it showed before.
 
 `T:cache/entities_test.dart` (normalising, rebuilding, and reading the metadata on REST and gRPC, each malformed
 shape); `T:cache/entity_suite.dart`, run on the memory store by `T:cache/memory_entity_test.dart` and on SQLite
 files by `firebase_data_connect_dart_sqlite/test/sqlite_entity_test.dart` (production-shaped metadata, no
 metadata, each fail-closed case through the client, the partition boundary through the client and in the store,
 the size bound counting an entity once and holding when an entity gathers fields, `subscribe()` and a late
-listener, no entity moved back by a response that started before a mutation, a token event or a later request,
+listener, no entity moved back by a response that started before a mutation or a later request, the group
+"review of 2026-12-25" for new tokens, changes of user and streams,
 two selections of an inline object, a provider without a user that gets a token);
 `firebase_data_connect_dart_sqlite/test/sqlite_cache_store_test.dart` "a file of schema 1 (results only, before
 the entities) is deleted, not converted" and "a file of this version whose tables or shape differ is deleted and

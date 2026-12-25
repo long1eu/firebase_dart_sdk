@@ -10,10 +10,17 @@
     newer scalars. The first form of this cache, never released, shared them too and showed one query's count in the
     cached result of another; a run against a real project found it.
   - Fails closed: nothing of a response is stored when its metadata does not fit its data, when it carries one
-    entity with two scalars in one field, when it started before a mutation or a token event, or when a later request already
-    wrote one of its entities. A result whose entity lacks a scalar it received is a cache miss.
+    entity with two scalars in one field, when it started before a mutation, or when a later request already wrote
+    one of its entities; in these last two cases the older result of the query stays for `cacheOnly`. A result whose entity lacks a scalar it received is a cache miss.
   - An entity carries the write id of its last writer: a result is fresh only on entities this instance wrote, and
     a write over another writer's entity replaces it. Entity ids are stored as SHA-256 digests and never logged.
+  - The answer of a request during which the same user got a new token is stored, and is not fresh. A cached result is
+    what the user was answered with the claims of that time; new claims do not delete it.
+  - A `subscribe()` stream does not go back to an older value of a row: not to one another instance stored, and not
+    with a late answer of its own query. It still gets newer values after a new token of the same user.
+  - Known limit: an alias that an app update, or a connector deployed again, gives to another field is one value to the
+    cache. A result cached before can show the value of the other field, and after a deployment while the app runs also
+    with `preferCache`. Use a new alias, or call `clearCache()` once after such an update.
   - Store interface: `CachePartition.readEntities`, the `entities:` and `ownWriteIds:` arguments of
     `CachePartition.write` and its `CacheWriteResult`, `CachePartition.delete` returning the removed entities,
     `CacheEntry.refsJson` and `StoredEntity` are new.

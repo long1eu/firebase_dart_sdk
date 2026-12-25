@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:_firebase_transport_dart/_firebase_transport_dart.dart';
+import 'package:firebase_app_dart/firebase_app_dart.dart';
 import 'package:firebase_data_connect_dart/firebase_data_connect_dart.dart';
 import 'package:firebase_data_connect_dart/src/proto/google/protobuf/index.dart'
     as pb;
@@ -120,6 +121,9 @@ final class _TreeTransport implements OperationTransport {
   final _Encode _encode;
   late _Json Function(String name, _Json variables) answer;
 
+  /// While it returns a future, a request waits for it with the answer of when it was sent.
+  Future<void>? Function() hold = () => null;
+
   @override
   Uri tokenUrl(OperationKind kind) =>
       Uri.parse('https://firebasedataconnect.googleapis.com:443');
@@ -134,6 +138,7 @@ final class _TreeTransport implements OperationTransport {
   }) async {
     tokens.takeHeaders(tokenUrl(kind), auth: AuthHeaderStyle.firebaseAuthToken);
     final _Json tree = answer(operationName, variables ?? <String, Object?>{});
+    await hold();
     return _encode(_plain(tree)! as _Json, _metadata(tree));
   }
 
@@ -388,6 +393,131 @@ void entityValuesSuite(String storeName, StoreHarness Function() newHarness) {
         );
       });
 
+      int sharedEvents = 0;
+      int seedsRun = 0;
+      tearDownAll(() {
+        if (seedsRun == 25) {
+          // Not every seed has queries that share an entity.
+          expect(sharedEvents, greaterThan(100));
+        }
+      });
+      for (int seed = 0; seed < 25; seed++) {
+        test('two instances, held answers and token refreshes: a stream never '
+            'shows an older value than before, and ends at the newest '
+            '(seed $seed)', () async {
+          final Random random = Random(seed);
+          final _Model model = _Model(random, unique: true);
+          final IdentityAuth auth = IdentityAuth('A');
+          final FirebaseApp app = appWith(auth);
+          final CacheStore store = harness.store();
+          final List<DataConnect> instances = <DataConnect>[
+            cachedClient(app, transport, store),
+            cachedClient(app, transport, store),
+          ];
+          final List<Completer<void>> held = <Completer<void>>[];
+          bool holding = true;
+          transport
+            ..answer = model.answer
+            ..hold = () {
+              if (!holding || random.nextInt(3) > 0) {
+                return null;
+              }
+              held.add(Completer<void>());
+              return held.last.future;
+            };
+
+          // By instance, query and variable: what the first stream showed last.
+          final Map<(int, int, int), _Json> last = <(int, int, int), _Json>{};
+          final List<StreamSubscription<Object?>> streams =
+              <StreamSubscription<Object?>>[];
+          int events = 0;
+          void subscribe(int i, int q, int v) {
+            // The newest version of each value that this stream showed.
+            final Map<String, int> newest = <String, int>{};
+            streams.add(
+              ownerQuery(
+                instances[i],
+                name: 'Q$q',
+                variables: <String, Object?>{'v': v},
+              ).subscribe().listen((QueryResult<_Json, _Json> r) {
+                last[(i, q, v)] = r.data;
+                events++;
+                sharedEvents += r.source == DataSource.cache ? 1 : 0;
+                model.versions(r.data).forEach((String slot, int version) {
+                  expect(
+                    version,
+                    greaterThanOrEqualTo(newest[slot] ?? 0),
+                    reason: 'seed $seed: $slot on stream Q$q($v) of $i',
+                  );
+                  newest[slot] = version;
+                });
+              }),
+            );
+          }
+
+          for (int q = 0; q < 4; q++) {
+            subscribe(0, q, 0);
+            subscribe(1, q, 0);
+          }
+          Future<void> run(int instance, int query, int variable) => ownerQuery(
+            instances[instance],
+            name: 'Q$query',
+            variables: <String, Object?>{'v': variable},
+          ).execute(fetchPolicy: FetchPolicy.serverOnly);
+
+          final List<Future<void>> running = <Future<void>>[];
+          for (int step = 0; step < 60; step++) {
+            model.change();
+            switch (random.nextInt(10)) {
+              case 0:
+                auth.refreshToken();
+              case 4 when step.isEven:
+                subscribe(
+                  random.nextInt(2),
+                  random.nextInt(_Model.queries),
+                  random.nextInt(_Model.variables),
+                );
+              case 1 || 2 || 3:
+                if (held.isNotEmpty) {
+                  held.removeAt(random.nextInt(held.length)).complete();
+                }
+              default:
+                running.add(
+                  run(
+                    random.nextInt(2),
+                    random.nextInt(_Model.queries),
+                    random.nextInt(_Model.variables),
+                  ),
+                );
+            }
+            await settle();
+          }
+          holding = false;
+          for (final Completer<void> waiting in held) {
+            waiting.complete();
+          }
+          await Future.wait(running);
+          for (final (int i, int q, int v) in last.keys.toList()) {
+            await run(i, q, v);
+            await settle();
+            expect(
+              last[(i, q, v)],
+              _plain(model.last),
+              reason: 'Q$q($v) of $i',
+            );
+          }
+          expect(last.length, greaterThanOrEqualTo(8));
+          expect(events, greaterThan(16));
+          seedsRun++;
+          for (final StreamSubscription<Object?> stream in streams) {
+            await stream.cancel();
+          }
+          for (final DataConnect instance in instances) {
+            await instance.close();
+          }
+        });
+      }
+
       for (int seed = 0; seed < 12; seed++) {
         test(
           'random queries over a small model: every cached result is what '
@@ -478,7 +608,7 @@ Object? _newest(Object? node, Map<(String, String), Object?> newest) =>
 /// or of a single relation always means one field, as the compiler demands; an alias of a list
 /// takes arguments, or names another aggregate, per query.
 final class _Model {
-  _Model(this.random) {
+  _Model(this.random, {this.unique = false}) {
     for (int i = 0; i < 3; i++) {
       authors.add(<String, Object?>{'id': 'a$i', 'name': 'n$i', 'nick': null});
     }
@@ -498,6 +628,9 @@ final class _Model {
     }
   }
 
+  /// Whether a scalar never takes a value it had before (nor null), for [versions].
+  final bool unique;
+
   static const int queries = 8;
   static const int variables = 2;
 
@@ -505,7 +638,7 @@ final class _Model {
   final List<_Json> authors = <_Json>[];
   final List<_Json> books = <_Json>[];
   final List<Object? Function(int v)> _roots = <Object? Function(int v)>[];
-  int _version = 0;
+  late int _version = unique ? 1000 : 0;
 
   /// The last answer.
   late _Json last;
@@ -526,7 +659,7 @@ final class _Model {
         case 0:
           author['name'] = value;
         case 1:
-          author['nick'] = _maybe ? value : null;
+          author['nick'] = unique || _maybe ? value : null;
         case 2:
           book['title'] = value;
         case 3:
@@ -548,6 +681,36 @@ final class _Model {
           book['editor'] = _maybe ? random.nextInt(3) : null;
       }
     }
+  }
+
+  /// The version of each scalar of a row in [data] that changed since the start, by row and
+  /// response field; for a [unique] model. A row without its `id` field is left out.
+  Map<String, int> versions(Object? data) {
+    final Map<String, int> found = <String, int>{};
+    void visit(Object? node) {
+      if (node is List<Object?>) {
+        node.forEach(visit);
+      } else if (node is _Json) {
+        final Object? id = node['id'];
+        node.forEach((String field, Object? value) {
+          final int? version = switch (value) {
+            final String text when text.startsWith('v') => int.parse(
+              text.substring(1),
+            ),
+            final num pages when field == 'pages' && pages > 100 =>
+              pages.toInt(),
+            _ => null,
+          };
+          if (id != null && version != null) {
+            found['$id.$field'] = version;
+          }
+          visit(value);
+        });
+      }
+    }
+
+    visit(data);
+    return found;
   }
 
   Object? Function(int v) _root() {
@@ -580,7 +743,10 @@ final class _Model {
   ];
 
   _Row Function(_Json row, int v) _bookFields(int depth) {
-    final bool id = _maybe, title = _maybe, alias = _maybe, pages = _maybe;
+    final bool id = unique || _maybe,
+        title = _maybe,
+        alias = _maybe,
+        pages = _maybe;
     final bool tags = _maybe, meta = _maybe, relevance = _maybe;
     final _Row Function(_Json, int)? author = depth > 0 && _maybe
         ? _authorFields(depth - 1)
@@ -607,7 +773,7 @@ final class _Model {
   }
 
   _Row Function(_Json row, int v) _authorFields(int depth) {
-    final bool id = _maybe, name = _maybe, nick = _maybe;
+    final bool id = unique || _maybe, name = _maybe, nick = _maybe;
     final bool sums = _maybe, sumPages = _maybe, stats = _maybe;
     final bool reversed = _maybe;
     final _Row Function(_Json, int)? some = depth > 0 && _maybe

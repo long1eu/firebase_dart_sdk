@@ -693,17 +693,13 @@ final class DataConnect {
   /// throws.
   Future<void> _cachedForSubscribe(
     String operationId,
-    void Function(Map<String, Object?> data, DateTime fetchTime) deliver,
+    void Function(CacheHit hit) deliver,
   ) async {
     if (_isClosedOrClose()) {
       return;
     }
     try {
-      await _readCache(
-        operationId,
-        staleAllowed: true,
-        onHit: (CacheHit hit) => deliver(hit.data, hit.fetchTime),
-      );
+      await _readCache(operationId, staleAllowed: true, onHit: deliver);
     } on Object {
       // Closed during the wait, or a decode of the stream's own: nothing from the cache.
     }
@@ -840,7 +836,10 @@ final class DataConnect {
     final Caller caller = _caller();
     final String? uid = caller.uid;
     final String? previousUid = _watchedUid;
-    subscriptions.forget(inFlight: uid != previousUid);
+    subscriptions.forget(
+      inFlight: uid != previousUid,
+      sameUser: uid != null && uid == previousUid,
+    );
     _watchedUid = uid;
     // Another user, or none: the partition of the user before is deleted now, also when this
     // instance does not hold it open. The same user: a new generation, so nothing fetched under
@@ -886,6 +885,7 @@ final class DataConnect {
         fetchTime,
         uid: caller.uid,
         sequence: sequence,
+        entityIds: response.entityIds,
       );
       if (partition != null && generation != null) {
         _store(

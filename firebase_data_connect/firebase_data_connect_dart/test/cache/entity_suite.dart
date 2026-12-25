@@ -707,6 +707,221 @@ void entitySuite(String storeName, StoreHarness Function() newHarness) {
       expect(transport.count, sent + 1);
     });
 
+    group('review of 2026-12-25:', () {
+      /// The titles of movie 1 that the stream of [name] on [dc] showed.
+      List<Object?> titles(DataConnect dc, String name) {
+        final List<Object?> shown = <Object?>[];
+        final StreamSubscription<Object?> subscription =
+            ownerQuery(dc, name: name).subscribe().listen((
+              QueryResult<Map<String, Object?>, Map<String, Object?>> r,
+            ) {
+              final Object? movie =
+                  r.data['movie'] ?? (r.data['movies']! as List<Object?>).first;
+              shown.add((movie! as Map<String, Object?>)['title']);
+            });
+        addTearDown(subscription.cancel);
+        return shown;
+      }
+
+      Map<String, Object?> director(String name) => <String, Object?>{
+        'director': <String, Object?>{'id': 'd1', 'name': name},
+      };
+      const List<EntityIdsAtPath> directorIds = <EntityIdsAtPath>[
+        EntityIdsAtPath(<Object>['director'], entityId: 'ENTITY-DIR-1'),
+      ];
+
+      test('a stream does not go back to the value another instance wrote '
+          'late', () async {
+        final FirebaseApp app = appWith(IdentityAuth('A'));
+        final DataConnect one = client(app);
+        final DataConnect two = client(app);
+        transport.answer('GetMovie', getMovie('OLD'), getMovieIds);
+        final Completer<void> held = transport.hold('GetMovie');
+        final Future<Object?> late = fetch(two, 'GetMovie');
+        await settle();
+        transport
+          ..answer('ListMovies', listMovies(title0: 'NEW'), listMoviesIds)
+          ..answer('Director', director('Ridley'), directorIds);
+        final List<Object?> shown = titles(one, 'ListMovies');
+        await settle();
+        expect(shown, <Object?>['NEW']);
+        held.complete();
+        await late;
+        await fetch(one, 'Director');
+        await settle();
+        expect(shown, isNot(contains('OLD')));
+      });
+
+      test('an answer that a token refresh of the same user overtook is '
+          'stored, and is not fresh', () async {
+        final IdentityAuth auth = IdentityAuth('A');
+        final DataConnect dc = client(appWith(auth));
+        transport.answer('GetMovie', getMovie('1'), getMovieIds);
+        await fetch(dc, 'GetMovie');
+        transport.answer('GetMovie', getMovie('2'), getMovieIds);
+        final Completer<void> held = transport.hold('GetMovie');
+        final Future<Object?> straddling = fetch(dc, 'GetMovie');
+        await settle();
+        auth.refreshToken();
+        held.complete();
+        await straddling;
+        expect(await cached(dc, 'GetMovie'), getMovie('2'));
+        expect(
+          (await ownerQuery(dc, name: 'GetMovie').execute()).source,
+          DataSource.server,
+        );
+      });
+
+      for (final String overtaking in <String>[
+        'a mutation',
+        'a mutation and a token refresh',
+        'a later request after a token refresh',
+      ]) {
+        test('an answer that $overtaking overtook is not stored; the older '
+            'entry stays for cacheOnly and is not fresh', () async {
+          final IdentityAuth auth = IdentityAuth('A');
+          final DataConnect dc = client(appWith(auth));
+          transport
+            ..answer('GetMovie', getMovie('1'), getMovieIds)
+            ..answer('Rename', <String, Object?>{'ok': true});
+          await fetch(dc, 'GetMovie');
+          transport.answer('GetMovie', getMovie('2'), getMovieIds);
+          final Completer<void> held = transport.hold('GetMovie');
+          final Future<Object?> straddling = fetch(dc, 'GetMovie');
+          await settle();
+          String expected = '1';
+          if (overtaking.contains('mutation')) {
+            await dc.executeMutation('Rename');
+          }
+          if (overtaking.contains('refresh')) {
+            auth.refreshToken();
+          }
+          if (overtaking.contains('later')) {
+            expected = '3';
+            transport.answer(
+              'ListMovies',
+              listMovies(title0: expected),
+              listMoviesIds,
+            );
+            await fetch(dc, 'ListMovies');
+          }
+          held.complete();
+          expect(await straddling, getMovie('2'));
+          expect(await cached(dc, 'GetMovie'), getMovie(expected));
+          expect(
+            (await ownerQuery(dc, name: 'GetMovie').execute()).source,
+            DataSource.server,
+          );
+        });
+      }
+
+      for (final List<String?> users in <List<String?>>[
+        <String?>[null],
+        <String?>['B'],
+        <String?>[null, 'A'],
+        <String?>['B', 'A'],
+      ]) {
+        test('an answer that ${users.join(' and ')} overtook is stored for '
+            'nobody, with a token refresh before and after too', () async {
+          final IdentityAuth auth = IdentityAuth('A');
+          final DataConnect dc = client(appWith(auth));
+          transport.answer('GetMovie', getMovie('of A'), getMovieIds);
+          await fetch(dc, 'GetMovie');
+          final Completer<void> held = transport.hold('GetMovie');
+          final Future<Object?> straddling = fetch(dc, 'GetMovie');
+          await settle();
+          auth.refreshToken();
+          for (final String? user in users) {
+            auth.become(user);
+          }
+          auth.refreshToken();
+          held.complete();
+          await straddling;
+          expect(await cached(dc, 'GetMovie'), isNull);
+          expect(stored(), isEmpty);
+        });
+      }
+
+      test('without a user id a token event counts like a mutation: the '
+          'overtaken answer is not stored', () async {
+        final IdentityAuth auth = IdentityAuth(null);
+        final DataConnect dc = client(appWith(auth));
+        transport.answer('GetMovie', getMovie('1'), getMovieIds);
+        await fetch(dc, 'GetMovie');
+        transport.answer('GetMovie', getMovie('2'), getMovieIds);
+        final Completer<void> held = transport.hold('GetMovie');
+        final Future<Object?> straddling = fetch(dc, 'GetMovie');
+        await settle();
+        auth.refreshToken();
+        held.complete();
+        await straddling;
+        expect(await cached(dc, 'GetMovie'), getMovie('1'));
+      });
+
+      test('after a token refresh a stream still gets the newer value of an '
+          'entity; a listener that joins gets no replay', () async {
+        final IdentityAuth auth = IdentityAuth('A');
+        final DataConnect dc = client(appWith(auth));
+        transport
+          ..answer('ListMovies', listMovies(title0: '1'), listMoviesIds)
+          ..answer('GetMovie', getMovie('2'), getMovieIds);
+        final List<Object?> shown = titles(dc, 'ListMovies');
+        await settle();
+        auth.refreshToken();
+        final List<Object?> joined = titles(dc, 'ListMovies');
+        await settle();
+        expect(joined, isEmpty);
+        await fetch(dc, 'GetMovie');
+        await settle();
+        expect(shown, <Object?>['1', '2']);
+        auth
+          ..become(null)
+          ..become('A');
+        transport.answer('GetMovie', getMovie('3'), getMovieIds);
+        await fetch(dc, 'GetMovie');
+        await settle();
+        expect(shown, <Object?>['1', '2'], reason: 'not after a sign-out');
+      });
+
+      test('an answer of its own query that a later request overtook brings a '
+          'stream its lists and other fields, not the older scalar', () async {
+        final DataConnect dc = client(appWith(IdentityAuth('A')));
+        Map<String, Object?> movie(String title, String genre, int count) =>
+            <String, Object?>{
+              'movie': <String, Object?>{
+                'id': 'm1',
+                'title': title,
+                'genre': genre,
+                'n': <Object?>[count],
+              },
+            };
+        transport
+          ..answer('Movie', movie('1', 'a', 1), getMovieIds)
+          ..answer('GetMovie', getMovie('3'), getMovieIds);
+        final List<Object?> events = <Object?>[];
+        final StreamSubscription<Object?> subscription =
+            ownerQuery(dc, name: 'Movie').subscribe().listen(
+              (QueryResult<Map<String, Object?>, Map<String, Object?>> r) =>
+                  events.add(r.data),
+            );
+        addTearDown(subscription.cancel);
+        await settle();
+        transport.answer('Movie', movie('2', 'b', 2), getMovieIds);
+        final Completer<void> held = transport.hold('Movie');
+        final Future<Object?> own = fetch(dc, 'Movie');
+        await settle();
+        await fetch(dc, 'GetMovie');
+        held.complete();
+        expect(await own, movie('2', 'b', 2), reason: 'the caller gets it');
+        await settle();
+        expect(events, <Object?>[
+          movie('1', 'a', 1),
+          movie('3', 'a', 1),
+          movie('3', 'b', 2),
+        ]);
+      });
+    });
+
     // F4 of the review: a provider without a user that gets a token is not "nobody".
     test('a stream shown to a caller without a token gets nothing more once '
         'that provider holds a token', () async {
