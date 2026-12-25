@@ -1,4 +1,4 @@
-## Unreleased
+## 0.4.6
 
 - Security: while a persistent cache fails for a moment (a busy or full disk), what the app requests after a change
   of users no longer runs as the previous user. The client could not switch to the new user until the cache worked

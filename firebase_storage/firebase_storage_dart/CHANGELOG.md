@@ -1,4 +1,4 @@
-## Unreleased
+## 0.4.3
 
 - `refFromUrl` accepts a URL of a loopback emulator under each name of the loopback interface with the same port:
   `http://127.0.0.1:9199/v0/b/...` with `emulatorHost: 'localhost:9199'`. Before, it was `invalid-url`. Other hosts
