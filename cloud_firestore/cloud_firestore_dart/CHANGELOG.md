@@ -1,3 +1,24 @@
+## Unreleased
+
+- Security: while a persistent cache fails for a moment (a busy or full disk), what the app requests after a change
+  of users no longer runs as the previous user. The client could not switch to the new user until the cache worked
+  again, and went on meanwhile: a write, batch or delete was stored in the previous user's queue and sent later with
+  that user's token, and a cached read, a listener, `waitForPendingWrites()` or a bundle ran on that user's view.
+  Now the operation first tries the switch again, at once and without waiting for the retry, and runs as the new
+  user when it works; when the cache still fails, the operation fails with `unavailable` ("The signed-in user
+  changed, and the local cache is not available to switch to the new user yet...") and can be tried again. Nothing
+  is held back, so nothing waits: the client keeps retrying the switch on its own (after 1 second, growing to 60),
+  and `terminate()` ends it. What was requested before the change still belongs to the previous user, several
+  changes are applied in the announced order, and a listener that was already attached shows the previous user's
+  view until the switch, as before. A memory cache and a cache that works take no extra step. The JS SDK has the
+  same gap (its `enqueueRetryable`); Android and iOS do not retry the change at all.
+- Security: a user change that waits behind another operation the cache refused takes the network offline until it
+  is applied. The streams could open with the new user's token while the client still held the previous user's
+  queue.
+- Fixed: an operation requested after a user change, in the same step as `terminate()`, fails with the usual
+  "The client has already been terminated" instead of running as the previous user (the change itself is dropped
+  by the termination).
+
 ## 0.4.5
 
 - Security: `terminate()` then `clearPersistence()` no longer completes normally with the cache left in place when
