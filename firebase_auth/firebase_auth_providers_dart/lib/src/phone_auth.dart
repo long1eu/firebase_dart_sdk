@@ -203,7 +203,13 @@ final RegExp _leftAlone = RegExp(
 /// [FirebaseAuthException.phoneNumber] and [FirebaseAuthException.serverResponse] are dropped;
 /// [FirebaseAuthException.credential] is kept (its `toString` shows no secret). A
 /// [FirebaseAuthMultiFactorException] is returned as it is: its message is one of the package's,
-/// and its hints carry masked phone numbers only. Not exported.
+/// and its hints carry masked phone numbers only.
+///
+/// A [FirebaseAuthSessionNotSavedException] stays one, with its `user` and `storageError`: the
+/// same object when its message holds nothing to remove (the package's own always), otherwise one
+/// with the message scrubbed. Only an object of exactly that class: any other subclass, one an
+/// application's callback threw, may quote the phone number, and is rebuilt as a plain exception
+/// like the rest. Not exported.
 FirebaseAuthException redactPhoneSecrets(
   FirebaseAuthException error,
   Iterable<String?> secrets,
@@ -225,10 +231,22 @@ FirebaseAuthException redactPhoneSecrets(
     return _scrubPhoneShaped(text);
   }
 
+  final String message = scrub(error.message);
+  if (error.runtimeType == FirebaseAuthSessionNotSavedException) {
+    error as FirebaseAuthSessionNotSavedException;
+    return message == error.message
+        ? error
+        : FirebaseAuthSessionNotSavedException(
+            user: error.user,
+            storageError: error.storageError,
+            message: message,
+            appName: error.appName,
+          );
+  }
   final String? serverCode = error.serverCode;
   return FirebaseAuthException(
     code: error.code,
-    message: scrub(error.message),
+    message: message,
     serverCode: serverCode == null ? null : scrub(serverCode),
     httpStatus: error.httpStatus,
     email: error.email,
