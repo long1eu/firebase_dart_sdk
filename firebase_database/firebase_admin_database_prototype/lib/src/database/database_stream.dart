@@ -45,6 +45,7 @@ final class DatabaseStreamTiming {
     this.maxAuthRevocations = 3,
     this.requestTimeout = const Duration(seconds: 60),
     this.maxEventLength = SseParser.defaultMaxLength,
+    this.maxResponseBytes = DatabaseHttpClient.defaultMaxResponseBytes,
   });
 
   /// With no bytes (the server sends `keep-alive` about every 30 s) for this
@@ -62,6 +63,10 @@ final class DatabaseStreamTiming {
   /// The longest line of an event stream, and the longest data of one event,
   /// in UTF-16 code units; a longer one fails the stream with `too-big`.
   final int maxEventLength;
+
+  /// The most bytes of the body of a plain (not listener) response, on the
+  /// wire and after inflating gzip; a larger one fails with `too-big`.
+  final int maxResponseBytes;
 
   /// First reconnect delay; doubles per failed attempt up to [maxBackoff],
   /// with jitter, and resets once a connection delivers data.

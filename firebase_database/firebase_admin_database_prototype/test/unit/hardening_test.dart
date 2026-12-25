@@ -17,6 +17,8 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show gzip;
+import 'dart:typed_data';
 
 import 'package:firebase_admin_database_prototype/database.dart';
 import 'package:firebase_admin_database_prototype/src/database/database.dart'
@@ -386,6 +388,103 @@ void main() {
           throwsDatabaseException(DatabaseErrorCode.unknownError),
         );
       }
+    });
+  });
+
+  // Realtime Database serves at most 256 MB in one response; the tests lower
+  // the limit, so that they need no such body.
+  group('the size of a response body is bounded', () {
+    const limit = 1024 * 1024;
+    const timing = DatabaseStreamTiming(maxResponseBytes: limit);
+
+    /// Spaces and then the JSON number 1, [length] bytes in all.
+    Uint8List paddedOne(int length) => Uint8List(length)
+      ..fillRange(0, length - 1, 0x20)
+      ..[length - 1] = 0x31;
+
+    test('the default limit is 256 MiB, the largest response the service '
+        'sends', () {
+      expect(const DatabaseStreamTiming().maxResponseBytes, 256 * 1024 * 1024);
+    });
+
+    test('a small gzip body that inflates past the limit is too-big', () async {
+      final wire = gzip.encode(paddedOne(64 * limit));
+      expect(wire.length, lessThan(limit ~/ 8));
+      final client = _FunctionClient(
+        (_) => StreamedResponse(Stream.value(wire), 200),
+      );
+      await expectLater(
+        serviceOf(client, timing: timing).database().ref('a').get(),
+        throwsDatabaseException(DatabaseErrorCode.tooBig, 'inflates to'),
+      );
+    });
+
+    test('a gzip body that inflates to one byte past the limit is too-big, '
+        'one that inflates to the limit is read', () async {
+      var length = limit + 1;
+      final client = _FunctionClient(
+        (_) =>
+            StreamedResponse(Stream.value(gzip.encode(paddedOne(length))), 200),
+      );
+      final db = serviceOf(client, timing: timing).database();
+      await expectLater(
+        db.ref('a').get(),
+        throwsDatabaseException(DatabaseErrorCode.tooBig, '$limit bytes'),
+      );
+      length = limit;
+      expect((await db.ref('a').get()).val(), 1);
+    });
+
+    test('a body longer than the limit is too-big and is not read to the '
+        'end', () async {
+      var sent = 0;
+      var cancelled = false;
+      var aborted = false;
+      final client = _FunctionClient((request) {
+        if (request case Abortable(:final abortTrigger?)) {
+          unawaited(abortTrigger.then((_) => aborted = true));
+        }
+        // An endless body, 64 KiB per event.
+        late final StreamController<List<int>> body;
+        body = StreamController<List<int>>(
+          onListen: () async {
+            while (!cancelled) {
+              body.add(Uint8List(64 * 1024)..fillRange(0, 64 * 1024, 0x20));
+              sent += 64 * 1024;
+              await Future<void>.delayed(Duration.zero);
+            }
+          },
+          onCancel: () => cancelled = true,
+        );
+        return StreamedResponse(body.stream, 200);
+      });
+      await expectLater(
+        serviceOf(
+          client,
+          timing: timing,
+        ).database().ref('a').get().timeout(const Duration(seconds: 10)),
+        throwsDatabaseException(DatabaseErrorCode.tooBig, '$limit bytes'),
+      );
+      expect(cancelled, isTrue);
+      expect(aborted, isTrue);
+      expect(sent, lessThanOrEqualTo(limit + 2 * 64 * 1024));
+    });
+
+    test('a body of exactly the limit is read', () async {
+      final client = _FunctionClient(
+        (_) => StreamedResponse(
+          Stream.fromIterable([
+            paddedOne(limit).sublist(0, limit ~/ 2),
+            paddedOne(limit).sublist(limit ~/ 2),
+          ]),
+          200,
+        ),
+      );
+      final snapshot = await serviceOf(
+        client,
+        timing: timing,
+      ).database().ref('a').get();
+      expect(snapshot.val(), 1);
     });
   });
 

@@ -92,7 +92,10 @@ The seam in front of `firebase_admin_sdk` is `DatabaseService`:
   message says "Permission denied" and `unauthenticated` otherwise, 403 `permission-denied`, 404
   `not-found`, 413 `too-big`, 5xx `unavailable`. Network errors are `unavailable`, as is a
   request that makes no progress for 60 s (no response headers, then no body bytes; it is
-  aborted). A 2xx whose body is not JSON, not UTF-8 or broken gzip is `unknown-error`.
+  aborted). A 2xx whose body is not JSON, not UTF-8 or broken gzip is `unknown-error`. A response
+  body longer than 256 MiB, or a gzip body that inflates past that, is `too-big` and is not read
+  or inflated to the end (the service sends at most 256 MB in one response, so this refuses no
+  real read).
 - Redirects (RTDB answers some requests, notably streams, with a `307` to a namespace server) are
   followed by hand, up to 5, through the same client, and only to a URL that passes the same rule
   as the database URL (below), or to the same scheme, host and port for an emulator. A refused
@@ -188,8 +191,12 @@ tests. `test/unit/hardening_test.dart` covers the limits and timeouts.
   [The token only goes to Realtime Database hosts](#the-token-only-goes-to-realtime-database-hosts).
 - `FIREBASE_DATABASE_EMULATOR_HOST` must be exactly `host:port` (a name, an IPv4 address or a
   bracketed IPv6 address, and a port from 1 to 65535); Node only rejects a value with `//`.
+- No error repeats the database URL or the emulator host; Node quotes both. Either may hold a
+  password (user info) or a legacy database secret (`?auth=`), and error messages reach logs. The
+  message says which rule the value broke.
 - An `https` URL with `ns` is an emulator URL (plain client, `Bearer owner`), whatever its host.
 - Listener and request limits Node's WebSocket client does not have: the 16 MiB event limit, the
+  256 MiB limit of one response body (as sent and as inflated), the
   60 s no-progress timeout, the end of a listener after three `auth_revoked` in a row.
 
 ## Differences from the design note
