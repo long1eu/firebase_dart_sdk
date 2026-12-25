@@ -41,13 +41,16 @@ typedef MigrationIssueHandler =
 /// a storage that was not passed.
 ///
 /// When [migrateFrom] cannot delete the key at a sign-out (a read-only
-/// directory), an entry in the secure store says that the key was signed out:
+/// directory) and still holds a copy, an entry in the secure store says that this
+/// copy was signed out:
 /// `firebase_auth_secure_storage.signed-out:<SHA-256 of the storage key>`,
-/// with the value `signed-out`. It holds no secret, and it has no `/`, so it
-/// is not the key of a session. While it is there, a session that
-/// [migrateFrom] still holds is not moved: the read returns null and tries
-/// the delete again. The entry is removed when that delete succeeds, never by
-/// a sign-in. Without [migrateFrom] it is neither read nor written.
+/// with the SHA-256 of the copy as its value (`*`, for any copy, when the
+/// copy cannot be read either). It holds no secret, and it has no `/`, so it
+/// is not the key of a session. A copy in [migrateFrom] that the entry names
+/// is not moved: the read returns null and tries the delete again, and
+/// removes the entry when that delete succeeds. Any other copy is a later
+/// session: it is moved as usual, and the entry is removed. A sign-in never
+/// removes the entry. Without [migrateFrom] it is neither read nor written.
 ///
 /// Failures:
 ///
@@ -221,7 +224,12 @@ class SecureAuthStorage implements AuthStorage {
       '$keychainService.signed-out:'
       '${sha256.convert(utf8.encode(storageKeyFor(key)))}';
 
-  static const String _signedOut = 'signed-out';
+  /// The value of that entry when the copy could not be read: any copy.
+  static const String _anyCopy = '*';
+
+  /// The value of that entry for the copy [value]: not the copy itself.
+  static String _signedOutMarkOf(String value) =>
+      sha256.convert(utf8.encode(value)).toString();
 
   @override
   Future<String?> read(String key) => _serial(() => _read(key));
@@ -268,20 +276,36 @@ class SecureAuthStorage implements AuthStorage {
       // must not be moved back as the session at a later read.
       final AuthStorage? old = migrateFrom;
       if (old != null && !await _deleteOld(old, key)) {
-        // The copy stays: the entry keeps it from being moved back.
-        try {
-          await _secure(
-            'delete',
-            () => storage.write(key: _signedOutKeyFor(key), value: _signedOut),
-          );
-        } on SecureAuthStorageException {
-          // After a failed delete in the store, that failure is the one
-          // thrown.
-          if (deleted) {
-            rethrow;
+        // The copy stays: the entry keeps it from being moved back. Nothing
+        // there, no entry.
+        final String? mark = await _markOfOldCopy(old, key);
+        if (mark != null) {
+          try {
+            await _secure(
+              'delete',
+              () => storage.write(key: _signedOutKeyFor(key), value: mark),
+            );
+          } on SecureAuthStorageException {
+            // After a failed delete in the store, that failure is the one
+            // thrown.
+            if (deleted) {
+              rethrow;
+            }
           }
         }
       }
+    }
+  }
+
+  /// What the entry of a sign-out says about the copy the old storage holds:
+  /// its hash, [_anyCopy] when it cannot be read (it must not come back
+  /// either), null when there is none.
+  Future<String?> _markOfOldCopy(AuthStorage old, String key) async {
+    try {
+      final String? copy = await old.read(key);
+      return copy == null ? null : _signedOutMarkOf(copy);
+    } on Exception {
+      return _anyCopy;
     }
   }
 
@@ -307,14 +331,21 @@ class SecureAuthStorage implements AuthStorage {
       'read',
       () => storage.read(key: signedOutKey),
     );
-    if (signedOut != null) {
-      // Signed out while the old storage could not delete its copy: the copy
-      // is not moved back, and the delete is tried again.
+    final String mark = _signedOutMarkOf(value);
+    if (signedOut == mark || signedOut == _anyCopy) {
+      // This copy was signed out while the old storage could not delete it:
+      // it is not moved back, and the delete is tried again.
       if (await _deleteOld(old, key)) {
+        await _forget(signedOutKey);
+      } else if (signedOut != mark) {
+        // From now on the entry is about this copy only.
         try {
-          await _secure('delete', () => storage.delete(key: signedOutKey));
+          await _secure(
+            'write',
+            () => storage.write(key: signedOutKey, value: mark),
+          );
         } on SecureAuthStorageException {
-          // Left there: it is not looked at while the old storage is empty.
+          // It stays about any copy.
         }
       }
       return null;
@@ -338,7 +369,22 @@ class SecureAuthStorage implements AuthStorage {
       );
     }
     await _deleteOld(old, key);
+    if (signedOut != null) {
+      // The entry was about another copy, which is gone: this is a later
+      // session.
+      await _forget(signedOutKey);
+    }
     return value;
+  }
+
+  /// Removes the entry of a sign-out. A failure is ignored: the entry only
+  /// holds back the copy it names.
+  Future<void> _forget(String signedOutKey) async {
+    try {
+      await _secure('delete', () => storage.delete(key: signedOutKey));
+    } on SecureAuthStorageException {
+      // Left there.
+    }
   }
 
   /// Whether the old storage deleted the key; a failure is reported.

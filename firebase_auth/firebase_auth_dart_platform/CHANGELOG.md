@@ -2,8 +2,8 @@
 
 - Security, through `firebase_auth_secure_storage_flutter`: a sign-out is no longer undone at the next start when
   neither the old session file nor the marker of the secure store can be written (both in a read-only directory).
-  The secure store then keeps an entry that says the key was signed out; see that package's changelog. Moving a
-  session out of the old file reads the store once more.
+  The secure store then keeps an entry that names the copy that was signed out (its SHA-256); see that package's
+  changelog. Moving a session out of the old file reads the store once more.
 - Fixed: on the web, a sign-in whose session the browser's storage refuses (a full `sessionStorage` or
   `localStorage`, a storage the browser blocks) is kept in memory, as documented. Before, the sign-in failed with the
   browser's error: `FallbackStorage` caught only a Dart `Exception`, and what a browser throws is a JS object that is
