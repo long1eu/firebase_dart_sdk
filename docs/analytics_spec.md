@@ -208,8 +208,15 @@ GA4's pages report. The parity document records it as a difference.
   queue). Two stores ship: `AnalyticsStore.memory()` and `FileAnalyticsStore` in `io.dart`. On the web,
   a `localStorage` store behind a conditional import. Sizes are capped (default 1,000 events): when
   the cap is reached the oldest events go first.
-- A store that cannot be read starts empty with a new client id and logs a warning. It never throws
-  into `logEvent`.
+- A store whose state cannot be read is read once more. When that fails too the client stays off: it
+  collects, sends and saves nothing over the unread state, which may hold an opt-out, and reports
+  `StoreReadFailed`. It never throws into `logEvent`. `setAnalyticsCollectionEnabled`, `setConsent` and
+  `resetAnalyticsData` read again and carry on from the stored state when that works. When it does not,
+  `setAnalyticsCollectionEnabled` writes a new state with its value; `setConsent` with
+  `analyticsStorage`, and `resetAnalyticsData`, write a new state with collection off; any other
+  `setConsent` changes nothing. A queue that cannot be read while the state was read loses its events
+  for the run and does not turn collection off. (Decided 2026-12-25; before, any `setConsent` and a
+  reset turned collection back on over an empty state.)
 
 ## 9. The FlutterFire adapter
 

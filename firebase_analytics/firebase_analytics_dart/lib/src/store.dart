@@ -16,11 +16,16 @@
 /// event is still sent only under the client id it was logged under and with its own user's token.
 /// `FileAnalyticsStore` answers the same object for the same directory within an isolate.
 ///
-/// A store that fails does not throw into the client's methods, and it fails closed. When the state cannot
-/// be read (the store throws, or the text is not valid), it may hold an opt-out, so the client collects
-/// nothing and leaves the store as it is until `setAnalyticsCollectionEnabled`, `setConsent` or
-/// `resetAnalyticsData` is called. A failed write keeps the state in memory and is tried again with the next
-/// change. Both are reported to the client's `onWarning`.
+/// A store that fails does not throw into the client's methods, and it fails closed (decided 2026-12-25).
+/// When the state cannot be read (the store throws, or the text is not valid), the read is tried once more.
+/// When it fails again the state may hold an opt-out, so the client collects, sends and saves nothing, and
+/// leaves the store as it is. `setAnalyticsCollectionEnabled`, `setConsent` and `resetAnalyticsData` each
+/// read the state again and, when that works, carry on from the stored state. When it still fails, only a
+/// choice of the user about collection writes over it: `setAnalyticsCollectionEnabled` with its value, and
+/// `setConsent` with `analyticsStorage` or `resetAnalyticsData` with the collection switch off. Any other
+/// `setConsent` changes nothing. So `read` must throw, and not answer null, for a value that exists but
+/// cannot be read: null means there is none, a first run. A failed write keeps the state in memory and is
+/// tried again with the next change. Both are reported to the client's `onWarning`.
 abstract interface class AnalyticsStore {
   /// A store that keeps everything in memory.
   factory AnalyticsStore.memory() = _MemoryAnalyticsStore;
