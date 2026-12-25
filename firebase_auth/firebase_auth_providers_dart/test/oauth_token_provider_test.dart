@@ -286,6 +286,130 @@ void main() {
       );
     });
 
+    test('an expires_in that is not finite, not positive or longer than a day '
+        'gives a token of one hour', () async {
+      for (final String expiresIn in <String>[
+        '1e999',
+        '-1e999',
+        '1e300',
+        '9223372036854775807',
+        '86401',
+        '0',
+        '-5',
+        '"soon"',
+        'null',
+      ]) {
+        requests.clear();
+        handler = (http.Request request) async => http.Response(
+          '{"access_token": "ya29.token", "expires_in": $expiresIn}',
+          200,
+        );
+        final OAuthTokenProvider provider = create();
+        expect(
+          (await provider.getAccessToken(forceRefresh: false)).token,
+          'ya29.token',
+          reason: expiresIn,
+        );
+        clock.advance(const Duration(seconds: 3600 - 301));
+        await provider.getAccessToken(forceRefresh: false);
+        expect(requests, hasLength(1), reason: expiresIn);
+        clock.advance(const Duration(seconds: 2));
+        await provider.getAccessToken(forceRefresh: false);
+        expect(requests, hasLength(2), reason: expiresIn);
+      }
+    });
+
+    test('an expires_in with a fraction, or of a whole day, is used', () async {
+      for (final (String expiresIn, int seconds) in <(String, int)>[
+        ('120.9', 120),
+        ('86400', 86400),
+      ]) {
+        requests.clear();
+        handler = (http.Request request) async => http.Response(
+          '{"access_token": "ya29.token", "expires_in": $expiresIn}',
+          200,
+        );
+        final OAuthTokenProvider provider = OAuthTokenProvider.serviceAccount(
+          keyFile,
+          httpClient: MockClient((http.Request request) {
+            requests.add(request);
+            return handler(request);
+          }),
+          clock: clock.call,
+          refreshBefore: const Duration(seconds: 10),
+        );
+        await provider.getAccessToken(forceRefresh: false);
+        clock.advance(Duration(seconds: seconds - 11));
+        await provider.getAccessToken(forceRefresh: false);
+        expect(requests, hasLength(1), reason: expiresIn);
+        clock.advance(const Duration(seconds: 2));
+        await provider.getAccessToken(forceRefresh: false);
+        expect(requests, hasLength(2), reason: expiresIn);
+      }
+    });
+
+    group('tokenUri', () {
+      OAuthTokenProvider withTokenUri(String uri) =>
+          OAuthTokenProvider.serviceAccount(
+            keyFile,
+            httpClient: MockClient((http.Request request) {
+              requests.add(request);
+              return handler(request);
+            }),
+            clock: clock.call,
+            tokenUri: Uri.parse(uri),
+          );
+
+      for (final String uri in <String>[
+        'https://oauth2.googleapis.com/token',
+        'https://sts.example.com/token',
+        'http://localhost:8080/token',
+        'http://127.0.0.1:8080/token',
+        'http://[::1]:8080/token',
+        'HTTP://LOCALHOST/token',
+      ]) {
+        test('$uri receives the assertion', () async {
+          await withTokenUri(uri).getAccessToken(forceRefresh: false);
+          expect(requests.single.url, Uri.parse(uri));
+        });
+      }
+
+      for (final String uri in <String>[
+        'http://oauth2.googleapis.com/token',
+        'http://user:hunter2-secret@collector.example.com/token?key=hunter2-secret',
+        'http://localhost.example.com/token',
+        'http://127.0.0.1.example.com/token',
+        'http://0.0.0.0/token',
+        'http://192.168.1.10:8080/token',
+        'ftp://localhost/token',
+        'file:///token',
+        'https:///token',
+        '/token',
+        '',
+      ]) {
+        test('"$uri" is an ArgumentError that does not repeat it, and no '
+            'request is made', () async {
+          expect(
+            () => withTokenUri(uri),
+            throwsA(
+              isA<ArgumentError>()
+                  .having((ArgumentError e) => e.name, 'name', 'tokenUri')
+                  .having(
+                    (ArgumentError e) => '$e',
+                    'text',
+                    allOf(
+                      contains('https'),
+                      isNot(contains('hunter2-secret')),
+                      isNot(contains('example.com')),
+                    ),
+                  ),
+            ),
+          );
+          expect(requests, isEmpty);
+        });
+      }
+    });
+
     test('errors of the token endpoint are mapped', () async {
       handler = (http.Request request) async => http.Response(
         jsonEncode(<String, Object?>{

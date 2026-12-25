@@ -1,5 +1,13 @@
 ## Unreleased
 
+- Security: `OAuthTokenProvider.serviceAccount(tokenUri:)` accepts only an `https` URL, or an `http` URL of a
+  loopback host (`localhost`, `127.0.0.1`, `[::1]`), and throws an `ArgumentError` for anything else, without
+  repeating the URL. The signed assertion is sent to that URL and its audience is always Google's token endpoint,
+  so an `http` URL showed it to the network and whoever read it could exchange it for an access token of the
+  service account. A test that passed an `http` URL of another host must use `https` or a loopback address.
+- `OAuthTokenProvider.serviceAccount`: an `expires_in` that is not finite (`1e999`), not positive or longer than 24
+  hours gives a token of one hour, as a missing one does. A non-finite one failed the token request with an
+  `UnsupportedError`.
 - Security: `FileAuthStorage` deletes the staging directories that a killed process left next to the session file.
   A process killed during a write left `.<name>.<pid>_<random>.d/<name>` with the session in it (owner-only, like
   the file), and nothing removed it, not even a sign-out. Every write and sign-out now deletes those of its own
