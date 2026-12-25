@@ -31,8 +31,9 @@ final class ErrorReportingState {
   /// The state of a reporter that never ran.
   static final ErrorReportingState empty = ErrorReportingState();
 
-  /// Decodes the JSON of [toJson]. Events that cannot be decoded are skipped; anything that is not a state
-  /// throws a [FormatException].
+  /// Decodes the JSON of [toJson]. Events that cannot be decoded are skipped, and a user that is not text is
+  /// left out; anything that is not a state throws a [FormatException], and so does a `collectionEnabled`
+  /// that is not a boolean: it may have been an opt-out, and the reporter stays off when a load throws.
   factory ErrorReportingState.fromJson(Object? json) {
     if (json is! Map<String, Object?>) {
       throw const FormatException('Not an error reporting state.');
@@ -40,6 +41,9 @@ final class ErrorReportingState {
     final Object? queue = json['queue'];
     final Object? enabled = json['collectionEnabled'];
     final Object? user = json['user'];
+    if (enabled != null && enabled is! bool) {
+      throw const FormatException('The collection switch is not a boolean.');
+    }
     final List<ErrorEvent> events = <ErrorEvent>[];
     final List<String?> authUids = <String?>[];
     if (queue is List) {
@@ -52,7 +56,7 @@ final class ErrorReportingState {
     }
     return ErrorReportingState._labelled(
       user: user is String ? user : null,
-      collectionEnabled: enabled is bool ? enabled : null,
+      collectionEnabled: enabled as bool?,
       queue: events,
       authUids: authUids,
     );
@@ -156,8 +160,13 @@ abstract interface class ErrorReportingStore {
     String key = 'firebase_error_reporting',
   }) => local_storage.LocalStorageStore(key);
 
-  /// Loads the saved state; [ErrorReportingState.empty] when nothing was saved. May throw; the reporter then
-  /// starts empty.
+  /// Loads the saved state; [ErrorReportingState.empty] only when nothing was saved, a first run.
+  ///
+  /// Throws when a saved state exists and cannot be read or is not valid: it may hold an opt-out. The
+  /// reporter then loads once more and, when that fails too, records, sends and saves nothing until
+  /// `ErrorReporter.setCollectionEnabled` is called (decided 2026-12-25; before, it started empty with the
+  /// default and its next save wrote over the saved state). A store of your own must not answer
+  /// [ErrorReportingState.empty] for a state it could not read.
   Future<ErrorReportingState> load();
 
   /// Saves [state] in place of the saved one.

@@ -8,8 +8,11 @@ import '../store.dart';
 ///
 /// Each save writes a temporary file of its own next to it and renames it over the old one, so a crash during a
 /// write leaves the previous state. A state larger than [maxFileBytes] is saved without its oldest events, so
-/// the store never writes a file it would refuse to read; a file larger than that is not read (the reporter
-/// then starts empty).
+/// the store never writes a file it would refuse to read; a file larger than that is not read.
+///
+/// A file that is not there is a first run. One that is there and cannot be opened, read or decoded makes
+/// [load] throw: the reporter then stays off until `ErrorReporter.setCollectionEnabled` is called, since the
+/// file may hold an opt-out.
 ///
 /// One reporter per file: two processes on one file overwrite each other's queue.
 final class FileErrorReportingStore implements ErrorReportingStore {
@@ -36,10 +39,14 @@ final class FileErrorReportingStore implements ErrorReportingStore {
   @override
   Future<ErrorReportingState> load() async {
     final File file = _file;
-    if (!file.existsSync()) {
+    final RandomAccessFile handle;
+    try {
+      handle = await file.open();
+    } on PathNotFoundException {
+      // Not `existsSync`, which also answers false for a file that is there and cannot be reached (a
+      // directory without permission): only a path the system says does not exist is a first run.
       return ErrorReportingState.empty;
     }
-    final RandomAccessFile handle = await file.open();
     try {
       final int length = await handle.length();
       if (length > maxFileBytes) {

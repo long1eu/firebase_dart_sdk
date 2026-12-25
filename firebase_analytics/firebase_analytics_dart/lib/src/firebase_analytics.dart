@@ -280,16 +280,39 @@ class FirebaseAnalytics {
   static const Duration _maxRetry = Duration(minutes: 5);
   static const Duration _queueSaveDelay = Duration(seconds: 1);
 
+  /// How many changes of the user properties, and how many of the default parameters, made while the stored
+  /// state is unread are kept one by one for a later read. Past that they are kept as one: the values of
+  /// this run then replace the stored ones, so that nothing the app removed comes back.
+  static const int _maxUnreadChanges = 256;
+
   /// Events older than this are dropped rather than sent: the documented limit, less a margin for clocks.
   static final Duration _sendableAge =
       ProtocolLimits.maxEventAge - const Duration(minutes: 10);
 
   late AnalyticsState _state;
 
-  /// Set when the stored state could not be read: until the user decides again (the collection switch,
-  /// consent or a reset), nothing is collected and the stored state is not overwritten, since it may hold an
-  /// opt-out.
+  /// Set when the stored state could not be read: nothing is collected and the stored state is not
+  /// overwritten, since it may hold an opt-out, until a later read works ([_readAgain]) or the app makes an
+  /// explicit choice ([_decideUnread]). Also set for a client that does not own the stored queue.
   bool _stateUnreadable = false;
+
+  /// Whether [_stateUnreadable] is set because the read failed (and not because another client owns the
+  /// store): only then is the state read again, or written over by an explicit choice.
+  bool _stateReadFailed = false;
+
+  /// What the app changed while the state was unread: applied to the stored state when a later read works,
+  /// so that neither side is lost. The consents and the user id are kept as their last values, whatever
+  /// the number of calls: a denial is never dropped to make room.
+  ConsentState? _unreadConsent;
+  bool _unreadUserIdSet = false;
+  String? _unreadUserId;
+
+  /// The changes of the user properties and of the default parameters made while the state was unread,
+  /// each in order, at most [_maxUnreadChanges] ([_change]).
+  final List<void Function(AnalyticsState)> _unreadProperties =
+      <void Function(AnalyticsState)>[];
+  final List<void Function(AnalyticsState)> _unreadDefaults =
+      <void Function(AnalyticsState)>[];
   final List<QueuedEvent> _queue = <QueuedEvent>[];
   Future<void>? _loading;
   Future<void> _tail = Future<void>.value();
@@ -536,13 +559,15 @@ class FirebaseAnalytics {
         if (entry.value == null) entry.key,
     ];
     return _locked(() async {
-      final Map<String, Object> next = clear
-          ? <String, Object>{}
-          : <String, Object>{..._state.defaultParameters};
-      removed.forEach(next.remove);
-      next.addAll(checked);
-      checkParameterCount(next.length);
-      _state.defaultParameters = next;
+      _change(_unreadDefaults, (AnalyticsState state) {
+        final Map<String, Object> next = clear
+            ? <String, Object>{}
+            : <String, Object>{...state.defaultParameters};
+        removed.forEach(next.remove);
+        next.addAll(checked);
+        checkParameterCount(next.length);
+        state.defaultParameters = next;
+      }, _keepDefaults);
       await _saveState();
     });
   }
@@ -558,6 +583,10 @@ class FirebaseAnalytics {
     checkUserId(id);
     return _locked(() async {
       _state.userId = id;
+      if (_keepsUnreadChanges) {
+        _unreadUserIdSet = true;
+        _unreadUserId = id;
+      }
       await _saveState();
     });
   }
@@ -573,19 +602,21 @@ class FirebaseAnalytics {
   }) async {
     checkUserProperty(name, value);
     return _locked(() async {
-      if (value == null) {
-        _state.userProperties.remove(name);
-      } else {
-        if (!_state.userProperties.containsKey(name) &&
-            _state.userProperties.length >= AnalyticsLimits.maxUserProperties) {
+      _change(_unreadProperties, (AnalyticsState state) {
+        if (value == null) {
+          state.userProperties.remove(name);
+          return;
+        }
+        if (!state.userProperties.containsKey(name) &&
+            state.userProperties.length >= AnalyticsLimits.maxUserProperties) {
           throw analyticsException(
             AnalyticsErrorCode.tooManyUserProperties,
             'A user has at most ${AnalyticsLimits.maxUserProperties} properties; remove one before adding '
             '"$name".',
           );
         }
-        _state.userProperties[name] = value;
-      }
+        state.userProperties[name] = value;
+      }, _keepProperties);
       await _saveState();
     });
   }
@@ -607,27 +638,29 @@ class FirebaseAnalytics {
     final Map<String, String?> copy = Map<String, String?>.of(properties);
     copy.forEach(checkExperimentProperty);
     return _locked(() async {
-      final Map<String, String> next = Map<String, String>.of(
-        _state.userProperties,
-      );
-      copy.forEach((String name, String? value) {
-        if (value == null) {
-          next.remove(name);
-        } else {
-          next[name] = value;
-        }
-      });
-      if (next.length > AnalyticsLimits.maxUserProperties &&
-          next.length > _state.userProperties.length) {
-        throw analyticsException(
-          AnalyticsErrorCode.tooManyUserProperties,
-          'A user has at most ${AnalyticsLimits.maxUserProperties} properties; these experiment properties '
-          'would make ${next.length}.',
+      _change(_unreadProperties, (AnalyticsState state) {
+        final Map<String, String> next = Map<String, String>.of(
+          state.userProperties,
         );
-      }
-      _state.userProperties
-        ..clear()
-        ..addAll(next);
+        copy.forEach((String name, String? value) {
+          if (value == null) {
+            next.remove(name);
+          } else {
+            next[name] = value;
+          }
+        });
+        if (next.length > AnalyticsLimits.maxUserProperties &&
+            next.length > state.userProperties.length) {
+          throw analyticsException(
+            AnalyticsErrorCode.tooManyUserProperties,
+            'A user has at most ${AnalyticsLimits.maxUserProperties} properties; these experiment '
+            'properties would make ${next.length}.',
+          );
+        }
+        state.userProperties
+          ..clear()
+          ..addAll(next);
+      }, _keepProperties);
       await _saveState();
     });
   }
@@ -653,6 +686,13 @@ class FirebaseAnalytics {
   /// - [adStorage]: the Measurement Protocol has no field for it, so over [AnalyticsTransport.relay] and
   ///   [AnalyticsTransport.direct] it is kept and changes nothing. Over [AnalyticsTransport.gtag] it goes in
   ///   `gcs` and `gcd`. The client collects no advertising identifier either way.
+  ///
+  /// While the stored state could not be read ([StoreReadFailed]), this reads it again first and, when that
+  /// works, changes the stored consent. When it still fails, only a call with [analyticsStorage] is the
+  /// user's choice about collection: it writes a new state over the unread one, with the collection switch
+  /// **off** (the unread switch may have been off), so `setAnalyticsCollectionEnabled(true)` is needed
+  /// before anything is collected. A call without [analyticsStorage] then changes nothing in the store and
+  /// collects nothing; its consents are kept for this run.
   Future<void> setConsent({
     ConsentStatus? adUserData,
     ConsentStatus? adPersonalization,
@@ -660,14 +700,24 @@ class FirebaseAnalytics {
     ConsentStatus? adStorage,
   }) {
     return _locked(() async {
-      _stateUnreadable = false;
-      _state.consent = _state.consent.copyWith(
+      final bool decided =
+          !await _readAgain() &&
+          analyticsStorage != null &&
+          _decideUnread(collectionEnabled: false);
+      final ConsentState given = ConsentState(
         adUserData: adUserData,
         adPersonalization: adPersonalization,
         analyticsStorage: analyticsStorage,
         adStorage: adStorage,
       );
-      if (_state.consent.analyticsStorage == ConsentStatus.denied) {
+      _state.consent = _withConsent(_state.consent, given);
+      if (_keepsUnreadChanges) {
+        _unreadConsent = _withConsent(
+          _unreadConsent ?? const ConsentState(),
+          given,
+        );
+      }
+      if (decided || _state.consent.analyticsStorage == ConsentStatus.denied) {
         _dropQueue();
         await _saveQueueNow();
       }
@@ -681,13 +731,19 @@ class FirebaseAnalytics {
 
   /// Turns collection on or off, kept in the store. Turning it off drops the queued events and stops
   /// sending; events logged while it is off are dropped.
+  ///
+  /// This is the user's choice about collection. While the stored state could not be read
+  /// ([StoreReadFailed]), it reads it again first and, when that still fails, writes a new state over the
+  /// unread one: the stored client id, user id, user properties, default parameters and consents are then
+  /// gone, also a stored denial of analytics storage.
   // Published API; batch B/C.
   // ignore: avoid_positional_boolean_parameters
   Future<void> setAnalyticsCollectionEnabled(bool enabled) {
     return _locked(() async {
-      _stateUnreadable = false;
+      final bool decided =
+          !await _readAgain() && _decideUnread(collectionEnabled: enabled);
       _state.collectionEnabled = enabled;
-      if (!enabled) {
+      if (decided || !enabled) {
         _dropQueue();
         await _saveQueueNow();
       }
@@ -698,6 +754,12 @@ class FirebaseAnalytics {
   /// Starts over as a new installation: a new client id, no user id, no user properties, no session and no
   /// queued events. Default parameters, consent and the collection switch stay.
   ///
+  /// A reset is not a choice about collection. While the stored state could not be read
+  /// ([StoreReadFailed]), it reads it again first and, when that works, resets the stored state and keeps
+  /// its switch and consent. When it still fails, it writes a new state over the unread one with collection
+  /// **off**, since the unread switch may have been off: the old client id and user id do not come back,
+  /// and nothing is collected until `setAnalyticsCollectionEnabled(true)`.
+  ///
   /// Limit: the reset holds only while this client is the one user of its store. The queue is dropped and
   /// the new id written to the store, where another isolate or another process on the same directory, or
   /// another store object on the same storage, can undo it: when that one writes its own state afterwards,
@@ -705,6 +767,9 @@ class FirebaseAnalytics {
   /// was logged under. See [AnalyticsStore].
   Future<void> resetAnalyticsData() {
     return _locked(() async {
+      if (!await _readAgain()) {
+        _decideUnread(collectionEnabled: false);
+      }
       _state
         ..clientId = ClientIdentity.generate(_random, _clock())
         ..userId = null
@@ -713,7 +778,6 @@ class FirebaseAnalytics {
         ..lastEventMicros = null
         ..sessionCount = 0
         ..engagement = null;
-      _stateUnreadable = false;
       // The queue first: after a crash between the two writes, the old user's events must not go out
       // under the new client id.
       _dropQueue();
@@ -723,9 +787,11 @@ class FirebaseAnalytics {
   }
 
   /// The client id of this installation, made on first use and kept in the store; null while analytics
-  /// storage is denied.
+  /// storage is denied, and while the stored state could not be read ([StoreReadFailed]): the stored id is
+  /// not known then, and analytics storage may be denied in it.
   Future<String?> get appInstanceId => _locked(() async {
-    if (_state.consent.analyticsStorage == ConsentStatus.denied) {
+    if (_stateUnreadable ||
+        _state.consent.analyticsStorage == ConsentStatus.denied) {
       return null;
     }
     return _clientId();
@@ -1058,21 +1124,155 @@ class FirebaseAnalytics {
     // Before the first read: from here on the client before writes nothing more, and what it is writing lands
     // before this one reads.
     await _stored.settled;
-    final DateTime now = _clock();
-    AnalyticsState? state;
-    Type? readError;
-    try {
-      state = AnalyticsState.decode(await store.read(_stateKey), _warn, now);
-    } on Object catch (error) {
-      readError = error.runtimeType;
-    }
-    if (state == null) {
-      _stateUnreadable = true;
+    // Twice: a read that fails once (a file another program holds for a moment) does not cost the run.
+    if (!await _readState(attempts: 2)) {
       _state = AnalyticsState();
-      _warn(StoreReadFailed(item: StoredItem.state, errorType: readError));
-    } else {
-      _state = state;
     }
+    await _loadQueue();
+  }
+
+  /// Reads the stored state into [_state], at most [attempts] times; false when it cannot be read, which
+  /// [_stateUnreadable] and [_stateReadFailed] then say, and a [StoreReadFailed] reports. [_state] is then
+  /// left as it is.
+  Future<bool> _readState({required int attempts}) async {
+    final DateTime now = _clock();
+    Type? readError;
+    for (int attempt = 0; attempt < attempts; attempt++) {
+      readError = null;
+      AnalyticsState? state;
+      try {
+        state = AnalyticsState.decode(await store.read(_stateKey), _warn, now);
+      } on Object catch (error) {
+        readError = error.runtimeType;
+      }
+      if (state != null) {
+        _state = state;
+        _stateUnreadable = false;
+        _stateReadFailed = false;
+        return true;
+      }
+    }
+    _stateUnreadable = true;
+    _stateReadFailed = true;
+    _warn(StoreReadFailed(item: StoredItem.state, errorType: readError));
+    return false;
+  }
+
+  /// Whether the stored state is known. When the load could not read it, reads it once more: when that
+  /// works, what the app changed meanwhile is applied to it and the stored queue is read under it.
+  Future<bool> _readAgain() async {
+    if (!_stateUnreadable) {
+      return true;
+    }
+    if (!_stateReadFailed || !await _readState(attempts: 1)) {
+      return false;
+    }
+    if (_unreadConsent case final ConsentState consent?) {
+      _state.consent = _withConsent(_state.consent, consent);
+    }
+    if (_unreadUserIdSet) {
+      _state.userId = _unreadUserId;
+    }
+    // The three touch different parts of the state: only the order within each list matters.
+    for (final void Function(AnalyticsState) change
+        in _unreadProperties.followedBy(_unreadDefaults)) {
+      try {
+        change(_state);
+      } on FirebaseAnalyticsException {
+        // A limit the stored state leaves no room for; the stored values stay.
+      }
+    }
+    _forgetUnreadChanges();
+    // Nothing was queued while the state was unread; what the load read was read against no client id.
+    _queue.clear();
+    await _loadQueue();
+    return true;
+  }
+
+  /// The app made a choice that may be written over a state that still cannot be read: from here on the
+  /// state in memory is the state, with the collection switch at [collectionEnabled]. Does nothing when
+  /// the state is known, or unread because another client owns the store.
+  ///
+  /// True when it did: the caller then drops the queue, since the stored events belong to a client id
+  /// nobody can read.
+  bool _decideUnread({required bool collectionEnabled}) {
+    if (!_stateUnreadable || !_stateReadFailed) {
+      return false;
+    }
+    _stateUnreadable = false;
+    _stateReadFailed = false;
+    _forgetUnreadChanges();
+    _state.collectionEnabled = collectionEnabled;
+    return true;
+  }
+
+  /// Whether what the app changes now is also kept for the state a later read may find ([_readAgain]).
+  bool get _keepsUnreadChanges => _stateUnreadable && _stateReadFailed;
+
+  void _forgetUnreadChanges() {
+    _unreadConsent = null;
+    _unreadUserIdSet = false;
+    _unreadUserId = null;
+    _unreadProperties.clear();
+    _unreadDefaults.clear();
+  }
+
+  /// [consent] with the consents of [given] that are set.
+  static ConsentState _withConsent(ConsentState consent, ConsentState given) =>
+      consent.copyWith(
+        adUserData: given.adUserData,
+        adPersonalization: given.adPersonalization,
+        analyticsStorage: given.analyticsStorage,
+        adStorage: given.adStorage,
+      );
+
+  /// Applies [change] to the state. While the stored state is unread, [change] is also kept in [kept]
+  /// (the list of the part of the state it changes), for the state a later read may find ([_readAgain]).
+  ///
+  /// A list is never cut from its start: that would bring back a stored value the app removed. Once it
+  /// is full, its changes become the one [whole] makes, which puts the values of this run in place of the
+  /// stored ones; later changes follow it.
+  void _change(
+    List<void Function(AnalyticsState)> kept,
+    void Function(AnalyticsState) change,
+    void Function(AnalyticsState) Function() whole,
+  ) {
+    change(_state);
+    if (!_keepsUnreadChanges) {
+      return;
+    }
+    if (kept.length < _maxUnreadChanges) {
+      kept.add(change);
+      return;
+    }
+    final void Function(AnalyticsState) all = whole();
+    kept
+      ..clear()
+      ..add(all);
+  }
+
+  /// A change that puts the user properties as they are now in place of those of a state.
+  void Function(AnalyticsState) _keepProperties() {
+    final Map<String, String> mine = Map<String, String>.of(
+      _state.userProperties,
+    );
+    return (AnalyticsState state) => state.userProperties
+      ..clear()
+      ..addAll(mine);
+  }
+
+  /// A change that puts the default parameters as they are now in place of those of a state.
+  void Function(AnalyticsState) _keepDefaults() {
+    final Map<String, Object> mine = Map<String, Object>.of(
+      _state.defaultParameters,
+    );
+    return (AnalyticsState state) =>
+        state.defaultParameters = Map<String, Object>.of(mine);
+  }
+
+  /// The second part of a load: the stored queue, read under the client id of [_state].
+  Future<void> _loadQueue() async {
+    final DateTime now = _clock();
     if (_stored.dropped.isNotEmpty) {
       // A drop that could not be written: its events are not read, and the next save removes them.
       _dropStored = true;

@@ -95,7 +95,7 @@ void main() {
       );
     });
 
-    test('a corrupt file throws, so the reporter starts empty', () async {
+    test('a corrupt file throws, so the reporter stays off', () async {
       File(
         '${directory.path}/firebase_error_reporting.json',
       ).writeAsStringSync('{not json');

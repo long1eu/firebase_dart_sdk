@@ -113,8 +113,13 @@ FirebaseAnalytics withFiles(FirebaseApp app) {
 
 The files hold the client id, the user id and unsent events, so keep them where the user's other application data
 lives. `io.dart` needs `dart:io`; **on the web** there is no file store, so the web uses memory (or an
-`AnalyticsStore` of your own, which is an interface of `read` and `write`). A state that cannot be read may hold
-an opt-out, so the client then collects nothing until the collection switch, consent or a reset is set again.
+`AnalyticsStore` of your own, which is an interface of `read` and `write`). A state that cannot be read, also at a
+second try, may hold an opt-out, so the client then collects, sends and saves nothing (`StoreReadFailed`). It stays
+off until a later read works (`setAnalyticsCollectionEnabled`, `setConsent` and `resetAnalyticsData` each try one)
+or `setAnalyticsCollectionEnabled` sets the user's choice again. When the read still fails, `setConsent` with
+`analyticsStorage` and `resetAnalyticsData` start a new state with collection off, and any other `setConsent`
+changes nothing: neither is the user turning collection on (decided 2026-12-25). A store of your own must throw
+from `read`, not answer null, for a value that exists but cannot be read.
 
 **One process and one isolate per store directory.** `FileAnalyticsStore` answers the same object for the same
 directory, so two clients on it in one isolate know of each other (below). Two isolates or two processes on one

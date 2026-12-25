@@ -95,7 +95,9 @@ final class ErrorReporterOptions {
 
 /// What an `ErrorReporter` tells its `onDiagnostic` callback.
 enum ReporterDiagnosticKind {
-  /// The saved state could not be read; the reporter started empty.
+  /// The saved state could not be read, also at a second try, or its collection switch is not a boolean. It
+  /// may hold an opt-out: nothing is recorded, sent or saved until `ErrorReporter.setCollectionEnabled` is
+  /// called. Reported once.
   stateNotRead,
 
   /// The state could not be saved.

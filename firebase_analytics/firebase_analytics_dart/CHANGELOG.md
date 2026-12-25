@@ -1,3 +1,29 @@
+## Unreleased
+
+- **A stored state that cannot be read keeps the client off** (decided 2026-12-25). The read is tried once more at
+  the start. When it fails again, nothing is collected, sent or saved over the unread state, which may hold an
+  opt-out, until a later read works or the app sets the user's choice again:
+  - `setAnalyticsCollectionEnabled` is that choice. It reads the state again and, when that still fails, writes a new
+    state with its value.
+  - `setConsent` and `resetAnalyticsData` read the state again and carry on from the stored state when that works.
+    Before, either of them, with any argument, turned collection back on over an empty state, sent events and wrote
+    over a stored opt-out.
+  - When the read still fails, `setConsent` with `analyticsStorage` and `resetAnalyticsData` write a new state with
+    the collection switch **off** (the unread switch may have been off; the reset is kept, so the old client id and
+    user id do not come back), and `setAnalyticsCollectionEnabled(true)` is needed before anything is collected.
+    Any other `setConsent` changes nothing in the store.
+  - What the app sets while the state is unread (user id, user properties, default parameters, consents) is applied
+    to the stored state when a later read works.
+    The consents and the user id are kept as their last values, whatever the number of calls in between. The
+    changes of the user properties, and those of the default parameters, are applied in order; after more than 256
+    of either while unread, the values of this run replace the stored ones, so nothing the app removed comes back.
+  - `appInstanceId` is null while the state is unread, instead of a new id that was never stored: the stored id is
+    not known, and analytics storage may be denied in the unread state.
+  - `StoreReadFailed` for the state is reported for each read that fails, and its message names the way back. A queue
+    that cannot be read while the state was read does not turn collection off, as before.
+  - An `AnalyticsStore` of your own must throw from `read`, not answer null, for a value that exists but cannot be
+    read: null is a first run, which collects.
+
 ## 0.2.0
 
 - `setUserId` takes the id as a named argument, `setUserId(id: ...)`; `setUserId()` clears it (matching FlutterFire).

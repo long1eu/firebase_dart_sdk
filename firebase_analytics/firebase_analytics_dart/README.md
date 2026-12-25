@@ -62,8 +62,11 @@ Future<void> main() async {
   and `userLocation` to report a location.
 - **State** (client id, user id, user properties, default parameters, consent, the collection switch and
   unsent events) lives in an `AnalyticsStore`: memory by default, or `FileAnalyticsStore` from
-  `package:firebase_analytics_dart/io.dart`. A state that cannot be read may hold an opt-out, so the client
-  then collects nothing until the collection switch, consent or a reset is set again.
+  `package:firebase_analytics_dart/io.dart`. A state that cannot be read, also at a second try, may hold an opt-out,
+  so the client then collects, sends and saves nothing until a later read works or
+  `setAnalyticsCollectionEnabled` sets the choice again. `setConsent` with `analyticsStorage` and
+  `resetAnalyticsData` then start a new state with collection off; any other `setConsent` changes nothing
+  (decided 2026-12-25).
 - **One client at a time** for an app, a measurement id and a store. A second one throws `client-in-use`
   until the first is closed: keep one client and `close()` it, do not make one per call. **One process and one
   isolate per store directory**: two that share one (two runs of a command-line tool at once) are not kept

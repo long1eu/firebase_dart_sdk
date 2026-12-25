@@ -55,9 +55,13 @@ enum StoredStateField {
   session,
 }
 
-/// The store could not be read. For [StoredItem.state], that may hide an opt-out, so nothing is collected
-/// and the store is left as it is until `setAnalyticsCollectionEnabled`, `setConsent` or `resetAnalyticsData`
-/// is called. For [StoredItem.queue], its events are not sent in this run.
+/// The store could not be read. For [StoredItem.state], after a second try at the start, that may hide an
+/// opt-out: nothing is collected, sent or saved, and the store is left as it is, until a later read works
+/// (`setAnalyticsCollectionEnabled`, `setConsent` and `resetAnalyticsData` each try one) or the app sets the
+/// user's choice again with `setAnalyticsCollectionEnabled`. `setConsent` with `analyticsStorage` and
+/// `resetAnalyticsData` then write a new state with collection off; any other `setConsent` changes nothing.
+/// Reported again for each read that fails. For [StoredItem.queue], its events are not sent in this run;
+/// collection goes on, since the state, which holds the switch and the consent, was read.
 final class StoreReadFailed extends AnalyticsWarning {
   /// The read of [item] failed with an error of [errorType]; null when it returned text that cannot be used.
   const StoreReadFailed({required this.item, this.errorType});
@@ -72,9 +76,9 @@ final class StoreReadFailed extends AnalyticsWarning {
   @override
   String get message => switch (item) {
     StoredItem.state =>
-      'the stored state could not be read${_of(errorType)}, so it may hold an opt-out. Nothing is collected '
-          'and the store is left as it is until setAnalyticsCollectionEnabled, setConsent or '
-          'resetAnalyticsData is called.',
+      'the stored state could not be read${_of(errorType)}, so it may hold an opt-out. Nothing is collected, '
+          'sent or saved until a later read works or setAnalyticsCollectionEnabled sets the choice again; '
+          'setConsent with analyticsStorage and resetAnalyticsData start a new state with collection off.',
     StoredItem.queue =>
       'the stored queue could not be read${_of(errorType)}; its events are not sent in this run.',
   };

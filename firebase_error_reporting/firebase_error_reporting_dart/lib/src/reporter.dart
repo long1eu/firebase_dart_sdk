@@ -200,6 +200,20 @@ class ErrorReporter {
   int _attempt = 0;
   bool _loaded = false;
 
+  /// Set when the saved state could not be read, also at a second try: it may hold an opt-out, so nothing
+  /// is recorded, sent or saved over it until [setCollectionEnabled] is called.
+  bool _unread = false;
+
+  /// Whether [setUser] was called while the state was unread: that user then wins over the saved one.
+  bool _userSetUnread = false;
+
+  /// The last [setCollectionEnabled] given while the state was unread, kept at the call, before any wait:
+  /// the calls share one read ([_rereading]), and the last of them wins whatever the store answers first.
+  bool? _choiceUnread;
+
+  /// The read a [setCollectionEnabled] started for an unread state; null when none runs.
+  Future<void>? _rereading;
+
   /// No send before this time (the backoff after a failure), except by [flush].
   DateTime? _notBefore;
 
@@ -217,8 +231,11 @@ class ErrorReporter {
   /// Whether events are recorded and sent: the last [setCollectionEnabled], or
   /// [ErrorReporterOptions.collectionEnabledByDefault]. Read it after [ready]: before the store is read, it is the
   /// default.
+  ///
+  /// False while the saved state could not be read ([ReporterDiagnosticKind.stateNotRead]), whatever the
+  /// default: the state may hold an opt-out. [setCollectionEnabled] ends that.
   bool get isCollectionEnabled =>
-      _enabledSetting ?? options.collectionEnabledByDefault;
+      !_unread && (_enabledSetting ?? options.collectionEnabledByDefault);
 
   /// The number of events waiting to be sent.
   int get pendingCount => _queue.length;
@@ -230,18 +247,25 @@ class ErrorReporter {
     ErrorReportingState state;
     try {
       state = await _store.load();
-    } on Object catch (error) {
-      _log(
-        ReporterDiagnosticKind.stateNotRead,
-        'The saved state could not be read (${error.runtimeType}); starting empty.',
-      );
-      state = ErrorReportingState.empty;
+    } on Object {
+      // Once more: a file another program holds for a moment does not cost the run.
+      try {
+        state = await _store.load();
+      } on Object catch (error) {
+        // It may hold an opt-out (decided 2026-12-25): off, and nothing is saved over it.
+        _unread = true;
+        _loaded = true;
+        _log(
+          ReporterDiagnosticKind.stateNotRead,
+          'The saved state could not be read (${error.runtimeType}), so it may hold an opt-out. Nothing is '
+          'recorded, sent or saved until setCollectionEnabled is called.',
+        );
+        return;
+      }
     }
     _user = state.user;
     _enabledSetting = state.collectionEnabled;
-    for (int index = 0; index < state.queue.length; index++) {
-      _queue.add(_Queued(state.queue[index], authUidAt(state, index)));
-    }
+    _restoreQueue(state);
     _loaded = true;
     if (!isCollectionEnabled && _queue.isNotEmpty) {
       // Collection was turned off with events still saved: remove them from the store too.
@@ -251,6 +275,14 @@ class ErrorReporter {
     _trimQueue();
     if (_queue.isNotEmpty) {
       _schedule(Duration.zero);
+    }
+  }
+
+  /// Queues the events of [state], each with the user it was recorded for: without that user, the relay
+  /// transport could not tell whose ID token may go with it.
+  void _restoreQueue(ErrorReportingState state) {
+    for (int index = 0; index < state.queue.length; index++) {
+      _queue.add(_Queued(state.queue[index], authUidAt(state, index)));
     }
   }
 
@@ -337,16 +369,75 @@ class ErrorReporter {
   /// The console shows it to everyone with access to the project. Send an opaque id, not an e-mail address.
   Future<void> setUser(String? user) async {
     await _ready;
+    if (_rereading case final Future<void> rereading?) {
+      // A choice is being applied: the user is set, and saved, after it.
+      await rereading;
+    }
+    _userSetUnread = _unread;
     _user = user == null ? null : _cut(user, _maxUserLength);
     await _save();
   }
 
   /// Turns recording and sending on or off. Off drops the queue. Saved in the store, and it outlasts
   /// `collectionEnabledByDefault`.
+  ///
+  /// It is also the way back when the saved state could not be read
+  /// ([ReporterDiagnosticKind.stateNotRead]): the reporter is off until this is called. The state is read
+  /// once more; when that still fails, the new state is saved over the unread one, whose queue is lost.
+  /// Calls made while that read runs share it, and the last of them is the one applied. A reporter closed
+  /// before the read answers is not turned on and saves no queue; turning it off is still saved.
   // Published API; batch B/C.
   // ignore: avoid_positional_boolean_parameters
   Future<void> setCollectionEnabled(bool enabled) async {
     await _ready;
+    if (_unread) {
+      if (_closed && enabled) {
+        // Nothing to turn on, and its state must not go over what a newer reporter saved.
+        return;
+      }
+      // Here, before the wait: the calls are applied in the order they were made.
+      _choiceUnread = enabled;
+      await (_rereading ??= _readAgain());
+      return;
+    }
+    await _setEnabled(enabled);
+  }
+
+  /// Reads the unread state once more for the choice of [_choiceUnread], and applies the choice that is the
+  /// last when the store answers. Never throws.
+  Future<void> _readAgain() async {
+    try {
+      ErrorReportingState? saved;
+      try {
+        saved = await Future<ErrorReportingState>.sync(_store.load);
+      } on Object {
+        // Still not: the choice is written over it.
+      }
+      final bool enabled = _choiceUnread ?? false;
+      _choiceUnread = null;
+      if (_closed && enabled) {
+        // Closed meanwhile: a newer reporter may have saved an opt-out on this store. It stays unread, so
+        // nothing of it is saved.
+        return;
+      }
+      _unread = false;
+      if (saved != null) {
+        // Its user and its queue are kept; the switch is the one given.
+        if (!_userSetUnread) {
+          _user = saved.user;
+        }
+        if (enabled) {
+          _restoreQueue(saved);
+          _trimQueue();
+        }
+      }
+      await _setEnabled(enabled);
+    } finally {
+      _rereading = null;
+    }
+  }
+
+  Future<void> _setEnabled(bool enabled) async {
     _enabledSetting = enabled;
     if (!enabled) {
       _queue.clear();
@@ -362,6 +453,10 @@ class ErrorReporter {
   /// Sends the queue now and completes when it is empty or a send failed. Never throws.
   Future<void> flush() async {
     await _ready;
+    if (_rereading case final Future<void> rereading?) {
+      // A setCollectionEnabled made before this call is applied first, as with a state that was read.
+      await rereading;
+    }
     _timer?.cancel();
     _timer = null;
     await _pump(ignoreBackoff: true);
@@ -430,6 +525,10 @@ class ErrorReporter {
           ? (substituteStack ? StackTrace.current : null)
           : stack;
       await _ready;
+      if (_unread && (_choiceUnread ?? false)) {
+        // Turned on by a call before this one; the state is being read for it.
+        await _rereading;
+      }
       if (!isCollectionEnabled) {
         return;
       }
@@ -672,9 +771,10 @@ class ErrorReporter {
   Duration _backoff(int attempt) => backoffFor(attempt, _random.nextDouble());
 
   /// Saves the state: one save at a time, each writing the state as it is when it starts, so saves asked for
-  /// while one runs become one. Nothing is saved before the store was read.
+  /// while one runs become one. Nothing is saved before the store was read, nor over a state that could not
+  /// be read.
   Future<void> _save() {
-    if (!_loaded) {
+    if (!_loaded || _unread) {
       return Future<void>.value();
     }
     _saveWanted = true;
