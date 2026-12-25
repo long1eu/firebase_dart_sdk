@@ -19,12 +19,20 @@
 - Fix: the listener is closed on every way out, also after the timeout. With a fixed `port` the
   sign-in after a timed-out one failed with "address already in use".
 - Security: without an `exchangeEndpoint`, the ID token the browser hands over is accepted only
-  when its `iss`, `aud`, `exp` and `nonce` claims match the sign-in (the nonce was sent but never
-  compared). The signature is still not verified.
+  when its `iss`, `aud`, `azp` and `nonce` claims match the sign-in (the nonce was sent but never
+  compared). The token's times are not compared with the clock of the machine, so a wrong clock
+  does not refuse a sign-in. The signature is still not verified.
 - Security: a failed code exchange, refresh or userinfo request no longer puts the body of the
   answer into the exception or the page in the browser. The message carries the `error` code of a
   400, 401 or 403 answer with an error JSON, or the status of the userinfo answer, and the page is
   plain text, HTML-escaped.
+- Fix: `signOut`, `disconnect` or `clearAuthCache` while a refresh or a sign-in was running was
+  undone when that request stored its answer, and a refresh that finished after a sign-in as
+  another account ended the new session. The later action now wins: the overtaken request stores
+  nothing and fails (`signIn`, `requestScopes` and `getTokens` with `failed_to_recover_auth`,
+  `signInSilently` with `sign_in_failed`; `isSignedIn` answers for the session that is there).
+- Fix: after a save that failed part-way, the plugin kept answering from the session it held in
+  memory. It now reloads from the store in every case.
 - `signIn` returns the user also when the token answer has no ID token (`idToken` is then null).
 
 ## 0.3.3
