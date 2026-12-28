@@ -79,6 +79,6 @@ dev_dependencies:
   # pubspec.lock has 3.9.3; the browser tests run on the sqlite3.wasm whose checksum
   # tool/build_web_test_assets.sh pins for the locked version. Dart 3.8 and 3.9 resolve 2.x (3.x
   # needs Dart 3.10), so the CI job on the lowest SDK tests that major.
-  sqlite3: '>=2.7.3 <4.0.0'
+  sqlite3: ">=2.7.3 <4.0.0"
   test: ^1.25.0
   uuid: ^4.0.0
